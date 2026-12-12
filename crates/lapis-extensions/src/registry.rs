@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use lapis_domain::{ConnectivityState, ExtensionKind, Permission};
 
-use crate::reconcile::same_id;
+use crate::reconcile::{Scan, same_id};
 use crate::verify::Verification;
 use crate::{ExtensionManager, Result};
 
@@ -43,6 +43,20 @@ pub struct Registry {
 }
 
 impl Registry {
+    pub(crate) fn find(&self, key: &str) -> Option<&CapabilityDescriptor> {
+        [
+            &self.acquisition,
+            &self.overlay,
+            &self.manifest_source,
+            &self.discover,
+            &self.save_sync,
+            &self.preset,
+        ]
+        .into_iter()
+        .flatten()
+        .find(|d| d.key == key)
+    }
+
     fn list_mut(&mut self, kind: ExtensionKind) -> &mut Vec<CapabilityDescriptor> {
         match kind {
             ExtensionKind::Acquisition => &mut self.acquisition,
@@ -60,9 +74,17 @@ impl ExtensionManager {
     /// permission are left out while the server can't be reached; nothing else depends on
     /// connectivity.
     pub fn registry(&self, connectivity: &ConnectivityState) -> Result<Registry> {
-        let state = self.lock();
+        self.registry_locked(self.lock().as_ref(), connectivity)
+    }
+
+    /// [`registry`](Self::registry) for a caller that already holds the scan lock.
+    pub(crate) fn registry_locked(
+        &self,
+        scan: Option<&Scan>,
+        connectivity: &ConnectivityState,
+    ) -> Result<Registry> {
         let mut registry = Registry::default();
-        let Some(scan) = state.as_ref() else {
+        let Some(scan) = scan else {
             return Ok(registry);
         };
         let records = self.list()?;

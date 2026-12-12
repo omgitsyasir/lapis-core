@@ -15,6 +15,7 @@ mod provider;
 mod recovery;
 mod registry;
 mod request;
+mod source;
 mod worker;
 
 #[cfg(test)]
@@ -25,8 +26,9 @@ pub use error::{ManagerError, Result};
 pub use events::TransferEvent;
 pub use manager::TransferManager;
 pub use provider::{
-    AcquisitionContext, AcquisitionProvider, CancelSignal, Delivery, ProgressReporter,
+    AcquisitionContext, AcquisitionProvider, CancelSignal, Delivery, Progress, ProgressReporter,
     ProviderError, ProviderFuture,
 };
 pub use recovery::RecoveryReport;
 pub use request::{TransferConfig, TransferRequest};
+pub use source::{LayeredProviders, ProviderSource, StaticProviders, match_driver_key};

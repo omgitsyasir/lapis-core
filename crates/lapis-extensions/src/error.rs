@@ -29,6 +29,9 @@ pub enum ExtensionError {
     #[error("extension '{0}' is not an overlay pack with files to replace")]
     NotAnOverlay(String),
 
+    #[error("extension '{0}' has no program that can be run")]
+    NotRunnable(String),
+
     #[error("not a base64 ed25519 public key")]
     InvalidPublisherKey,
 

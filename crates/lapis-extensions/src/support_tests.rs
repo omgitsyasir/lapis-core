@@ -1,8 +1,11 @@
-//! Building signed and unsigned packages in temporary folders.
+//! Building signed and unsigned packages in temporary folders, and a sidecar that only
+//! exists in memory.
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::process::ExitStatus;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -14,8 +17,13 @@ use lapis_domain::{
 };
 use lapis_store::Store;
 use tempfile::TempDir;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, duplex};
+use tokio::sync::watch;
 
-use crate::{ExtensionManager, MANIFEST_NAME, canonical_bytes};
+use crate::{
+    ExitFuture, ExtensionManager, MANIFEST_NAME, SidecarPipes, SidecarProcess, SidecarRunner,
+    SpawnError, SpawnSpec, canonical_bytes,
+};
 
 pub(crate) const PRESET_FILES: &[(&str, &[u8])] = &[("data/saves.json", b"{}")];
 pub(crate) const PACK_FILES: &[(&str, &[u8])] = &[("files/steam_api64.dll", b"emulator")];
@@ -120,7 +128,7 @@ pub(crate) fn pack(id: &str, version: &str) -> ExtensionManifest {
 pub(crate) struct Fixture {
     pub dir: TempDir,
     pub root: PathBuf,
-    pub manager: ExtensionManager,
+    pub manager: Arc<ExtensionManager>,
 }
 
 impl Fixture {
@@ -128,7 +136,11 @@ impl Fixture {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("extensions");
         let store = Arc::new(Store::open_in_memory().unwrap());
-        let manager = ExtensionManager::new(store, vec![root.clone()], Os::Windows);
+        let manager = Arc::new(ExtensionManager::new(
+            store,
+            vec![root.clone()],
+            Os::Windows,
+        ));
         Self { dir, root, manager }
     }
 
@@ -156,5 +168,125 @@ impl Fixture {
         self.manager.trust_publisher(&publisher()).unwrap();
         self.manager.approve(id, version, at(2)).unwrap();
         self.manager.set_enabled(id, true).unwrap();
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct FakeProcess {
+    pipes: Option<SidecarPipes>,
+    exit: watch::Sender<bool>,
+    killed: Arc<AtomicBool>,
+    dropped: Arc<AtomicBool>,
+}
+
+/// The sidecar's ends of a [`FakeProcess`].
+pub(crate) struct Remote {
+    pub stdin: Lines<BufReader<DuplexStream>>,
+    pub stdout: DuplexStream,
+    pub stderr: DuplexStream,
+    pub exit: watch::Sender<bool>,
+    pub killed: Arc<AtomicBool>,
+    pub dropped: Arc<AtomicBool>,
+}
+
+impl Remote {
+    /// The next line the host wrote; `None` once it has closed stdin.
+    pub async fn read(&mut self) -> Option<serde_json::Value> {
+        let line = self.stdin.next_line().await.unwrap()?;
+        Some(serde_json::from_str(&line).unwrap())
+    }
+
+    pub async fn send(&mut self, line: &str) {
+        let line = format!("{line}\n");
+        self.stdout.write_all(line.as_bytes()).await.unwrap();
+    }
+
+    pub fn was_killed(&self) -> bool {
+        self.killed.load(Ordering::SeqCst)
+    }
+}
+
+pub(crate) fn fake_sidecar() -> (FakeProcess, Remote) {
+    let (stdin, their_stdin) = duplex(64 * 1024);
+    let (their_stdout, stdout) = duplex(64 * 1024);
+    let (their_stderr, stderr) = duplex(64 * 1024);
+    let exit = watch::Sender::new(false);
+    let killed = Arc::new(AtomicBool::new(false));
+    let dropped = Arc::new(AtomicBool::new(false));
+    let process = FakeProcess {
+        pipes: Some(SidecarPipes {
+            stdin: Box::new(stdin),
+            stdout: Box::new(stdout),
+            stderr: Box::new(stderr),
+        }),
+        exit: exit.clone(),
+        killed: Arc::clone(&killed),
+        dropped: Arc::clone(&dropped),
+    };
+    let remote = Remote {
+        stdin: BufReader::new(their_stdin).lines(),
+        stdout: their_stdout,
+        stderr: their_stderr,
+        exit,
+        killed,
+        dropped,
+    };
+    (process, remote)
+}
+
+impl SidecarProcess for FakeProcess {
+    fn take_pipes(&mut self) -> Option<SidecarPipes> {
+        self.pipes.take()
+    }
+
+    fn wait(&mut self) -> ExitFuture<'_> {
+        let mut exited = self.exit.subscribe();
+        Box::pin(async move {
+            exited
+                .wait_for(|e| *e)
+                .await
+                .map_err(std::io::Error::other)?;
+            Ok(ExitStatus::default())
+        })
+    }
+
+    fn kill_tree(&mut self) -> std::io::Result<()> {
+        self.killed.store(true, Ordering::SeqCst);
+        self.exit.send_replace(true);
+        Ok(())
+    }
+
+    fn wait_tree(&mut self) -> ExitFuture<'_> {
+        Box::pin(async { Ok(ExitStatus::default()) })
+    }
+}
+
+impl Drop for FakeProcess {
+    fn drop(&mut self) {
+        self.dropped.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Counts spawns; each sidecar it starts delivers nothing and succeeds.
+#[derive(Debug, Default)]
+pub(crate) struct CountingRunner(pub Mutex<Vec<SpawnSpec>>);
+
+impl CountingRunner {
+    pub fn spawns(&self) -> usize {
+        self.0.lock().unwrap().len()
+    }
+}
+
+impl SidecarRunner for CountingRunner {
+    fn spawn(&self, spec: SpawnSpec) -> Result<Box<dyn SidecarProcess>, SpawnError> {
+        self.0.lock().unwrap().push(spec);
+        let (process, mut remote) = fake_sidecar();
+        tokio::spawn(async move {
+            remote.read().await;
+            remote
+                .send(r#"{"jsonrpc":"2.0","id":1,"result":{"content":{}}}"#)
+                .await;
+        });
+        Ok(Box::new(process))
     }
 }

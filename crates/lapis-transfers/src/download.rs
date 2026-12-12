@@ -30,7 +30,7 @@ pub(crate) async fn run(
         }
         reset_steps(job);
     }
-    let Some(provider) = engine.providers.find(&job.driver_key) else {
+    let Some(provider) = engine.provider(&job.driver_key).await? else {
         let message = format!("no provider for '{}'", job.driver_key);
         let error = failure("provider.missing", message, true);
         fail(engine, handle, job, error, false).await?;

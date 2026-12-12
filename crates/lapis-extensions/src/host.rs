@@ -1,0 +1,169 @@
+//! The sidecar host: check the extension, make its data folder, start it, talk to it.
+
+use std::fs;
+use std::path::{Path, PathBuf, absolute};
+use std::sync::Arc;
+use std::time::Duration;
+
+use lapis_domain::ConnectivityState;
+use lapis_transfers::{AcquisitionContext, Delivery, ProviderError};
+use tokio::sync::watch;
+
+use crate::process::{SidecarRunner, SpawnSpec, sidecar_env};
+use crate::session::drive;
+use crate::wire::{AcquireParams, PROTOCOL_VERSION, acquire_line};
+use crate::{ExtensionManager, SidecarTarget};
+
+const DATA_FOLDER: &str = "extension-data";
+
+#[derive(Debug, Clone, Copy)]
+pub struct SidecarConfig {
+    /// The longest a sidecar may write nothing before it is killed.
+    pub idle_timeout: Duration,
+    /// How long it has to answer `cancel`, and to exit after it has responded.
+    pub cancel_grace: Duration,
+}
+
+impl Default for SidecarConfig {
+    fn default() -> Self {
+        Self {
+            idle_timeout: Duration::from_secs(300),
+            cancel_grace: Duration::from_secs(10),
+        }
+    }
+}
+
+/// Runs extensions as one process per operation. Permissions are not a sandbox.
+#[derive(Debug)]
+pub struct SidecarHost {
+    manager: Arc<ExtensionManager>,
+    runner: Arc<dyn SidecarRunner>,
+    data_root: PathBuf,
+    connectivity: watch::Receiver<ConnectivityState>,
+    config: SidecarConfig,
+}
+
+impl SidecarHost {
+    /// Each extension keeps its own data in `{data_root}/extension-data/{id}`.
+    pub fn new(
+        manager: Arc<ExtensionManager>,
+        runner: Arc<dyn SidecarRunner>,
+        data_root: PathBuf,
+        connectivity: watch::Receiver<ConnectivityState>,
+        config: SidecarConfig,
+    ) -> Self {
+        Self {
+            manager,
+            runner,
+            data_root,
+            connectivity,
+            config,
+        }
+    }
+
+    pub(crate) fn manager(&self) -> &ExtensionManager {
+        &self.manager
+    }
+
+    pub(crate) fn connectivity(&self) -> ConnectivityState {
+        self.connectivity.borrow().clone()
+    }
+
+    /// Fetches a game's files with the extension that provides `capability_key`. Nothing is
+    /// started unless that extension may run right now.
+    pub async fn run_acquire(
+        &self,
+        capability_key: &str,
+        context: AcquisitionContext,
+    ) -> Result<Delivery, ProviderError> {
+        let (target, data_dir) = self.prepare(capability_key).await?;
+        if context.cancel.is_cancelled() {
+            return Err(failed(
+                "sidecar.cancelled",
+                "cancelled before it started",
+                true,
+            ));
+        }
+
+        let request = acquire_line(&AcquireParams {
+            protocol_version: PROTOCOL_VERSION,
+            capability: capability_key,
+            job_id: context.job_id.to_string(),
+            canonical_id: &context.canonical_id,
+            title: &context.title,
+            staging_dir: &context.staging_dir,
+            data_dir: &data_dir,
+            driver_state: context.driver_state.as_deref(),
+            attempt: context.attempt,
+        })
+        .map_err(|e| failed("sidecar.spawn", e, false))?;
+        let env = sidecar_env(&target.extension_id, &data_dir, |name| {
+            std::env::var_os(name)
+        });
+        let process = self
+            .runner
+            .spawn(SpawnSpec {
+                program: target.program,
+                args: Vec::new(),
+                cwd: data_dir,
+                env,
+            })
+            .map_err(|e| failed("sidecar.spawn", e, true))?;
+
+        drive(
+            process,
+            request,
+            self.config,
+            context.progress,
+            context.cancel,
+        )
+        .await
+    }
+
+    /// The checks that must pass before a spawn, and the folder it runs in.
+    async fn prepare(
+        &self,
+        capability_key: &str,
+    ) -> Result<(SidecarTarget, PathBuf), ProviderError> {
+        let manager = Arc::clone(&self.manager);
+        let connectivity = self.connectivity();
+        let key = capability_key.to_owned();
+        let data_root = self.data_root.clone();
+        let prepared = tokio::task::spawn_blocking(move || {
+            let target =
+                manager
+                    .sidecar_target(&key, &connectivity)
+                    .map_err(|e| ProviderError {
+                        action: Some("Enable and approve the extension, then try again.".into()),
+                        ..failed("extension.unusable", e, false)
+                    })?;
+            let data_dir = data_folder(&data_root, &target)?;
+            Ok((target, data_dir))
+        });
+        prepared
+            .await
+            .map_err(|e| failed("sidecar.spawn", e, true))?
+    }
+}
+
+/// Creates the extension's data folder, which is never part of its package.
+fn data_folder(data_root: &Path, target: &SidecarTarget) -> Result<PathBuf, ProviderError> {
+    let unusable = |e: std::io::Error| failed("sidecar.spawn", e, true);
+    let id = target.extension_id.to_lowercase();
+    let data_dir = absolute(data_root.join(DATA_FOLDER).join(id)).map_err(unusable)?;
+    if data_dir.starts_with(&target.package_folder) {
+        let message = "the data folder would be inside the package";
+        return Err(failed("sidecar.spawn", message, false));
+    }
+    fs::create_dir_all(&data_dir).map_err(unusable)?;
+    Ok(data_dir)
+}
+
+fn failed(code: &str, message: impl ToString, retryable: bool) -> ProviderError {
+    ProviderError {
+        code: code.to_owned(),
+        message: message.to_string(),
+        retryable,
+        action: None,
+    }
+}

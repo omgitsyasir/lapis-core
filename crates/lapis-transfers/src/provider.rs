@@ -1,6 +1,5 @@
 //! What gets a game's files: the [`AcquisitionProvider`] trait and what it is handed.
 
-use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
 use std::path::PathBuf;
@@ -61,7 +60,7 @@ pub struct ProviderError {
 
 /// The latest a provider has reported.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Progress {
+pub struct Progress {
     pub bytes_done: u64,
     pub bytes_total: Option<u64>,
     pub bytes_per_second: Option<f64>,
@@ -108,7 +107,8 @@ impl ProgressReporter {
         self.update(|p| p.driver_state = Some(state));
     }
 
-    pub(crate) fn snapshot(&self) -> Progress {
+    /// What has been reported so far.
+    pub fn snapshot(&self) -> Progress {
         self.shared
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -127,7 +127,8 @@ impl ProgressReporter {
 pub struct CancelSignal(watch::Receiver<bool>);
 
 impl CancelSignal {
-    pub(crate) fn new() -> (watch::Sender<bool>, Self) {
+    /// A signal and what raises it: send `true` to cancel.
+    pub fn new() -> (watch::Sender<bool>, Self) {
         let (sender, receiver) = watch::channel(false);
         (sender, Self(receiver))
     }
@@ -140,28 +141,5 @@ impl CancelSignal {
     pub async fn cancelled(&mut self) {
         // A dropped sender means nobody is waiting for the result either.
         let _ = self.0.wait_for(|cancelled| *cancelled).await;
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct Providers(HashMap<String, Arc<dyn AcquisitionProvider>>);
-
-impl Providers {
-    pub fn new(providers: Vec<Arc<dyn AcquisitionProvider>>) -> Self {
-        Self(
-            providers
-                .into_iter()
-                .map(|p| (p.key().to_owned(), p))
-                .collect(),
-        )
-    }
-
-    /// The exact key, else the part before the first dot.
-    pub fn find(&self, driver_key: &str) -> Option<Arc<dyn AcquisitionProvider>> {
-        let family = || driver_key.split_once('.').map(|(family, _)| family);
-        self.0
-            .get(driver_key)
-            .or_else(|| family().and_then(|key| self.0.get(key)))
-            .cloned()
     }
 }

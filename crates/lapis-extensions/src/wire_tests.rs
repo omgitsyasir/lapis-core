@@ -1,0 +1,170 @@
+use std::path::Path;
+
+use lapis_domain::CanonicalId;
+use lapis_transfers::ProviderError;
+use tokio::io::{AsyncWriteExt, duplex};
+
+use super::*;
+
+async fn lines(max: usize, overflow: Overflow, input: &[u8]) -> Vec<Line> {
+    // A tiny pipe, so lines arrive in pieces.
+    let (mut writer, reader) = duplex(3);
+    let input = input.to_vec();
+    let writing = tokio::spawn(async move {
+        let _ = writer.write_all(&input).await;
+    });
+    let mut lines = Lines::new(reader, max, overflow);
+    let mut read = Vec::new();
+    while let Some(line) = lines.next().await {
+        let stop = line == Line::TooLong;
+        read.push(line);
+        if stop {
+            break;
+        }
+    }
+    drop(lines);
+    writing.await.unwrap();
+    read
+}
+
+fn text(line: &str) -> Line {
+    Line::Text(line.as_bytes().to_vec())
+}
+
+#[tokio::test]
+async fn lines_are_split_and_an_unterminated_one_is_dropped() {
+    let read = lines(100, Overflow::Refuse, b"first\r\nsecond\n\nhalf").await;
+    assert_eq!(read, [text("first"), text("second"), text("")]);
+}
+
+#[tokio::test]
+async fn an_oversize_line_is_refused() {
+    let read = lines(8, Overflow::Refuse, b"12345678\n123456789\n").await;
+    assert_eq!(read, [text("12345678"), Line::TooLong]);
+    let endless = lines(8, Overflow::Refuse, &[b'x'; 10_000]).await;
+    assert_eq!(endless, [Line::TooLong]);
+}
+
+#[tokio::test]
+async fn a_truncated_line_keeps_its_start_and_the_next_one_is_read() {
+    let mut input = vec![b'x'; 10_000];
+    input.extend_from_slice(b"\nnext\nlast");
+    let read = lines(8, Overflow::Truncate, &input).await;
+    assert_eq!(read, [text("xxxxxxxx"), text("next"), text("last")]);
+}
+
+fn error_of(line: &str) -> ProviderError {
+    match parse(line.as_bytes()).unwrap() {
+        Incoming::Response(Err(error)) => error,
+        other => panic!("not an error response: {other:?}"),
+    }
+}
+
+#[test]
+fn an_error_response_carries_its_data() {
+    let error = error_of(
+        r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"no seeds",
+            "data":{"code":"torrent.no-seeds","retryable":true,"action":"Wait."}}}"#,
+    );
+    assert_eq!(error.code, "torrent.no-seeds");
+    assert_eq!(error.message, "no seeds");
+    assert!(error.retryable);
+    assert_eq!(error.action.as_deref(), Some("Wait."));
+}
+
+#[test]
+fn a_bad_or_missing_code_becomes_the_default() {
+    for data in [
+        r#"{"code":"Has Spaces"}"#.to_owned(),
+        r#"{"code":".dot-first"}"#.to_owned(),
+        format!(r#"{{"code":"{}"}}"#, "a".repeat(65)),
+        r#"{"code":7,"retryable":"yes"}"#.to_owned(),
+        "null".to_owned(),
+        "[1]".to_owned(),
+    ] {
+        let error = error_of(&format!(
+            r#"{{"jsonrpc":"2.0","id":1,"error":{{"code":1,"message":"m","data":{data}}}}}"#
+        ));
+        assert_eq!(error.code, "sidecar.error", "{data}");
+        assert!(!error.retryable);
+        assert_eq!(error.action, None);
+    }
+}
+
+#[test]
+fn long_texts_are_clipped_on_a_character_boundary() {
+    let long = "é".repeat(MAX_TEXT);
+    let line = format!(r#"{{"jsonrpc":"2.0","method":"log","params":{{"line":"a{long}"}}}}"#);
+    let Ok(Incoming::Log(line)) = parse(line.as_bytes()) else {
+        panic!("not a log");
+    };
+    assert_eq!(line.len(), MAX_TEXT - 1);
+}
+
+#[test]
+fn an_unknown_notification_is_ignored() {
+    let line = br#"{"jsonrpc":"2.0","method":"telemetry","params":[1,2]}"#;
+    assert!(matches!(parse(line), Ok(Incoming::Ignored)));
+}
+
+#[test]
+fn what_breaks_the_protocol_is_refused() {
+    let nested = "[".repeat(100_000);
+    for line in [
+        "",
+        "hello",
+        "[]",
+        &nested,
+        r#"{"id":1,"result":{"content":{}}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"result":{"content":{}}}"#,
+        r#"{"jsonrpc":"2.0","id":"1","result":{"content":{}}}"#,
+        r#"{"jsonrpc":"2.0","result":{"content":{}}}"#,
+        r#"{"jsonrpc":"2.0","id":1}"#,
+        r#"{"jsonrpc":"2.0","id":1,"result":{}}"#,
+        r#"{"jsonrpc":"2.0","id":1,"result":{"content":{}},"error":{"code":1,"message":""}}"#,
+        r#"{"jsonrpc":"2.0","id":1,"result":{"content":{},"expectedTreeHash":"nope"}}"#,
+        r#"{"jsonrpc":"2.0","id":7,"method":"acquire"}"#,
+        r#"{"jsonrpc":"2.0","method":5}"#,
+        r#"{"jsonrpc":"2.0","method":"progress","params":{"bytesDone":-1}}"#,
+    ] {
+        assert!(parse(line.as_bytes()).is_err(), "{line:.80}");
+    }
+    assert!(parse(b"\xff\xfe").is_err());
+}
+
+#[test]
+fn the_request_is_one_line_with_every_param() {
+    let id = CanonicalId::steam(70);
+    let line = acquire_line(&AcquireParams {
+        protocol_version: PROTOCOL_VERSION,
+        capability: "acquisition:depot",
+        job_id: "job".into(),
+        canonical_id: &id,
+        title: "Two\nlines",
+        staging_dir: Path::new("staging"),
+        data_dir: Path::new("data"),
+        driver_state: None,
+        attempt: 2,
+    })
+    .unwrap();
+    assert_eq!(line.iter().filter(|b| **b == b'\n').count(), 1);
+    assert_eq!(line.last(), Some(&b'\n'));
+    let request: serde_json::Value = serde_json::from_slice(&line).unwrap();
+    assert_eq!(request["jsonrpc"], "2.0");
+    assert_eq!(request["id"], 1);
+    assert_eq!(request["method"], "acquire");
+    assert_eq!(
+        request["params"],
+        serde_json::json!({
+            "protocolVersion": 1,
+            "capability": "acquisition:depot",
+            "jobId": "job",
+            "canonicalId": "steam:70",
+            "title": "Two\nlines",
+            "stagingDir": "staging",
+            "dataDir": "data",
+            "driverState": null,
+            "attempt": 2,
+        })
+    );
+}

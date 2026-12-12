@@ -9,15 +9,16 @@ use tokio::sync::{Semaphore, watch};
 use uuid::Uuid;
 
 use crate::events::Events;
-use crate::provider::Providers;
+use crate::provider::AcquisitionProvider;
 use crate::registry::{Handle, Phase, Registry, Signal, Ticket};
+use crate::source::ProviderSource;
 use crate::{ManagerError, Result, TransferConfig, commit, download, finalize};
 
 /// What the manager and its tasks share.
 #[derive(Debug)]
 pub(crate) struct Engine {
     pub store: Arc<Store>,
-    pub providers: Providers,
+    pub providers: Arc<dyn ProviderSource>,
     pub config: TransferConfig,
     pub registry: Registry,
     pub slots: Arc<Semaphore>,
@@ -32,6 +33,13 @@ impl Engine {
     ) -> Result<T> {
         let store = Arc::clone(&self.store);
         tokio::task::spawn_blocking(move || work(&store)).await?
+    }
+
+    /// Looked up afresh, so a provider switched on or off is noticed.
+    pub async fn provider(&self, key: &str) -> Result<Option<Arc<dyn AcquisitionProvider>>> {
+        let providers = Arc::clone(&self.providers);
+        let key = key.to_owned();
+        Ok(tokio::task::spawn_blocking(move || providers.find(&key)).await?)
     }
 
     pub async fn find(&self, id: Uuid) -> Result<Option<TransferJob>> {

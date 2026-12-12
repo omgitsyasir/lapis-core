@@ -1,0 +1,122 @@
+use std::fs;
+use std::time::Duration;
+
+use lapis_transfers::{CancelSignal, ProgressReporter};
+use sysinfo::{Pid, ProcessStatus, ProcessesToUpdate, System};
+use tokio::time::{Instant, sleep, timeout};
+
+use super::*;
+use crate::SidecarConfig;
+use crate::session::drive;
+
+/// A platform shell running `script` in `dir`, with the environment a sidecar gets.
+fn shell(dir: &Path, script: &str) -> SpawnSpec {
+    let (program, flags): (&str, &[&str]) = if cfg!(windows) {
+        ("powershell", &["-NoProfile", "-NonInteractive", "-Command"])
+    } else {
+        ("/bin/sh", &["-c"])
+    };
+    SpawnSpec {
+        program: program.into(),
+        args: flags.iter().chain([&script]).map(Into::into).collect(),
+        cwd: dir.to_path_buf(),
+        env: sidecar_env("test", dir, |name| std::env::var_os(name)),
+    }
+}
+
+/// Starts a long sleeper below a shell and returns both pids.
+async fn family(dir: &Path) -> (Box<dyn SidecarProcess>, [Pid; 2]) {
+    let script = if cfg!(windows) {
+        "$c = Start-Process ping -ArgumentList '-n','60','127.0.0.1' -PassThru -NoNewWindow; \
+         Set-Content pids ('{0} {1} end' -f $PID, $c.Id); Wait-Process -Id $c.Id"
+    } else {
+        "sleep 60 & echo \"$$ $! end\" > pids; wait"
+    };
+    let process = OsRunner.spawn(shell(dir, script)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let written = fs::read_to_string(dir.join("pids")).unwrap_or_default();
+        if let [parent, child, "end"] = written.split_whitespace().collect::<Vec<_>>()[..] {
+            let pids = [parent, child].map(|pid| Pid::from_u32(pid.parse().unwrap()));
+            assert!(pids.iter().all(|pid| alive(*pid)));
+            return (process, pids);
+        }
+        assert!(Instant::now() < deadline, "the shell never wrote its pids");
+        sleep(Duration::from_millis(20)).await;
+    }
+}
+
+fn alive(pid: Pid) -> bool {
+    let mut system = System::new();
+    system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+    system
+        .process(pid)
+        .is_some_and(|p| !matches!(p.status(), ProcessStatus::Zombie | ProcessStatus::Dead))
+}
+
+async fn all_dead(pids: [Pid; 2]) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while pids.iter().any(|pid| alive(*pid)) {
+        assert!(Instant::now() < deadline, "still alive: {pids:?}");
+        sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test]
+async fn dropping_the_process_kills_the_whole_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let (process, pids) = family(dir.path()).await;
+    drop(process);
+    all_dead(pids).await;
+}
+
+#[tokio::test]
+async fn kill_tree_kills_the_whole_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut process, pids) = family(dir.path()).await;
+    process.kill_tree().unwrap();
+    timeout(Duration::from_secs(5), process.wait_tree())
+        .await
+        .unwrap()
+        .unwrap();
+    all_dead(pids).await;
+}
+
+#[tokio::test]
+async fn a_real_sidecar_is_spoken_to_over_its_pipes() {
+    let script = if cfg!(windows) {
+        "$null = [Console]::In.ReadLine(); [Console]::Error.WriteLine('hello'); \
+         [Console]::Out.WriteLine('{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":{}}}')"
+    } else {
+        "read line; echo hello >&2; \
+         echo '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":{}}}'"
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let process = OsRunner.spawn(shell(dir.path(), script)).unwrap();
+    let progress = ProgressReporter::default();
+    let (_sender, cancel) = CancelSignal::new();
+    let config = SidecarConfig::default();
+    let outcome = drive(process, b"{}\n".to_vec(), config, progress.clone(), cancel);
+    timeout(Duration::from_secs(60), outcome)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(progress.snapshot().log_tail, ["[stderr] hello"]);
+}
+
+#[test]
+fn only_the_documented_variables_are_passed() {
+    let env = sidecar_env("Depot", Path::new("data"), |name| Some(name.into()));
+    let names: Vec<_> = env.iter().map(|(name, _)| name.to_str().unwrap()).collect();
+    let mut expected = if cfg!(windows) {
+        vec!["PATH", "SystemRoot", "TEMP", "TMP"]
+    } else {
+        vec!["PATH", "HOME", "TMPDIR"]
+    };
+    expected.extend([
+        "LAPIS_EXTENSION_ID",
+        "LAPIS_EXTENSION_DATA_DIR",
+        "LAPIS_PROTOCOL_VERSION",
+    ]);
+    assert_eq!(names, expected);
+}

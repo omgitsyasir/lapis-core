@@ -16,7 +16,7 @@ use tokio::sync::watch;
 
 use crate::{
     AcquisitionContext, AcquisitionProvider, Delivery, ProviderError, ProviderFuture,
-    RecoveryReport, TransferConfig, TransferManager, TransferRequest,
+    RecoveryReport, StaticProviders, TransferConfig, TransferManager, TransferRequest,
 };
 
 pub(crate) type Files = &'static [(&'static str, &'static str)];
@@ -272,7 +272,8 @@ async fn open(
         ..Default::default()
     };
     let provider: Arc<dyn AcquisitionProvider> = fake.clone();
-    TransferManager::open(Arc::clone(store), vec![provider], config, lock)
+    let providers = Arc::new(StaticProviders::new(vec![provider]));
+    TransferManager::open(Arc::clone(store), providers, config, lock)
         .await
         .unwrap()
 }

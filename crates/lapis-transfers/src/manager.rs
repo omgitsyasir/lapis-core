@@ -11,9 +11,9 @@ use uuid::Uuid;
 use crate::commit::{self, Folders};
 use crate::discard::{discard_files, refuse_half_applied};
 use crate::events::Events;
-use crate::provider::{AcquisitionProvider, Providers};
 use crate::registry::{Asked, Phase, Registry, Signal, ended};
 use crate::request::{TransferConfig, TransferRequest, new_records};
+use crate::source::ProviderSource;
 use crate::worker::{self, Engine, revert};
 use crate::{ManagerError, RecoveryReport, Result, TransferEvent, paths, recovery};
 
@@ -26,9 +26,11 @@ pub struct TransferManager {
 
 impl TransferManager {
     /// Recovers what the last run left, before anything can be enqueued.
+    ///
+    /// `providers` is asked again every time, so what it offers may change while running.
     pub async fn open(
         store: Arc<Store>,
-        providers: Vec<Arc<dyn AcquisitionProvider>>,
+        providers: Arc<dyn ProviderSource>,
         config: TransferConfig,
         _lock: &EngineLock,
     ) -> Result<(Self, RecoveryReport)> {
@@ -36,7 +38,7 @@ impl TransferManager {
         let report = tokio::task::spawn_blocking(move || recovery::recover(&recovering)).await??;
         let engine = Engine {
             store,
-            providers: Providers::new(providers),
+            providers,
             slots: Arc::new(Semaphore::new(config.max_concurrent.max(1))),
             config,
             registry: Registry::default(),
@@ -51,7 +53,7 @@ impl TransferManager {
 
     /// Persists the job and its game record, then starts it.
     pub async fn enqueue(&self, request: TransferRequest) -> Result<Enqueued> {
-        if self.engine.providers.find(&request.driver_key).is_none() {
+        if self.engine.provider(&request.driver_key).await?.is_none() {
             return Err(ManagerError::UnknownProvider(request.driver_key));
         }
         paths::validate(&request.destination)?;
