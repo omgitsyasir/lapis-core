@@ -1,0 +1,63 @@
+//! What a host passes to add a game or set its artwork.
+
+use std::path::PathBuf;
+
+use lapis_domain::{
+    ArtworkKind, CanonicalId, GameMetadata, LaunchAction, LogoPosition, RomEntry, SavePathRule,
+    StreamKind,
+};
+use serde::{Deserialize, Serialize};
+
+/// A game whose files are already on this computer.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalGameDto {
+    pub title: String,
+    /// Absolute. Nothing in it is created or changed.
+    pub install_dir: PathBuf,
+    /// `None` makes a `local:` id.
+    #[serde(default)]
+    pub canonical_id: Option<CanonicalId>,
+    #[serde(default)]
+    pub actions: Vec<LaunchAction>,
+    #[serde(default)]
+    pub roms: Vec<RomEntry>,
+    #[serde(default)]
+    pub save_paths: Vec<SavePathRule>,
+    #[serde(default)]
+    pub metadata: GameMetadata,
+}
+
+/// One image or video of a game. Needs a `source`, `remote_url` or `stream_url`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtworkInput {
+    pub kind: ArtworkKind,
+    /// A file to copy into the media folder.
+    #[serde(default)]
+    pub source: Option<PathBuf>,
+    /// A thumbnail image to copy.
+    #[serde(default)]
+    pub thumb_source: Option<PathBuf>,
+    /// Kept as given; the engine downloads nothing.
+    #[serde(default)]
+    pub remote_url: Option<String>,
+    #[serde(default)]
+    pub thumb_url: Option<String>,
+    #[serde(default)]
+    pub stream_url: Option<String>,
+    #[serde(default)]
+    pub stream_kind: Option<StreamKind>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub sort_order: i32,
+}
+
+/// The whole artwork of a game.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ArtworkRequest {
+    pub images: Vec<ArtworkInput>,
+    pub logo_position: Option<LogoPosition>,
+}

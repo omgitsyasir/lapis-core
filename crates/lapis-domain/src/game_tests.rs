@@ -15,12 +15,17 @@ fn full_game() -> GameEntity {
     game.metadata.developers = vec!["Valve".into()];
     game.metadata.released_on = Some(at);
     game.metadata.protection.drm = vec!["SteamStub".into()];
+    game.install_origin = InstallOrigin::Adopted;
     game.artwork.images = vec![ArtworkImage {
-        kind: ArtworkKind::Poster,
         local_path: Some("media/poster.jpg".into()),
-        remote_url: None,
-        sort_order: 0,
+        stream_kind: Some(StreamKind::Hls),
+        ..ArtworkImage::new(ArtworkKind::Poster)
     }];
+    game.artwork.logo_position = Some(LogoPosition {
+        pin: LogoPin::BottomLeft,
+        width_pct: 40.0,
+        height_pct: 25.5,
+    });
     game.actions = vec![LaunchAction::primary("Play", "hl.exe")];
     game.scripts.pre_launch = Some(ScriptHook::new("scripts/pre.ps1"));
     game.roms = vec![RomEntry::new("roms/game.bin", "psx")];
@@ -64,6 +69,8 @@ fn a_minimal_document_reads_with_defaults() {
 
     assert_eq!(game.state, GameState::Catalog);
     assert!(game.actions.is_empty());
+    assert_eq!(game.install_origin, InstallOrigin::Transfer);
+    assert_eq!(game.artwork.logo_position, None);
     assert_eq!(game.capabilities, GameCapabilities::default());
 }
 

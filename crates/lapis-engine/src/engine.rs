@@ -1,16 +1,19 @@
 //! [`LapisEngine`]: the gate every operation goes through, and shutting down.
 
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use lapis_domain::ConnectivityState;
 use lapis_extensions::ExtensionManager;
 use lapis_launch::GameLauncher;
+use lapis_saves::HostEnv;
 use lapis_store::{EngineLock, Store};
 use lapis_transfers::TransferManager;
 use tokio::runtime::Handle;
-use tokio::sync::{OwnedRwLockReadGuard, RwLock, broadcast, watch};
+use tokio::sync::{OwnedRwLockReadGuard, RwLock, broadcast, mpsc, watch};
+use uuid::Uuid;
 
 use crate::forward::Forwarder;
 use crate::open::{Parts, open};
@@ -26,6 +29,12 @@ pub(crate) struct Inner {
     pub transfers: TransferManager,
     pub launcher: GameLauncher,
     pub connectivity: watch::Sender<ConnectivityState>,
+    pub data_dir: PathBuf,
+    pub host: HostEnv,
+    /// Held while artwork files and the record naming them change.
+    pub artwork: Mutex<()>,
+    /// Games a call changed, for the forwarder to announce.
+    edits: mpsc::UnboundedSender<Uuid>,
     events: broadcast::Sender<EngineEvent>,
     /// Read by every operation in progress; shutdown writes it.
     gate: Arc<RwLock<()>>,
@@ -66,6 +75,9 @@ impl LapisEngine {
             transfers,
             launcher,
             connectivity,
+            data_dir,
+            host,
+            edits,
             forwarder,
             lock,
         } = parts;
@@ -75,6 +87,10 @@ impl LapisEngine {
             transfers,
             launcher,
             connectivity,
+            data_dir,
+            host,
+            artwork: Mutex::new(()),
+            edits,
             events,
             gate: Arc::default(),
             closing: AtomicBool::new(false),
@@ -107,6 +123,10 @@ impl LapisEngine {
         }
         // The sender lives as long as `self`, so this can't fail.
         let _ = closed.wait_for(|closed| *closed).await;
+    }
+
+    pub(crate) fn inner(&self) -> &Inner {
+        &self.inner
     }
 
     /// Runs `work` on its own task, holding off shutdown until it is done.
@@ -165,6 +185,12 @@ impl Inner {
     pub(crate) fn publish(&self, event: EngineEvent) {
         // Nobody listening is fine.
         let _ = self.events.send(event);
+    }
+
+    /// Announces that a call added or edited a game.
+    pub(crate) fn changed(&self, game_id: Uuid) {
+        // The forwarder outlives every operation.
+        let _ = self.edits.send(game_id);
     }
 
     fn enter(&self) -> Result<OwnedRwLockReadGuard<()>> {

@@ -16,27 +16,86 @@ pub enum ArtworkKind {
     Other,
 }
 
+/// How a video stream is packaged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum StreamKind {
+    Hls,
+    Dash,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtworkImage {
     pub kind: ArtworkKind,
-    /// The cached file, shown first. Whether it still exists is the caller's to check.
+    /// The cached file, shown first. `/`-separated and relative to the engine's media root.
+    /// Whether it still exists is the caller's to check.
     pub local_path: Option<String>,
     pub remote_url: Option<String>,
     #[serde(default)]
     pub sort_order: i32,
+    #[serde(default)]
+    pub title: Option<String>,
+    /// The cached thumbnail, relative to the media root like `local_path`.
+    #[serde(default)]
+    pub thumb_path: Option<String>,
+    #[serde(default)]
+    pub thumb_url: Option<String>,
+    #[serde(default)]
+    pub stream_url: Option<String>,
+    #[serde(default)]
+    pub stream_kind: Option<StreamKind>,
 }
 
 impl ArtworkImage {
+    /// An image of `kind` with nothing filled in.
+    pub fn new(kind: ArtworkKind) -> Self {
+        Self {
+            kind,
+            local_path: None,
+            remote_url: None,
+            sort_order: 0,
+            title: None,
+            thumb_path: None,
+            thumb_url: None,
+            stream_url: None,
+            stream_kind: None,
+        }
+    }
+
     fn has_local(&self) -> bool {
         self.local_path.as_ref().is_some_and(|p| !p.is_empty())
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Where the logo sits over the hero image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LogoPin {
+    TopLeft,
+    TopCenter,
+    TopRight,
+    CenterLeft,
+    Center,
+    CenterRight,
+    BottomLeft,
+    BottomCenter,
+    BottomRight,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogoPosition {
+    pub pin: LogoPin,
+    /// Of the hero's width, in percent.
+    pub width_pct: f32,
+    /// Of the hero's height, in percent.
+    pub height_pct: f32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ArtworkSet {
     pub images: Vec<ArtworkImage>,
+    pub logo_position: Option<LogoPosition>,
 }
 
 impl ArtworkSet {
@@ -64,10 +123,10 @@ mod tests {
 
     fn image(local: Option<&str>, sort_order: i32) -> ArtworkImage {
         ArtworkImage {
-            kind: ArtworkKind::Poster,
             local_path: local.map(str::to_owned),
             remote_url: Some("https://example.invalid/p.jpg".into()),
             sort_order,
+            ..ArtworkImage::new(ArtworkKind::Poster)
         }
     }
 
@@ -75,6 +134,7 @@ mod tests {
     fn prefers_cached_then_sort_order() {
         let set = ArtworkSet {
             images: vec![image(None, 0), image(Some("b"), 2), image(Some("a"), 1)],
+            logo_position: None,
         };
 
         let best = set.first(ArtworkKind::Poster).unwrap();
@@ -82,6 +142,21 @@ mod tests {
         assert_eq!(
             set.missing_locally(&[ArtworkKind::Poster, ArtworkKind::Hero]),
             [ArtworkKind::Hero]
+        );
+    }
+
+    #[test]
+    fn documents_without_the_newer_fields_load() {
+        let old = r#"{"images":[{"kind":"Poster","localPath":"p.jpg","remoteUrl":null}]}"#;
+        let set: ArtworkSet = serde_json::from_str(old).unwrap();
+
+        assert_eq!(set.logo_position, None);
+        assert_eq!(
+            set.images,
+            [ArtworkImage {
+                local_path: Some("p.jpg".into()),
+                ..ArtworkImage::new(ArtworkKind::Poster)
+            }]
         );
     }
 }

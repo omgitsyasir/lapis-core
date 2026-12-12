@@ -6,13 +6,17 @@
 
 mod config;
 mod dto;
+mod editing;
 mod engine;
 mod error;
 mod events;
 mod extensions;
 mod forward;
+mod import;
 mod launch;
 mod library;
+mod library_dto;
+mod media;
 mod open;
 mod report;
 mod saves;
@@ -33,17 +37,20 @@ pub use dto::{
 pub use engine::LapisEngine;
 pub use error::{EngineError, Result};
 pub use events::{ConflictReason, EngineEvent};
+pub use library_dto::{ArtworkInput, ArtworkRequest, LocalGameDto};
 pub use report::{
     CapabilityDto, ConflictDto, ExtensionsOverview, FailedCommit, FailedRecovery, LaunchRecovery,
     RegistryDto, StartupReport, TransferRecovery,
 };
 
 pub use lapis_domain::{
-    CanonicalId, ConfigFileSwap, ConfigProfile, ConfigTarget, ConnectivityMode, ConnectivityState,
-    DeliveredContent, ExtensionKind, ExtensionLoadError, GameCapabilities, GameEntity,
-    GameMetadata, GameSource, GameSourceKind, GameState, InstalledExtension, LaunchAction, Os,
-    Permission, PrefixTarget, SaveLineageEntry, TransferJob, TransferKind, TransferState, TreeHash,
-    TrustedPublisher,
+    ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId, ConfigFileSwap, ConfigProfile,
+    ConfigTarget, ConnectivityMode, ConnectivityState, DeliveredContent, ExtensionKind,
+    ExtensionLoadError, GameCapabilities, GameEntity, GameMetadata, GameScripts, GameSource,
+    GameSourceKind, GameState, InstallOrigin, InstalledExtension, LaunchAction, LogoPin,
+    LogoPosition, MultiplayerMode, Os, Permission, PrefixTarget, ProtectionInfo, RomEntry,
+    SaveLineageEntry, SavePathKind, SavePathRule, StreamKind, TransferJob, TransferKind,
+    TransferState, TreeHash, TrustedPublisher,
 };
 pub use lapis_extensions::{
     ExitFuture, OsRunner, SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError,

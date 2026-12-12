@@ -3,7 +3,8 @@
 use std::path::PathBuf;
 
 use lapis_domain::{
-    DeliveredContent, GameState, OverlayState, ProtectionInfo, TransferJob, TransferState, TreeHash,
+    DeliveredContent, GameState, InstallOrigin, OverlayState, ProtectionInfo, TransferJob,
+    TransferState, TreeHash,
 };
 
 use crate::games::{game_in, upsert_game_in};
@@ -12,7 +13,8 @@ use crate::transfer_settle::wrong_state;
 use crate::transfers::write_job;
 use crate::{Result, Store, StoreError};
 
-const NEEDS_ACTION: &str = "needs a launch action";
+/// Why an installed game with neither actions nor ROMs is `Staged`.
+pub const NEEDS_ACTION: &str = "needs a launch action";
 
 /// The files now in place.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,6 +44,7 @@ impl Store {
                 .ok_or_else(|| StoreError::not_found("game", game_id))?;
 
             game.install_dir = Some(install.install_dir.clone());
+            game.install_origin = InstallOrigin::Transfer;
             game.install_size_bytes = Some(install.install_size_bytes);
             game.tree_hash = Some(install.tree_hash.to_string());
             game.metadata.protection = game.metadata.protection.merge(&install.protection);

@@ -3,6 +3,7 @@
 
 mod codec;
 mod db;
+mod editing;
 mod error;
 mod extension_trust;
 mod extensions;
@@ -24,6 +25,6 @@ mod test_support;
 pub use db::Store;
 pub use error::{Result, StoreError};
 pub use lock::EngineLock;
-pub use transfer_commit::InstallCommit;
+pub use transfer_commit::{InstallCommit, NEEDS_ACTION};
 pub use transfer_queue::Enqueued;
 pub use transfer_settle::{GameSettle, TransferProgressUpdate};

@@ -9,6 +9,16 @@ use crate::{
     RomEntry, SavePathRule,
 };
 
+/// How the files of an install got there.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum InstallOrigin {
+    /// A transfer delivered them.
+    #[default]
+    Transfer,
+    /// They were already on disk and the user added them; a transfer never writes over them.
+    Adopted,
+}
+
 /// The one shape every client binds to, whatever the game's sources.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +34,8 @@ pub struct GameEntity {
     pub state_detail: Option<String>,
     #[serde(default)]
     pub install_dir: Option<PathBuf>,
+    #[serde(default)]
+    pub install_origin: InstallOrigin,
     #[serde(default)]
     pub install_size_bytes: Option<u64>,
     /// `tree:blake3:{hex}` of the base install, when hashed.
@@ -63,6 +75,7 @@ impl GameEntity {
             state: GameState::default(),
             state_detail: None,
             install_dir: None,
+            install_origin: InstallOrigin::default(),
             install_size_bytes: None,
             tree_hash: None,
             sources: Vec::new(),

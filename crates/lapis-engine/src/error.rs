@@ -1,12 +1,16 @@
 //! One error type with stable codes, whatever failed underneath.
 
+use std::path::PathBuf;
+
 use lapis_domain::{CoreError, GameState};
 use lapis_extensions::ExtensionError;
+use lapis_fs::FsError;
 use lapis_launch::{LaunchError, LaunchFailure, LaunchNotice};
 use lapis_saves::SavesError;
 use lapis_store::StoreError;
 use lapis_transfers::ManagerError;
 use serde::Serialize;
+use uuid::Uuid;
 
 pub type Result<T, E = EngineError> = std::result::Result<T, E>;
 
@@ -39,6 +43,58 @@ impl EngineError {
     }
 }
 
+/// What a library call refuses.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum LibraryError {
+    #[error("launch action '{name}' can't be used: {reason}")]
+    InvalidAction { name: String, reason: &'static str },
+
+    #[error("save path '{0}' is empty or contains '..'")]
+    InvalidSavePath(String),
+
+    #[error("'{}' can't be a game's folder: {reason}", path.display())]
+    InvalidInstallDir { path: PathBuf, reason: &'static str },
+
+    #[error("artwork {} can't be used: {reason}", path.as_ref().map_or_else(
+        || "entry".to_owned(),
+        |p| format!("file '{}'", p.display()),
+    ))]
+    InvalidSource {
+        path: Option<PathBuf>,
+        reason: &'static str,
+    },
+
+    #[error("the logo position needs percentages above 0 and at most 100")]
+    InvalidLogoPosition,
+
+    #[error("too much artwork: {0}")]
+    TooLarge(String),
+
+    #[error("'{}' is not a supported image or video type", .0.display())]
+    UnsupportedType(PathBuf),
+
+    #[error("game {0} has an unfinished save restore")]
+    RestorePending(Uuid),
+
+    #[error(transparent)]
+    Fs(#[from] FsError),
+}
+
+fn library_code(error: &LibraryError) -> &'static str {
+    match error {
+        LibraryError::InvalidAction { .. } => "library.invalidAction",
+        LibraryError::InvalidSavePath(_) => "library.invalidSavePath",
+        LibraryError::InvalidInstallDir { .. } => "game.invalidInstallDir",
+        LibraryError::InvalidSource { .. } | LibraryError::InvalidLogoPosition => {
+            "media.invalidSource"
+        }
+        LibraryError::TooLarge(_) => "media.tooLarge",
+        LibraryError::UnsupportedType(_) => "media.unsupportedType",
+        LibraryError::RestorePending(_) => "saves.restorePending",
+        LibraryError::Fs(_) => INTERNAL,
+    }
+}
+
 fn domain_code(error: &CoreError) -> &'static str {
     match error {
         CoreError::InvalidStateTransition {
@@ -67,6 +123,9 @@ fn store_code(error: &StoreError) -> &'static str {
         StoreError::InstallElsewhere(_) => "transfer.installElsewhere",
         StoreError::NotResumable(_) => "transfer.notResumable",
         StoreError::TransferActive(_) => "transfer.active",
+        StoreError::GameExists(_) => "game.exists",
+        StoreError::InstallDirTaken(_) => "game.installDirTaken",
+        StoreError::InstallAdopted(_) => "transfer.adoptedInstall",
         StoreError::Sqlite(_)
         | StoreError::Json(_)
         | StoreError::Corrupt { .. }
@@ -116,6 +175,12 @@ fn launch_code(error: &LaunchError) -> &'static str {
         LaunchError::ScriptFailed { .. } => "launch.scriptFailed",
         LaunchError::ScriptTimedOut { .. } => "launch.scriptTimedOut",
         LaunchError::Fs(_) | LaunchError::Join(_) | LaunchError::Interrupted => INTERNAL,
+    }
+}
+
+impl From<LibraryError> for EngineError {
+    fn from(error: LibraryError) -> Self {
+        Self::new(library_code(&error), error)
     }
 }
 

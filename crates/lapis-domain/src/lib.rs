@@ -29,7 +29,7 @@ mod transfer_payload;
 mod transfer_state;
 mod tree;
 
-pub use artwork::{ArtworkImage, ArtworkKind, ArtworkSet};
+pub use artwork::{ArtworkImage, ArtworkKind, ArtworkSet, LogoPin, LogoPosition, StreamKind};
 pub use canonical_id::CanonicalId;
 pub use capabilities::{CapabilityContext, GameCapabilities};
 pub use config_profile::{ConfigFileSwap, ConfigProfile, ConfigTarget, select_profile};
@@ -38,7 +38,7 @@ pub use error::CoreError;
 pub use extension::{ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension};
 pub use extension_capability::{OverlayRules, Permission, ReplaceRule};
 pub use extension_trust::{ExtensionApproval, ExtensionLoadError, TrustedPublisher};
-pub use game::GameEntity;
+pub use game::{GameEntity, InstallOrigin};
 pub use launch::{GameScripts, LaunchAction, ScriptHook};
 pub use metadata::{GameMetadata, MultiplayerMode};
 pub use overlay::{OverlayFileChange, OverlayLayer, OverlaySafety, OverlayState};

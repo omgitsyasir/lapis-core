@@ -1,7 +1,7 @@
 //! Putting a transfer on the queue: the job and its game record change together.
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{GameEntity, GameState, TransferJob, TransferState};
+use lapis_domain::{GameEntity, GameSource, GameState, InstallOrigin, TransferJob, TransferState};
 use rusqlite::{Transaction, params};
 use uuid::Uuid;
 
@@ -38,17 +38,7 @@ impl Store {
             }
             check_destination(tx, &record, &job)?;
 
-            for source in &game.sources {
-                let known = record.sources.iter().any(|s| {
-                    s.kind == source.kind
-                        && s.driver_key == source.driver_key
-                        && s.scope == source.scope
-                        && s.external_key == source.external_key
-                });
-                if !known {
-                    record.sources.push(source.clone());
-                }
-            }
+            add_sources(&mut record, &game.sources);
             job.previous_game_state = resting(record.state);
             record.transition_to(GameState::Queued)?;
             upsert_game_in(tx, &record)?;
@@ -92,6 +82,21 @@ impl Store {
     }
 }
 
+/// Adds the sources the record lacks.
+pub(crate) fn add_sources(record: &mut GameEntity, sources: &[GameSource]) {
+    for source in sources {
+        let known = record.sources.iter().any(|s| {
+            s.kind == source.kind
+                && s.driver_key == source.driver_key
+                && s.scope == source.scope
+                && s.external_key == source.external_key
+        });
+        if !known {
+            record.sources.push(source.clone());
+        }
+    }
+}
+
 pub(crate) fn job_in(tx: &Transaction<'_>, id: Uuid) -> Result<Option<TransferJob>> {
     tx.prepare(&format!("{SELECT} WHERE id = ?1"))?
         .query_and_then([id.to_string()], read_job)?
@@ -104,7 +109,11 @@ fn resting(state: GameState) -> Option<GameState> {
     (!state.is_transferring()).then_some(state)
 }
 
-fn active_job(tx: &Transaction<'_>, game: Uuid, except: Uuid) -> Result<Option<TransferJob>> {
+pub(crate) fn active_job(
+    tx: &Transaction<'_>,
+    game: Uuid,
+    except: Uuid,
+) -> Result<Option<TransferJob>> {
     tx.prepare(&format!(
         "{SELECT} WHERE game_id = ?1 AND id <> ?2 AND {ACTIVE}"
     ))?
@@ -114,8 +123,15 @@ fn active_job(tx: &Transaction<'_>, game: Uuid, except: Uuid) -> Result<Option<T
 }
 
 /// Refuses a destination that overlaps another game or active job, or that would leave the
-/// game's existing files behind.
+/// game's existing files behind, and any transfer over files the user added by hand.
 fn check_destination(tx: &Transaction<'_>, game: &GameEntity, job: &TransferJob) -> Result<()> {
+    let has_files = game.state.has_files() || game.state == GameState::Broken;
+    if has_files
+        && game.install_origin == InstallOrigin::Adopted
+        && let Some(dir) = &game.install_dir
+    {
+        return Err(StoreError::InstallAdopted(dir.clone()));
+    }
     let Some(destination) = &job.destination else {
         return Ok(());
     };
@@ -137,7 +153,6 @@ fn check_destination(tx: &Transaction<'_>, game: &GameEntity, job: &TransferJob)
         return Err(StoreError::DestinationTaken(destination.clone()));
     }
 
-    let has_files = game.state.has_files() || game.state == GameState::Broken;
     match &game.install_dir {
         Some(dir)
             if has_files
@@ -151,7 +166,7 @@ fn check_destination(tx: &Transaction<'_>, game: &GameEntity, job: &TransferJob)
 }
 
 /// The folder's segments, compared without case or separator style.
-fn folder_key(path: &str) -> Vec<String> {
+pub(crate) fn folder_key(path: &str) -> Vec<String> {
     let unified = path.replace('\\', "/");
     let root = if unified.starts_with('/') { "/" } else { "" };
     std::iter::once(root)
@@ -161,7 +176,7 @@ fn folder_key(path: &str) -> Vec<String> {
 }
 
 /// Equal, or one inside the other.
-fn overlaps(a: &[String], b: &[String]) -> bool {
+pub(crate) fn overlaps(a: &[String], b: &[String]) -> bool {
     a.iter().zip(b).all(|(x, y)| x == y)
 }
 

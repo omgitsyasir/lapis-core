@@ -41,6 +41,10 @@ pub enum EngineEvent {
         /// The kept or newly recorded save, when there is one to name.
         save_id: Option<String>,
     },
+    /// A call added or edited this game, so read it again.
+    GameChanged {
+        game_id: Uuid,
+    },
     ExtensionsChanged,
     ConnectivityChanged,
     /// Events were lost, so read again whatever is on screen.

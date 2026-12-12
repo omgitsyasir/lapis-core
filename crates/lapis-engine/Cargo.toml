@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 lapis-domain.workspace = true
 lapis-extensions.workspace = true
+lapis-fs.workspace = true
 lapis-launch.workspace = true
 lapis-saves.workspace = true
 lapis-store.workspace = true

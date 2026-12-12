@@ -36,12 +36,18 @@ transfers and their sidecars, **leaves games running**, and releases the folder.
 
 ## Calls
 
-All are `async` and return `Result<_, EngineError>`, except `subscribe` and `shutdown`. Each
+All are `async` and return `Result<_, EngineError>`, except `subscribe`, `shutdown` and
+`media_root`. Each `async` call
 runs on its own task, so dropping the future does not leave the work half done.
 
 | Method | Returns |
 | :--- | :--- |
 | `games()`, `game(id)` | `Vec<GameEntity>`, `Option<GameEntity>` |
+| `add_local_game(LocalGameDto)` | `GameEntity` |
+| `fill_metadata(id, metadata)`, `set_metadata(id, metadata)` | `GameEntity` |
+| `set_actions(id, actions)`, `set_save_paths(id, rules)` | `GameEntity` |
+| `set_artwork(id, ArtworkRequest)` | `GameEntity` |
+| `media_root()` (not `async`) | `PathBuf` |
 | `set_config_profiles(game_id, profiles)` | `()` |
 | `emulator_template(system)`, `set_emulator_template(system, template)` | `Option<EmulatorTemplate>`, `()` |
 | `set_connectivity(state)` | `()` |
@@ -62,9 +68,46 @@ runs on its own task, so dropping the future does not leave the work half done.
 
 The extension calls are described in [extensions.md](extensions.md).
 
+## Adding and editing games
+
+`add_local_game` records a game that is already on disk. `LocalGameDto` takes `title`,
+`install_dir` and optionally `canonical_id` (default: a new `local:` id), `actions`, `roms`,
+`save_paths` and `metadata`. **Nothing in the folder is created or changed.** The folder must
+be absolute, without `..`, a real folder (not a link), and must not be a whole drive, the home
+folder or one holding it, overlap the data folder (`game.invalidInstallDir`) or overlap another
+game or active transfer (`game.installDirTaken`). A record of the same canonical id with no
+install takes the folder over, keeping its details and playtime; its non-empty actions, ROMs,
+save paths and artwork win over the ones passed in. An installed record, or one with an active
+transfer, fails with `game.exists`.
+
+A half-applied transfer (`transfer.halfApplied`) holds on to its folder and record even after it
+has stopped: neither can be added until the transfer is resolved. **Discarding it can delete the
+folder's contents.** The game gets `install_origin: Adopted`, and no transfer will write over it
+(`transfer.adoptedInstall`). Without actions or ROMs it is `Staged`.
+
+- `fill_metadata` fills empty fields; `set_metadata` replaces them. Neither removes known DRM
+  or anti-cheat.
+- `set_actions` needs a name and an executable per action; a relative executable must stay
+  inside the install folder. An `Installed` game left with nothing to run becomes `Staged`, and
+  returns to `Installed` once it has an action.
+- `set_save_paths` refuses `..`, a running game (`game.running`) and a game with an unfinished
+  save restore (`saves.restorePending`).
+
+### Artwork
+
+`set_artwork` replaces a game's whole artwork. Each `ArtworkInput` has a `kind` and at least one
+of `source` (a file to copy), `remote_url` or `stream_url`, plus optional `thumb_source`,
+`thumb_url`, `stream_kind`, `title` and `sort_order`. The engine downloads nothing. Files may be
+png, jpg, jpeg, webp, gif or ico up to 64 MiB, and for `Video` also mp4 or webm up to 2 GiB; at
+most 256 entries. If any entry is refused, nothing changes.
+
+Copies live in `media_root()` (`<data_dir>/media`). `local_path` and `thumb_path` are relative
+to it, with `/`. **Scope your app's file access to that folder.** The engine only creates and
+removes files in its per-game `<game id>` folders.
+
 ## Installing a game
 
-Game records are created by transfers. Something must fetch the files: an extension, or an
+Transfers create records too. Something must fetch the files: an extension, or an
 `AcquisitionProvider` you pass in `EngineConfig::providers`. A built-in keeps its key over an
 extension. This one copies the top-level files of a folder:
 
@@ -182,6 +225,7 @@ in camelCase, so a Tauri host can forward events unchanged.
 | `GameStarted` | `game_id`, `session_id`, `pid` |
 | `GameExited` | `game_id`, `summary` (exit code, seconds, save id, notices, errors) |
 | `GameStateChanged` | `game_id`, `state` (`None`: record gone) |
+| `GameChanged` | `game_id`: a call added or edited it, so read it again |
 | `SaveConflict` | `game_id`, `reason` (`conflictCopy`, `changedOutside`, `diverged`), `save_id` |
 | `ExtensionsChanged`, `ConnectivityChanged` | none: read again |
 | `Resync` | none: the engine missed events, so read everything again |
@@ -197,10 +241,12 @@ change. `notices` is present when a failed launch had noticed something.
 | Prefix | Examples |
 | :--- | :--- |
 | `engine.` | `alreadyRunning`, `shuttingDown` |
-| `game.` | `notFound`, `running`, `notInstalled`, `notRunning`, `stillStarting` |
+| `game.` | `notFound`, `running`, `notInstalled`, `exists`, `invalidInstallDir`, `installDirTaken` |
 | `launch.` | `unknownAction`, `noEmulator`, `runnerRequired`, `scriptFailed` |
-| `transfer.` | `unknownProvider`, `invalidDestination`, `notPausable`, `halfApplied` |
-| `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse` |
+| `transfer.` | `unknownProvider`, `invalidDestination`, `adoptedInstall`, `halfApplied` |
+| `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse`, `restorePending` |
+| `library.` | `invalidAction`, `invalidSavePath` |
+| `media.` | `invalidSource`, `tooLarge`, `unsupportedType` |
 | `extension.` | `notFound`, `notUsable`, `notExecutable`, `invalidPublisherKey` |
 | other | `store.unsupportedSchema`, `internal` |
 
@@ -213,8 +259,7 @@ change. `notices` is present when a failed launch had noticed something.
   script's own timeout. Always call it before your process exits.
 - **Playtime.** A game that exits while the engine is closed is not counted. Its save changes
   are picked up at the next launch or snapshot.
-- **No library editing.** There is no call to add a game without a transfer, or to edit a
-  game's actions, ROMs, scripts or save paths.
+- The ROMs and scripts of an existing game can't be edited.
 - **Not exposed yet:** applying or removing overlays, and uninstalling games.
 - Disabling an extension does not stop an operation it is already running.
 - A failed `set_enabled(id, true)` can change `extensions().errors` without an event.

@@ -7,8 +7,8 @@ use uuid::Uuid;
 use super::*;
 use crate::test_support::{Bed, request};
 use crate::{
-    ConflictReason, EngineEvent, ExitSummary, LapisEngine, LaunchRequestDto, SaveChange,
-    SnapshotResult, TransferRequestDto,
+    ArtworkRequest, ConflictReason, EngineEvent, ExitSummary, LapisEngine, LaunchRequestDto,
+    LocalGameDto, SaveChange, SnapshotResult, TransferRequestDto,
 };
 
 #[test]
@@ -57,6 +57,10 @@ fn events_are_tagged_and_camel_case() {
             "type": "saveConflict", "gameId": id, "reason": "changedOutside", "saveId": null,
         })
     );
+    assert_eq!(
+        shape(EngineEvent::GameChanged { game_id: id }),
+        json!({ "type": "gameChanged", "gameId": id })
+    );
     let exited = shape(EngineEvent::GameExited {
         game_id: id,
         summary: ExitSummary::default(),
@@ -99,6 +103,46 @@ fn requests_and_results_are_camel_case() {
     );
 }
 
+#[test]
+fn library_requests_are_camel_case_and_library_errors_have_codes() {
+    let game: LocalGameDto = serde_json::from_value(json!({
+        "title": "Mine",
+        "installDir": "games/mine",
+        "savePaths": [{ "path": "{InstallDir}/save" }],
+    }))
+    .unwrap();
+    assert_eq!(game.canonical_id, None);
+    assert_eq!(game.save_paths.len(), 1);
+
+    let artwork: ArtworkRequest = serde_json::from_value(json!({
+        "images": [{ "kind": "Video", "streamUrl": "u", "streamKind": "Dash", "sortOrder": 2 }],
+        "logoPosition": { "pin": "BottomLeft", "widthPct": 50.0, "heightPct": 20.0 },
+    }))
+    .unwrap();
+    assert_eq!(artwork.images[0].sort_order, 2);
+    assert_eq!(
+        to_value(&artwork).unwrap()["images"][0]["thumbSource"],
+        json!(null)
+    );
+
+    let codes = [
+        (StoreError::GameExists(Uuid::nil()), "game.exists"),
+        (
+            StoreError::InstallDirTaken("x".into()),
+            "game.installDirTaken",
+        ),
+        (
+            StoreError::InstallAdopted("x".into()),
+            "transfer.adoptedInstall",
+        ),
+    ];
+    for (error, code) in codes {
+        assert_eq!(EngineError::from(error).code, code);
+    }
+    let pending = LibraryError::RestorePending(Uuid::nil());
+    assert_eq!(EngineError::from(pending).code, "saves.restorePending");
+}
+
 #[tokio::test]
 async fn reports_and_the_registry_serialize() {
     let bed = Bed::new();
@@ -118,7 +162,7 @@ fn send<T: Send>(_: T) {}
 
 /// Never run: it only has to compile.
 #[allow(dead_code)]
-fn futures_are_send(engine: &LapisEngine, transfer: TransferRequestDto) {
+fn futures_are_send(engine: &LapisEngine, transfer: TransferRequestDto, local: LocalGameDto) {
     let id = Uuid::nil();
     send(LapisEngine::open(crate::EngineConfig::new("x")));
     send(engine.shutdown());
@@ -127,6 +171,12 @@ fn futures_are_send(engine: &LapisEngine, transfer: TransferRequestDto) {
     send(engine.emulator_template("x"));
     send(engine.set_emulator_template("x", Default::default()));
     send(engine.enqueue(transfer));
+    send(engine.add_local_game(local));
+    send(engine.fill_metadata(id, Default::default()));
+    send(engine.set_metadata(id, Default::default()));
+    send(engine.set_actions(id, Vec::new()));
+    send(engine.set_save_paths(id, Vec::new()));
+    send(engine.set_artwork(id, Default::default()));
     send(engine.set_config_profiles(id, Vec::new()));
     send(engine.set_connectivity(Default::default()));
     send(engine.pause(id));

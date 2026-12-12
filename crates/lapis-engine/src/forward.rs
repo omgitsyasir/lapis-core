@@ -8,7 +8,7 @@ use lapis_domain::{GameState, TransferState};
 use lapis_launch::LaunchEvent;
 use lapis_store::{Store, StoreError};
 use lapis_transfers::TransferEvent;
-use tokio::sync::{broadcast, oneshot};
+use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
@@ -27,6 +27,7 @@ impl Forwarder {
         events: broadcast::Sender<EngineEvent>,
         transfers: broadcast::Receiver<TransferEvent>,
         launches: broadcast::Receiver<LaunchEvent>,
+        edits: mpsc::UnboundedReceiver<Uuid>,
     ) -> Self {
         let mut tracker = Tracker {
             store,
@@ -37,7 +38,7 @@ impl Forwarder {
         tracker.reread().await;
 
         let (stop, stopped) = oneshot::channel();
-        let task = tokio::spawn(tracker.forward(transfers, launches, stopped));
+        let task = tokio::spawn(tracker.forward(transfers, launches, edits, stopped));
         Self { stop, task }
     }
 
@@ -63,6 +64,7 @@ impl Tracker {
         mut self,
         mut transfers: broadcast::Receiver<TransferEvent>,
         mut launches: broadcast::Receiver<LaunchEvent>,
+        mut edits: mpsc::UnboundedReceiver<Uuid>,
         mut stopped: oneshot::Receiver<()>,
     ) {
         use broadcast::error::{RecvError, TryRecvError};
@@ -79,6 +81,7 @@ impl Tracker {
                     Err(RecvError::Lagged(_)) => self.resync().await,
                     Err(RecvError::Closed) => break,
                 },
+                Some(game_id) = edits.recv() => self.edited(game_id).await,
                 _ = &mut stopped => break,
             }
         }
@@ -96,6 +99,15 @@ impl Tracker {
                 Err(_) => break,
             }
         }
+        while let Ok(game_id) = edits.try_recv() {
+            self.edited(game_id).await;
+        }
+    }
+
+    /// A call added or edited the game: report any move first, then the change.
+    async fn edited(&mut self, game_id: Uuid) {
+        self.check_unless_running(game_id).await;
+        self.publish(EngineEvent::GameChanged { game_id });
     }
 
     /// Events were lost, so what was last seen may be out of date.
@@ -143,14 +155,14 @@ impl Tracker {
                 if let Some(game) = game
                     && before.map(|(state, _)| state) != Some(state)
                 {
-                    self.check_after_transfer(game).await;
+                    self.check_unless_running(game).await;
                 }
             }
             TransferEvent::Removed(id) => {
                 let game = self.jobs.remove(&id).and_then(|(_, game)| game);
                 self.publish(EngineEvent::TransferRemoved { id });
                 if let Some(game) = game {
-                    self.check_after_transfer(game).await;
+                    self.check_unless_running(game).await;
                 }
             }
         }
@@ -178,8 +190,8 @@ impl Tracker {
         }
     }
 
-    /// A transfer never moves a game that is running; its exit reads it again.
-    async fn check_after_transfer(&mut self, game_id: Uuid) {
+    /// Neither a transfer nor an edit moves a game that is running; its exit reads it again.
+    async fn check_unless_running(&mut self, game_id: Uuid) {
         if self.games.get(&game_id) != Some(&GameState::Running) {
             self.check(game_id).await;
         }

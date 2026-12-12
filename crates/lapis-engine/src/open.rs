@@ -1,6 +1,7 @@
 //! Opening, in the order that keeps a second engine and an unrecovered run out.
 
 use std::fs;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::Utc;
@@ -10,7 +11,7 @@ use lapis_launch::{GameLauncher, LauncherConfig};
 use lapis_saves::HostEnv;
 use lapis_store::{EngineLock, Store, StoreError};
 use lapis_transfers::{LayeredProviders, StaticProviders, TransferManager};
-use tokio::sync::{broadcast, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 use uuid::Uuid;
 
 use crate::forward::Forwarder;
@@ -28,6 +29,9 @@ pub(crate) struct Parts {
     pub transfers: TransferManager,
     pub launcher: GameLauncher,
     pub connectivity: watch::Sender<ConnectivityState>,
+    pub data_dir: PathBuf,
+    pub host: HostEnv,
+    pub edits: mpsc::UnboundedSender<Uuid>,
     pub forwarder: Forwarder,
     pub lock: EngineLock,
 }
@@ -113,7 +117,7 @@ pub(crate) async fn open(
         TransferManager::open(Arc::clone(&store), providers, config.transfer, &lock).await?;
     let launcher_config = LauncherConfig {
         device_id: device_id.clone(),
-        host,
+        host: host.clone(),
         hook_timeout: config.hook_timeout,
         orphan_poll: config.orphan_poll,
     };
@@ -124,11 +128,13 @@ pub(crate) async fn open(
         &lock,
     )
     .await?;
+    let (edits, edited) = mpsc::unbounded_channel();
     let forwarder = Forwarder::start(
         Arc::clone(&store),
         events,
         transfers.subscribe(),
         launcher.subscribe(),
+        edited,
     )
     .await;
 
@@ -144,6 +150,9 @@ pub(crate) async fn open(
         transfers,
         launcher,
         connectivity,
+        data_dir: lock.data_dir().to_path_buf(),
+        host,
+        edits,
         forwarder,
         lock,
     };

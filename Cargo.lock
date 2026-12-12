@@ -491,6 +491,7 @@ dependencies = [
  "ed25519-dalek",
  "lapis-domain",
  "lapis-extensions",
+ "lapis-fs",
  "lapis-launch",
  "lapis-saves",
  "lapis-store",

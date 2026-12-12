@@ -34,6 +34,15 @@ pub enum StoreError {
     #[error("the game is already installed in '{}'", .0.display())]
     InstallElsewhere(PathBuf),
 
+    #[error("game {0} is already in the library")]
+    GameExists(Uuid),
+
+    #[error("the folder '{0}' overlaps another game or transfer")]
+    InstallDirTaken(String),
+
+    #[error("'{}' holds files that were added by hand, which a transfer won't write over", .0.display())]
+    InstallAdopted(PathBuf),
+
     #[error("transfer {0} can't be resumed")]
     NotResumable(Uuid),
 

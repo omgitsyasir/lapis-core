@@ -1,0 +1,166 @@
+//! Editing what a game's record says.
+
+use std::path::Path;
+
+use lapis_domain::{
+    CapabilityContext, GameEntity, GameMetadata, GameState, LaunchAction, SavePathRule,
+};
+use lapis_fs::safe_relative_path;
+use lapis_store::{NEEDS_ACTION, StoreError};
+use uuid::Uuid;
+
+use crate::engine::Inner;
+use crate::error::LibraryError;
+use crate::{LapisEngine, Result};
+
+impl LapisEngine {
+    /// Fills the gaps in the game's metadata. Known DRM and anti-cheat are only added to.
+    pub async fn fill_metadata(&self, id: Uuid, metadata: GameMetadata) -> Result<GameEntity> {
+        self.blocking(move |inner| {
+            inner.edit(id, move |game| {
+                let protection = game.metadata.protection.merge(&metadata.protection);
+                game.metadata.fill_from(&metadata);
+                game.metadata.protection = protection;
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    /// Replaces the game's metadata. Known DRM and anti-cheat are only added to.
+    pub async fn set_metadata(&self, id: Uuid, metadata: GameMetadata) -> Result<GameEntity> {
+        self.blocking(move |inner| {
+            inner.edit(id, move |game| {
+                let protection = game.metadata.protection.merge(&metadata.protection);
+                game.metadata = metadata;
+                game.metadata.protection = protection;
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    /// Replaces the game's launch actions. A game left with nothing to run is `Staged`, and
+    /// becomes `Installed` again once it has an action.
+    pub async fn set_actions(&self, id: Uuid, actions: Vec<LaunchAction>) -> Result<GameEntity> {
+        self.blocking(move |inner| {
+            check_actions(&actions)?;
+            inner.edit(id, move |game| {
+                game.actions = actions;
+                follow_actions(game)
+            })
+        })
+        .await
+    }
+
+    /// Replaces where the game keeps its saves. Refused while it runs or while a restore of
+    /// its saves is unfinished.
+    pub async fn set_save_paths(&self, id: Uuid, rules: Vec<SavePathRule>) -> Result<GameEntity> {
+        self.blocking(move |inner| {
+            check_save_paths(&rules)?;
+            let marker = inner
+                .data_dir
+                .join("save-snapshots")
+                .join(id.to_string())
+                .join("restore.json");
+            let (pending, game) = inner.store.edit_game(id, move |game| {
+                if game.state == GameState::Running {
+                    return Err(StoreError::AlreadyRunning(id));
+                }
+                // New rules would strand the restore, whose targets came from the old ones.
+                let pending = marker.try_exists()?;
+                if !pending {
+                    game.save_paths = rules;
+                }
+                Ok(pending)
+            })?;
+            if pending {
+                return Err(LibraryError::RestorePending(id).into());
+            }
+            inner.changed(id);
+            Ok(inner.viewed(game))
+        })
+        .await
+    }
+}
+
+impl Inner {
+    /// Writes an edit, announces it and returns the game as a client sees it.
+    fn edit(
+        &self,
+        id: Uuid,
+        edit: impl FnOnce(&mut GameEntity) -> lapis_store::Result<()>,
+    ) -> Result<GameEntity> {
+        let ((), game) = self.store.edit_game(id, edit)?;
+        self.changed(id);
+        Ok(self.viewed(game))
+    }
+
+    pub(crate) fn viewed(&self, mut game: GameEntity) -> GameEntity {
+        game.refresh_capabilities(&CapabilityContext {
+            connectivity: self.connectivity.borrow().clone(),
+            ..CapabilityContext::default()
+        });
+        game
+    }
+}
+
+/// Moves a game between `Installed` and `Staged` as it gains or loses something to run.
+fn follow_actions(game: &mut GameEntity) -> lapis_store::Result<()> {
+    let to = match game.state {
+        GameState::Installed if game.actions.is_empty() && game.roms.is_empty() => {
+            GameState::Staged
+        }
+        GameState::Staged
+            if !game.actions.is_empty() && game.state_detail.as_deref() == Some(NEEDS_ACTION) =>
+        {
+            GameState::Installed
+        }
+        _ => return Ok(()),
+    };
+    game.transition_to(to)?;
+    game.state_detail = (to == GameState::Staged).then(|| NEEDS_ACTION.to_owned());
+    Ok(())
+}
+
+pub(crate) fn check_actions(actions: &[LaunchAction]) -> Result<(), LibraryError> {
+    for action in actions {
+        let invalid = |reason| LibraryError::InvalidAction {
+            name: action.name.clone(),
+            reason,
+        };
+        if action.name.trim().is_empty() {
+            return Err(invalid("it has no name"));
+        }
+        if action.executable.trim().is_empty() {
+            return Err(invalid("it has no executable"));
+        }
+        if Path::new(&action.executable).is_absolute() {
+            continue;
+        }
+        let mut relative = action.executable.as_str();
+        while let Some(rest) = relative
+            .strip_prefix("./")
+            .or_else(|| relative.strip_prefix(".\\"))
+        {
+            relative = rest;
+        }
+        safe_relative_path(relative)
+            .map_err(|_| invalid("its executable is not a path inside the install folder"))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn check_save_paths(rules: &[SavePathRule]) -> Result<(), LibraryError> {
+    for rule in rules {
+        let climbs = rule.path.split(['/', '\\']).any(|s| s == "..");
+        if rule.path.trim().is_empty() || climbs {
+            return Err(LibraryError::InvalidSavePath(rule.path.clone()));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "editing_tests.rs"]
+mod tests;
