@@ -1,0 +1,93 @@
+//! What an engine that stopped left behind. A game whose process is still alive keeps its
+//! state, session and swapped config exactly as they are.
+
+use std::path::Path;
+
+use lapis_domain::GameState;
+use lapis_saves::{SavesError, recover_profiles};
+use lapis_store::Store;
+use uuid::Uuid;
+
+use crate::{Result, liveness};
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RecoveryReport {
+    pub still_running: Vec<Uuid>,
+    /// Session ids, closed without being counted.
+    pub abandoned_sessions: Vec<Uuid>,
+    /// Games moved from `Running` back to `Installed`.
+    pub released_games: Vec<Uuid>,
+    pub restored_profiles: Vec<Uuid>,
+    pub failed: Vec<RecoveryFailure>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecoveryFailure {
+    /// `None` when it isn't about one game.
+    pub game_id: Option<Uuid>,
+    pub reason: String,
+}
+
+impl RecoveryReport {
+    fn fail(&mut self, game_id: Option<Uuid>, error: impl ToString) {
+        self.failed.push(RecoveryFailure {
+            game_id,
+            reason: error.to_string(),
+        });
+    }
+}
+
+/// Fails only when the open sessions can't be listed: without them nothing is known to be
+/// safe to touch.
+pub(crate) fn recover(store: &Store, data_dir: &Path) -> Result<RecoveryReport> {
+    let mut report = RecoveryReport::default();
+    let open = store.list_open_sessions()?;
+    let live = &mut report.still_running;
+    for session in &open {
+        let alive = session
+            .pid
+            .is_some_and(|pid| liveness::is_alive(pid, session.process_started));
+        if alive && !live.contains(&session.game_id) {
+            live.push(session.game_id);
+        }
+    }
+    let live = report.still_running.clone();
+
+    for session in open.iter().filter(|s| !live.contains(&s.game_id)) {
+        match store.abandon_session(session.id) {
+            Ok(true) => report.abandoned_sessions.push(session.id),
+            Ok(false) => {}
+            Err(error) => report.fail(Some(session.game_id), error),
+        }
+    }
+    match store.games() {
+        Ok(games) => {
+            let stuck = games
+                .iter()
+                .filter(|g| g.state == GameState::Running && !live.contains(&g.id));
+            for game in stuck {
+                match store.release_running(game.id) {
+                    Ok(true) => report.released_games.push(game.id),
+                    Ok(false) => {}
+                    Err(error) => report.fail(Some(game.id), error),
+                }
+            }
+        }
+        Err(error) => report.fail(None, error),
+    }
+    match recover_profiles(data_dir, &live) {
+        Ok(restored) => report.restored_profiles = restored,
+        Err(SavesError::RecoveryFailed { recovered, failed }) => {
+            report.restored_profiles = recovered;
+            for (game_id, error) in failed {
+                report.fail(Some(game_id), error);
+            }
+        }
+        Err(error) => report.fail(None, error),
+    }
+    Ok(report)
+}
+
+#[cfg(test)]
+#[path = "recovery_tests.rs"]
+mod tests;

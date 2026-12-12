@@ -14,7 +14,7 @@ mod snapshot;
 pub use env::HostEnv;
 pub use error::{Result, SavesError};
 pub use lifecycle::{LaunchChange, PreLaunch, SaveSession};
-pub use profile::{apply_profile, recover_profiles, restore_profile};
+pub use profile::{SkippedSession, apply_profile, recover_profiles, restore_profile};
 pub use resolve::{
     Resolution, ResolveContext, SaveLocation, SkipReason, SkippedRule, resolve_rules,
 };

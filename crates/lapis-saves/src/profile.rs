@@ -8,6 +8,7 @@ use lapis_domain::ConfigProfile;
 use lapis_fs::copy_atomic;
 use uuid::Uuid;
 
+pub use crate::profile_journal::SkippedSession;
 use crate::profile_journal::{
     Journal, Phase, SwapFile, backup_path, load, open_sessions, restore_host, save, session_dir,
     session_games,
@@ -17,19 +18,21 @@ use crate::snapshot::is_plain_relative;
 use crate::{ResolveContext, Result, SavesError};
 
 /// Copies the profile's files over the live ones, keeping the host's to put back. Files the
-/// profile has no copy of yet stay as they are.
+/// profile has no copy of yet stay as they are. Returns the other games' journals that
+/// could not be read, whose files could therefore not be checked for a clash.
 pub fn apply_profile(
     ctx: &ResolveContext,
     data_dir: &Path,
     game_id: Uuid,
     profile: &ConfigProfile,
-) -> Result<()> {
+) -> Result<Vec<SkippedSession>> {
     let session = session_dir(data_dir, game_id);
     if load(&session)?.is_some() {
         return Err(SavesError::SessionActive);
     }
     let mut files = plan(ctx, data_dir, game_id, profile)?;
-    for (other, journal) in open_sessions(data_dir)? {
+    let open = open_sessions(data_dir)?;
+    for (other, journal) in open.journals {
         for theirs in &journal.files {
             if files.iter().any(|f| fold(&f.live) == fold(&theirs.live)) {
                 return Err(SavesError::LiveFileInUse {
@@ -61,7 +64,8 @@ pub fn apply_profile(
         return Err(error.into());
     }
     journal.phase = Phase::Active;
-    save(&session, &journal)
+    save(&session, &journal)?;
+    Ok(open.skipped)
 }
 
 /// Saves the session's edits into the profile and puts the host's files back. Returns
@@ -86,12 +90,12 @@ pub fn restore_profile(data_dir: &Path, game_id: Uuid) -> Result<bool> {
 
 /// Restores every session left behind by a crash and returns their games. One that fails
 /// doesn't stop the others; they are reported together as [`SavesError::RecoveryFailed`].
-/// Call it only when none of those games is running: it takes the live files back from
-/// under them.
-pub fn recover_profiles(data_dir: &Path) -> Result<Vec<Uuid>> {
+/// Games in `keep` are still running: their sessions are left alone and not reported.
+pub fn recover_profiles(data_dir: &Path, keep: &[Uuid]) -> Result<Vec<Uuid>> {
     let mut recovered = Vec::new();
     let mut failed = Vec::new();
-    for game_id in session_games(data_dir)? {
+    let games = session_games(data_dir)?;
+    for game_id in games.into_iter().filter(|id| !keep.contains(id)) {
         match restore_profile(data_dir, game_id) {
             Ok(true) => recovered.push(game_id),
             Ok(false) => {}

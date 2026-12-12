@@ -1,0 +1,26 @@
+//! Launching games. [`GameLauncher`] claims the game, applies the overlay guard, saves and
+//! config profile, runs the hooks, supervises the process and undoes it all afterwards, or
+//! on the next start if the engine stopped first.
+
+mod command;
+mod emulator;
+mod error;
+mod launcher;
+mod liveness;
+mod postexit;
+mod prelaunch;
+mod process;
+mod recovery;
+mod request;
+mod scripts;
+
+#[cfg(test)]
+#[path = "support_tests.rs"]
+mod test_support;
+
+pub use emulator::{EmulatorTemplate, emulator_setting_key};
+pub use error::{LaunchError, LaunchFailure, Result};
+pub use launcher::{GameLauncher, LaunchHandle, LauncherConfig};
+pub use process::{ProcessFuture, ProcessRunner, ProcessSpec, RunningProcess, TokioRunner};
+pub use recovery::{RecoveryFailure, RecoveryReport};
+pub use request::{Compat, ExitSummary, Hook, LaunchNotice, LaunchRequest};

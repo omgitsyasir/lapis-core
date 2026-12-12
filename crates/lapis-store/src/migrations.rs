@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1, V2];
+const MIGRATIONS: &[&str] = &[V1, V2, V3];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -91,6 +91,12 @@ CREATE TABLE settings (
 const V2: &str = "
 CREATE UNIQUE INDEX transfer_jobs_one_active ON transfer_jobs(game_id)
     WHERE game_id IS NOT NULL AND state IN ('Queued', 'Running', 'Paused');
+";
+
+/// The process of a running session, so a restart can tell whether it is still alive.
+const V3: &str = "
+ALTER TABLE play_sessions ADD COLUMN pid INTEGER;
+ALTER TABLE play_sessions ADD COLUMN process_started INTEGER;
 ";
 
 pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {

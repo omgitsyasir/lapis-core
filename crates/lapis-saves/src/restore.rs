@@ -23,6 +23,13 @@ pub struct RestoreReport {
     pub preserved: Option<String>,
 }
 
+/// What finishing an interrupted restore did.
+#[derive(Debug, Default)]
+pub(crate) struct Finished {
+    /// The save id of the changes made since the interruption, kept before overwriting.
+    pub conflict_copy: Option<String>,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Marker {
@@ -63,27 +70,29 @@ impl SaveSession<'_> {
         })
     }
 
-    /// Finishes a restore that was cut off. Returns whether there was one. The saves may
-    /// have changed since, so they are kept and recorded before being overwritten.
-    pub(crate) fn finish_restore(&self, now: DateTime<Utc>) -> Result<bool> {
+    /// Finishes a restore that was cut off, if there is one. The saves may have changed
+    /// since, so they are kept and recorded before being overwritten.
+    pub(crate) fn finish_restore(&self, now: DateTime<Utc>) -> Result<Finished> {
         let path = self.marker();
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Finished::default()),
             Err(e) => return Err(at(&path)(e)),
         };
         let mut marker: Marker = serde_json::from_slice(&bytes).map_err(bad_json(&path))?;
         let (snapshot, targets) = self.plan_restore(&marker.save_id)?;
+        let mut finished = Finished::default();
         if let Some((id, saved_at)) = self.snapshot_now(now)?.saved
             && id != marker.save_id
         {
             let head = self.head()?.map(|h| h.save_id);
             self.record(&id, head, saved_at, now, Some("conflict copy"))?;
-            marker.parent = Some(id);
+            marker.parent = Some(id.clone());
+            finished.conflict_copy = Some(id);
         }
         self.write_restore(&snapshot, &targets)?;
         self.complete(marker, now)?;
-        Ok(true)
+        Ok(finished)
     }
 
     fn marker(&self) -> PathBuf {

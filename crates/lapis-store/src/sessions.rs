@@ -25,6 +25,8 @@ impl Store {
             device_id: device_id.to_owned(),
             started_at,
             ended_at: None,
+            pid: None,
+            process_started: None,
         };
         self.write(|tx| {
             tx.execute(
@@ -70,6 +72,50 @@ impl Store {
             );
             merge_ledger(tx, session.game_id, &total)?;
             Ok(true)
+        })
+    }
+
+    /// Records the process a session is watching.
+    pub fn set_session_process(
+        &self,
+        id: Uuid,
+        pid: u32,
+        process_started: Option<u64>,
+    ) -> Result<()> {
+        let started = process_started
+            .map(|s| to_sql_int("play_sessions.process_started", s))
+            .transpose()?;
+        self.write(|tx| {
+            let changed = tx.execute(
+                "UPDATE play_sessions SET pid = ?2, process_started = ?3 WHERE id = ?1",
+                params![id.to_string(), pid, started],
+            )?;
+            if changed == 0 {
+                return Err(StoreError::not_found("play session", id));
+            }
+            Ok(())
+        })
+    }
+
+    /// Every session still marked as running, oldest first.
+    pub fn list_open_sessions(&self) -> Result<Vec<PlaySession>> {
+        self.read(|tx| {
+            tx.prepare("SELECT * FROM play_sessions WHERE ended_at IS NULL ORDER BY started_at")?
+                .query_and_then([], read_session)?
+                .collect()
+        })
+    }
+
+    /// Closes a session whose end was never seen, without counting it. False if it had
+    /// already ended.
+    pub fn abandon_session(&self, id: Uuid) -> Result<bool> {
+        self.write(|tx| {
+            let changed = tx.execute(
+                "UPDATE play_sessions SET ended_at = started_at
+                 WHERE id = ?1 AND ended_at IS NULL",
+                [id.to_string()],
+            )?;
+            Ok(changed > 0)
         })
     }
 
@@ -172,40 +218,14 @@ fn read_session(row: &Row<'_>) -> Result<PlaySession> {
             &row.get::<_, String>("started_at")?,
         )?,
         ended_at: opt_time_from_text("play_sessions.ended_at", row.get("ended_at")?)?,
+        pid: row.get("pid")?,
+        process_started: row
+            .get::<_, Option<i64>>("process_started")?
+            .map(|s| from_sql_int("play_sessions.process_started", s))
+            .transpose()?,
     })
 }
 
 #[cfg(test)]
-mod tests {
-    use chrono::Duration;
-
-    use super::*;
-    use crate::test_support::{at, game};
-
-    #[test]
-    fn ending_a_session_counts_it_once() {
-        let store = Store::open_in_memory().unwrap();
-        let id = store.upsert_game(&game(70)).unwrap();
-        let session = store.start_session(id, "pc", at(0)).unwrap();
-        let end = at(0) + Duration::seconds(90);
-
-        assert!(store.end_session(session.id, end).unwrap());
-        assert!(!store.end_session(session.id, end).unwrap());
-
-        let ledger = store.game(id).unwrap().unwrap().playtime;
-        assert_eq!((ledger.total_seconds(), ledger.session_count()), (90, 1));
-        assert_eq!(store.sessions(id).unwrap()[0].ended_at, Some(end));
-    }
-
-    #[test]
-    fn sessions_need_a_game_and_go_with_it() {
-        let store = Store::open_in_memory().unwrap();
-        assert!(store.start_session(Uuid::new_v4(), "pc", at(0)).is_err());
-        assert!(store.end_session(Uuid::new_v4(), at(0)).is_err());
-
-        let id = store.upsert_game(&game(70)).unwrap();
-        store.start_session(id, "pc", at(0)).unwrap();
-        store.delete_game(id).unwrap();
-        assert!(store.sessions(id).unwrap().is_empty());
-    }
-}
+#[path = "sessions_tests.rs"]
+mod tests;

@@ -1,0 +1,165 @@
+//! A game's `Running` state, claimed and released atomically, and the launch's other
+//! narrow writes.
+
+use lapis_domain::{CoreError, GameEntity, GameState, OverlayState};
+use uuid::Uuid;
+
+use crate::codec::{enum_to_text, time_to_text};
+use crate::games::game_in;
+use crate::{Result, Store, StoreError};
+
+impl Store {
+    /// Moves an `Installed` game to `Running` and returns it. One write transaction, so only
+    /// one caller ever gets the game.
+    pub fn claim_running(&self, game_id: Uuid) -> Result<GameEntity> {
+        let running = enum_to_text("games.state", &GameState::Running)?;
+
+        self.write(|tx| {
+            let mut game = game_in(tx, "WHERE id = ?1", &game_id.to_string())?
+                .ok_or_else(|| StoreError::not_found("game", game_id))?;
+            match game.state {
+                GameState::Installed => {}
+                // `can_become` allows staying put, which here would be a second launch.
+                GameState::Running => return Err(StoreError::AlreadyRunning(game_id)),
+                from => {
+                    let to = GameState::Running;
+                    return Err(CoreError::InvalidStateTransition { from, to }.into());
+                }
+            }
+            tx.execute(
+                "UPDATE games SET state = ?2, state_detail = NULL, updated_at = ?3 WHERE id = ?1",
+                rusqlite::params![
+                    game_id.to_string(),
+                    running,
+                    time_to_text(chrono::Utc::now())
+                ],
+            )?;
+            game.state = GameState::Running;
+            game.state_detail = None;
+            Ok(game)
+        })
+    }
+
+    /// Moves a `Running` game back to `Installed`. False, changing nothing, in any other
+    /// state: a game found `Broken` stays so.
+    pub fn release_running(&self, game_id: Uuid) -> Result<bool> {
+        let running = enum_to_text("games.state", &GameState::Running)?;
+        let installed = enum_to_text("games.state", &GameState::Installed)?;
+
+        self.write(|tx| {
+            let changed = tx.execute(
+                "UPDATE games SET state = ?3, state_detail = NULL, updated_at = ?4
+                 WHERE id = ?1 AND state = ?2",
+                rusqlite::params![
+                    game_id.to_string(),
+                    running,
+                    installed,
+                    time_to_text(chrono::Utc::now())
+                ],
+            )?;
+            Ok(changed > 0)
+        })
+    }
+
+    /// Records that no overlay is on the game, leaving the rest of the record as stored.
+    pub fn clear_overlay(&self, game_id: Uuid) -> Result<()> {
+        let empty = serde_json::to_string(&OverlayState::default())?;
+
+        self.write(|tx| {
+            let changed = tx.execute(
+                "UPDATE games SET document = json_set(document, '$.overlay', json(?2)),
+                     updated_at = ?3
+                 WHERE id = ?1",
+                rusqlite::params![game_id.to_string(), empty, time_to_text(chrono::Utc::now())],
+            )?;
+            if changed == 0 {
+                return Err(StoreError::not_found("game", game_id));
+            }
+            Ok(())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use lapis_domain::OverlayLayer;
+
+    use super::*;
+    use crate::test_support::game;
+
+    fn stored(store: &Store, state: GameState) -> Uuid {
+        let mut entity = game(70);
+        entity.state = state;
+        store.upsert_game(&entity).unwrap()
+    }
+
+    #[test]
+    fn claiming_running_succeeds_only_from_installed() {
+        for state in GameState::ALL {
+            let store = Store::open_in_memory().unwrap();
+            let id = stored(&store, state);
+            let claimed = store.claim_running(id);
+            match state {
+                GameState::Installed => {
+                    assert_eq!(claimed.unwrap().state, GameState::Running);
+                    assert!(matches!(
+                        store.claim_running(id),
+                        Err(StoreError::AlreadyRunning(game)) if game == id
+                    ));
+                }
+                GameState::Running => {
+                    assert!(matches!(claimed, Err(StoreError::AlreadyRunning(_))));
+                }
+                _ => {
+                    assert!(matches!(claimed, Err(StoreError::Domain(_))), "{state:?}");
+                    assert_eq!(store.game(id).unwrap().unwrap().state, state);
+                }
+            }
+        }
+        let store = Store::open_in_memory().unwrap();
+        assert!(matches!(
+            store.claim_running(Uuid::new_v4()),
+            Err(StoreError::NotFound { .. })
+        ));
+    }
+
+    #[test]
+    fn releasing_leaves_other_states_alone() {
+        let store = Store::open_in_memory().unwrap();
+        let id = stored(&store, GameState::Installed);
+        assert!(!store.release_running(id).unwrap());
+
+        store.claim_running(id).unwrap();
+        assert!(store.release_running(id).unwrap());
+        assert_eq!(store.game(id).unwrap().unwrap().state, GameState::Installed);
+
+        store.claim_running(id).unwrap();
+        store
+            .set_game_state(id, GameState::Broken, Some("gone"))
+            .unwrap();
+        assert!(!store.release_running(id).unwrap());
+        assert_eq!(store.game(id).unwrap().unwrap().state, GameState::Broken);
+    }
+
+    #[test]
+    fn clearing_the_overlay_keeps_the_rest_of_the_record() {
+        let store = Store::open_in_memory().unwrap();
+        let mut entity = game(70);
+        entity.overlay.layers.push(OverlayLayer {
+            provider_key: "lapis-emu-steam".into(),
+            version: None,
+            tree_hash: None,
+            applied_at: Utc::now(),
+            files: Vec::new(),
+        });
+        let id = store.upsert_game(&entity).unwrap();
+
+        store.clear_overlay(id).unwrap();
+
+        let after = store.game(id).unwrap().unwrap();
+        assert!(after.overlay.layers.is_empty());
+        assert_eq!(after.title, entity.title);
+        assert!(store.clear_overlay(Uuid::new_v4()).is_err());
+    }
+}

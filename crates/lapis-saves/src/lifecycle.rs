@@ -31,6 +31,8 @@ pub struct PreLaunch {
     pub change: LaunchChange,
     /// Links among the saves, which are not followed and so not in the snapshot.
     pub skipped_links: Vec<PathBuf>,
+    /// The save id kept while finishing an interrupted restore.
+    pub conflict_copy: Option<String>,
 }
 
 /// The saves as just stored.
@@ -70,7 +72,7 @@ impl<'a> SaveSession<'a> {
     /// Records saves that are new, or were changed while Lapis wasn't watching. Finishes an
     /// interrupted restore first.
     pub fn pre_launch(&self, now: DateTime<Utc>) -> Result<PreLaunch> {
-        self.finish_restore(now)?;
+        let conflict_copy = self.finish_restore(now)?.conflict_copy;
         let State {
             saved,
             skipped_links,
@@ -80,6 +82,7 @@ impl<'a> SaveSession<'a> {
                 fingerprint: None,
                 change: LaunchChange::NoSaves,
                 skipped_links,
+                conflict_copy,
             });
         };
         let change = match self.head()? {
@@ -98,6 +101,7 @@ impl<'a> SaveSession<'a> {
             fingerprint: Some(fingerprint),
             change,
             skipped_links,
+            conflict_copy,
         })
     }
 

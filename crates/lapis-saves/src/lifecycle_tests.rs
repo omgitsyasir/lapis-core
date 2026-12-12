@@ -254,3 +254,22 @@ fn finishing_a_failed_restore_keeps_what_it_overwrites() {
     saves.restore(&kept.save_id, at(4)).unwrap();
     assert_eq!(f.read("game/save/slot"), "newer progress");
 }
+
+#[test]
+fn pre_launch_reports_the_conflict_copy_of_an_interrupted_restore() {
+    let f = fixture();
+    let saves = f.session(&["{InstallDir}/save"]);
+    f.put("game/save/slot", "a");
+    let first = saves.pre_launch(at(1)).unwrap();
+    assert_eq!(first.conflict_copy, None);
+    let a = first.fingerprint.unwrap();
+
+    f.put("game/save/slot", "played since");
+    let marker = format!("snapshots/{}/restore.json", f.game);
+    f.put(&marker, &format!(r#"{{"saveId":"{a}","parent":null}}"#));
+
+    let kept = saves.pre_launch(at(2)).unwrap().conflict_copy.unwrap();
+    assert_ne!(kept, a);
+    assert!(f.history().iter().any(|e| e.save_id == kept));
+    assert_eq!(saves.pre_launch(at(3)).unwrap().conflict_copy, None);
+}

@@ -40,6 +40,9 @@ pub enum StoreError {
     #[error("transfer {0} is active")]
     TransferActive(Uuid),
 
+    #[error("game {0} is already running")]
+    AlreadyRunning(Uuid),
+
     #[error("file error: {0}")]
     Io(#[from] std::io::Error),
 }

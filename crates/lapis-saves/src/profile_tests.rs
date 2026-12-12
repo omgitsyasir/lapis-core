@@ -41,7 +41,7 @@ impl Fixture {
         self.dir.path().join("data")
     }
 
-    fn apply(&self, game: Uuid, files: &[(&str, &str)]) -> Result<()> {
+    fn apply(&self, game: Uuid, files: &[(&str, &str)]) -> Result<Vec<SkippedSession>> {
         let ctx = ResolveContext {
             env: HostEnv::new(Os::Windows, self.dir.path().join("home")),
             runtime: Runtime::Native,
@@ -60,7 +60,7 @@ impl Fixture {
     }
 
     /// `input.ini` doesn't exist on the host.
-    fn swap(&self) -> Result<()> {
+    fn swap(&self) -> Result<Vec<SkippedSession>> {
         let files = [("video.ini", "video.ini"), ("input.ini", "input.ini")];
         self.apply(self.game, &files)
     }
@@ -109,7 +109,7 @@ fn recovery_depends_on_how_far_the_session_got() {
         f.put("game/video.ini", "host video");
         f.set_phase(phase);
 
-        assert_eq!(recover_profiles(&f.data()).unwrap(), [f.game]);
+        assert_eq!(recover_profiles(&f.data(), &[]).unwrap(), [f.game]);
         f.assert_host_restored();
         assert_eq!(f.read(&f.stored("video.ini")).as_deref(), Some("tv video"));
     }
@@ -117,7 +117,7 @@ fn recovery_depends_on_how_far_the_session_got() {
     let f = Fixture::new();
     f.swap().unwrap();
     f.put("game/video.ini", "edited before the crash");
-    assert_eq!(recover_profiles(&f.data()).unwrap(), [f.game]);
+    assert_eq!(recover_profiles(&f.data(), &[]).unwrap(), [f.game]);
     f.assert_host_restored();
     assert_eq!(
         f.read(&f.stored("video.ini")).as_deref(),
@@ -173,11 +173,41 @@ fn recovery_goes_on_past_a_broken_session() {
     fs::write(session_dir(&f.data(), unreadable).join("journal.json"), "{").unwrap();
     fs::remove_file(backup_path(&session_dir(&f.data(), no_backup), 0)).unwrap();
 
-    let Err(SavesError::RecoveryFailed { recovered, failed }) = recover_profiles(&f.data()) else {
+    let Err(SavesError::RecoveryFailed { recovered, failed }) = recover_profiles(&f.data(), &[])
+    else {
         panic!("expected the two broken sessions to be reported");
     };
     assert_eq!(recovered, [f.game]);
     let failed: Vec<Uuid> = failed.iter().map(|(game, _)| *game).collect();
     assert_eq!(failed, [unreadable, no_backup]);
+    f.assert_host_restored();
+}
+
+#[test]
+fn a_corrupt_journal_is_skipped_and_reported() {
+    let f = Fixture::new();
+    let broken = Uuid::from_u128(1);
+    f.apply(broken, &[("a.ini", "a.ini")]).unwrap();
+    fs::write(session_dir(&f.data(), broken).join("journal.json"), "{").unwrap();
+
+    let skipped = f.swap().unwrap();
+    assert_eq!(skipped.len(), 1);
+    assert_eq!(skipped[0].game_id, broken);
+    assert_eq!(f.read("game/video.ini").as_deref(), Some("tv video"));
+    // Its own game still can't be applied over the backups.
+    assert!(matches!(
+        f.apply(broken, &[("b.ini", "b.ini")]),
+        Err(SavesError::Json { .. })
+    ));
+}
+
+#[test]
+fn recovery_leaves_kept_games_alone() {
+    let f = Fixture::new();
+    f.swap().unwrap();
+
+    assert!(recover_profiles(&f.data(), &[f.game]).unwrap().is_empty());
+    assert_eq!(f.read("game/video.ini").as_deref(), Some("tv video"));
+    assert_eq!(recover_profiles(&f.data(), &[]).unwrap(), [f.game]);
     f.assert_host_restored();
 }

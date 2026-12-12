@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{Os, Runtime};
@@ -15,6 +17,8 @@ pub struct LaunchAction {
     /// Host OSes it applies to; empty for all.
     pub os: Vec<Os>,
     pub runtime: Runtime,
+    /// Added to the environment the game inherits.
+    pub env: BTreeMap<String, String>,
 }
 
 impl LaunchAction {
@@ -54,4 +58,20 @@ pub struct GameScripts {
     pub pre_launch: Option<ScriptHook>,
     pub post_launch: Option<ScriptHook>,
     pub post_exit: Option<ScriptHook>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn launch_action_env_is_optional_and_round_trips() {
+        let old: LaunchAction = serde_json::from_str(r#"{"name":"Play"}"#).unwrap();
+        assert!(old.env.is_empty());
+
+        let mut action = LaunchAction::primary("Play", "game.exe");
+        action.env.insert("DXVK_HUD".into(), "fps".into());
+        let json = serde_json::to_string(&action).unwrap();
+        assert_eq!(serde_json::from_str::<LaunchAction>(&json).unwrap(), action);
+    }
 }

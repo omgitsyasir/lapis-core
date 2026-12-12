@@ -8,6 +8,7 @@ mod extensions;
 mod games;
 mod lock;
 mod migrations;
+mod running;
 mod saves;
 mod sessions;
 mod settings;

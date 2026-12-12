@@ -68,12 +68,31 @@ pub(crate) fn save(session: &Path, journal: &Journal) -> Result<()> {
     Ok(write_atomic(&path, &json)?)
 }
 
-/// Every game that has a journal.
-pub(crate) fn open_sessions(data_dir: &Path) -> Result<Vec<(Uuid, Journal)>> {
-    let mut open = Vec::new();
-    for id in session_games(data_dir)? {
-        if let Some(journal) = load(&session_dir(data_dir, id))? {
-            open.push((id, journal));
+/// A config session whose journal can't be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedSession {
+    pub game_id: Uuid,
+    pub reason: String,
+}
+
+/// The journals that could be read, and the games whose journal doesn't parse.
+#[derive(Debug, Default)]
+pub(crate) struct OpenSessions {
+    pub journals: Vec<(Uuid, Journal)>,
+    pub skipped: Vec<SkippedSession>,
+}
+
+pub(crate) fn open_sessions(data_dir: &Path) -> Result<OpenSessions> {
+    let mut open = OpenSessions::default();
+    for game_id in session_games(data_dir)? {
+        match load(&session_dir(data_dir, game_id)) {
+            Ok(Some(journal)) => open.journals.push((game_id, journal)),
+            Ok(None) => {}
+            Err(error @ SavesError::Json { .. }) => open.skipped.push(SkippedSession {
+                game_id,
+                reason: error.to_string(),
+            }),
+            Err(error) => return Err(error),
         }
     }
     Ok(open)

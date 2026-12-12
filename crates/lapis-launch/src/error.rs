@@ -1,0 +1,70 @@
+use std::io;
+use std::path::PathBuf;
+
+use lapis_fs::FsError;
+use lapis_saves::SavesError;
+use lapis_store::StoreError;
+use uuid::Uuid;
+
+use crate::{Hook, LaunchNotice};
+
+pub type Result<T, E = LaunchError> = std::result::Result<T, E>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum LaunchError {
+    #[error(transparent)]
+    Store(#[from] StoreError),
+
+    #[error(transparent)]
+    Saves(#[from] SavesError),
+
+    #[error(transparent)]
+    Fs(#[from] FsError),
+
+    #[error("could not start the process: {0}")]
+    Io(#[from] io::Error),
+
+    #[error("background work failed: {0}")]
+    Join(#[from] tokio::task::JoinError),
+
+    #[error("the launch task stopped before the game started")]
+    Interrupted,
+
+    #[error("game {0} is already running")]
+    AlreadyRunning(Uuid),
+
+    #[error("game {0} is not installed and ready")]
+    NotInstalled(Uuid),
+
+    #[error("the game has no action '{0}' for this device")]
+    UnknownAction(String),
+
+    #[error("the game has no ROM '{0}'")]
+    UnknownRom(String),
+
+    #[error("the game has nothing to run")]
+    NothingToRun,
+
+    #[error("no emulator is set up for '{0}'")]
+    NoEmulator(String),
+
+    #[error("a Windows game needs Wine or Proton here")]
+    RunnerRequired,
+
+    #[error("invalid path '{}': {reason}", path.display())]
+    InvalidPath { path: PathBuf, reason: String },
+
+    #[error("the {hook} script failed: {reason}")]
+    ScriptFailed { hook: Hook, reason: String },
+
+    #[error("the {hook} script ran longer than {seconds} s")]
+    ScriptTimedOut { hook: Hook, seconds: u64 },
+}
+
+/// Why a launch didn't happen, with what had been noticed up to then.
+#[derive(Debug, thiserror::Error)]
+#[error("{error}")]
+pub struct LaunchFailure {
+    pub error: LaunchError,
+    pub notices: Vec<LaunchNotice>,
+}
