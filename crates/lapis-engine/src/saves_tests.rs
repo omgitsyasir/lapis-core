@@ -1,5 +1,83 @@
+use lapis_domain::{SavePathRule, StoreIdentity};
+
 use crate::test_support::{Bed, request, until};
 use crate::{ConflictReason, EngineEvent, SaveChange};
+
+fn account(platform: &str, user: &str, account: Option<&str>) -> StoreIdentity {
+    StoreIdentity {
+        platform: platform.to_owned(),
+        user_id: user.to_owned(),
+        account_id: account.map(str::to_owned),
+        display_name: None,
+    }
+}
+
+#[tokio::test]
+async fn a_save_is_labelled_and_the_change_announced() {
+    let bed = Bed::new();
+    let id = bed.game(70);
+    let (engine, _) = bed.open().await;
+    let taken = engine.snapshot_saves(request(id)).await.unwrap();
+    let save_id = taken.fingerprint.unwrap();
+    let mut events = engine.subscribe();
+    let label = |text: &str| Some(text.to_owned());
+
+    let named = label("  Before the boss ");
+    engine.set_save_label(id, &save_id, named).await.unwrap();
+    until(&mut events, |e| {
+        *e == EngineEvent::GameChanged { game_id: id }
+    })
+    .await;
+    let history = engine.save_history(id, 1).await.unwrap();
+    assert_eq!(history[0].label, label("Before the boss"));
+    assert_eq!(history[0].size_bytes, Some(6));
+
+    let long = label(&"é".repeat(201));
+    let refused = engine.set_save_label(id, &save_id, long).await;
+    assert_eq!(refused.unwrap_err().code, "saves.invalidLabel");
+    let longest = label(&"é".repeat(200));
+    engine.set_save_label(id, &save_id, longest).await.unwrap();
+    let cleared = label("  ");
+    engine.set_save_label(id, &save_id, cleared).await.unwrap();
+    assert_eq!(engine.save_history(id, 1).await.unwrap()[0].label, None);
+
+    let missing = engine.set_save_label(id, "saves:blake3:00", None).await;
+    assert_eq!(missing.unwrap_err().code, "saves.snapshotMissing");
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_store_identity_decides_where_the_saves_are() {
+    let bed = Bed::new();
+    let id = bed.seed(70, |game| {
+        game.save_paths = vec![SavePathRule::file("{InstallDir}/{StoreUserId}", vec![])];
+    });
+    bed.put("games/70/7/slot", "seven");
+    let (engine, _) = bed.open().await;
+
+    for bad in ["..", ".", "a/b", "a\\b", "C:", "~", "%X%", ""] {
+        let refused = engine.set_store_identity(account("steam", bad, None)).await;
+        assert_eq!(refused.unwrap_err().code, "saves.invalidIdentity", "{bad}");
+        let second = account("steam", "7", Some(bad));
+        let refused = engine.set_store_identity(second).await;
+        assert_eq!(refused.unwrap_err().code, "saves.invalidIdentity", "{bad}");
+    }
+    let refused = engine
+        .set_store_identity(account("st eam", "7", None))
+        .await;
+    assert_eq!(refused.unwrap_err().code, "saves.invalidIdentity");
+
+    let none = engine.snapshot_saves(request(id)).await.unwrap();
+    assert_eq!(none.change, SaveChange::NoSaves);
+    let known = account("Steam", "7", None);
+    engine.set_store_identity(known).await.unwrap();
+    let taken = engine.snapshot_saves(request(id)).await.unwrap();
+    assert_eq!(taken.change, SaveChange::FirstSeen);
+    engine.clear_store_identity("STEAM").await.unwrap();
+    let none = engine.snapshot_saves(request(id)).await.unwrap();
+    assert_eq!(none.change, SaveChange::NoSaves);
+    engine.shutdown().await;
+}
 
 #[tokio::test]
 async fn saves_are_snapshotted_listed_and_restored_with_their_conflicts() {

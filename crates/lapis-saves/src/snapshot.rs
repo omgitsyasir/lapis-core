@@ -63,7 +63,7 @@ pub fn capture(locations: &[SaveLocation]) -> Result<Captured> {
     let mut found = Vec::new();
     let mut captured = Captured::default();
     for location in locations {
-        for (relative, path) in walk(&location.path, &mut captured.skipped_links)? {
+        for (relative, path) in walk(location, &mut captured.skipped_links)? {
             let (size, blake3) = hash_file(&path)?;
             let modified = fs::metadata(&path).and_then(|m| m.modified());
             captured.newest = captured.newest.max(modified.ok().map(DateTime::from));
@@ -81,35 +81,50 @@ pub fn capture(locations: &[SaveLocation]) -> Result<Captured> {
     Ok(captured)
 }
 
-/// The files at or under `base`, with their `/`-separated path below it.
-pub(crate) fn walk(base: &Path, links: &mut Vec<PathBuf>) -> Result<Vec<(String, PathBuf)>> {
+/// The location's save files, with their `/`-separated path below it. What its filter leaves
+/// out never fails the walk, and subfolders it can't reach into are not opened.
+pub(crate) fn walk(
+    location: &SaveLocation,
+    links: &mut Vec<PathBuf>,
+) -> Result<Vec<(String, PathBuf)>> {
+    let (filter, ignore_case) = (&location.filter, location.ignore_case);
+    let selects = |relative: &str, name: &str| filter.selects(relative, name, ignore_case);
     let mut files = Vec::new();
-    let mut pending = vec![(base.to_path_buf(), String::new())];
-    while let Some((path, relative)) = pending.pop() {
+    // The last member is false below a name that isn't UTF-8.
+    let mut pending = vec![(location.path.clone(), String::new(), true)];
+    while let Some((path, relative, utf8)) = pending.pop() {
         let metadata = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata,
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             Err(e) => return Err(at(&path)(e)),
         };
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let descends = relative.is_empty() || filter.descends();
         if metadata.file_type().is_symlink() {
-            links.push(path);
+            if selects(&relative, &name) || (descends && path.is_dir()) {
+                links.push(path);
+            }
         } else if metadata.is_file() {
-            files.push((relative, path));
-        } else if metadata.is_dir() {
+            if selects(&relative, &name) {
+                if !utf8 {
+                    return Err(SavesError::NonUtf8Name(path));
+                }
+                files.push((relative, path));
+            }
+        } else if metadata.is_dir() && descends {
             for entry in fs::read_dir(&path).map_err(at(&path))? {
                 let entry = entry.map_err(at(&path))?;
-                let Ok(name) = entry.file_name().into_string() else {
-                    return Err(SavesError::NonUtf8Name(entry.path()));
-                };
+                let raw = entry.file_name();
+                let name = raw.to_string_lossy();
                 // Lapis's own backups and half-written files are not saves.
                 if name == ".lapis-vanilla" || name.ends_with(".lapis-tmp") {
                     continue;
                 }
                 let below = match relative.as_str() {
-                    "" => name,
+                    "" => name.into_owned(),
                     parent => format!("{parent}/{name}"),
                 };
-                pending.push((entry.path(), below));
+                pending.push((entry.path(), below, utf8 && raw.to_str().is_some()));
             }
         }
     }

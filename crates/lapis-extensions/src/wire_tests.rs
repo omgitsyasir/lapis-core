@@ -178,6 +178,40 @@ fn content_of(content: &str) -> lapis_domain::DeliveredContent {
 }
 
 #[test]
+fn bad_optional_members_do_not_lose_the_delivery() {
+    let content = content_of(
+        r#"{"version":{"buildId":9},"actions":[
+            {"name":"A","executable":"a.exe","kind":"launcher","arch":"riscv",
+             "requiresDlc":"nope"},
+            {"name":"B","kind":{"tool":null},"arch":7,"requiresDlc":7},
+            {"name":"C","kind":null,"arch":null,"requiresDlc":null}]}"#,
+    );
+    assert_eq!(content.version, None);
+    let kinds: Vec<_> = content.actions.iter().map(|a| a.kind).collect();
+    let other = lapis_domain::ActionKind::Other;
+    assert_eq!(kinds, [other, other, lapis_domain::ActionKind::Game]);
+    assert_eq!(content.actions[0].executable, "a.exe");
+    let cleared = |a: &lapis_domain::LaunchAction| a.arch.is_none() && a.requires_dlc.is_none();
+    assert!(content.actions.iter().all(cleared));
+    for version in ["\"1.0\"", "[]", "null"] {
+        let content = content_of(&format!(r#"{{"version":{version}}}"#));
+        assert_eq!(content.version, None, "{version}");
+    }
+
+    // A save path is read strictly: dropping a bad member could widen it.
+    for member in [
+        r#""include":"*.sav""#,
+        r#""recursive":"yes""#,
+        r#""store":7"#,
+    ] {
+        let line = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"result":{{"content":{{"savePaths":[{{{member}}}]}}}}}}"#
+        );
+        assert!(parse(line.as_bytes()).is_err(), "{member}");
+    }
+}
+
+#[test]
 fn a_version_and_the_newer_action_members_are_optional() {
     let old = content_of(r#"{"actions":[{"name":"Play","executable":"a.exe"}]}"#);
     assert_eq!(old.version, None);

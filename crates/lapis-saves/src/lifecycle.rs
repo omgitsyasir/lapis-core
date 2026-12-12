@@ -11,10 +11,12 @@ use lapis_domain::SaveLineageEntry;
 use lapis_store::Store;
 use uuid::Uuid;
 
-use crate::{Result, SaveLocation, SnapshotStore, capture};
+use crate::{Result, SaveLocation, Snapshot, SnapshotStore, capture};
 
 /// Who holds the states recorded here.
 const PROVIDER: &str = "local";
+/// The note on a state set aside because a restore was about to replace it.
+pub(crate) const CONFLICT_COPY: &str = "conflict copy";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LaunchChange {
@@ -142,6 +144,7 @@ impl<'a> SaveSession<'a> {
         now: DateTime<Utc>,
         note: Option<&str>,
     ) -> Result<()> {
+        let size = |s: Snapshot| s.files.iter().fold(0, |t, f| f.size.saturating_add(t));
         self.store.append_save(&SaveLineageEntry {
             game_id: self.game_id,
             provider: PROVIDER.to_owned(),
@@ -151,6 +154,9 @@ impl<'a> SaveSession<'a> {
             saved_at,
             recorded_at: now,
             note: note.map(str::to_owned),
+            label: None,
+            size_bytes: self.snapshots.load(save_id).ok().map(size),
+            conflict: note == Some(CONFLICT_COPY),
         })?;
         Ok(())
     }

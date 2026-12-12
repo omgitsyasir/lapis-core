@@ -1,5 +1,7 @@
 use std::fs;
 
+use lapis_domain::StoreIdentity;
+
 use super::*;
 
 fn windows(install: &Path) -> ResolveContext {
@@ -8,6 +10,7 @@ fn windows(install: &Path) -> ResolveContext {
         runtime: Runtime::Native,
         install_dir: install.to_path_buf(),
         prefix: None,
+        users: StoreUsers::default(),
     }
 }
 
@@ -201,4 +204,100 @@ fn the_documents_folder_is_broad() {
     moved.env = moved.env.with_var("DOCUMENTS", "D:/OneDrive/Docs");
     let found = resolve_rules(&moved, &rules(&["%USERPROFILE%/Documents", "%DOCUMENTS%"])).unwrap();
     assert!(found.locations.iter().all(|l| l.broad), "{found:?}");
+}
+
+#[test]
+fn locallow_is_a_known_folder_and_broad_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let both = rules(&["%locallow%/Studio/Game", "%LOCALLOW%"]);
+    let mut ctx = windows(Path::new("C:/games/g"));
+    let found = resolve_rules(&ctx, &both).unwrap();
+    assert_eq!(
+        found.locations[0].path,
+        Path::new("C:/Users/me/AppData/LocalLow/Studio/Game")
+    );
+    let broad: Vec<bool> = found.locations.iter().map(|l| l.broad).collect();
+    assert_eq!(broad, [false, true]);
+
+    fs::create_dir_all(dir.path().join("drive_c")).unwrap();
+    ctx.env = HostEnv::new(Os::Linux, "/home/me");
+    ctx.runtime = Runtime::Wine;
+    ctx.prefix = Some(PrefixTarget::new(dir.path(), "me"));
+    let found = resolve_rules(&ctx, &both[..1]).unwrap();
+    let inside = "drive_c/users/me/AppData/LocalLow/Studio/Game";
+    assert_eq!(found.locations[0].path, dir.path().join(inside));
+    assert!(!found.locations[0].broad);
+}
+
+/// Steam: `user` and the second id `42`. GOG: `99`.
+fn accounts(user: &str) -> StoreUsers {
+    let identity = |platform: &str, user: &str, account: Option<&str>| StoreIdentity {
+        platform: platform.to_owned(),
+        user_id: user.to_owned(),
+        account_id: account.map(str::to_owned),
+        display_name: None,
+    };
+    StoreUsers {
+        default_store: "steam".to_owned(),
+        identities: vec![
+            identity("steam", user, Some("42")),
+            identity("gog", "99", None),
+        ],
+    }
+}
+
+fn reasons(resolution: &Resolution) -> Vec<SkipReason> {
+    resolution.skipped.iter().map(|s| s.reason).collect()
+}
+
+#[test]
+fn tokens_expand_from_the_rules_store() {
+    let install = Path::new("C:/games/g");
+    let mut ctx = windows(install);
+    ctx.users = accounts("7");
+    let mut all = rules(&[
+        "{InstallDir}/s{StoreUserId}x",
+        "{InstallDir}/g/{StoreUserId}",
+    ]);
+    all[1].store = Some("GOG".to_owned());
+    let mut relative = SavePathRule::file("save", vec![]);
+    relative.working_dir = Some("u_{StoreAccountId}".to_owned());
+    all.push(relative);
+
+    let found = resolve_rules(&ctx, &all).unwrap();
+
+    let expected = ["s7x", "g/99", "u_42/save"].map(|p| install.join(p));
+    assert_eq!(paths(&found), expected);
+    assert_eq!(found.locations[0].rule, "{InstallDir}/s{StoreUserId}x");
+    assert_eq!(found.locations[2].rule, "u_{StoreAccountId}/save");
+
+    // GOG has no second id, and nobody is known on the third store.
+    let mut unknown = rules(&["{StoreAccountId}", "{StoreUserId}"]);
+    unknown[0].store = Some("gog".to_owned());
+    unknown[1].store = Some("epic".to_owned());
+    let found = resolve_rules(&ctx, &unknown).unwrap();
+    assert_eq!(reasons(&found), [SkipReason::UnknownStoreUser; 2]);
+}
+
+#[test]
+fn an_id_that_would_move_the_path_is_ignored() {
+    let mut ctx = windows(Path::new("C:/games/g"));
+    for bad in ["..", ".", "a/b", "a\\b", "C:", "~", "%X%", ""] {
+        ctx.users = accounts(bad);
+        let found = resolve_rules(&ctx, &rules(&["{InstallDir}/{StoreUserId}"])).unwrap();
+        assert_eq!(reasons(&found), [SkipReason::UnknownStoreUser], "{bad}");
+    }
+}
+
+#[test]
+fn one_key_for_two_folders_keeps_the_first() {
+    let mut ctx = windows(Path::new("C:/games/g"));
+    ctx.users = accounts("7");
+    let mut both = rules(&["{InstallDir}/{StoreUserId}"; 2]);
+    both[1].store = Some("gog".to_owned());
+
+    let found = resolve_rules(&ctx, &both).unwrap();
+
+    assert_eq!(paths(&found), [PathBuf::from("C:/games/g/7")]);
+    assert_eq!(reasons(&found), [SkipReason::SharedPath]);
 }

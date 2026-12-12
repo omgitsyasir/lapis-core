@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 /// One state of a game's saves and the state it came from. Append-only: conflicts are kept
 /// side by side, never resolved by deleting.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveLineageEntry {
     pub game_id: Uuid,
@@ -19,6 +19,15 @@ pub struct SaveLineageEntry {
     /// When this entry was recorded.
     pub recorded_at: DateTime<Utc>,
     pub note: Option<String>,
+    /// What the player calls it.
+    #[serde(default)]
+    pub label: Option<String>,
+    /// The size of the saved files together; unknown on entries from before it was kept.
+    #[serde(default)]
+    pub size_bytes: Option<u64>,
+    /// The state was set aside because a restore was about to replace it.
+    #[serde(default)]
+    pub conflict: bool,
 }
 
 #[cfg(test)]
@@ -39,6 +48,9 @@ mod tests {
             saved_at: at,
             recorded_at: at,
             note: None,
+            label: Some("Before the boss".into()),
+            size_bytes: Some(3),
+            conflict: true,
         };
         let json = serde_json::to_string(&entry).unwrap();
 

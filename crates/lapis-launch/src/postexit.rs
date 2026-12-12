@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use lapis_domain::{GameEntity, PrefixTarget, Runtime};
-use lapis_saves::{ResolveContext, SaveSession};
+use lapis_saves::{ResolveContext, SaveSession, StoreUsers};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -23,6 +23,10 @@ pub(crate) struct RunRecord {
     pub prefix: Option<PrefixTarget>,
     /// Of the saves before the run.
     pub fingerprint: Option<String>,
+    /// The accounts the saves resolved with, so that a later engine finds the same folders
+    /// even if the setting has changed since.
+    #[serde(default)]
+    pub users: StoreUsers,
 }
 
 pub(crate) fn run_record_key(game_id: Uuid) -> String {

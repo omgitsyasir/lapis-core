@@ -14,6 +14,7 @@ fn interrupted(f: &Fixture, process: Option<(u32, Option<u64>)>) -> Option<Uuid>
         runtime: Runtime::Native,
         install_dir: f.path("game"),
         prefix: None,
+        users: Default::default(),
     };
     let profile = select_profile(&game.config_profiles, "pc", None).unwrap();
     apply_profile(&ctx, &f.path("data"), f.game, profile).unwrap();

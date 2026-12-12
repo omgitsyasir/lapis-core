@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -127,6 +127,14 @@ CREATE TABLE trusted_publishers (
 );
 ";
 
+/// Names, sizes and set-aside copies in the save history.
+const V5: &str = "
+ALTER TABLE save_lineage ADD COLUMN label TEXT;
+ALTER TABLE save_lineage ADD COLUMN size_bytes INTEGER;
+ALTER TABLE save_lineage ADD COLUMN conflict INTEGER NOT NULL DEFAULT 0;
+UPDATE save_lineage SET conflict = 1 WHERE note = 'conflict copy';
+";
+
 pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {
     apply(conn, MIGRATIONS)
 }
@@ -218,7 +226,35 @@ mod tests {
             )
             .unwrap();
         assert_eq!(row, ("a".into(), "[]".into(), "[]".into()));
-        assert_eq!(version(&conn), 4);
+        assert_eq!(version(&conn), 5);
+    }
+
+    #[test]
+    fn upgrading_from_version_4_flags_the_conflict_copies() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..4]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO games VALUES ('g', 'c', 't', 's', NULL, NULL, NULL, NULL, '{}', 't', 't');
+             INSERT INTO save_lineage (game_id, provider, save_id, saved_at, recorded_at, note)
+             VALUES ('g', 'local', 'a', 't', 't', 'conflict copy'),
+                    ('g', 'local', 'b', 't', 't', 'restored'),
+                    ('g', 'local', 'c', 't', 't', NULL);",
+        )
+        .unwrap();
+
+        migrate(&mut conn).unwrap();
+
+        let flags: Vec<(bool, Option<i64>, Option<String>)> = conn
+            .prepare("SELECT conflict, size_bytes, label FROM save_lineage ORDER BY seq")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            flags,
+            [(true, None, None), (false, None, None), (false, None, None)]
+        );
     }
 
     #[test]

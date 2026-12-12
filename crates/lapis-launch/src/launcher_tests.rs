@@ -68,6 +68,7 @@ async fn a_failed_pre_launch_script_restores_the_profile_and_releases_the_game()
         runtime: lapis_domain::Runtime::Native,
         install_dir: f.path("game"),
         prefix: None,
+        users: Default::default(),
     };
     let locations = resolve_rules(&ctx, &f.entity().save_paths)
         .unwrap()

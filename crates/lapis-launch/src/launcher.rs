@@ -233,6 +233,7 @@ async fn spawn(
         runtime: context.runtime,
         prefix: context.prefix.clone(),
         fingerprint: prepared.fingerprint.clone(),
+        users: context.users.clone(),
     };
 
     let recorded = engine

@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::engine::Inner;
 use crate::error::LibraryError;
+use crate::saves::is_platform;
 use crate::{LapisEngine, Result};
 
 impl LapisEngine {
@@ -185,7 +186,8 @@ pub(crate) fn check_actions(actions: &[LaunchAction]) -> Result<(), LibraryError
 pub(crate) fn check_save_paths(rules: &[SavePathRule]) -> Result<(), LibraryError> {
     for rule in rules {
         let climbs = rule.path.split(['/', '\\']).any(|s| s == "..");
-        if rule.path.trim().is_empty() || climbs {
+        let bad_store = !rule.store.as_deref().is_none_or(is_platform);
+        if rule.path.trim().is_empty() || climbs || bad_store || !rule.include_is_valid() {
             return Err(LibraryError::InvalidSavePath(rule.path.clone()));
         }
     }

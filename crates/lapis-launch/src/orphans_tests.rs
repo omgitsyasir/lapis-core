@@ -1,12 +1,12 @@
 use std::time::Duration;
 
 use chrono::{TimeDelta, Utc};
-use lapis_domain::{GameState, Os, Runtime, select_profile};
-use lapis_saves::{HostEnv, ResolveContext, apply_profile};
+use lapis_domain::{GameState, Os, Runtime, SavePathRule, StoreIdentity, select_profile};
+use lapis_saves::{HostEnv, ResolveContext, SnapshotStore, StoreUsers, apply_profile};
 
 use super::*;
 use crate::test_support::Fixture;
-use crate::{ProcessRunner, ProcessSpec, RunningProcess, TokioRunner};
+use crate::{ProcessRunner, ProcessSpec, RunningProcess, TokioRunner, store_identity_key};
 
 /// A real process for the orphaned game to be.
 fn sleeper(f: &Fixture) -> Box<dyn RunningProcess> {
@@ -32,6 +32,7 @@ fn orphaned(f: &Fixture, pid: u32, record: bool) {
         runtime: Runtime::Native,
         install_dir: f.path("game"),
         prefix: None,
+        users: Default::default(),
     };
     let profile = select_profile(&game.config_profiles, "pc", None).unwrap();
     apply_profile(&ctx, &f.path("data"), f.game, profile).unwrap();
@@ -46,6 +47,7 @@ fn orphaned(f: &Fixture, pid: u32, record: bool) {
             runtime: Runtime::Native,
             prefix: None,
             fingerprint: None,
+            users: Default::default(),
         };
         f.store.set_setting(&run_record_key(f.game), &run).unwrap();
     }
@@ -89,6 +91,51 @@ async fn an_orphan_that_ends_is_cleaned_up_after() {
         let left = f.store.setting::<RunRecord>(&run_record_key(f.game));
         assert!(left.unwrap().is_none());
     }
+}
+
+#[tokio::test]
+async fn an_orphan_is_snapshotted_in_the_account_the_run_was_recorded_with() {
+    let f = Fixture::new();
+    f.edit(|g| g.save_paths = vec![SavePathRule::file("{InstallDir}/{StoreUserId}", vec![])]);
+    f.put("game/7/slot", "seven");
+    f.put("game/8/slot", "eight");
+    let account = |id: &str| StoreIdentity {
+        platform: "steam".to_owned(),
+        user_id: id.to_owned(),
+        ..Default::default()
+    };
+    let key = store_identity_key("steam");
+    f.store.set_setting(&key, &account("8")).unwrap();
+    let mut process = sleeper(&f);
+    orphaned(&f, process.id().unwrap(), true);
+    let run_key = run_record_key(f.game);
+    let mut run: RunRecord = f.store.setting(&run_key).unwrap().unwrap();
+    run.users = StoreUsers {
+        default_store: "steam".to_owned(),
+        identities: vec![account("7")],
+    };
+    f.store.set_setting(&run_key, &run).unwrap();
+    let (launcher, _) = f.open_on(Os::Windows).await;
+    let mut events = launcher.subscribe();
+
+    process.kill().await.unwrap();
+    process.wait().await.unwrap();
+
+    let event = tokio::time::timeout(Duration::from_secs(60), events.recv()).await;
+    let Ok(Ok(LaunchEvent::Exited { summary, .. })) = event else {
+        panic!("no exit event: {event:?}");
+    };
+    let snapshots = SnapshotStore::new(&f.path("data/save-snapshots"), f.game);
+    let saved = snapshots.load(&summary.save_id.unwrap()).unwrap();
+    assert_eq!(saved.files[0].blake3, lapis_fs::hash_bytes(b"seven"));
+}
+
+#[test]
+fn a_run_recorded_without_accounts_still_parses() {
+    let record = r#"{"sessionId":"00000000-0000-0000-0000-000000000000",
+        "runtime":"native","prefix":null,"fingerprint":null}"#;
+    let record: RunRecord = serde_json::from_str(record).unwrap();
+    assert_eq!(record.users, StoreUsers::default());
 }
 
 #[tokio::test]

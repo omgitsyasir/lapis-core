@@ -1,6 +1,7 @@
 use chrono::TimeZone;
 
 use super::*;
+use crate::{LaunchAction, Os, SavePathRule};
 
 fn at(second: u32) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, second).unwrap()
@@ -83,4 +84,35 @@ fn resuming_through_the_queue_from_pause_keeps_the_attempt() {
     job.transition_to(TransferState::Running, at(4)).unwrap();
 
     assert_eq!((job.attempt, job.started_at), (1, Some(at(1))));
+}
+
+/// Written by 0.1.0-beta.1: no `version`, and none of the members actions and save paths
+/// gained since.
+#[test]
+fn a_beta_1_job_document_still_parses() {
+    let document = r#"{
+        "id":"6f1c2b9e-6f0a-4d2e-9a57-0d9b8a1f2c3d","kind":"Depot","state":"Interrupted",
+        "canonicalId":"steam:70","gameId":null,"title":"Game","sourceKind":"Depot",
+        "driverKey":"depot","sourceLabel":null,"destination":"C:/games/g","steps":[],
+        "bytesDone":10,"bytesTotal":20,"bytesPerSecond":null,"logTail":[],"error":null,
+        "driverState":null,"expectedTreeHash":null,
+        "delivered":{
+            "actions":[{"name":"Play","executable":"a.exe","arguments":[],"workingDir":null,
+                "isPrimary":true,"os":[],"runtime":"native","env":{}}],
+            "roms":[],
+            "savePaths":[{"path":"%APPDATA%/g","kind":"File","os":["windows"],
+                "workingDir":null,"isRegex":false}]},
+        "pendingCommit":null,"recordCreated":true,"previousGameState":null,"attempt":1,
+        "createdAt":"2026-01-01T00:00:00Z","startedAt":"2026-01-01T00:00:01Z",
+        "endedAt":null,"updatedAt":"2026-01-01T00:00:02Z"}"#;
+
+    let job: TransferJob = serde_json::from_str(document).unwrap();
+    let delivered = job.delivered.unwrap();
+
+    assert_eq!(delivered.version, None);
+    assert_eq!(delivered.actions, [LaunchAction::primary("Play", "a.exe")]);
+    assert_eq!(
+        delivered.save_paths,
+        [SavePathRule::file("%APPDATA%/g", vec![Os::Windows])]
+    );
 }

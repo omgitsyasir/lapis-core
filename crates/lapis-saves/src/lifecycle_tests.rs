@@ -47,6 +47,7 @@ impl Fixture {
             runtime: Runtime::Native,
             install_dir: self.dir.path().join("game"),
             prefix: None,
+            users: Default::default(),
         };
         let rules: Vec<_> = rules
             .iter()
@@ -215,6 +216,7 @@ fn the_same_saves_match_inside_a_proton_prefix() {
         runtime: Runtime::Proton,
         install_dir: f.dir.path().join("game"),
         prefix: Some(PrefixTarget::proton(f.dir.path().join("compat"))),
+        users: Default::default(),
     };
     let rules = [SavePathRule::file("%appdata%\\g\\", vec![Os::Windows])];
     let locations = resolve_rules(&ctx, &rules).unwrap().locations;
@@ -272,4 +274,18 @@ fn pre_launch_reports_the_conflict_copy_of_an_interrupted_restore() {
     assert_ne!(kept, a);
     assert!(f.history().iter().any(|e| e.save_id == kept));
     assert_eq!(saves.pre_launch(at(3)).unwrap().conflict_copy, None);
+}
+
+#[test]
+fn history_records_sizes_and_conflict_copies() {
+    let f = fixture();
+    let saves = f.session(&["{InstallDir}/save"]);
+    f.put("game/save/slot", "old");
+    let old = saves.pre_launch(at(1)).unwrap().fingerprint.unwrap();
+    f.put("game/save/slot", "newer");
+    saves.restore(&old, at(2)).unwrap();
+
+    let history = f.history();
+    let seen: Vec<_> = history.iter().map(|e| (e.size_bytes, e.conflict)).collect();
+    assert_eq!(seen, [(Some(3), false), (Some(5), true), (Some(3), false)]);
 }

@@ -1,12 +1,17 @@
 //! Saves outside a launch.
 
-use lapis_domain::SaveLineageEntry;
+use lapis_domain::{SaveLineageEntry, StoreIdentity, is_store_id};
+use lapis_launch::store_identity_key;
 use uuid::Uuid;
 
+use crate::error::LibraryError;
 use crate::{
     ConflictReason, EngineEvent, LapisEngine, LaunchRequestDto, RestoreResult, Result, SaveChange,
     SnapshotResult,
 };
+
+/// The most characters a save's label may have.
+const MAX_LABEL: usize = 200;
 
 impl LapisEngine {
     /// Records the saves as they are now. `request` says which game and how it would be run,
@@ -59,6 +64,72 @@ impl LapisEngine {
         self.blocking(move |inner| Ok(inner.store.save_history(game_id, limit)?))
             .await
     }
+
+    /// Names a recorded save state; `None` or a blank name takes the name away.
+    pub async fn set_save_label(
+        &self,
+        game_id: Uuid,
+        save_id: &str,
+        label: Option<String>,
+    ) -> Result<()> {
+        let save_id = save_id.to_owned();
+        self.blocking(move |inner| {
+            let label = label.as_deref().map(str::trim).filter(|l| !l.is_empty());
+            if label.is_some_and(|l| l.chars().count() > MAX_LABEL) {
+                return Err(LibraryError::InvalidLabel.into());
+            }
+            inner.store.set_save_label(game_id, &save_id, label)?;
+            inner.changed(game_id);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Records who the player is on a store, which fills `{StoreUserId}` and
+    /// `{StoreAccountId}` in save paths.
+    pub async fn set_store_identity(&self, mut identity: StoreIdentity) -> Result<()> {
+        self.blocking(move |inner| {
+            identity.platform = platform(&identity.platform)?;
+            let invalid = LibraryError::InvalidIdentity;
+            if !is_store_id(&identity.user_id) {
+                return Err(invalid("the user id can't be part of a path").into());
+            }
+            let account = identity.account_id.as_deref();
+            if !account.is_none_or(is_store_id) {
+                return Err(invalid("the account id can't be part of a path").into());
+            }
+            let key = store_identity_key(&identity.platform);
+            Ok(inner.store.set_setting(&key, &identity)?)
+        })
+        .await
+    }
+
+    /// Forgets who the player is on a store.
+    pub async fn clear_store_identity(&self, store: &str) -> Result<()> {
+        let store = store.to_owned();
+        self.blocking(move |inner| {
+            inner
+                .store
+                .remove_setting(&store_identity_key(&platform(&store)?))?;
+            Ok(())
+        })
+        .await
+    }
+}
+
+/// A canonical id namespace, lowercased.
+fn platform(name: &str) -> Result<String, LibraryError> {
+    if !is_platform(name) {
+        return Err(LibraryError::InvalidIdentity(
+            "a platform is letters, digits and '-'",
+        ));
+    }
+    Ok(name.to_ascii_lowercase())
+}
+
+/// `[a-z0-9-]+`, in either case.
+pub(crate) fn is_platform(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 #[cfg(test)]

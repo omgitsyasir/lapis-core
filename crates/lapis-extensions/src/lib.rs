@@ -23,6 +23,7 @@ mod session;
 mod target;
 mod verify;
 mod wire;
+mod wire_lenient;
 
 #[cfg(test)]
 #[path = "support_tests.rs"]

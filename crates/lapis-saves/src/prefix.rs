@@ -42,6 +42,7 @@ pub(crate) fn known_folder(name: &str) -> Option<(bool, &'static [&'static str])
         "USERPROFILE" => (true, &[]),
         "APPDATA" => (true, &["AppData", "Roaming"]),
         "LOCALAPPDATA" => (true, &["AppData", "Local"]),
+        "LOCALLOW" => (true, &["AppData", "LocalLow"]),
         "DOCUMENTS" => (true, &["Documents"]),
         "SAVEDGAMES" => (true, &["Saved Games"]),
         "PROGRAMDATA" => (false, &["ProgramData"]),

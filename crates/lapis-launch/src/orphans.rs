@@ -72,6 +72,7 @@ fn gone(engine: &Engine, game_id: Uuid) -> Result<Option<Ended>> {
                 runtime: record.runtime,
                 install_dir,
                 prefix: record.prefix,
+                users: record.users,
             };
             (context, record.fingerprint)
         });

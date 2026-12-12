@@ -7,8 +7,8 @@ re-checks it against the code as it landed. Planned against `v0.1.0-beta.1` (5e0
 | Plan | Scope (request item) | Needs |
 | :--- | :--- | :--- |
 | **6a** library editing and media (shipped, ebb1aae) | 4, 5 | - |
-| **6b** domain enrichment and launch gating (in `plan.json`) | 5 | 6a |
-| **6c** save rules and save metadata | 5 | - |
+| **6b** domain enrichment and launch gating (shipped, b614afc) | 5 | 6a |
+| **6c** save rules and save metadata (in `plan.json`) | 5 | - |
 | **6d** suspend and resume | 1 | - |
 | **6e** playtime, recovery, diagnostics | 1, 6 | 6d |
 | **6f** overlays on launch | 2 | 6a |
@@ -123,6 +123,12 @@ From the 6b audit:
 - Add a test loading an old transfer-job document; say in `docs/engine-api.md` that a DLC
   header's `kind` must still be present.
 
+Re-checked against 6b (`plan.json` has the detail). Added: `lapis-extensions`. Restore also
+deletes nothing in a location the snapshot has no file for, or a `beta.1` snapshot would empty
+a folder whose rule only resolves now. The restore marker keeps token folders. Save operations
+no longer need an executable either. New `SkipReason`s: `UnknownStoreUser`, `BadPattern`,
+`SharedPath`.
+
 ## 6d: suspend and resume
 
 Crates: new `lapis-proc`, domain, store, launch, engine.
@@ -175,6 +181,13 @@ Crates: store, launch, engine.
    (a linked path can install into a new subfolder of an imported folder); refuse
    `.lapis-staging` folders in `add_local_game`; compare folders without holding the database
    write lock (an unreachable network path stalls other writes).
+7. Left by 6c (`lapis-transfers`): `carry_over.rs` treats a save path holding `{StoreUserId}`
+   or `{StoreAccountId}` literally, so a shipped file the player changed there is set aside in
+   `.lapis-vanilla/replaced` on update instead of kept in place.
+8. From the 6c audit (add `lapis-saves`): after restoring a snapshot that holds files the
+   rules no longer select, the next launch reports `ChangedOutside` (or a second restore
+   `diverged`) though nothing moved. Compare only the head's selected files. Docs pass:
+   `engine-api.md` calls a missing `sizeBytes` absent, but it serializes as `null`.
 
 Acceptance: each estimate bound has a test; a reused PID no longer pins `Running` and is never
 killed; an interval across midnight splits correctly; the log keeps the previous run and stays

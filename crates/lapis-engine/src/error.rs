@@ -52,8 +52,14 @@ pub(crate) enum LibraryError {
     #[error("the DLC list can't be used: {0}")]
     InvalidDlc(&'static str),
 
-    #[error("save path '{0}' is empty or contains '..'")]
+    #[error("save path '{0}' is empty, contains '..' or has a bad include or store")]
     InvalidSavePath(String),
+
+    #[error("the store identity can't be used: {0}")]
+    InvalidIdentity(&'static str),
+
+    #[error("a save label has at most 200 characters")]
+    InvalidLabel,
 
     #[error("'{}' can't be a game's folder: {reason}", path.display())]
     InvalidInstallDir { path: PathBuf, reason: &'static str },
@@ -88,6 +94,8 @@ fn library_code(error: &LibraryError) -> &'static str {
         LibraryError::InvalidAction { .. } => "library.invalidAction",
         LibraryError::InvalidDlc(_) => "library.invalidDlc",
         LibraryError::InvalidSavePath(_) => "library.invalidSavePath",
+        LibraryError::InvalidIdentity(_) => "saves.invalidIdentity",
+        LibraryError::InvalidLabel => "saves.invalidLabel",
         LibraryError::InvalidInstallDir { .. } => "game.invalidInstallDir",
         LibraryError::InvalidSource { .. } | LibraryError::InvalidLogoPosition => {
             "media.invalidSource"
@@ -120,6 +128,7 @@ fn store_code(error: &StoreError) -> &'static str {
         StoreError::NotFound { entity, .. } => match *entity {
             "game" | "game of transfer" => "game.notFound",
             "transfer" => "transfer.notFound",
+            "save" => "saves.snapshotMissing",
             _ => "store.notFound",
         },
         StoreError::UnsupportedSchema { .. } => "store.unsupportedSchema",

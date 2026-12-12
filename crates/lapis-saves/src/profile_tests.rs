@@ -47,6 +47,7 @@ impl Fixture {
             runtime: Runtime::Native,
             install_dir: self.dir.path().join("game"),
             prefix: None,
+            users: Default::default(),
         };
         let mut profile = ConfigProfile::new("tv", ConfigTarget::Default);
         profile.files = files

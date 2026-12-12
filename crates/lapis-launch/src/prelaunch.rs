@@ -11,6 +11,7 @@ use lapis_saves::{
 };
 
 use crate::command::{Command, action_command, rom_command};
+use crate::identity::store_users;
 use crate::launcher::Engine;
 use crate::scripts::run_hook;
 use crate::select::{Choice, choose};
@@ -71,7 +72,12 @@ pub(crate) async fn pre_launch(
     // A swap left over from a crash must not reach the snapshot.
     engine.restore_profile(game_id).await?;
 
+    let record = Arc::clone(game);
+    let users = engine
+        .blocking(move |e| store_users(&e.store, &record))
+        .await?;
     let context = ResolveContext {
+        users,
         env: engine.config.host.clone(),
         runtime: command.runtime,
         install_dir: install_dir.clone(),

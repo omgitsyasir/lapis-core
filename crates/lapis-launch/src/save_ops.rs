@@ -4,16 +4,17 @@
 use std::sync::Arc;
 
 use chrono::Utc;
-use lapis_domain::GameEntity;
+use lapis_domain::{GameEntity, PrefixTarget, Runtime};
 use lapis_saves::{PreLaunch, ResolveContext, RestoreReport, SaveSession, resolve_rules};
 
+use crate::identity::store_users;
 use crate::launcher::{Engine, claim_error};
-use crate::prelaunch::build;
+use crate::select::{Choice, choose_for_saves};
 use crate::{GameLauncher, LaunchError, LaunchRequest, Result};
 
 impl GameLauncher {
     /// Records the saves as they are now. `request` says which game and how it would be
-    /// run, which decides where its saves are.
+    /// run, which decides where its saves are. Nothing has to be able to run.
     pub async fn snapshot_saves(&self, request: LaunchRequest) -> Result<PreLaunch> {
         self.with_saves(request, |session| Ok(session.pre_launch(Utc::now())?))
             .await
@@ -85,12 +86,13 @@ async fn on_saves<T: Send + 'static>(
                 .clone()
                 .filter(|_| game.is_installed_here())
                 .ok_or(LaunchError::NotInstalled(game.id))?;
-            let command = build(e, &game, &request, &install_dir)?;
+            let (runtime, prefix) = runs_as(e, &game, &request)?;
             let context = ResolveContext {
                 env: e.config.host.clone(),
-                runtime: command.runtime,
+                runtime,
                 install_dir,
-                prefix: command.prefix,
+                prefix,
+                users: store_users(&e.store, &game)?,
             };
             let resolution = resolve_rules(&context, &game.save_paths)?;
             let session = SaveSession::new(
@@ -103,6 +105,28 @@ async fn on_saves<T: Send + 'static>(
             work(&session)
         })
         .await
+}
+
+/// The runtime and prefix the request's saves are in. Neither the executable nor an emulator
+/// is needed for that.
+fn runs_as(
+    engine: &Engine,
+    game: &GameEntity,
+    request: &LaunchRequest,
+) -> Result<(Runtime, Option<PrefixTarget>)> {
+    let host = &engine.config.host;
+    let runtime = match choose_for_saves(game, request, host.os, host.arch)? {
+        Choice::Action(action) => action.runtime,
+        Choice::Rom(_) => Runtime::Native,
+    };
+    let prefix = match runtime {
+        Runtime::Native => None,
+        Runtime::Wine | Runtime::Proton => {
+            let compat = request.compat.as_ref().ok_or(LaunchError::RunnerRequired)?;
+            Some(compat.prefix.clone())
+        }
+    };
+    Ok((runtime, prefix))
 }
 
 #[cfg(test)]

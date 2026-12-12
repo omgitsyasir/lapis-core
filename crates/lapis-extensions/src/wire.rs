@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
+use crate::wire_lenient::soften;
+
 pub(crate) const PROTOCOL_VERSION: u32 = 1;
 /// The longest stdout line, without its newline.
 pub(crate) const MAX_STDOUT_LINE: usize = 1024 * 1024;
@@ -141,7 +143,8 @@ pub(crate) fn parse(line: &[u8]) -> Result<Incoming, String> {
         return Err("a response has the wrong id".into());
     }
     match (message.remove("result"), message.remove("error")) {
-        (Some(result), None) => {
+        (Some(mut result), None) => {
+            soften(&mut result);
             let delivered: Delivered = typed("result", result)?;
             Ok(Incoming::Response(Ok(Delivery {
                 expected_tree_hash: delivered.expected_tree_hash,

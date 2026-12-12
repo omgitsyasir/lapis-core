@@ -169,6 +169,15 @@ async fn save_paths_are_not_changed_under_a_run_or_a_restore() {
         assert_eq!(refused.code, "library.invalidSavePath", "{path}");
     }
 
+    let mut climbing = rules.clone();
+    climbing[0].include = vec!["*.sav".into(), "sub/*".into()];
+    let mut store = rules.clone();
+    store[0].store = Some("a b".into());
+    for bad in [climbing, store] {
+        let refused = engine.set_save_paths(id, bad).await.unwrap_err();
+        assert_eq!(refused.code, "library.invalidSavePath");
+    }
+
     engine.launch(request(id)).await.unwrap();
     let refused = engine.set_save_paths(id, rules.clone()).await.unwrap_err();
     assert_eq!(refused.code, "game.running");

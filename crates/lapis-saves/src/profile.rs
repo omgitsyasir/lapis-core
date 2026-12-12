@@ -125,7 +125,7 @@ fn plan(
             reason,
         };
         let live = resolver
-            .location(&swap.live_path, None)
+            .location(&swap.live_path, None, None)
             .map_err(|reason| invalid(&swap.live_path, format!("{reason:?}")))?
             .path;
         if live.is_dir() {

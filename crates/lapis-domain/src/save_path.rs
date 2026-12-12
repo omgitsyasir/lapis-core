@@ -19,9 +19,33 @@ pub struct SavePathRule {
     pub os: Vec<Os>,
     pub working_dir: Option<String>,
     pub is_regex: bool,
+    /// Glob patterns over file names (`*`, `?`) that pick the saves in the folder; empty for
+    /// the whole tree.
+    pub include: Vec<String>,
+    /// Whether `include` also reaches into subfolders.
+    pub recursive: bool,
+    /// The platform whose account fills `{StoreUserId}` and `{StoreAccountId}`; `None` for
+    /// the namespace of the game's canonical id.
+    pub store: Option<String>,
 }
 
+/// The most patterns one rule may include.
+const MAX_PATTERNS: usize = 64;
+const MAX_PATTERN_CHARS: usize = 255;
+
 impl SavePathRule {
+    /// Whether every include pattern names files and nothing else. A rule that fails this is
+    /// not used at all: dropping one pattern could widen it to the whole tree.
+    pub fn include_is_valid(&self) -> bool {
+        let names_files = |p: &String| {
+            !p.is_empty()
+                && !p.contains(['/', '\\'])
+                && !p.contains("{Store")
+                && p.chars().count() <= MAX_PATTERN_CHARS
+        };
+        self.include.len() <= MAX_PATTERNS && self.include.iter().all(names_files)
+    }
+
     pub fn file(path: impl Into<String>, os: Vec<Os>) -> Self {
         Self {
             path: path.into(),

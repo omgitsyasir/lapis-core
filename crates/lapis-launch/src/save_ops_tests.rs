@@ -1,4 +1,4 @@
-use lapis_domain::{GameState, Os, PrefixTarget, Runtime};
+use lapis_domain::{ActionKind, CanonicalId, GameState, LaunchAction, Os, PrefixTarget, Runtime};
 use lapis_saves::SavesError;
 
 use crate::test_support::Fixture;
@@ -65,6 +65,50 @@ async fn a_failed_save_operation_releases_the_game() {
         "{snapshot:?}"
     );
     assert_eq!(f.state(), GameState::Installed);
+}
+
+#[tokio::test]
+async fn saves_are_backed_up_and_restored_when_nothing_may_be_launched() {
+    let locked = |a: &mut LaunchAction| a.requires_dlc = Some(CanonicalId::steam(71));
+    let other_branch = |a: &mut LaunchAction| a.branch = Some("beta".to_owned());
+    let tool = |a: &mut LaunchAction| a.kind = ActionKind::Tool;
+    let missing = |a: &mut LaunchAction| a.executable = "gone.exe".to_owned();
+    for gate in [locked, other_branch, tool, missing] {
+        let f = Fixture::new();
+        f.edit(|g| gate(&mut g.actions[0]));
+        let launcher = f.launcher().await;
+        assert!(launcher.launch(f.request()).await.is_err());
+
+        let taken = launcher.snapshot_saves(f.request()).await.unwrap();
+        f.put("game/save/slot", "after");
+        let id = taken.fingerprint.unwrap();
+        launcher.restore_saves(f.request(), &id).await.unwrap();
+
+        assert_eq!(f.read("game/save/slot"), "before");
+    }
+}
+
+#[tokio::test]
+async fn a_save_operation_still_needs_a_known_action_and_a_compat_tool() {
+    let f = Fixture::new();
+    f.edit(|g| {
+        g.actions[0].runtime = Runtime::Proton;
+        g.actions[0].requires_dlc = Some(CanonicalId::steam(71));
+    });
+    let (linux, _) = f.open_on(Os::Linux).await;
+    let mut request = f.request();
+
+    let snapshot = linux.snapshot_saves(request.clone()).await;
+    assert!(
+        matches!(snapshot, Err(LaunchError::RunnerRequired)),
+        "{snapshot:?}"
+    );
+    request.action = Some("other".to_owned());
+    let snapshot = linux.snapshot_saves(request).await;
+    assert!(
+        matches!(snapshot, Err(LaunchError::UnknownAction(_))),
+        "{snapshot:?}"
+    );
 }
 
 #[tokio::test]

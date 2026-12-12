@@ -62,6 +62,8 @@ runs on its own task, so dropping the future does not leave the work half done.
 | `snapshot_saves(request)` | `SnapshotResult { fingerprint, change, skipped_links, conflict_copy }` |
 | `restore_saves(request, save_id)` | `RestoreResult { diverged, preserved }` |
 | `save_history(game_id, limit)` | `Vec<SaveLineageEntry>` |
+| `set_save_label(game_id, save_id, label)` | `()` |
+| `set_store_identity(StoreIdentity)`, `clear_store_identity(platform)` | `()` |
 | `reload()` | `()` |
 | `extensions()`, `registry()` | `ExtensionsOverview`, `RegistryDto` |
 | `approve(id, version)`, `set_enabled(id, enabled)` | `()` |
@@ -92,7 +94,8 @@ folder's contents.** The game gets `install_origin: Adopted`, and no transfer wi
 - `set_actions` needs a name and an executable per action, and no `id` twice; an action without
   an `id` is given one from its name. A relative executable must stay inside the install folder. An `Installed` game left with nothing to run becomes `Staged`, and
   returns to `Installed` once it has an action.
-- `set_save_paths` refuses `..`, a running game (`game.running`) and a game with an unfinished
+- `set_save_paths` refuses `..`, a bad `include` or `store` (`library.invalidSavePath`, see
+  [Save rules](#save-rules)), a running game (`game.running`) and a game with an unfinished
   save restore (`saves.restorePending`).
 - `set_version` records the installed build and `set_available_version` the newest one on offer;
   `None` clears either. The engine looks neither up. An install sets `version` from what was
@@ -115,7 +118,7 @@ removes files in its per-game `<game id>` folders.
 
 `set_dlc` replaces a game's DLC list. A `DlcInput` has `name` and optionally `canonical_id`,
 `description`, `owned`, `installed`, `size_bytes`, `released_on` and `header`, an `ArtworkInput`
-(its `kind` is ignored: it is stored as `Header`). Headers follow the artwork file rules and are
+(its `kind` is ignored, as it is stored as `Header`, but must still be present). Headers follow the artwork file rules and are
 copied to `media_root()/<game id>/dlc/`. An empty name, a repeated `canonical_id` or more than
 4096 entries is refused (`library.invalidDlc`). If any entry is refused, nothing changes.
 
@@ -235,6 +238,48 @@ A launch records the saves before and after on its own. `snapshot_saves` and `re
 take the same request, since `compat` decides where saves are. They are refused while the game
 runs, and `restore_saves` keeps a copy of what it replaces.
 
+**Saving is not gated like launching.** Neither call needs the executable or an emulator. When
+no action may be launched (unowned DLC, another branch or processor, not a `game`), the closest
+action for this OS still says which runtime the saves are in, so a Wine or Proton game still
+needs `compat`. An unknown `action` or `rom` still fails.
+
+`save_history` entries carry `label`, `sizeBytes` (absent on entries from before it was kept)
+and `conflict`, set on the copy a restore put aside. `set_save_label` names every entry of a
+save: the text is trimmed, a blank one or `None` removes the name, more than 200 characters is
+`saves.invalidLabel` and an unknown save `saves.snapshotMissing`. A restore keeps the name.
+
+## Save rules
+
+A `SavePathRule` is `{path, kind, os, workingDir, isRegex, include, recursive, store}`.
+
+- `include`: patterns over file **names** that pick the saves in the folder; empty means the
+  whole tree. `*` is any run of characters, `?` exactly one, everything else is literal. Case is
+  ignored where the game ignores it. At most 64 patterns of 255 characters, none empty, with
+  `/` or `\`, or with a `{Store...}` token: one bad pattern skips the whole rule.
+- `recursive`: `include` also matches in subfolders. It means nothing without `include`.
+- `store`: the platform whose account fills the tokens (`[a-z0-9-]+`, any case). Default: the
+  namespace of the game's canonical id.
+
+Rules with the same portable path are one location holding what any of them includes; one
+without `include` takes the whole tree. If they stand for different folders (two `store`s), the
+first one that resolves wins. `%LOCALLOW%` is a known folder.
+
+`{StoreUserId}` and `{StoreAccountId}` expand anywhere in `path` and `workingDir` from
+`set_store_identity` (`{platform, userId, accountId?, displayName?}`, one per platform). An id is
+1 to 128 ASCII letters, digits or `-_.@`, without `..` or a `.` at either end
+(`saves.invalidIdentity`). A rule whose id isn't known is skipped, as are the other rules that
+can't be used here: a launch says so with the `skippedSaveRules` notice.
+
+**What a restore deletes.** Every file of the snapshot is written, whatever the rules say now.
+Files are deleted only where all of these hold: the folder is not a shared one (home, AppData,
+`LocalLow`, Documents, the install folder...), the rule selects the file, and the snapshot holds
+at least one file of that rule.
+
+**Nothing is overwritten without a copy.** The state kept before a restore (`preserved`, or
+`conflictCopy` when an interrupted one is finished) holds what the rules select and, besides,
+every file the snapshot is about to change that they no longer select. Restoring it brings those
+back. `diverged` only looks at the selected files.
+
 ## Events
 
 `subscribe` gives a `tokio::sync::broadcast::Receiver<EngineEvent>`. JSON is tagged by `type`
@@ -265,7 +310,7 @@ change. `notices` is present when a failed launch had noticed something.
 | `game.` | `notFound`, `running`, `notInstalled`, `exists`, `invalidInstallDir`, `installDirTaken` |
 | `launch.` | `unknownAction`, `dlcRequired`, `noEmulator`, `runnerRequired`, `scriptFailed` |
 | `transfer.` | `unknownProvider`, `invalidDestination`, `adoptedInstall`, `halfApplied` |
-| `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse`, `restorePending` |
+| `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse`, `restorePending`, `invalidIdentity`, `invalidLabel` |
 | `library.` | `invalidAction`, `invalidDlc`, `invalidSavePath` |
 | `media.` | `invalidSource`, `tooLarge`, `unsupportedType` |
 | `extension.` | `notFound`, `notUsable`, `notExecutable`, `invalidPublisherKey` |

@@ -1,11 +1,11 @@
 //! Turns portable save paths into folders on this device.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use lapis_domain::{Os, PrefixTarget, Runtime, SavePathKind, SavePathRule};
 
 use crate::prefix::{drive_c, known_folder, match_case};
-use crate::{HostEnv, Result, SavesError};
+use crate::{FileFilter, HostEnv, Result, SavesError, StoreUsers};
 
 const INSTALL_DIR: &str = "{InstallDir}";
 
@@ -17,6 +17,8 @@ pub struct ResolveContext {
     pub install_dir: PathBuf,
     /// Required under Wine or Proton.
     pub prefix: Option<PrefixTarget>,
+    /// Who the player is on the stores the rules name.
+    pub users: StoreUsers,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +31,12 @@ pub enum SkipReason {
     OtherDrive,
     /// Uses `..`.
     Escapes,
+    /// An include pattern that doesn't name files.
+    BadPattern,
+    /// Another rule with the same portable path already stands for a different folder.
+    SharedPath,
+    /// The player's id on the rule's store isn't known, or can't be part of a path.
+    UnknownStoreUser,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +48,8 @@ pub struct SaveLocation {
     pub broad: bool,
     /// The game doesn't tell names apart by case.
     pub ignore_case: bool,
+    /// Which of the files are saves.
+    pub filter: FileFilter,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,27 +75,43 @@ pub fn resolve_rules(ctx: &ResolveContext, rules: &[SavePathRule]) -> Result<Res
         let found = match rule.kind {
             SavePathKind::Registry => Err(SkipReason::Registry),
             SavePathKind::File if rule.is_regex => Err(SkipReason::Regex),
-            SavePathKind::File => resolver.location(&rule.path, rule.working_dir.as_deref()),
+            SavePathKind::File if !rule.include_is_valid() => Err(SkipReason::BadPattern),
+            SavePathKind::File => resolver.location(
+                &rule.path,
+                rule.working_dir.as_deref(),
+                rule.store.as_deref(),
+            ),
         };
-        match found {
-            Ok(location) => {
-                if !resolution.locations.iter().any(|l| l.rule == location.rule) {
-                    resolution.locations.push(location);
-                }
-            }
-            Err(reason) => resolution.skipped.push(SkippedRule {
+        let added = found.and_then(|location| add(&mut resolution.locations, location, rule));
+        if let Err(reason) = added {
+            resolution.skipped.push(SkippedRule {
                 path: rule.path.clone(),
                 reason,
-            }),
+            });
         }
     }
     Ok(resolution)
 }
 
+/// Rules with the same key are one location, which holds what any of them selects.
+fn add(
+    locations: &mut Vec<SaveLocation>,
+    mut location: SaveLocation,
+    rule: &SavePathRule,
+) -> std::result::Result<(), SkipReason> {
+    location.filter = FileFilter::of(rule);
+    match locations.iter_mut().find(|l| l.rule == location.rule) {
+        None => locations.push(location),
+        Some(held) if held.path == location.path => held.filter.merge(location.filter),
+        Some(_) => return Err(SkipReason::SharedPath),
+    }
+    Ok(())
+}
+
 pub(crate) struct Resolver<'a> {
-    ctx: &'a ResolveContext,
+    pub(crate) ctx: &'a ResolveContext,
     /// Set under Wine or Proton.
-    guest: Option<(PathBuf, &'a PrefixTarget)>,
+    pub(crate) guest: Option<(PathBuf, &'a PrefixTarget)>,
 }
 
 type Resolved = std::result::Result<PathBuf, SkipReason>;
@@ -110,25 +136,33 @@ impl<'a> Resolver<'a> {
         &self,
         portable: &str,
         working_dir: Option<&str>,
+        store: Option<&str>,
     ) -> std::result::Result<SaveLocation, SkipReason> {
         if portable.contains(['*', '?']) {
             return Err(SkipReason::Wildcard);
         }
+        // The key keeps the tokens, so it is the same for every player.
         let mut rule = key(portable);
-        let path = match self.anchored(portable)? {
+        let expand = |text| {
+            let expanded = self.ctx.users.expand(text, store);
+            expanded.ok_or(SkipReason::UnknownStoreUser)
+        };
+        let expanded = expand(portable)?;
+        let path = match self.anchored(&expanded)? {
             Some(path) => path,
             None => {
                 let base = match working_dir {
                     Some(dir) => {
                         rule = format!("{}/{rule}", key(dir));
-                        match self.anchored(dir)? {
+                        let dir = expand(dir)?;
+                        match self.anchored(&dir)? {
                             Some(path) => path,
-                            None => self.append(&self.ctx.install_dir, dir)?,
+                            None => self.append(&self.ctx.install_dir, &dir)?,
                         }
                     }
                     None => self.ctx.install_dir.clone(),
                 };
-                self.append(&base, portable)?
+                self.append(&base, &expanded)?
             }
         };
         let broad = self.is_broad(&path);
@@ -137,6 +171,7 @@ impl<'a> Resolver<'a> {
             path,
             broad,
             ignore_case: self.windows(),
+            filter: FileFilter::Tree,
         })
     }
 
@@ -190,7 +225,7 @@ impl<'a> Resolver<'a> {
         })
     }
 
-    fn variable(&self, name: &str) -> Resolved {
+    pub(crate) fn variable(&self, name: &str) -> Resolved {
         if name == INSTALL_DIR {
             return Ok(self.ctx.install_dir.clone());
         }
@@ -211,7 +246,7 @@ impl<'a> Resolver<'a> {
             .ok_or(SkipReason::UnknownVariable)
     }
 
-    fn windows_folder(&self, name: &str) -> Resolved {
+    pub(crate) fn windows_folder(&self, name: &str) -> Resolved {
         let Some((in_profile, tail)) = known_folder(name).filter(|_| self.windows()) else {
             return Err(SkipReason::UnknownVariable);
         };
@@ -222,49 +257,6 @@ impl<'a> Resolver<'a> {
         let user = if in_profile { &user[..] } else { &[] };
         Ok(match_case(drive_c, user.iter().chain(tail).copied()))
     }
-
-    /// Whether `path` is a shared folder or contains one.
-    fn is_broad(&self, path: &Path) -> bool {
-        let mut shared = vec![self.ctx.install_dir.clone()];
-        if let Some((drive_c, target)) = &self.guest {
-            shared.extend([drive_c.clone(), target.prefix.clone()]);
-        } else {
-            let home = &self.ctx.env.home;
-            shared.extend([home.clone(), home.join("Documents")]);
-        }
-        // Documents is shared wherever it is, whether or not it was moved.
-        if let Ok(profile) = self.windows_folder("USERPROFILE") {
-            shared.push(profile.join("Documents"));
-        }
-        shared.extend(self.ctx.env.var("XDG_DOCUMENTS_DIR").map(PathBuf::from));
-        let folders = [
-            "USERPROFILE",
-            "APPDATA",
-            "LOCALAPPDATA",
-            "DOCUMENTS",
-            "SAVEDGAMES",
-            "PROGRAMDATA",
-            "PUBLIC",
-        ];
-        shared.extend(folders.iter().filter_map(|f| self.windows_folder(f).ok()));
-        if let Ok(local) = self.windows_folder("LOCALAPPDATA") {
-            shared.push(local.with_file_name("LocalLow"));
-        }
-        let linux = ["~", "$XDG_DATA_HOME", "$XDG_CONFIG_HOME", "$XDG_STATE_HOME"];
-        shared.extend(linux.iter().filter_map(|f| self.variable(f).ok()));
-
-        let path = folded(path);
-        let is_root = !path.iter().any(|c| !c.ends_with([':', '/', '\\']));
-        is_root || shared.iter().any(|s| folded(s).starts_with(&path))
-    }
-}
-
-/// Lowercased components, so that a doubt errs towards "broad".
-fn folded(path: &Path) -> Vec<String> {
-    path.components()
-        .filter(|c| !matches!(c, Component::CurDir))
-        .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
-        .collect()
 }
 
 fn is_variable(segment: &str) -> bool {

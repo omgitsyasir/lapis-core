@@ -51,8 +51,8 @@ pub use lapis_domain::{
     ExtensionLoadError, GameCapabilities, GameEntity, GameMetadata, GameScripts, GameSource,
     GameSourceKind, GameState, GameVersion, InstallOrigin, InstalledExtension, Language,
     LaunchAction, LogoPin, LogoPosition, MultiplayerMode, Os, Permission, PrefixTarget,
-    ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, StreamKind,
-    TransferJob, TransferKind, TransferState, TreeHash, TrustedPublisher,
+    ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, StoreIdentity,
+    StreamKind, TransferJob, TransferKind, TransferState, TreeHash, TrustedPublisher,
 };
 pub use lapis_extensions::{
     ExitFuture, OsRunner, SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError,

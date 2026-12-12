@@ -6,6 +6,7 @@ mod command;
 mod control;
 mod emulator;
 mod error;
+mod identity;
 mod kill_tree;
 mod launcher;
 mod liveness;
@@ -28,6 +29,7 @@ mod test_support;
 
 pub use emulator::{EmulatorTemplate, emulator_setting_key};
 pub use error::{LaunchError, LaunchFailure, Result};
+pub use identity::store_identity_key;
 pub use launcher::{GameLauncher, LaunchHandle, LauncherConfig};
 pub use process::{ProcessFuture, ProcessRunner, ProcessSpec, RunningProcess, TokioRunner};
 pub use recovery::{RecoveryFailure, RecoveryReport};

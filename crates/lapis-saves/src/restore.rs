@@ -1,19 +1,22 @@
 //! Putting a snapshot back. The state it replaces is kept and recorded first, and a marker
-//! lets an interrupted restore be finished.
+//! lets an interrupted restore be finished. A restore writes the whole snapshot, but only
+//! deletes what the rules select, in folders that are the game's own. No file is overwritten
+//! before it is kept, whether or not the rules select it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
-use lapis_fs::{copy_atomic, remove_file_if_exists, write_atomic};
+use lapis_fs::{copy_atomic, hash_file, remove_file_if_exists, write_atomic};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{at, bad_json};
+use crate::lifecycle::CONFLICT_COPY;
 use crate::prefix::match_case;
-use crate::snapshot::{Snapshot, walk};
-use crate::{Result, SaveLocation, SaveSession, SavesError};
+use crate::snapshot::{Snapshot, SnapshotFile, walk};
+use crate::{Result, SaveLocation, SaveSession, SavesError, capture};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RestoreReport {
@@ -30,11 +33,23 @@ pub(crate) struct Finished {
     pub conflict_copy: Option<String>,
 }
 
+/// The state a restore is about to replace.
+struct Kept {
+    /// The fingerprint of what the rules select; `None` when they select nothing.
+    selected: Option<String>,
+    /// The stored copy, which may hold more than that, and when its newest file was written.
+    saved: Option<(String, DateTime<Utc>)>,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Marker {
     save_id: String,
     parent: Option<String>,
+    /// The folders of the rules that name the player's account, which may be another one by
+    /// the time the restore is finished.
+    #[serde(default)]
+    folders: BTreeMap<String, PathBuf>,
 }
 
 impl SaveSession<'_> {
@@ -42,13 +57,12 @@ impl SaveSession<'_> {
         self.finish_restore(now)?;
         let (snapshot, targets) = self.plan_restore(save_id)?;
 
-        let current = self.snapshot_now(now)?.saved;
+        let kept = self.keep_current(&snapshot, &targets, now)?;
         let head = self.head()?.map(|h| h.save_id);
-        let current_id = current.as_ref().map(|(id, _)| id.as_str());
-        let diverged = head.is_some() && current_id != head.as_deref();
-        let preserved = match current {
+        let diverged = head.is_some() && kept.selected != head;
+        let preserved = match kept.saved {
             Some((id, saved_at)) if id != save_id => {
-                let note = Some("conflict copy");
+                let note = Some(CONFLICT_COPY);
                 self.record(&id, head.clone(), saved_at, now, note)?;
                 Some(id)
             }
@@ -58,6 +72,7 @@ impl SaveSession<'_> {
         let marker = Marker {
             save_id: save_id.to_owned(),
             parent: preserved.clone().or(head),
+            folders: self.account_folders(),
         };
         let path = self.marker();
         let json = serde_json::to_vec(&marker).map_err(bad_json(&path))?;
@@ -80,19 +95,92 @@ impl SaveSession<'_> {
             Err(e) => return Err(at(&path)(e)),
         };
         let mut marker: Marker = serde_json::from_slice(&bytes).map_err(bad_json(&path))?;
-        let (snapshot, targets) = self.plan_restore(&marker.save_id)?;
+        let session = self.in_folders(&marker.folders);
+        let (snapshot, targets) = session.plan_restore(&marker.save_id)?;
         let mut finished = Finished::default();
-        if let Some((id, saved_at)) = self.snapshot_now(now)?.saved
+        if let Some((id, saved_at)) = session.keep_current(&snapshot, &targets, now)?.saved
             && id != marker.save_id
         {
             let head = self.head()?.map(|h| h.save_id);
-            self.record(&id, head, saved_at, now, Some("conflict copy"))?;
+            self.record(&id, head, saved_at, now, Some(CONFLICT_COPY))?;
             marker.parent = Some(id.clone());
             finished.conflict_copy = Some(id);
         }
-        self.write_restore(&snapshot, &targets)?;
+        session.write_restore(&snapshot, &targets)?;
         self.complete(marker, now)?;
         Ok(finished)
+    }
+
+    /// Stores the current saves, and with them every other file that writing `incoming` to
+    /// `targets` would change: the rules may have stopped selecting it since.
+    fn keep_current(
+        &self,
+        incoming: &Snapshot,
+        targets: &[PathBuf],
+        now: DateTime<Utc>,
+    ) -> Result<Kept> {
+        let mut captured = capture(&self.locations)?;
+        let files = &captured.snapshot.files;
+        let selected = (!files.is_empty()).then(|| captured.snapshot.fingerprint());
+        let mut exact: HashSet<PathBuf> = captured.sources.iter().cloned().collect();
+        let mut folded: HashSet<String> = captured.sources.iter().map(|s| fold(s)).collect();
+        for (file, target) in incoming.files.iter().zip(targets) {
+            let ignore_case = self
+                .locations
+                .iter()
+                .any(|l| l.rule == file.rule && l.ignore_case);
+            let unseen = if ignore_case {
+                folded.insert(fold(target))
+            } else {
+                exact.insert(target.clone())
+            };
+            if !unseen || !target.is_file() {
+                continue;
+            }
+            let (size, blake3) = hash_file(target)?;
+            if blake3 == file.blake3 {
+                continue;
+            }
+            let modified = fs::metadata(target).and_then(|m| m.modified());
+            captured.newest = captured.newest.max(modified.ok().map(DateTime::from));
+            captured.snapshot.files.push(SnapshotFile {
+                size,
+                blake3,
+                ..file.clone()
+            });
+            captured.sources.push(target.clone());
+        }
+        let files = std::mem::take(&mut captured.snapshot.files);
+        let sources = std::mem::take(&mut captured.sources);
+        let mut pairs: Vec<_> = files.into_iter().zip(sources).collect();
+        pairs.sort_by(|a, b| (&a.0.rule, &a.0.relative).cmp(&(&b.0.rule, &b.0.relative)));
+        (captured.snapshot.files, captured.sources) = pairs.into_iter().unzip();
+
+        let saved_at = captured.newest.unwrap_or(now);
+        let saved = self.snapshots.save(&captured)?.map(|id| (id, saved_at));
+        Ok(Kept { selected, saved })
+    }
+
+    fn account_folders(&self) -> BTreeMap<String, PathBuf> {
+        let named = self.locations.iter().filter(|l| l.rule.contains("{Store"));
+        named.map(|l| (l.rule.clone(), l.path.clone())).collect()
+    }
+
+    /// This session, with the locations of `folders` moved there.
+    fn in_folders(&self, folders: &BTreeMap<String, PathBuf>) -> Self {
+        let mut locations = self.locations.clone();
+        for location in &mut locations {
+            if let Some(folder) = folders.get(&location.rule) {
+                location.path.clone_from(folder);
+            }
+        }
+        Self {
+            store: self.store,
+            snapshots: self.snapshots.clone(),
+            locations,
+            game_id: self.game_id,
+            device_id: self.device_id.clone(),
+        }
     }
 
     fn marker(&self) -> PathBuf {
@@ -137,8 +225,12 @@ impl SaveSession<'_> {
         }
         let exact: HashSet<&PathBuf> = targets.iter().collect();
         let folded: HashSet<String> = targets.iter().map(|t| fold(t)).collect();
-        for location in self.locations.iter().filter(|l| !l.broad) {
-            for (_, path) in walk(&location.path, &mut Vec::new())? {
+        // A location the snapshot has nothing for may hold saves the rule didn't reach when
+        // it was taken, so it is left as it is.
+        let held: HashSet<&str> = snapshot.files.iter().map(|f| f.rule.as_str()).collect();
+        let own = |l: &&SaveLocation| !l.broad && held.contains(l.rule.as_str());
+        for location in self.locations.iter().filter(own) {
+            for (_, path) in walk(location, &mut Vec::new())? {
                 let kept = if location.ignore_case {
                     folded.contains(&fold(&path))
                 } else {

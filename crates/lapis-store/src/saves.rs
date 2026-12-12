@@ -1,11 +1,11 @@
-//! The `save_lineage` table: append-only.
+//! The `save_lineage` table: append-only, but for the player's labels.
 
 use lapis_domain::SaveLineageEntry;
 use rusqlite::{OptionalExtension, Row, ToSql, params};
 use uuid::Uuid;
 
 use crate::codec::{time_from_text, time_to_text, uuid_from_text};
-use crate::{Result, Store};
+use crate::{Result, Store, StoreError};
 
 const NEWEST_FIRST: &str = "WHERE game_id = ?1 ORDER BY recorded_at DESC, seq DESC";
 const DEVICE_NEWEST_FIRST: &str =
@@ -13,7 +13,8 @@ const DEVICE_NEWEST_FIRST: &str =
 
 impl Store {
     /// Appends the entry unless the latest one from the same device already has its save id.
-    /// Returns whether it was added.
+    /// Returns whether it was added. An entry without a label takes the one its save already
+    /// has.
     pub fn append_save(&self, entry: &SaveLineageEntry) -> Result<bool> {
         self.write(|tx| {
             let head: Option<String> = tx
@@ -29,8 +30,12 @@ impl Store {
 
             tx.execute(
                 "INSERT INTO save_lineage (game_id, provider, save_id, parent_save_id,
-                     device_id, saved_at, recorded_at, note)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                     device_id, saved_at, recorded_at, note, label, size_bytes, conflict)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
+                     COALESCE(?9, (SELECT label FROM save_lineage
+                         WHERE game_id = ?1 AND save_id = ?3 AND label IS NOT NULL
+                         ORDER BY recorded_at DESC, seq DESC LIMIT 1)),
+                     ?10, ?11)",
                 params![
                     entry.game_id.to_string(),
                     entry.provider,
@@ -40,9 +45,31 @@ impl Store {
                     time_to_text(entry.saved_at),
                     time_to_text(entry.recorded_at),
                     entry.note,
+                    entry.label,
+                    entry
+                        .size_bytes
+                        .map(|s| i64::try_from(s).unwrap_or(i64::MAX)),
+                    entry.conflict,
                 ],
             )?;
             Ok(true)
+        })
+    }
+
+    /// Names a save, on every entry holding it; `None` takes the name away.
+    pub fn set_save_label(&self, game_id: Uuid, save_id: &str, label: Option<&str>) -> Result<()> {
+        self.write(|tx| {
+            let updated = tx.execute(
+                "UPDATE save_lineage SET label = ?3 WHERE game_id = ?1 AND save_id = ?2",
+                params![game_id.to_string(), save_id, label],
+            )?;
+            if updated == 0 {
+                return Err(StoreError::NotFound {
+                    entity: "save",
+                    id: save_id.to_owned(),
+                });
+            }
+            Ok(())
         })
     }
 
@@ -101,6 +128,11 @@ fn read_entry(row: &Row<'_>) -> Result<SaveLineageEntry> {
         saved_at: time_from_text("save_lineage.saved_at", &text("saved_at")?)?,
         recorded_at: time_from_text("save_lineage.recorded_at", &text("recorded_at")?)?,
         note: row.get("note")?,
+        label: row.get("label")?,
+        size_bytes: row
+            .get::<_, Option<i64>>("size_bytes")?
+            .and_then(|s| u64::try_from(s).ok()),
+        conflict: row.get("conflict")?,
     })
 }
 
@@ -119,6 +151,7 @@ mod tests {
             saved_at: at(second),
             recorded_at: at(second),
             note: None,
+            ..Default::default()
         }
     }
 
@@ -156,6 +189,36 @@ mod tests {
         );
         assert_eq!(store.save_entry(id, "b").unwrap(), Some(other));
         assert_eq!(store.save_head_for_device(id, None).unwrap(), None);
+    }
+
+    #[test]
+    fn a_label_names_every_entry_of_a_save_and_outlasts_a_restore() {
+        let store = Store::open_in_memory().unwrap();
+        let id = store.upsert_game(&game(70)).unwrap();
+        let sized = SaveLineageEntry {
+            size_bytes: Some(9),
+            conflict: true,
+            ..entry(id, "a", None, 1)
+        };
+        store.append_save(&sized).unwrap();
+        assert_eq!(store.save_head(id).unwrap(), Some(sized));
+
+        store.set_save_label(id, "a", Some("boss")).unwrap();
+        store.append_save(&entry(id, "b", Some("a"), 2)).unwrap();
+        store.append_save(&entry(id, "a", Some("b"), 3)).unwrap();
+        let labels = || -> Vec<Option<String>> {
+            let history = store.save_history(id, 10).unwrap();
+            history.into_iter().map(|e| e.label).collect()
+        };
+        let boss = Some("boss".to_owned());
+        assert_eq!(labels(), [boss.clone(), None, boss]);
+
+        store.set_save_label(id, "a", None).unwrap();
+        assert_eq!(labels(), [None, None, None]);
+        assert!(matches!(
+            store.set_save_label(id, "missing", Some("x")),
+            Err(StoreError::NotFound { entity: "save", .. })
+        ));
     }
 
     #[test]

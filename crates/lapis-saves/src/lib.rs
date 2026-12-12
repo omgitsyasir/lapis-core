@@ -1,8 +1,11 @@
 //! Native saves and configs: where they are (Wine/Proton prefixes included), snapshots tied to
 //! the save lineage, and per-client config swapping. Every call blocks.
 
+mod broad;
 mod env;
 mod error;
+mod filter;
+mod identity;
 mod lifecycle;
 mod prefix;
 mod profile;
@@ -11,8 +14,14 @@ mod resolve;
 mod restore;
 mod snapshot;
 
+#[cfg(test)]
+#[path = "rules_tests.rs"]
+mod rules_tests;
+
 pub use env::HostEnv;
 pub use error::{Result, SavesError};
+pub use filter::{FileFilter, Pattern};
+pub use identity::StoreUsers;
 pub use lifecycle::{LaunchChange, PreLaunch, SaveSession};
 pub use profile::{SkippedSession, apply_profile, recover_profiles, restore_profile};
 pub use resolve::{

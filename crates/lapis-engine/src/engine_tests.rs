@@ -22,6 +22,7 @@ fn running(bed: &Bed, store: &Store, app_id: u64, pid: u32, mark: Option<u64>) -
         runtime: Runtime::Native,
         install_dir: bed.path(&format!("games/{app_id}")),
         prefix: None,
+        users: Default::default(),
     };
     apply_profile(&context, &bed.path("data"), id, &profile()).unwrap();
     let session = store.start_session(id, "pc", Utc::now()).unwrap();

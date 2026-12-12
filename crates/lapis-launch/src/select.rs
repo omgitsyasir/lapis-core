@@ -1,4 +1,4 @@
-//! Choosing what a launch runs.
+//! Choosing what a launch runs, and what a save operation goes by.
 
 use lapis_domain::{ActionKind, Arch, CanonicalId, GameEntity, LaunchAction, Os, RomEntry};
 
@@ -25,7 +25,7 @@ pub(crate) fn choose<'a>(
             .ok_or_else(|| LaunchError::UnknownRom(wanted.clone()));
     }
     let branch = game.version.as_ref().and_then(|v| v.branch.as_deref());
-    let runs_here = |a: &&LaunchAction| a.os.is_empty() || a.os.contains(&a.runtime.guest_os(host));
+    let runs_here = |a: &&LaunchAction| runs_on(a, host);
     let on_branch = |a: &LaunchAction| a.branch.is_none() || a.branch.as_deref() == branch;
 
     if let Some(wanted) = &request.action {
@@ -67,6 +67,53 @@ pub(crate) fn choose<'a>(
         .min_by_key(|r| (r.disc_number, &r.path))
         .map(Choice::Rom)
         .ok_or(LaunchError::NothingToRun)
+}
+
+/// What decides where the saves are. Unlike a launch this is not gated, so that saves can be
+/// backed up when nothing may run: an action for another branch or processor, of another
+/// kind or needing DLC that isn't owned still says which runtime the game uses.
+pub(crate) fn choose_for_saves<'a>(
+    game: &'a GameEntity,
+    request: &LaunchRequest,
+    host: Os,
+    arch: Arch,
+) -> Result<Choice<'a>> {
+    match choose(game, request, host, arch) {
+        Err(error @ (LaunchError::NothingToRun | LaunchError::DlcRequired { .. })) => {
+            any_action(game, request.action.as_deref(), host)
+                .map(Choice::Action)
+                .ok_or(error)
+        }
+        other => other,
+    }
+}
+
+/// The action for this OS that comes closest to one a launch would take.
+fn any_action<'a>(
+    game: &'a GameEntity,
+    wanted: Option<&str>,
+    host: Os,
+) -> Option<&'a LaunchAction> {
+    let branch = game.version.as_ref().and_then(|v| v.branch.as_deref());
+    let here = || game.actions.iter().filter(|a| runs_on(a, host));
+    let mut matches: Vec<_> = match wanted {
+        Some(wanted) => here().filter(|a| a.id == wanted).collect(),
+        None => here().collect(),
+    };
+    if let Some(wanted) = wanted
+        && matches.is_empty()
+    {
+        matches = here().filter(|a| a.name == wanted).collect();
+    }
+    // The first of equals wins, so list position breaks ties.
+    matches.into_iter().min_by_key(|a| {
+        let off_branch = a.branch.is_some() && a.branch.as_deref() != branch;
+        (a.kind != ActionKind::Game, off_branch, !a.is_primary)
+    })
+}
+
+fn runs_on(action: &LaunchAction, host: Os) -> bool {
+    action.os.is_empty() || action.os.contains(&action.runtime.guest_os(host))
 }
 
 /// How well a binary for `wanted` suits `host`, lower being better; `None` if it can't run.

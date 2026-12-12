@@ -137,9 +137,23 @@ responded.
     - `branch`: the only branch the action is for.
     - `requiresDlc`: the canonical id of a DLC the player must own, e.g. `"steam:71"`.
   - `roms`: `{path, system, label?, region?, discNumber?, sizeBytes?, blake3?}`.
-  - `savePaths`: `{path, kind?: "File"|"Registry", os?: [...], workingDir?, isRegex?}`.
+  - `savePaths`: `{path, kind?: "File"|"Registry", os?: [...], workingDir?, isRegex?,
+    include?: [string], recursive?, store?}`.
+    - `include`: patterns over file names (`*` any run, `?` one character) that pick the saves in
+      the folder; leave it out for the whole tree. At most 64, each 1 to 255 characters, without
+      `/`, `\` or a `{Store...}` token. A rule with a bad pattern is not used.
+    - `recursive`: `include` also matches in subfolders.
+    - `store`: the platform whose account fills the tokens, e.g. `"steam"`; by default the
+      namespace of `canonicalId`.
+    - `path` and `workingDir` may hold `{StoreUserId}` and `{StoreAccountId}`, which the engine
+      fills with the player's ids on that store. Don't send the ids themselves.
   - `version`: which build the files are, `{buildId?, branch?, label?, updatedAt?}`. No `branch`
     means the store's default one; `updatedAt` is RFC 3339.
+
+  A few optional members are read leniently, so that one of them can't lose the delivery: an
+  unknown or non-string action `kind` reads as `"other"`, an invalid `arch` or `requiresDlc` is
+  dropped from its action, `null` for any of the three counts as absent, and a `version` that
+  doesn't parse is ignored. Everything else must be well typed, or it is a protocol error.
 
 ### Error
 
