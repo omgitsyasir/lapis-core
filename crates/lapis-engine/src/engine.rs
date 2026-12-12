@@ -1,0 +1,207 @@
+//! [`LapisEngine`]: the gate every operation goes through, and shutting down.
+
+use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use lapis_domain::ConnectivityState;
+use lapis_extensions::ExtensionManager;
+use lapis_launch::GameLauncher;
+use lapis_store::{EngineLock, Store};
+use lapis_transfers::TransferManager;
+use tokio::runtime::Handle;
+use tokio::sync::{OwnedRwLockReadGuard, RwLock, broadcast, watch};
+
+use crate::forward::Forwarder;
+use crate::open::{Parts, open};
+use crate::{EngineConfig, EngineError, EngineEvent, Result, StartupReport};
+
+/// Events a slow receiver may fall behind by.
+const EVENT_BACKLOG: usize = 256;
+
+#[derive(Debug)]
+pub(crate) struct Inner {
+    pub store: Arc<Store>,
+    pub manager: Arc<ExtensionManager>,
+    pub transfers: TransferManager,
+    pub launcher: GameLauncher,
+    pub connectivity: watch::Sender<ConnectivityState>,
+    events: broadcast::Sender<EngineEvent>,
+    /// Read by every operation in progress; shutdown writes it.
+    gate: Arc<RwLock<()>>,
+    /// True once shutdown has begun.
+    closing: AtomicBool,
+    /// True once shutdown has finished.
+    closed: watch::Sender<bool>,
+    forwarder: Mutex<Option<Forwarder>>,
+    lock: Mutex<Option<EngineLock>>,
+}
+
+/// The engine of one data folder. Clones share it.
+///
+/// Every operation runs on its own task, so dropping the returned future never leaves it half
+/// done. A host must call [`shutdown`](Self::shutdown) before dropping the last clone.
+#[derive(Debug, Clone)]
+pub struct LapisEngine {
+    inner: Arc<Inner>,
+}
+
+impl LapisEngine {
+    /// Takes the data folder's lock, recovers what an earlier engine left and loads the
+    /// extensions.
+    ///
+    /// Opening runs on its own task, so dropping the returned future never cuts a recovery
+    /// short; the engine it then opens is shut down again.
+    pub async fn open(config: EngineConfig) -> Result<(Self, StartupReport)> {
+        let opened = tokio::spawn(Self::assemble(config)).await??;
+        Ok(opened.claim())
+    }
+
+    async fn assemble(config: EngineConfig) -> Result<Opened> {
+        let events = broadcast::Sender::new(EVENT_BACKLOG);
+        let (parts, report) = open(config, events.clone()).await?;
+        let Parts {
+            store,
+            manager,
+            transfers,
+            launcher,
+            connectivity,
+            forwarder,
+            lock,
+        } = parts;
+        let inner = Arc::new(Inner {
+            store,
+            manager,
+            transfers,
+            launcher,
+            connectivity,
+            events,
+            gate: Arc::default(),
+            closing: AtomicBool::new(false),
+            closed: watch::Sender::new(false),
+            forwarder: Mutex::new(Some(forwarder)),
+            lock: Mutex::new(Some(lock)),
+        });
+        Ok(Opened {
+            engine: Self { inner },
+            report,
+            claimed: false,
+        })
+    }
+
+    /// Events from now on. A receiver that falls far behind loses the oldest.
+    pub fn subscribe(&self) -> broadcast::Receiver<EngineEvent> {
+        self.inner.events.subscribe()
+    }
+
+    /// Refuses new operations, waits for those in progress, stops transfers and their
+    /// sidecars, leaves games running and releases the data folder. [`EngineEvent::ShutDown`]
+    /// is the last event.
+    ///
+    /// Can take as long as a running launch script. Safe to call more than once and from
+    /// several tasks; it finishes even if the returned future is dropped.
+    pub async fn shutdown(&self) {
+        let mut closed = self.inner.closed.subscribe();
+        if !self.inner.closing.swap(true, Ordering::SeqCst) {
+            tokio::spawn(close(Arc::clone(&self.inner)));
+        }
+        // The sender lives as long as `self`, so this can't fail.
+        let _ = closed.wait_for(|closed| *closed).await;
+    }
+
+    /// Runs `work` on its own task, holding off shutdown until it is done.
+    pub(crate) async fn run<T, F>(&self, work: impl FnOnce(Arc<Inner>) -> F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T>> + Send + 'static,
+    {
+        let permit = self.inner.enter()?;
+        let work = work(Arc::clone(&self.inner));
+        tokio::spawn(async move {
+            let _permit = permit;
+            work.await
+        })
+        .await?
+    }
+
+    /// [`run`](Self::run) for store and extension calls, which block.
+    pub(crate) async fn blocking<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Inner) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        self.run(|inner| async move { tokio::task::spawn_blocking(move || work(&inner)).await? })
+            .await
+    }
+}
+
+/// An open engine on its way to the caller of [`LapisEngine::open`]. Dropped unclaimed,
+/// because that caller is gone, it shuts the engine down.
+struct Opened {
+    engine: LapisEngine,
+    report: StartupReport,
+    claimed: bool,
+}
+
+impl Opened {
+    fn claim(mut self) -> (LapisEngine, StartupReport) {
+        self.claimed = true;
+        (self.engine.clone(), self.report.clone())
+    }
+}
+
+impl Drop for Opened {
+    fn drop(&mut self) {
+        // Outside a runtime there is nothing left that could be running for the engine.
+        if !self.claimed
+            && let Ok(runtime) = Handle::try_current()
+        {
+            let engine = self.engine.clone();
+            runtime.spawn(async move { engine.shutdown().await });
+        }
+    }
+}
+
+impl Inner {
+    pub(crate) fn publish(&self, event: EngineEvent) {
+        // Nobody listening is fine.
+        let _ = self.events.send(event);
+    }
+
+    fn enter(&self) -> Result<OwnedRwLockReadGuard<()>> {
+        let permit = Arc::clone(&self.gate)
+            .try_read_owned()
+            .map_err(|_| EngineError::shutting_down())?;
+        if self.closing.load(Ordering::SeqCst) {
+            return Err(EngineError::shutting_down());
+        }
+        Ok(permit)
+    }
+}
+
+async fn close(inner: Arc<Inner>) {
+    let _all_done = inner.gate.write().await;
+    tokio::join!(inner.transfers.shutdown(), inner.launcher.shutdown());
+    let forwarder = inner
+        .forwarder
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    if let Some(forwarder) = forwarder {
+        forwarder.finish().await;
+    }
+    inner.publish(EngineEvent::ShutDown);
+    let store = Arc::clone(&inner.store);
+    // Only tidying: the write-ahead log is read on the next open either way.
+    let _ = tokio::task::spawn_blocking(move || store.checkpoint()).await;
+    let lock = inner
+        .lock
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    drop(lock);
+    inner.closed.send_replace(true);
+}
+
+#[cfg(test)]
+#[path = "engine_tests.rs"]
+mod tests;

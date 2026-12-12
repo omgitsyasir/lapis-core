@@ -482,6 +482,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "lapis-engine"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "blake3",
+ "chrono",
+ "ed25519-dalek",
+ "lapis-domain",
+ "lapis-extensions",
+ "lapis-launch",
+ "lapis-saves",
+ "lapis-store",
+ "lapis-transfers",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "lapis-extensions"
 version = "0.1.0"
 dependencies = [

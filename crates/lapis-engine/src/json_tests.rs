@@ -1,0 +1,156 @@
+//! The shapes a client sees, and that the engine can cross threads.
+
+use lapis_domain::GameState;
+use serde_json::{json, to_value};
+use uuid::Uuid;
+
+use super::*;
+use crate::test_support::{Bed, request};
+use crate::{
+    ConflictReason, EngineEvent, ExitSummary, LapisEngine, LaunchRequestDto, SaveChange,
+    SnapshotResult, TransferRequestDto,
+};
+
+#[test]
+fn errors_carry_a_code_a_message_and_any_notices() {
+    let error = EngineError::from(StoreError::AlreadyRunning(Uuid::nil()));
+    assert_eq!(
+        to_value(&error).unwrap(),
+        json!({
+            "code": "game.running",
+            "message": "game 00000000-0000-0000-0000-000000000000 is already running",
+        })
+    );
+
+    let failure = LaunchFailure {
+        error: LaunchError::NotInstalled(Uuid::nil()),
+        notices: vec![LaunchNotice::ChangedOutside],
+    };
+    let value = to_value(EngineError::from(failure)).unwrap();
+    assert_eq!(value["code"], "game.notInstalled");
+    assert_eq!(value["notices"], json!([{ "type": "changedOutside" }]));
+
+    let code = |error: ManagerError| EngineError::from(error).code;
+    assert_eq!(code(ManagerError::ShuttingDown), "engine.shuttingDown");
+    let other = ExtensionError::Io(std::io::Error::other("disk"));
+    assert_eq!(EngineError::from(other).code, "internal");
+}
+
+#[test]
+fn events_are_tagged_and_camel_case() {
+    let id = Uuid::nil();
+    let shape = |event| to_value(event).unwrap();
+    assert_eq!(
+        shape(EngineEvent::GameStateChanged {
+            game_id: id,
+            state: Some(GameState::Running),
+        }),
+        json!({ "type": "gameStateChanged", "gameId": id, "state": "Running" })
+    );
+    assert_eq!(
+        shape(EngineEvent::SaveConflict {
+            game_id: id,
+            reason: ConflictReason::ChangedOutside,
+            save_id: None,
+        }),
+        json!({
+            "type": "saveConflict", "gameId": id, "reason": "changedOutside", "saveId": null,
+        })
+    );
+    let exited = shape(EngineEvent::GameExited {
+        game_id: id,
+        summary: ExitSummary::default(),
+    });
+    assert_eq!(exited["summary"]["playedSeconds"], 0);
+    assert_eq!(shape(EngineEvent::ShutDown), json!({ "type": "shutDown" }));
+}
+
+#[test]
+fn requests_and_results_are_camel_case() {
+    let launch: LaunchRequestDto = serde_json::from_value(json!({
+        "gameId": Uuid::nil(),
+        "clientId": "tv",
+        "compat": { "program": "proton", "prefix": { "prefix": "/p", "userName": "steamuser" } },
+    }))
+    .unwrap();
+    assert_eq!(launch.client_id.as_deref(), Some("tv"));
+    assert_eq!(launch.compat.unwrap().prefix.user_name, "steamuser");
+
+    let transfer = json!({
+        "canonicalId": "steam:70",
+        "title": "Game",
+        "source": { "kind": "Depot", "driverKey": "depot", "externalKey": "70" },
+        "driverKey": "depot",
+        "kind": "Depot",
+        "destination": "games/70",
+    });
+    let dto: TransferRequestDto = serde_json::from_value(transfer).unwrap();
+    assert_eq!(to_value(&dto).unwrap()["driverKey"], "depot");
+
+    let snapshot = SnapshotResult {
+        fingerprint: None,
+        change: SaveChange::NoSaves,
+        skipped_links: Vec::new(),
+        conflict_copy: None,
+    };
+    assert_eq!(
+        to_value(snapshot).unwrap(),
+        json!({ "fingerprint": null, "change": "noSaves", "skippedLinks": [], "conflictCopy": null })
+    );
+}
+
+#[tokio::test]
+async fn reports_and_the_registry_serialize() {
+    let bed = Bed::new();
+    let (engine, report) = bed.open().await;
+    let value = to_value(&report).unwrap();
+    assert_eq!(value["transfers"]["interrupted"], json!([]));
+    assert_eq!(value["launches"]["stillRunning"], json!([]));
+    assert_eq!(value["extensionErrors"], json!([]));
+    let registry = to_value(engine.registry().await.unwrap()).unwrap();
+    assert_eq!(registry["manifestSource"], json!([]));
+    engine.shutdown().await;
+}
+
+fn send_sync<T: Send + Sync + Clone>() {}
+
+fn send<T: Send>(_: T) {}
+
+/// Never run: it only has to compile.
+#[allow(dead_code)]
+fn futures_are_send(engine: &LapisEngine, transfer: TransferRequestDto) {
+    let id = Uuid::nil();
+    send(LapisEngine::open(crate::EngineConfig::new("x")));
+    send(engine.shutdown());
+    send(engine.games());
+    send(engine.game(id));
+    send(engine.emulator_template("x"));
+    send(engine.set_emulator_template("x", Default::default()));
+    send(engine.enqueue(transfer));
+    send(engine.set_config_profiles(id, Vec::new()));
+    send(engine.set_connectivity(Default::default()));
+    send(engine.pause(id));
+    send(engine.resume(id));
+    send(engine.cancel(id));
+    send(engine.discard(id));
+    send(engine.job(id));
+    send(engine.jobs(1));
+    send(engine.launch(request(id)));
+    send(engine.stop(id));
+    send(engine.snapshot_saves(request(id)));
+    send(engine.restore_saves(request(id), "x"));
+    send(engine.save_history(id, 1));
+    send(engine.reload());
+    send(engine.extensions());
+    send(engine.registry());
+    send(engine.approve("a", "1"));
+    send(engine.revoke_approval("a", "1"));
+    send(engine.set_enabled("a", true));
+    send(engine.trust_publisher("k", "n"));
+    send(engine.untrust_publisher("k"));
+}
+
+#[test]
+fn the_engine_can_be_shared_between_threads() {
+    send_sync::<LapisEngine>();
+}

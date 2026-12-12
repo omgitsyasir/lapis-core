@@ -1,0 +1,91 @@
+//! What [`crate::LapisEngine::subscribe`] reports.
+
+use lapis_domain::{GameState, TransferJob};
+use lapis_launch::{ExitSummary, LaunchNotice};
+use serde::Serialize;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+// A job is what nearly every event carries.
+#[allow(clippy::large_enum_variant)]
+pub enum EngineEvent {
+    TransferChanged {
+        job: TransferJob,
+    },
+    TransferRemoved {
+        id: Uuid,
+    },
+    GameStarted {
+        game_id: Uuid,
+        session_id: Option<Uuid>,
+        pid: Option<u32>,
+    },
+    /// The game ended and the clean-up after it is done.
+    GameExited {
+        game_id: Uuid,
+        summary: ExitSummary,
+    },
+    GameStateChanged {
+        game_id: Uuid,
+        /// `None` once the record is gone.
+        state: Option<GameState>,
+    },
+    SaveConflict {
+        game_id: Uuid,
+        reason: ConflictReason,
+        /// The kept or newly recorded save, when there is one to name.
+        save_id: Option<String>,
+    },
+    ExtensionsChanged,
+    ConnectivityChanged,
+    /// Events were lost, so read again whatever is on screen.
+    Resync,
+    /// Always the last event.
+    ShutDown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConflictReason {
+    /// Changes an interrupted restore would have overwritten were kept.
+    ConflictCopy,
+    /// The saves changed while Lapis wasn't watching.
+    ChangedOutside,
+    /// A restore replaced saves that had moved on.
+    Diverged,
+}
+
+impl EngineEvent {
+    pub(crate) fn conflict(game_id: Uuid, reason: ConflictReason, save_id: Option<String>) -> Self {
+        Self::SaveConflict {
+            game_id,
+            reason,
+            save_id,
+        }
+    }
+
+    /// The save conflicts among a launch's notices.
+    pub(crate) fn conflicts_in(
+        game_id: Uuid,
+        notices: &[LaunchNotice],
+    ) -> impl Iterator<Item = Self> {
+        notices.iter().filter_map(move |notice| match notice {
+            LaunchNotice::ConflictCopy { save_id } => Some(Self::conflict(
+                game_id,
+                ConflictReason::ConflictCopy,
+                Some(save_id.clone()),
+            )),
+            LaunchNotice::ChangedOutside => Some(Self::conflict(
+                game_id,
+                ConflictReason::ChangedOutside,
+                None,
+            )),
+            _ => None,
+        })
+    }
+}

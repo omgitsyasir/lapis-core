@@ -1,0 +1,51 @@
+//! What a host decides about an engine.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use lapis_extensions::{OsRunner, SidecarConfig, SidecarRunner};
+use lapis_launch::{ProcessRunner, TokioRunner};
+use lapis_saves::HostEnv;
+use lapis_transfers::{AcquisitionProvider, TransferConfig};
+
+/// How to open a [`crate::LapisEngine`]. [`EngineConfig::new`] fills in the defaults.
+#[derive(Debug, Clone)]
+pub struct EngineConfig {
+    /// Holds `records.db`, the lock and everything else the engine keeps.
+    pub data_dir: PathBuf,
+    /// Extension folders in priority order; empty means `<data_dir>/extensions`.
+    pub extension_roots: Vec<PathBuf>,
+    /// `None` uses the one kept in the data folder, made on first use.
+    pub device_id: Option<String>,
+    /// `None` reads this process's environment.
+    pub host: Option<HostEnv>,
+    pub transfer: TransferConfig,
+    /// For launch scripts without their own.
+    pub hook_timeout: Duration,
+    /// How often games an earlier engine started are checked on.
+    pub orphan_poll: Duration,
+    pub sidecar: SidecarConfig,
+    /// Built-in providers; they keep their keys over extensions.
+    pub providers: Vec<Arc<dyn AcquisitionProvider>>,
+    pub process_runner: Arc<dyn ProcessRunner>,
+    pub sidecar_runner: Arc<dyn SidecarRunner>,
+}
+
+impl EngineConfig {
+    pub fn new(data_dir: impl Into<PathBuf>) -> Self {
+        Self {
+            data_dir: data_dir.into(),
+            extension_roots: Vec::new(),
+            device_id: None,
+            host: None,
+            transfer: TransferConfig::default(),
+            hook_timeout: Duration::from_secs(60),
+            orphan_poll: Duration::from_secs(2),
+            sidecar: SidecarConfig::default(),
+            providers: Vec::new(),
+            process_runner: Arc::new(TokioRunner),
+            sidecar_runner: Arc::new(OsRunner),
+        }
+    }
+}

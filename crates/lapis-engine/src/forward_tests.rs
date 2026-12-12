@@ -1,0 +1,108 @@
+use chrono::Utc;
+use lapis_domain::{CanonicalId, GameEntity, GameSourceKind, TransferJob, TransferKind};
+use lapis_launch::ExitSummary;
+
+use super::*;
+
+/// A forwarder over an installed game, fed by hand through channels that hold one event.
+struct Fed {
+    store: Arc<Store>,
+    game: Uuid,
+    transfers: broadcast::Sender<TransferEvent>,
+    launches: broadcast::Sender<LaunchEvent>,
+    events: broadcast::Receiver<EngineEvent>,
+    forwarder: Forwarder,
+}
+
+impl Fed {
+    async fn new() -> Self {
+        let store = Arc::new(Store::open_in_memory().unwrap());
+        let mut game = GameEntity::new(CanonicalId::steam(70), "Game");
+        game.state = GameState::Installed;
+        let game = store.upsert_game(&game).unwrap();
+        let transfers = broadcast::Sender::new(1);
+        let launches = broadcast::Sender::new(1);
+        let sender = broadcast::Sender::new(64);
+        let events = sender.subscribe();
+        let forwarder = Forwarder::start(
+            Arc::clone(&store),
+            sender,
+            transfers.subscribe(),
+            launches.subscribe(),
+        )
+        .await;
+        Self {
+            store,
+            game,
+            transfers,
+            launches,
+            events,
+            forwarder,
+        }
+    }
+
+    fn started(&self) {
+        self.launches
+            .send(LaunchEvent::Started {
+                game_id: self.game,
+                session_id: None,
+                pid: None,
+            })
+            .unwrap();
+    }
+
+    async fn next(&mut self) -> EngineEvent {
+        let waiting = tokio::time::timeout(std::time::Duration::from_secs(20), self.events.recv());
+        waiting.await.expect("no event").unwrap()
+    }
+
+    fn moved_to(&self, state: GameState) -> EngineEvent {
+        EngineEvent::GameStateChanged {
+            game_id: self.game,
+            state: Some(state),
+        }
+    }
+}
+
+#[tokio::test]
+async fn states_are_read_again_after_events_are_lost() {
+    let mut fed = Fed::new().await;
+    fed.store.claim_running(fed.game).unwrap();
+    fed.started();
+    fed.next().await;
+    assert_eq!(fed.next().await, fed.moved_to(GameState::Running));
+
+    fed.store.release_running(fed.game).unwrap();
+    // Sent before the forwarder can run, so the second pushes the first out.
+    for game_id in [fed.game, Uuid::new_v4()] {
+        let summary = ExitSummary::default();
+        let exited = LaunchEvent::Exited { game_id, summary };
+        fed.launches.send(exited).unwrap();
+    }
+    assert_eq!(fed.next().await, EngineEvent::Resync);
+    assert!(matches!(fed.next().await, EngineEvent::GameExited { .. }));
+
+    fed.started();
+    fed.next().await;
+    assert_eq!(fed.next().await, fed.moved_to(GameState::Running));
+    fed.forwarder.finish().await;
+}
+
+#[tokio::test]
+async fn a_game_only_held_for_a_launch_or_its_saves_is_not_reported_running() {
+    let mut fed = Fed::new().await;
+    fed.store.claim_running(fed.game).unwrap();
+    let mut job = TransferJob::new(TransferKind::Depot, GameSourceKind::Depot, "T", Utc::now());
+    job.game_id = Some(fed.game);
+    job.state = TransferState::Completed;
+
+    fed.transfers.send(TransferEvent::Changed(job)).unwrap();
+    assert!(matches!(
+        fed.next().await,
+        EngineEvent::TransferChanged { .. }
+    ));
+    // The launch fails: the game is given back and nothing says so.
+    fed.store.release_running(fed.game).unwrap();
+    fed.forwarder.finish().await;
+    assert!(fed.events.try_recv().is_err());
+}

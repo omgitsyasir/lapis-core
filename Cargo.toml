@@ -8,6 +8,7 @@ members = [
     "crates/lapis-transfers",
     "crates/lapis-launch",
     "crates/lapis-extensions",
+    "crates/lapis-engine",
 ]
 
 [workspace.package]

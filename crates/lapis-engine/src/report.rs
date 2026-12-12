@@ -1,0 +1,165 @@
+//! What opening found, and what the extensions offer, in serializable form.
+
+use std::path::PathBuf;
+
+use lapis_domain::{ExtensionLoadError, InstalledExtension, Permission, TrustedPublisher};
+use lapis_extensions::{CapabilityDescriptor, Registry};
+use serde::Serialize;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartupReport {
+    /// The id this engine records sessions and saves under.
+    pub device_id: String,
+    pub transfers: TransferRecovery,
+    pub launches: LaunchRecovery,
+    pub extension_errors: Vec<ExtensionLoadError>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferRecovery {
+    pub interrupted: Vec<Uuid>,
+    pub committed: Vec<Uuid>,
+    /// Installs that could not be finished.
+    pub failed: Vec<FailedCommit>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FailedCommit {
+    pub id: Uuid,
+    pub reason: String,
+}
+
+impl From<lapis_transfers::RecoveryReport> for TransferRecovery {
+    fn from(report: lapis_transfers::RecoveryReport) -> Self {
+        Self {
+            interrupted: report.interrupted,
+            committed: report.committed,
+            failed: report
+                .failed
+                .into_iter()
+                .map(|(id, reason)| FailedCommit { id, reason })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchRecovery {
+    pub still_running: Vec<Uuid>,
+    /// Session ids, closed without being counted.
+    pub abandoned_sessions: Vec<Uuid>,
+    pub released_games: Vec<Uuid>,
+    pub restored_profiles: Vec<Uuid>,
+    pub failed: Vec<FailedRecovery>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FailedRecovery {
+    /// `None` when it isn't about one game.
+    pub game_id: Option<Uuid>,
+    pub reason: String,
+}
+
+impl From<lapis_launch::RecoveryReport> for LaunchRecovery {
+    fn from(report: lapis_launch::RecoveryReport) -> Self {
+        Self {
+            still_running: report.still_running,
+            abandoned_sessions: report.abandoned_sessions,
+            released_games: report.released_games,
+            restored_profiles: report.restored_profiles,
+            failed: report
+                .failed
+                .into_iter()
+                .map(|f| FailedRecovery {
+                    game_id: f.game_id,
+                    reason: f.reason,
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtensionsOverview {
+    pub extensions: Vec<InstalledExtension>,
+    pub errors: Vec<ExtensionLoadError>,
+    pub publishers: Vec<TrustedPublisher>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegistryDto {
+    pub acquisition: Vec<CapabilityDto>,
+    pub overlay: Vec<CapabilityDto>,
+    pub manifest_source: Vec<CapabilityDto>,
+    pub discover: Vec<CapabilityDto>,
+    pub save_sync: Vec<CapabilityDto>,
+    pub preset: Vec<CapabilityDto>,
+    pub conflicts: Vec<ConflictDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapabilityDto {
+    pub extension_id: String,
+    pub version: String,
+    /// The package's version folder.
+    pub folder: PathBuf,
+    /// `<kind prefix>:<key>`.
+    pub key: String,
+    pub permissions: Vec<Permission>,
+    /// Relative to `folder`.
+    pub entry_points: Vec<String>,
+}
+
+/// Two extensions claimed one key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictDto {
+    pub key: String,
+    pub winner: String,
+    pub ignored: String,
+}
+
+impl From<CapabilityDescriptor> for CapabilityDto {
+    fn from(d: CapabilityDescriptor) -> Self {
+        Self {
+            extension_id: d.extension_id,
+            version: d.version,
+            folder: d.folder,
+            key: d.key,
+            permissions: d.permissions,
+            entry_points: d.entry_points,
+        }
+    }
+}
+
+impl From<Registry> for RegistryDto {
+    fn from(registry: Registry) -> Self {
+        let list = |found: Vec<CapabilityDescriptor>| found.into_iter().map(Into::into).collect();
+        Self {
+            acquisition: list(registry.acquisition),
+            overlay: list(registry.overlay),
+            manifest_source: list(registry.manifest_source),
+            discover: list(registry.discover),
+            save_sync: list(registry.save_sync),
+            preset: list(registry.preset),
+            conflicts: registry
+                .conflicts
+                .into_iter()
+                .map(|c| ConflictDto {
+                    key: c.key,
+                    winner: c.winner,
+                    ignored: c.ignored,
+                })
+                .collect(),
+        }
+    }
+}
