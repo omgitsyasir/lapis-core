@@ -104,6 +104,40 @@ async fn a_real_sidecar_is_spoken_to_over_its_pipes() {
     assert_eq!(progress.snapshot().log_tail, ["[stderr] hello"]);
 }
 
+/// Asks the sidecar who shares its console: a console it has, and not the host's.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_sidecar_gets_its_own_console() {
+    use tokio::io::AsyncReadExt;
+
+    let script = "$k = Add-Type -Name K -Namespace W -PassThru -MemberDefinition \
+         '[DllImport(\"kernel32.dll\")] \
+         public static extern uint GetConsoleProcessList(uint[] pids, uint size);'; \
+         $pids = New-Object uint32[] 64; $n = $k::GetConsoleProcessList($pids, 64); \
+         [Console]::Out.WriteLine((@($n) + @($pids | Select-Object -First $n)) -join ' ')";
+    let dir = tempfile::tempdir().unwrap();
+    let mut process = OsRunner.spawn(shell(dir.path(), script)).unwrap();
+    let mut pipes = process.take_pipes().unwrap();
+    let mut written = String::new();
+    timeout(
+        Duration::from_secs(60),
+        pipes.stdout.read_to_string(&mut written),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let numbers: Vec<u32> = written
+        .split_whitespace()
+        .map(|number| number.parse().unwrap())
+        .collect();
+    let (count, pids) = numbers.split_first().unwrap();
+    assert!(*count >= 1, "the sidecar has no console");
+    assert!(
+        !pids.contains(&std::process::id()),
+        "the sidecar shares the host's console: {pids:?}"
+    );
+}
+
 #[test]
 fn only_the_documented_variables_are_passed() {
     let env = sidecar_env("Depot", Path::new("data"), |name| Some(name.into()));

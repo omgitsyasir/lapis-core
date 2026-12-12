@@ -9,11 +9,11 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::{ExitStatus, Stdio};
 
-#[cfg(windows)]
-use process_wrap::tokio::JobObject;
 #[cfg(unix)]
 use process_wrap::tokio::ProcessGroup;
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
+#[cfg(windows)]
+use process_wrap::tokio::{CreationFlags, JobObject};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::wire::PROTOCOL_VERSION;
@@ -89,6 +89,10 @@ pub(crate) fn sidecar_env(
     env
 }
 
+/// Gives a console sidecar a console without a window, even under a GUI host.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// Starts real processes.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OsRunner;
@@ -108,6 +112,9 @@ impl SidecarRunner for OsRunner {
                 .stderr(Stdio::piped());
         });
         command.wrap(KillOnDrop);
+        // Has to be the wrapper: `JobObject` overwrites flags set on the command itself.
+        #[cfg(windows)]
+        command.wrap(CreationFlags(CREATE_NO_WINDOW));
         #[cfg(windows)]
         command.wrap(JobObject);
         #[cfg(unix)]
