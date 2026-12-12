@@ -1,0 +1,188 @@
+//! Schema versions, tracked in `PRAGMA user_version`. Never edit a shipped migration:
+//! append a new one.
+
+use rusqlite::{Connection, TransactionBehavior};
+
+use crate::{Result, StoreError};
+
+const MIGRATIONS: &[&str] = &[V1];
+
+const V1: &str = "
+CREATE TABLE games (
+    id                 TEXT PRIMARY KEY,
+    canonical_id       TEXT NOT NULL UNIQUE,
+    title              TEXT NOT NULL,
+    state              TEXT NOT NULL,
+    state_detail       TEXT,
+    install_dir        TEXT,
+    install_size_bytes INTEGER,
+    tree_hash          TEXT,
+    document           TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    updated_at         TEXT NOT NULL
+);
+
+-- Per-device totals: a grow-only counter, merged with max() so sync never conflicts.
+CREATE TABLE playtime_totals (
+    game_id      TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    device_id    TEXT NOT NULL,
+    seconds      INTEGER NOT NULL,
+    sessions     INTEGER NOT NULL,
+    first_played TEXT,
+    last_played  TEXT,
+    PRIMARY KEY (game_id, device_id)
+);
+
+CREATE TABLE play_sessions (
+    id         TEXT PRIMARY KEY,
+    game_id    TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    device_id  TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    ended_at   TEXT
+);
+CREATE INDEX play_sessions_game ON play_sessions(game_id, started_at);
+
+CREATE TABLE transfer_jobs (
+    id         TEXT PRIMARY KEY,
+    kind       TEXT NOT NULL,
+    state      TEXT NOT NULL,
+    game_id    TEXT REFERENCES games(id) ON DELETE SET NULL,
+    document   TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX transfer_jobs_created ON transfer_jobs(created_at);
+CREATE INDEX transfer_jobs_game ON transfer_jobs(game_id);
+
+CREATE TABLE save_lineage (
+    seq            INTEGER PRIMARY KEY AUTOINCREMENT,
+    game_id        TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    provider       TEXT NOT NULL,
+    save_id        TEXT NOT NULL,
+    parent_save_id TEXT,
+    device_id      TEXT,
+    saved_at       TEXT NOT NULL,
+    recorded_at    TEXT NOT NULL,
+    note           TEXT
+);
+CREATE INDEX save_lineage_game ON save_lineage(game_id, recorded_at);
+
+CREATE TABLE extensions (
+    id            TEXT PRIMARY KEY,
+    version       TEXT NOT NULL,
+    kind          TEXT NOT NULL,
+    display_name  TEXT NOT NULL,
+    enabled       INTEGER NOT NULL,
+    is_executable INTEGER NOT NULL,
+    folder        TEXT NOT NULL,
+    source_key    TEXT NOT NULL,
+    publisher_key TEXT,
+    installed_at  TEXT NOT NULL
+);
+
+CREATE TABLE settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+";
+
+pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {
+    apply(conn, MIGRATIONS)
+}
+
+/// Applies the pending migrations in one transaction: all of them, or none. The version is
+/// read under the write lock, so two processes opening together don't both migrate.
+fn apply(conn: &mut Connection, migrations: &[&str]) -> Result<()> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let found: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let pending = usize::try_from(found)
+        .ok()
+        .and_then(|applied| migrations.get(applied..))
+        .ok_or(StoreError::UnsupportedSchema {
+            found,
+            supported: migrations.len(),
+        })?;
+
+    if !pending.is_empty() {
+        for sql in pending {
+            tx.execute_batch(sql)?;
+        }
+        tx.pragma_update(None, "user_version", migrations.len() as i64)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn version(conn: &Connection) -> i64 {
+        conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap()
+    }
+
+    fn tables(conn: &Connection) -> Vec<String> {
+        let mut statement = conn
+            .prepare(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            )
+            .unwrap();
+        let rows = statement.query_map([], |row| row.get(0)).unwrap();
+        rows.collect::<rusqlite::Result<_>>().unwrap()
+    }
+
+    #[test]
+    fn creates_the_schema_once() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn).unwrap();
+        migrate(&mut conn).unwrap();
+
+        assert_eq!(version(&conn), MIGRATIONS.len() as i64);
+        assert_eq!(
+            tables(&conn),
+            [
+                "extensions",
+                "games",
+                "play_sessions",
+                "playtime_totals",
+                "save_lineage",
+                "settings",
+                "transfer_jobs",
+            ]
+        );
+    }
+
+    #[test]
+    fn upgrades_only_what_is_pending() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &["CREATE TABLE a (x)"]).unwrap();
+        apply(&mut conn, &["CREATE TABLE a (x)", "CREATE TABLE b (x)"]).unwrap();
+
+        assert_eq!(version(&conn), 2);
+        assert_eq!(tables(&conn), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_failing_migration_changes_nothing() {
+        let mut conn = Connection::open_in_memory().unwrap();
+
+        assert!(apply(&mut conn, &["CREATE TABLE a (x)", "NOT SQL"]).is_err());
+        assert_eq!(version(&conn), 0);
+        assert!(tables(&conn).is_empty());
+    }
+
+    #[test]
+    fn refuses_a_newer_database() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "user_version", 99).unwrap();
+
+        let error = migrate(&mut conn).unwrap_err();
+        assert!(matches!(
+            error,
+            StoreError::UnsupportedSchema { found: 99, .. }
+        ));
+    }
+}

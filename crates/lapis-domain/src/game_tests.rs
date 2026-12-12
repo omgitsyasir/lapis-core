@@ -1,0 +1,85 @@
+use chrono::{TimeZone, Utc};
+
+use super::*;
+use crate::*;
+
+fn full_game() -> GameEntity {
+    let mut game = GameEntity::new(CanonicalId::steam(70), "Half-Life");
+    let at = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap();
+
+    game.state = GameState::Installed;
+    game.install_dir = Some("games/half-life".into());
+    game.install_size_bytes = Some(5_000_000_000);
+    game.tree_hash = Some(format!("tree:blake3:{}", "a".repeat(64)));
+    game.sources = vec![GameSource::new(GameSourceKind::Depot, "steam-tool", "70")];
+    game.metadata.developers = vec!["Valve".into()];
+    game.metadata.released_on = Some(at);
+    game.metadata.protection.drm = vec!["SteamStub".into()];
+    game.artwork.images = vec![ArtworkImage {
+        kind: ArtworkKind::Poster,
+        local_path: Some("media/poster.jpg".into()),
+        remote_url: None,
+        sort_order: 0,
+    }];
+    game.actions = vec![LaunchAction::primary("Play", "hl.exe")];
+    game.scripts.pre_launch = Some(ScriptHook::new("scripts/pre.ps1"));
+    game.roms = vec![RomEntry::new("roms/game.bin", "psx")];
+    game.save_paths = vec![SavePathRule::file("%APPDATA%/hl", vec![Os::Windows])];
+    game.config_profiles = vec![ConfigProfile::new(
+        "Deck",
+        ConfigTarget::StreamingClient {
+            client_id: "deck".into(),
+        },
+    )];
+    game.playtime.record_session("pc", at, 60);
+    game.overlay.layers = vec![OverlayLayer {
+        provider_key: "lapis-gbe".into(),
+        version: Some("1".into()),
+        tree_hash: None,
+        applied_at: at,
+        files: vec![OverlayFileChange {
+            relative_path: "steam_api64.dll".into(),
+            replaces_original: true,
+        }],
+    }];
+    game.refresh_capabilities(&CapabilityContext::default());
+    game
+}
+
+#[test]
+fn a_fully_populated_entity_round_trips() {
+    let game = full_game();
+    let json = serde_json::to_string(&game).unwrap();
+
+    assert!(json.contains("\"canonicalId\":\"steam:70\""));
+    assert!(json.contains("\"installSizeBytes\":5000000000"));
+    assert_eq!(serde_json::from_str::<GameEntity>(&json).unwrap(), game);
+}
+
+#[test]
+fn a_minimal_document_reads_with_defaults() {
+    let json =
+        r#"{"id":"00000000-0000-0000-0000-000000000001","canonicalId":"local:x","title":"X"}"#;
+    let game: GameEntity = serde_json::from_str(json).unwrap();
+
+    assert_eq!(game.state, GameState::Catalog);
+    assert!(game.actions.is_empty());
+    assert_eq!(game.capabilities, GameCapabilities::default());
+}
+
+#[test]
+fn transitions_clear_the_detail_and_reject_illegal_moves() {
+    let mut game = full_game();
+    game.state = GameState::Staged;
+    game.state_detail = Some("choose an executable".into());
+
+    game.transition_to(GameState::Staged).unwrap();
+    assert!(game.state_detail.is_some());
+
+    game.transition_to(GameState::Installed).unwrap();
+    assert_eq!(game.state_detail, None);
+
+    game.transition_to(GameState::Running).unwrap();
+    assert!(game.transition_to(GameState::Queued).is_err());
+    assert_eq!(game.state, GameState::Running);
+}

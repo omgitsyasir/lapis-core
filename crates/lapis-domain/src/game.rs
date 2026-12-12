@@ -1,0 +1,104 @@
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    ArtworkSet, CanonicalId, CapabilityContext, ConfigProfile, CoreError, GameCapabilities,
+    GameMetadata, GameScripts, GameSource, GameState, LaunchAction, OverlayState, PlaytimeLedger,
+    RomEntry, SavePathRule,
+};
+
+/// The one shape every client binds to, whatever the game's sources.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameEntity {
+    /// The record's immutable id.
+    pub id: Uuid,
+    pub canonical_id: CanonicalId,
+    pub title: String,
+    #[serde(default)]
+    pub state: GameState,
+    /// Why it's `Staged` or `Broken`.
+    #[serde(default)]
+    pub state_detail: Option<String>,
+    #[serde(default)]
+    pub install_dir: Option<PathBuf>,
+    #[serde(default)]
+    pub install_size_bytes: Option<u64>,
+    /// `tree:blake3:{hex}` of the base install, when hashed.
+    #[serde(default)]
+    pub tree_hash: Option<String>,
+    #[serde(default)]
+    pub sources: Vec<GameSource>,
+    #[serde(default)]
+    pub metadata: GameMetadata,
+    #[serde(default)]
+    pub artwork: ArtworkSet,
+    #[serde(default)]
+    pub actions: Vec<LaunchAction>,
+    #[serde(default)]
+    pub scripts: GameScripts,
+    #[serde(default)]
+    pub roms: Vec<RomEntry>,
+    #[serde(default)]
+    pub save_paths: Vec<SavePathRule>,
+    #[serde(default)]
+    pub config_profiles: Vec<ConfigProfile>,
+    #[serde(default)]
+    pub playtime: PlaytimeLedger,
+    #[serde(default)]
+    pub overlay: OverlayState,
+    /// Derived, never authoritative: call [`GameEntity::refresh_capabilities`].
+    #[serde(default)]
+    pub capabilities: GameCapabilities,
+}
+
+impl GameEntity {
+    pub fn new(canonical_id: CanonicalId, title: impl Into<String>) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            canonical_id,
+            title: title.into(),
+            state: GameState::default(),
+            state_detail: None,
+            install_dir: None,
+            install_size_bytes: None,
+            tree_hash: None,
+            sources: Vec::new(),
+            metadata: GameMetadata::default(),
+            artwork: ArtworkSet::default(),
+            actions: Vec::new(),
+            scripts: GameScripts::default(),
+            roms: Vec::new(),
+            save_paths: Vec::new(),
+            config_profiles: Vec::new(),
+            playtime: PlaytimeLedger::default(),
+            overlay: OverlayState::default(),
+            capabilities: GameCapabilities::default(),
+        }
+    }
+
+    pub fn is_installed_here(&self) -> bool {
+        self.install_dir
+            .as_ref()
+            .is_some_and(|dir| !dir.as_os_str().is_empty())
+    }
+
+    /// Moves to `to`, dropping the previous state's detail.
+    pub fn transition_to(&mut self, to: GameState) -> Result<(), CoreError> {
+        if to != self.state {
+            self.state = self.state.transition(to)?;
+            self.state_detail = None;
+        }
+        Ok(())
+    }
+
+    pub fn refresh_capabilities(&mut self, context: &CapabilityContext) {
+        self.capabilities = GameCapabilities::compute(self, context);
+    }
+}
+
+#[cfg(test)]
+#[path = "game_tests.rs"]
+mod tests;

@@ -1,0 +1,128 @@
+//! The `transfer_jobs` table. The job is a JSON document; the queried fields are columns.
+
+use chrono::{DateTime, Utc};
+use lapis_domain::{TransferJob, TransferKind, TransferState};
+use rusqlite::{OptionalExtension, Row, Transaction, params};
+use uuid::Uuid;
+
+use crate::codec::{enum_from_text, enum_to_text, time_to_text, uuid_from_text};
+use crate::{Result, Store};
+
+const SELECT: &str = "SELECT game_id, document FROM transfer_jobs";
+const ACTIVE: &str = "state IN ('Queued', 'Running', 'Paused')";
+
+impl Store {
+    /// Inserts or replaces the job. A change of state must be a legal transition from the
+    /// stored one, so save after each step rather than skipping states.
+    pub fn save_transfer(&self, job: &TransferJob) -> Result<()> {
+        self.write(|tx| {
+            let stored: Option<String> = tx
+                .query_row(
+                    "SELECT state FROM transfer_jobs WHERE id = ?1",
+                    [job.id.to_string()],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(stored) = stored {
+                enum_from_text::<TransferState>("transfer_jobs.state", &stored)?
+                    .transition(job.state)?;
+            }
+            write_job(tx, job)
+        })
+    }
+
+    pub fn transfer(&self, id: Uuid) -> Result<Option<TransferJob>> {
+        self.read(|tx| {
+            tx.prepare(&format!("{SELECT} WHERE id = ?1"))?
+                .query_and_then([id.to_string()], read_job)?
+                .next()
+                .transpose()
+        })
+    }
+
+    /// The newest jobs first, optionally of one kind.
+    pub fn transfers(&self, kind: Option<TransferKind>, limit: u32) -> Result<Vec<TransferJob>> {
+        let kind = kind
+            .map(|k| enum_to_text("transfer_jobs.kind", &k))
+            .transpose()?;
+
+        self.read(|tx| {
+            tx.prepare(&format!(
+                "{SELECT} WHERE ?1 IS NULL OR kind = ?1 ORDER BY created_at DESC LIMIT ?2"
+            ))?
+            .query_and_then(params![kind, limit], read_job)?
+            .collect()
+        })
+    }
+
+    pub fn delete_transfer(&self, id: Uuid) -> Result<bool> {
+        self.write(|tx| {
+            Ok(tx.execute("DELETE FROM transfer_jobs WHERE id = ?1", [id.to_string()])? > 0)
+        })
+    }
+
+    /// Keeps the newest `keep` inactive jobs; active ones always stay.
+    pub fn prune_transfers(&self, keep: u32) -> Result<usize> {
+        self.write(|tx| {
+            Ok(tx.execute(
+                &format!(
+                    "DELETE FROM transfer_jobs WHERE id IN (
+                         SELECT id FROM transfer_jobs WHERE NOT {ACTIVE}
+                         ORDER BY created_at DESC LIMIT -1 OFFSET ?1)"
+                ),
+                [keep],
+            )?)
+        })
+    }
+
+    /// Call on startup: every job still marked active was cut off.
+    pub fn mark_transfers_interrupted(&self, now: DateTime<Utc>) -> Result<usize> {
+        self.write(|tx| {
+            let jobs: Vec<TransferJob> = tx
+                .prepare(&format!("{SELECT} WHERE {ACTIVE}"))?
+                .query_and_then([], read_job)?
+                .collect::<Result<_>>()?;
+            let count = jobs.len();
+
+            for mut job in jobs {
+                job.transition_to(TransferState::Interrupted, now)?;
+                write_job(tx, &job)?;
+            }
+            Ok(count)
+        })
+    }
+}
+
+fn write_job(tx: &Transaction<'_>, job: &TransferJob) -> Result<()> {
+    tx.execute(
+        "INSERT INTO transfer_jobs (id, kind, state, game_id, document, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(id) DO UPDATE SET
+             kind = excluded.kind, state = excluded.state, game_id = excluded.game_id,
+             document = excluded.document, updated_at = excluded.updated_at",
+        params![
+            job.id.to_string(),
+            enum_to_text("transfer_jobs.kind", &job.kind)?,
+            enum_to_text("transfer_jobs.state", &job.state)?,
+            job.game_id.map(|id| id.to_string()),
+            serde_json::to_string(job)?,
+            time_to_text(job.created_at),
+            time_to_text(job.updated_at),
+        ],
+    )?;
+    Ok(())
+}
+
+fn read_job(row: &Row<'_>) -> Result<TransferJob> {
+    let mut job: TransferJob = serde_json::from_str(&row.get::<_, String>("document")?)?;
+    // The column is cleared when the game is deleted.
+    job.game_id = row
+        .get::<_, Option<String>>("game_id")?
+        .map(|id| uuid_from_text("transfer_jobs.game_id", &id))
+        .transpose()?;
+    Ok(job)
+}
+
+#[cfg(test)]
+#[path = "transfers_tests.rs"]
+mod tests;

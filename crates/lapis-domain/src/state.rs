@@ -1,0 +1,103 @@
+use serde::{Deserialize, Serialize};
+
+use crate::CoreError;
+
+/// Where a game is in its life on this computer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GameState {
+    /// Known, but not offered by any source here.
+    #[default]
+    Catalog,
+    /// Some source can deliver it.
+    Available,
+    /// A transfer is waiting to start.
+    Queued,
+    /// Files are being transferred.
+    Transferring,
+    /// Files are present but it needs setup first.
+    Staged,
+    Installed,
+    Running,
+    /// Its folder is gone, its files don't match their hash, or setup failed.
+    Broken,
+}
+
+impl GameState {
+    pub const ALL: [Self; 8] = [
+        Self::Catalog,
+        Self::Available,
+        Self::Queued,
+        Self::Transferring,
+        Self::Staged,
+        Self::Installed,
+        Self::Running,
+        Self::Broken,
+    ];
+
+    /// Whether the game's files are on this computer.
+    pub fn has_files(self) -> bool {
+        matches!(self, Self::Staged | Self::Installed | Self::Running)
+    }
+
+    pub fn is_transferring(self) -> bool {
+        matches!(self, Self::Queued | Self::Transferring)
+    }
+
+    /// Whether this state may move to `to`. Staying put is always fine.
+    pub fn can_become(self, to: Self) -> bool {
+        use GameState::*;
+
+        let allowed: &[Self] = match self {
+            Catalog => &[Available, Queued, Staged, Installed],
+            Available => &[Catalog, Queued, Staged, Installed],
+            Queued => &[Transferring, Available, Catalog, Broken],
+            Transferring => &[Queued, Staged, Installed, Available, Catalog, Broken],
+            Staged => &[Installed, Broken, Queued, Available, Catalog],
+            Installed => &[Running, Staged, Broken, Queued, Available, Catalog],
+            Running => &[Installed, Broken],
+            Broken => &[Staged, Installed, Queued, Available, Catalog],
+        };
+
+        self == to || allowed.contains(&to)
+    }
+
+    pub fn transition(self, to: Self) -> Result<Self, CoreError> {
+        if self.can_become(to) {
+            Ok(to)
+        } else {
+            Err(CoreError::InvalidStateTransition { from: self, to })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GameState::{self, *};
+
+    #[test]
+    fn a_transfer_cannot_queue_a_running_game() {
+        assert!(Running.transition(Queued).is_err());
+        assert!(Queued.transition(Running).is_err());
+        assert_eq!(Installed.transition(Running), Ok(Running));
+    }
+
+    #[test]
+    fn staying_put_is_allowed_and_only_installed_starts_running() {
+        for from in GameState::ALL {
+            assert!(from.can_become(from));
+            assert_eq!(
+                from.can_become(Running),
+                matches!(from, Installed | Running)
+            );
+        }
+    }
+
+    #[test]
+    fn round_trips_by_name() {
+        for state in GameState::ALL {
+            let json = serde_json::to_string(&state).unwrap();
+            assert_eq!(json, format!("\"{state:?}\""));
+            assert_eq!(serde_json::from_str::<GameState>(&json).unwrap(), state);
+        }
+    }
+}
