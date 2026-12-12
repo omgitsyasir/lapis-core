@@ -104,6 +104,13 @@ fn install_dir(data_dir: &Path, home: &Path, path: &Path) -> Result<PathBuf, Lib
     if real_home.starts_with(&real) || home.starts_with(&dir) {
         return Err(invalid("it holds the home folder"));
     }
+    let staging = |part: Component<'_>| {
+        let name = part.as_os_str();
+        name.eq_ignore_ascii_case(".lapis-staging")
+    };
+    if dir.components().any(staging) || real.components().any(staging) {
+        return Err(invalid("it is inside a transfer's staging folder"));
+    }
     let data = fs::canonicalize(data_dir).map_err(|_| invalid("the data folder can't be read"))?;
     if real.starts_with(&data) || data.starts_with(&real) {
         return Err(invalid("it overlaps the engine's data folder"));

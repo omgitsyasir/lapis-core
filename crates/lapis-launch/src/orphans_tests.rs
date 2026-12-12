@@ -5,7 +5,7 @@ use lapis_domain::{GameState, Os, Runtime, SavePathRule, StoreIdentity, select_p
 use lapis_saves::{HostEnv, ResolveContext, SnapshotStore, StoreUsers, apply_profile};
 
 use super::*;
-use crate::test_support::Fixture;
+use crate::test_support::{Fixture, wait_until};
 use crate::{ProcessRunner, ProcessSpec, RunningProcess, TokioRunner, store_identity_key};
 
 /// A real process for the orphaned game to be.
@@ -153,4 +153,77 @@ async fn a_live_orphan_is_left_alone() {
     assert_eq!(f.state(), GameState::Running);
     assert_eq!(f.read("game/video.ini"), "tv video");
     assert_eq!(f.store.list_open_sessions().unwrap().len(), 1);
+}
+
+fn last_seen(f: &Fixture) -> Option<chrono::DateTime<Utc>> {
+    f.store.sessions(f.game).unwrap()[0].last_seen
+}
+
+/// An open session for `pid` with no start mark, `ago` seconds old.
+fn unmarked(f: &Fixture, pid: u32, ago: i64) {
+    f.store.claim_running(f.game).unwrap();
+    let started = Utc::now() - TimeDelta::seconds(ago);
+    let session = f.store.start_session(f.game, "pc", started).unwrap();
+    f.store.set_session_process(session.id, pid, None).unwrap();
+}
+
+#[tokio::test]
+async fn a_reused_pid_no_longer_keeps_a_game_running() {
+    let f = Fixture::new();
+    let mut process = sleeper(&f);
+    let pid = process.id().unwrap();
+    unmarked(&f, pid, 90);
+
+    let (_launcher, report) = f.open_on(Os::Windows).await;
+
+    assert_eq!(report.released_games, [f.game]);
+    assert!(report.still_running.is_empty());
+    assert_eq!(f.state(), GameState::Installed);
+    assert!(liveness::start_mark(pid).is_some());
+    assert!(f.runner.killed_trees().is_empty());
+    process.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_unmarked_session_is_neither_noted_nor_stopped() {
+    let f = Fixture::new();
+    let mut process = sleeper(&f);
+    unmarked(&f, process.id().unwrap(), 0);
+    let before = last_seen(&f);
+    let (launcher, report) = f.open_on(Os::Windows).await;
+    assert_eq!(report.still_running, [f.game]);
+
+    let refused = launcher.stop(f.game).await;
+    assert!(matches!(refused, Err(crate::LaunchError::NotRunning(_))));
+    // Several beats of the fixture's 20 ms, and the one at shutdown.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    launcher.shutdown().await;
+
+    assert_eq!(last_seen(&f), before);
+    assert_eq!(f.state(), GameState::Running);
+    assert!(f.runner.killed_trees().is_empty());
+    process.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn running_games_are_noted_as_seen_until_shutdown() {
+    for orphan in [true, false] {
+        let f = Fixture::new();
+        if orphan {
+            orphaned(&f, std::process::id(), true);
+        }
+        let (launcher, _) = f.open_on(Os::Windows).await;
+        if !orphan {
+            launcher.launch(f.request()).await.unwrap();
+        }
+        let first = last_seen(&f);
+        wait_until(|| last_seen(&f) > first).await;
+        let running = last_seen(&f).unwrap();
+        let closing = Utc::now();
+
+        launcher.shutdown().await;
+
+        let seen = last_seen(&f).unwrap();
+        assert!(seen >= running && seen >= closing, "{orphan}");
+    }
 }

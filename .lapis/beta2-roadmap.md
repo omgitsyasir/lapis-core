@@ -198,6 +198,12 @@ Acceptance: each estimate bound has a test; a reused PID no longer pins `Running
 killed; an interval across midnight splits correctly; the log keeps the previous run and stays
 capped.
 
+Re-checked against 6d (`plan.json` has the detail). Added: `lapis-domain` (new types),
+`lapis-saves`, `lapis-transfers`. Every new session starts with a heartbeat; only a verified
+process is beaten. A save written after a reboot is ignored rather than clamped to boot time.
+`forget_run` refuses a run this launcher supervises and is served by the orphan watcher. The
+estimate keeps closed intervals and drops the one recovery's thaw opens.
+
 ## 6f: overlays on launch
 
 Crates: domain, fs (only if a gap shows), extensions, launch, engine, protocol.

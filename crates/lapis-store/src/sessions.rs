@@ -27,11 +27,13 @@ impl Store {
             ended_at: None,
             pid: None,
             process_started: None,
+            last_seen: Some(started_at),
+            estimated: false,
         };
         self.write(|tx| {
             tx.execute(
-                "INSERT INTO play_sessions (id, game_id, device_id, started_at)
-                 VALUES (?1, ?2, ?3, ?4)",
+                "INSERT INTO play_sessions (id, game_id, device_id, started_at, last_seen)
+                 VALUES (?1, ?2, ?3, ?4, ?4)",
                 params![
                     session.id.to_string(),
                     game_id.to_string(),
@@ -53,12 +55,7 @@ impl Store {
     /// counted twice.
     pub fn end_session(&self, id: Uuid, ended_at: DateTime<Utc>) -> Result<Option<u64>> {
         self.write(|tx| {
-            let session = tx
-                .prepare("SELECT * FROM play_sessions WHERE id = ?1")?
-                .query_and_then([id.to_string()], read_session)?
-                .next()
-                .transpose()?
-                .ok_or_else(|| StoreError::not_found("play session", id))?;
+            let session = session_in(tx, id)?;
             if session.ended_at.is_some() {
                 return Ok(None);
             }
@@ -72,11 +69,7 @@ impl Store {
                  WHERE session_id = ?1 AND ended_at IS NULL",
                 params![id.to_string(), time_to_text(ended_at)],
             )?;
-            let seconds = played_seconds(tx, id)?;
-            let mut total = load_total(tx, session.game_id, &session.device_id)?;
-            total.record_session(&session.device_id, session.started_at, seconds);
-            merge_ledger(tx, session.game_id, &total)?;
-            Ok(Some(seconds))
+            count_session(tx, &session).map(Some)
         })
     }
 
@@ -114,20 +107,7 @@ impl Store {
     /// Closes a session whose end was never seen, without counting it. False if it had
     /// already ended.
     pub fn abandon_session(&self, id: Uuid) -> Result<bool> {
-        self.write(|tx| {
-            let changed = tx.execute(
-                "UPDATE play_sessions SET ended_at = started_at
-                 WHERE id = ?1 AND ended_at IS NULL",
-                [id.to_string()],
-            )?;
-            if changed > 0 {
-                tx.execute(
-                    "DELETE FROM play_intervals WHERE session_id = ?1",
-                    [id.to_string()],
-                )?;
-            }
-            Ok(changed > 0)
-        })
+        self.write(|tx| abandon_in(tx, id))
     }
 
     /// A game's sessions, newest first.
@@ -138,6 +118,39 @@ impl Store {
                 .collect()
         })
     }
+}
+
+pub(crate) fn session_in(tx: &Transaction<'_>, id: Uuid) -> Result<PlaySession> {
+    tx.prepare("SELECT * FROM play_sessions WHERE id = ?1")?
+        .query_and_then([id.to_string()], read_session)?
+        .next()
+        .transpose()?
+        .ok_or_else(|| StoreError::not_found("play session", id))
+}
+
+/// Ends an open session without counting it. False if it had already ended.
+pub(crate) fn abandon_in(tx: &Transaction<'_>, id: Uuid) -> Result<bool> {
+    let changed = tx.execute(
+        "UPDATE play_sessions SET ended_at = started_at
+         WHERE id = ?1 AND ended_at IS NULL",
+        [id.to_string()],
+    )?;
+    if changed > 0 {
+        tx.execute(
+            "DELETE FROM play_intervals WHERE session_id = ?1",
+            [id.to_string()],
+        )?;
+    }
+    Ok(changed > 0)
+}
+
+/// Adds a session that has just ended to its device's total, returning the seconds it ran.
+pub(crate) fn count_session(tx: &Transaction<'_>, session: &PlaySession) -> Result<u64> {
+    let seconds = played_seconds(tx, session.id)?;
+    let mut total = load_total(tx, session.game_id, &session.device_id)?;
+    total.record_session(&session.device_id, session.started_at, seconds);
+    merge_ledger(tx, session.game_id, &total)?;
+    Ok(seconds)
 }
 
 /// The closed intervals of a session added up, then cut to whole seconds. A clock that
@@ -255,6 +268,8 @@ fn read_session(row: &Row<'_>) -> Result<PlaySession> {
             .get::<_, Option<i64>>("process_started")?
             .map(|s| from_sql_int("play_sessions.process_started", s))
             .transpose()?,
+        last_seen: opt_time_from_text("play_sessions.last_seen", row.get("last_seen")?)?,
+        estimated: row.get("estimated")?,
     })
 }
 

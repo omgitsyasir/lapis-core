@@ -59,7 +59,9 @@ impl SaveSession<'_> {
 
         let kept = self.keep_current(&snapshot, &targets, now)?;
         let head = self.head()?.map(|h| h.save_id);
-        let diverged = head.is_some() && kept.selected != head;
+        let diverged = head
+            .as_deref()
+            .is_some_and(|head| kept.selected != self.selected_fingerprint(head));
         let preserved = match kept.saved {
             Some((id, saved_at)) if id != save_id => {
                 let note = Some(CONFLICT_COPY);

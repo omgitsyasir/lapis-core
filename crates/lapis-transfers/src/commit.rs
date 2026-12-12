@@ -183,10 +183,13 @@ fn record(store: &Store, job: &mut TransferJob, folders: &Folders) -> Result<boo
     let mut done = job.clone();
     let mut keep_retired = false;
     if folders.retired.is_dir() {
-        let prefixes = game
-            .as_ref()
-            .map(|g| carry_over::mutable_prefixes(g, &delivered.save_paths))
-            .unwrap_or_default();
+        let prefixes = match game.as_ref() {
+            Some(g) => {
+                let identities = carry_over::identities(store, g, &delivered.save_paths)?;
+                carry_over::mutable_prefixes(g, &delivered.save_paths, &identities)
+            }
+            None => Vec::new(),
+        };
         let warnings = carry_over::run(&folders.retired, &folders.destination, job.id, &prefixes)?;
         keep_retired = !warnings.is_empty();
         done.log_tail.extend(warnings);

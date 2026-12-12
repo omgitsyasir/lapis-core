@@ -68,3 +68,19 @@ async fn recovery_abandons_dead_sessions_and_restores_configs() {
         assert_eq!(f.entity().playtime.session_count(), 0);
     }
 }
+
+#[tokio::test]
+async fn a_run_that_ended_unseen_is_counted_up_to_its_last_sign() {
+    let f = Fixture::new();
+    f.store.claim_running(f.game).unwrap();
+    let started = Utc::now() - chrono::TimeDelta::seconds(100);
+    let session = f.store.start_session(f.game, "pc", started).unwrap();
+    let seen = started + chrono::TimeDelta::seconds(40);
+    f.store.touch_session(session.id, seen).unwrap();
+
+    let (_launcher, report) = f.open_on(Os::Windows).await;
+
+    assert_eq!(report.estimated_sessions, [session.id]);
+    assert!(report.abandoned_sessions.is_empty() && report.failed.is_empty());
+    assert_eq!(f.entity().playtime.total_seconds(), 40);
+}

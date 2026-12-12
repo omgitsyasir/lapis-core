@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -151,6 +151,24 @@ INSERT INTO play_intervals (session_id, started_at, ended_at)
     WHERE ended_at IS NULL OR ended_at <> started_at;
 ";
 
+/// When a session was last seen running and whether its end is a guess, and the engine's log,
+/// whose entries outlive the games they are about.
+const V7: &str = "
+ALTER TABLE play_sessions ADD COLUMN last_seen TEXT;
+ALTER TABLE play_sessions ADD COLUMN estimated INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX play_intervals_started ON play_intervals(started_at);
+CREATE TABLE diagnostics (
+    seq     INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id  TEXT NOT NULL,
+    time    TEXT NOT NULL,
+    level   INTEGER NOT NULL,
+    source  TEXT NOT NULL,
+    code    TEXT NOT NULL,
+    message TEXT NOT NULL,
+    game    TEXT
+);
+";
+
 pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {
     apply(conn, MIGRATIONS)
 }
@@ -179,159 +197,5 @@ fn apply(conn: &mut Connection, migrations: &[&str]) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn version(conn: &Connection) -> i64 {
-        conn.query_row("PRAGMA user_version", [], |row| row.get(0))
-            .unwrap()
-    }
-
-    fn tables(conn: &Connection) -> Vec<String> {
-        let mut statement = conn
-            .prepare(
-                "SELECT name FROM sqlite_master
-                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
-            )
-            .unwrap();
-        let rows = statement.query_map([], |row| row.get(0)).unwrap();
-        rows.collect::<rusqlite::Result<_>>().unwrap()
-    }
-
-    #[test]
-    fn creates_the_schema_once() {
-        let mut conn = Connection::open_in_memory().unwrap();
-        migrate(&mut conn).unwrap();
-        migrate(&mut conn).unwrap();
-
-        assert_eq!(version(&conn), MIGRATIONS.len() as i64);
-        assert_eq!(
-            tables(&conn),
-            [
-                "extension_approvals",
-                "extension_errors",
-                "extensions",
-                "games",
-                "play_intervals",
-                "play_sessions",
-                "playtime_totals",
-                "save_lineage",
-                "settings",
-                "transfer_jobs",
-                "trusted_publishers",
-            ]
-        );
-    }
-
-    #[test]
-    fn upgrading_from_version_3_keeps_extensions() {
-        let mut conn = Connection::open_in_memory().unwrap();
-        apply(&mut conn, &MIGRATIONS[..3]).unwrap();
-        conn.execute(
-            "INSERT INTO extensions VALUES ('a', '1', 'Preset', 'A', 1, 0, 'f', 's', NULL, 't')",
-            [],
-        )
-        .unwrap();
-
-        migrate(&mut conn).unwrap();
-
-        let row: (String, String, String) = conn
-            .query_row(
-                "SELECT id, provides, permissions FROM extensions",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .unwrap();
-        assert_eq!(row, ("a".into(), "[]".into(), "[]".into()));
-        assert_eq!(version(&conn), 6);
-    }
-
-    #[test]
-    fn upgrading_from_version_4_flags_the_conflict_copies() {
-        let mut conn = Connection::open_in_memory().unwrap();
-        apply(&mut conn, &MIGRATIONS[..4]).unwrap();
-        conn.execute_batch(
-            "INSERT INTO games VALUES ('g', 'c', 't', 's', NULL, NULL, NULL, NULL, '{}', 't', 't');
-             INSERT INTO save_lineage (game_id, provider, save_id, saved_at, recorded_at, note)
-             VALUES ('g', 'local', 'a', 't', 't', 'conflict copy'),
-                    ('g', 'local', 'b', 't', 't', 'restored'),
-                    ('g', 'local', 'c', 't', 't', NULL);",
-        )
-        .unwrap();
-
-        migrate(&mut conn).unwrap();
-
-        let flags: Vec<(bool, Option<i64>, Option<String>)> = conn
-            .prepare("SELECT conflict, size_bytes, label FROM save_lineage ORDER BY seq")
-            .unwrap()
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-            .unwrap()
-            .collect::<rusqlite::Result<_>>()
-            .unwrap();
-        assert_eq!(
-            flags,
-            [(true, None, None), (false, None, None), (false, None, None)]
-        );
-    }
-
-    #[test]
-    fn upgrading_from_version_5_keeps_what_sessions_counted() {
-        let mut conn = Connection::open_in_memory().unwrap();
-        apply(&mut conn, &MIGRATIONS[..5]).unwrap();
-        conn.execute_batch(
-            "INSERT INTO games VALUES ('g', 'c', 't', 's', NULL, NULL, NULL, NULL, '{}', 't', 't');
-             INSERT INTO play_sessions (id, game_id, device_id, started_at, ended_at)
-             VALUES ('counted', 'g', 'pc', 'a', 'b'), ('abandoned', 'g', 'pc', 'c', 'c'),
-                    ('open', 'g', 'pc', 'd', NULL);",
-        )
-        .unwrap();
-
-        migrate(&mut conn).unwrap();
-
-        let intervals: Vec<(String, String, Option<String>)> = conn
-            .prepare("SELECT * FROM play_intervals ORDER BY started_at")
-            .unwrap()
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-            .unwrap()
-            .collect::<rusqlite::Result<_>>()
-            .unwrap();
-        assert_eq!(
-            intervals,
-            [
-                ("counted".into(), "a".into(), Some("b".into())),
-                ("open".into(), "d".into(), None)
-            ]
-        );
-    }
-
-    #[test]
-    fn upgrades_only_what_is_pending() {
-        let mut conn = Connection::open_in_memory().unwrap();
-        apply(&mut conn, &["CREATE TABLE a (x)"]).unwrap();
-        apply(&mut conn, &["CREATE TABLE a (x)", "CREATE TABLE b (x)"]).unwrap();
-
-        assert_eq!(version(&conn), 2);
-        assert_eq!(tables(&conn), ["a", "b"]);
-    }
-
-    #[test]
-    fn a_failing_migration_changes_nothing() {
-        let mut conn = Connection::open_in_memory().unwrap();
-
-        assert!(apply(&mut conn, &["CREATE TABLE a (x)", "NOT SQL"]).is_err());
-        assert_eq!(version(&conn), 0);
-        assert!(tables(&conn).is_empty());
-    }
-
-    #[test]
-    fn refuses_a_newer_database() {
-        let mut conn = Connection::open_in_memory().unwrap();
-        conn.pragma_update(None, "user_version", 99).unwrap();
-
-        let error = migrate(&mut conn).unwrap_err();
-        assert!(matches!(
-            error,
-            StoreError::UnsupportedSchema { found: 99, .. }
-        ));
-    }
-}
+#[path = "migrations_tests.rs"]
+mod tests;

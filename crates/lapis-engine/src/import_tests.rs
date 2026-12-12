@@ -171,3 +171,16 @@ async fn a_linked_install_folder_is_refused() {
     assert!(engine.games().await.unwrap().is_empty());
     engine.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_transfers_staging_folder_is_no_games_folder() {
+    let bed = Bed::new();
+    let (engine, _) = bed.open().await;
+    bed.put("games/.Lapis-Staging/job/game.exe", "MZ");
+    let game = local(bed.path("games/.Lapis-Staging/job"));
+
+    let refused = engine.add_local_game(game).await.unwrap_err();
+
+    assert_eq!(refused.code, "game.invalidInstallDir");
+    engine.shutdown().await;
+}

@@ -81,6 +81,23 @@ pub fn capture(locations: &[SaveLocation]) -> Result<Captured> {
     Ok(captured)
 }
 
+/// When the newest save file no later than `not_after` was written, without reading any
+/// file. Later writes are left out altogether.
+pub fn newest_write(
+    locations: &[SaveLocation],
+    not_after: DateTime<Utc>,
+) -> Result<Option<DateTime<Utc>>> {
+    let mut newest = None;
+    for location in locations {
+        for (_, path) in walk(location, &mut Vec::new())? {
+            let modified = fs::metadata(&path).and_then(|m| m.modified());
+            let modified = modified.ok().map(DateTime::<Utc>::from);
+            newest = newest.max(modified.filter(|time| *time <= not_after));
+        }
+    }
+    Ok(newest)
+}
+
 /// The location's save files, with their `/`-separated path below it. What its filter leaves
 /// out never fails the walk, and subfolders it can't reach into are not opened.
 pub(crate) fn walk(

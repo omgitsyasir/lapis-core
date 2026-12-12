@@ -1,6 +1,6 @@
 //! What [`crate::LapisEngine::subscribe`] reports.
 
-use lapis_domain::{GameState, TransferJob};
+use lapis_domain::{Diagnostic, GameState, TransferJob};
 use lapis_launch::{ExitSummary, LaunchNotice};
 use serde::Serialize;
 use uuid::Uuid;
@@ -55,6 +55,10 @@ pub enum EngineEvent {
     },
     ExtensionsChanged,
     ConnectivityChanged,
+    /// An entry was added to the log.
+    Diagnostic {
+        diagnostic: Diagnostic,
+    },
     /// Events were lost, so read again whatever is on screen.
     Resync,
     /// Always the last event.

@@ -15,8 +15,10 @@ engine.shutdown().await;
 
 `open` locks the data folder, recovers what an earlier engine left behind and loads the
 extensions. A second engine on the same folder fails with `engine.alreadyRunning`.
-`StartupReport` carries `device_id`, the `transfers` and `launches` recovery results and
-`extension_errors`. Interrupted transfers are listed, not resumed: call `resume` yourself.
+`StartupReport` carries `device_id`, `run_id` (marks this engine's
+[log entries](#diagnostics-log)), the `transfers` and `launches` recovery results and
+`extension_errors`. `launches.estimatedSessions` are runs that ended unseen and were counted by
+[estimate](#playtime-nobody-saw), `abandonedSessions` those that could not be. Interrupted transfers are listed, not resumed: call `resume` yourself.
 
 | `EngineConfig` field | Default |
 | :--- | :--- |
@@ -61,6 +63,10 @@ runs on its own task, so dropping the future does not leave the work half done.
 | `launch(LaunchRequestDto)` | `LaunchResult { session_id, pid, notices }` |
 | `stop(game_id)` | `()` |
 | `suspend_game(game_id)`, `resume_game(game_id)` | `()` |
+| `forget_run(game_id)` | `()` |
+| `play_sessions(from, to, game)` | `Vec<PlayInterval>` |
+| `playtime_days(from, to, utc_offset_minutes)` | `Vec<PlaytimeDay>` |
+| `diagnostics(DiagnosticFilter)` | `Vec<Diagnostic>` |
 | `snapshot_saves(request)` | `SnapshotResult { fingerprint, change, skipped_links, conflict_copy }` |
 | `restore_saves(request, save_id)` | `RestoreResult { diverged, preserved }` |
 | `save_history(game_id, limit)` | `Vec<SaveLineageEntry>` |
@@ -245,7 +251,7 @@ no action may be launched (unowned DLC, another branch or processor, not a `game
 action for this OS still says which runtime the saves are in, so a Wine or Proton game still
 needs `compat`. An unknown `action` or `rom` still fails.
 
-`save_history` entries carry `label`, `sizeBytes` (absent on entries from before it was kept)
+`save_history` entries carry `label`, `sizeBytes` (`null` on entries from before it was kept)
 and `conflict`, set on the copy a restore put aside. `set_save_label` names every entry of a
 save: the text is trimmed, a blank one or `None` removes the name, more than 200 characters is
 `saves.invalidLabel` and an unknown save `saves.snapshotMissing`. A restore keeps the name.
@@ -285,6 +291,57 @@ can read but not resume is kept and reported, and retried on the next `open`.
 Limits: a process whose parent had already exited is not found, and keeps running. If another
 tool suspends the same processes, that is not tracked: on Windows each suspension is counted,
 while on Linux resuming here resumes them for everyone.
+
+## Play history
+
+`play_sessions(from, to, game)` returns the stretches in which a game ran that overlap
+`[from, to)`, of one game or (`None`) of all, whole and oldest first:
+`{sessionId, gameId, deviceId, startedAt, endedAt, estimated}`. `endedAt` is `null` while the
+game runs, and time suspended is in no stretch.
+
+`playtime_days` cuts them to the range and adds them up per day and game, as
+`{date, gameId, seconds}`. Days turn at midnight of a fixed offset from UTC that you pass; an
+offset of a day or more is `playtime.invalidOffset`. No time zone is stored.
+
+Both cover **this device's sessions only**, not the totals synced from other devices.
+
+### Playtime nobody saw
+
+While a game runs, the engine notes every 60 s and at `shutdown` that it saw it. A run that
+ended with no engine watching is taken to have ended then, or at the last write to a save file
+if that is later; a write after a restart of the computer is ignored. Its sessions have
+`estimated` set. The limits:
+
+- with no later save, the estimate is short by up to the 60 s between notes;
+- a sync tool that writes the save after the game ended, with no restart, makes it too long;
+- Windows fast startup may not count as a restart;
+- runs from before this was kept are not counted.
+
+## Forgetting a run
+
+`forget_run(game_id)` declares over a game an **earlier** engine started, **without killing
+anything**: for one that reads as `Running` but isn't, or that shouldn't be waited for. A
+suspended game is resumed first, playtime is estimated as above, the config profile is restored
+and the game is `Installed` again; no script runs and no save is recorded. `GameStateChanged` and
+`GameChanged` follow, and no `GameExited`. A process that is still there keeps running, and the
+game can be launched again beside it. A game this engine started is refused with `game.running`
+(use `stop`), and one that isn't running with `game.notRunning`. If its playtime can't be
+written, `game.forgetFailed` is returned and the game stays `Running` for another try.
+
+## Diagnostics log
+
+The engine keeps what went wrong, and what it recovered, across restarts. A `Diagnostic` is
+`{id, runId, time, level, source, code, message, game}`: `level` is `info`, `warning` or `error`,
+`source` is `engine`, `recovery`, `extension`, `launch` or `transfer`, and `code` is stable
+(an `EngineError` or transfer error code, `launch.notice.<type>`, `recovery.*`,
+`extension.loadError`, `launch.exitFailed`, `events.lost`). `diagnostics` reads it newest first;
+`DiagnosticFilter` narrows by `runId`, `game`, `minLevel`, `source` and `limit`. Only the newest
+2000 entries are kept, and each new one is also sent as the `Diagnostic` event.
+
+Messages are cut to 2000 characters after being redacted: the home folder becomes `~`,
+environment values of 8 characters or more `<env>`, as do the values of a launch's `compat.env`
+(4 or more) in that launch's entries, and stored store ids, display names and any run of 8 or
+more digits `<id>`. It is redaction by known values: **look over a log before you share it.**
 
 ## Save rules
 
@@ -333,6 +390,7 @@ in camelCase, so a Tauri host can forward events unchanged.
 | `GameChanged` | `game_id`: a call added or edited it, so read it again |
 | `SaveConflict` | `game_id`, `reason` (`conflictCopy`, `changedOutside`, `diverged`), `save_id` |
 | `ExtensionsChanged`, `ConnectivityChanged` | none: read again |
+| `Diagnostic` | `diagnostic`: a new [log entry](#diagnostics-log) |
 | `Resync` | none: the engine missed events, so read everything again |
 | `ShutDown` | none: always last |
 
@@ -346,13 +404,14 @@ change. `notices` is present when a failed launch had noticed something.
 | Prefix | Examples |
 | :--- | :--- |
 | `engine.` | `alreadyRunning`, `shuttingDown` |
-| `game.` | `notFound`, `running`, `notInstalled`, `exists`, `invalidInstallDir`, `installDirTaken`, `suspendUnsupported`, `suspendFailed` |
+| `game.` | `notFound`, `running`, `notInstalled`, `exists`, `invalidInstallDir`, `installDirTaken`, `suspendUnsupported`, `suspendFailed`, `forgetFailed` |
 | `launch.` | `unknownAction`, `dlcRequired`, `noEmulator`, `runnerRequired`, `scriptFailed` |
 | `transfer.` | `unknownProvider`, `invalidDestination`, `adoptedInstall`, `halfApplied` |
 | `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse`, `restorePending`, `invalidIdentity`, `invalidLabel` |
 | `library.` | `invalidAction`, `invalidDlc`, `invalidSavePath` |
 | `media.` | `invalidSource`, `tooLarge`, `unsupportedType` |
 | `extension.` | `notFound`, `notUsable`, `notExecutable`, `invalidPublisherKey` |
+| `playtime.` | `invalidOffset` |
 | other | `store.unsupportedSchema`, `internal` |
 
 ## `beta.1` caveats
@@ -362,11 +421,13 @@ change. `notices` is present when a failed launch had noticed something.
   never starts. **Read `game()` again after those calls return.**
 - **Slow shutdown.** It can take as long as a running hook script: 60 s by default, or the
   script's own timeout. Always call it before your process exits.
-- **Playtime.** A game that exits while the engine is closed is not counted. Its save changes
-  are picked up at the next launch or snapshot.
+- **Playtime.** A game that exits while the engine is closed is counted by
+  [estimate](#playtime-nobody-saw). Its save changes are picked up at the next launch or
+  snapshot.
 - The ROMs and scripts of an existing game can't be edited.
 - **Not exposed yet:** applying or removing overlays, and uninstalling games.
 - Disabling an extension does not stop an operation it is already running.
 - A failed `set_enabled(id, true)` can change `extensions().errors` without an event.
-- A leftover run whose process start time was never recorded can show as `Running` until
-  whatever holds that process id exits. `stop` will not kill it.
+- A leftover run whose process start time was never recorded shows as `Running` while a process
+  has that id, unless that process or the computer started after it. `stop` will not kill it;
+  `forget_run` releases it.

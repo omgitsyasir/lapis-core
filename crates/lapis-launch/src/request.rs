@@ -119,4 +119,6 @@ pub enum LaunchEvent {
     Suspended { game_id: Uuid },
     /// A suspended game runs again.
     Resumed { game_id: Uuid },
+    /// A game the player declared over: its process, if any, was left alone.
+    Forgotten { game_id: Uuid },
 }

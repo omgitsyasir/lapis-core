@@ -3,16 +3,11 @@
 use std::collections::BTreeSet;
 
 use lapis_domain::GameEntity;
+pub use lapis_domain::store_identity_key;
 use lapis_saves::StoreUsers;
 use lapis_store::Store;
 
 use crate::Result;
-
-/// The setting holding the [`lapis_domain::StoreIdentity`] on `platform`. One each, so two
-/// writers can't lose each other's.
-pub fn store_identity_key(platform: &str) -> String {
-    format!("launch.storeIdentity.{}", platform.to_lowercase())
-}
 
 /// The accounts `game`'s save paths can name: of its canonical id's namespace and of every
 /// store a rule names.

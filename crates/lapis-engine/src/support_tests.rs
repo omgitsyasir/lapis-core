@@ -257,7 +257,8 @@ pub(crate) fn request(game_id: Uuid) -> LaunchRequestDto {
     }
 }
 
-/// Every event up to and including the first that `done` accepts.
+/// Every event up to and including the first that `done` accepts. Log entries are left out,
+/// unless it is one that is waited for.
 pub(crate) async fn until(
     events: &mut broadcast::Receiver<EngineEvent>,
     done: impl Fn(&EngineEvent) -> bool,
@@ -267,7 +268,9 @@ pub(crate) async fn until(
         loop {
             let event = events.recv().await.unwrap();
             let last = done(&event);
-            seen.push(event);
+            if last || !matches!(event, EngineEvent::Diagnostic { .. }) {
+                seen.push(event);
+            }
             if last {
                 break;
             }

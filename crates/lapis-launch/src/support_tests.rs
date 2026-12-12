@@ -261,6 +261,7 @@ impl Fixture {
             host: HostEnv::new(host, self.path("home")),
             hook_timeout: Duration::from_millis(100),
             orphan_poll: Duration::from_millis(20),
+            heartbeat: Duration::from_millis(20),
         };
         let runner: Arc<dyn ProcessRunner> = self.runner.clone();
         GameLauncher::open(Arc::clone(&self.store), runner, config, &self.lock)

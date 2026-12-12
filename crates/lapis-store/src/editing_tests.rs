@@ -1,3 +1,6 @@
+use std::fs;
+use std::path::Path;
+
 use lapis_domain::{
     GameSource, GameSourceKind, GameVersion, InstallOrigin, LaunchAction, PendingCommit,
     TransferKind, TransferState, TreeHash,
@@ -273,4 +276,36 @@ fn a_folder_cannot_be_claimed_again_through_a_linked_parent() {
         store.adopt_game(&adopted(71, &text(real.join("new")))),
         Err(StoreError::InstallDirTaken(_))
     ));
+}
+
+#[test]
+fn a_transfer_cannot_be_led_into_an_imported_folder_by_a_link() {
+    let temp = tempfile::tempdir().unwrap();
+    let imported = temp.path().join("imported");
+    let linked = temp.path().join("linked");
+    fs::create_dir_all(&imported).unwrap();
+    if !link_dir(&imported, &linked) {
+        return;
+    }
+    let text = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
+    let inside = text(linked.join("newsub"));
+    let taken = |error| matches!(error, StoreError::DestinationTaken(_));
+
+    let store = Store::open_in_memory().unwrap();
+    let queued = store.enqueue_transfer(&game(70), job(&inside)).unwrap();
+    let crate::Enqueued::Created(mut stopped) = queued else {
+        panic!("already active");
+    };
+    stopped
+        .transition_to(lapis_domain::TransferState::Cancelled, at(3))
+        .unwrap();
+    store.save_transfer(&stopped).unwrap();
+    store
+        .adopt_game(&adopted(71, &text(imported.clone())))
+        .unwrap();
+
+    assert!(taken(store.resume_transfer(stopped.id, at(4)).unwrap_err()));
+    let refused = store.enqueue_transfer(&game(72), job(&inside));
+    assert!(taken(refused.unwrap_err()));
+    assert_eq!(store.games().unwrap().len(), 2);
 }

@@ -37,6 +37,12 @@ pub enum LaunchError {
     #[error("game {0} is not running")]
     NotRunning(Uuid),
 
+    #[error("game {0} is being watched by this launcher: stop it instead")]
+    Watched(Uuid),
+
+    #[error("could not forget the run of game {game_id}: {reason}")]
+    ForgetFailed { game_id: Uuid, reason: String },
+
     #[error("game {0} is still starting")]
     StillStarting(Uuid),
 

@@ -3,8 +3,11 @@
 use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use chrono::Utc;
+use tokio::time::{Interval, MissedTickBehavior};
+use uuid::Uuid;
 
 use crate::launcher::{Engine, Run};
 use crate::postexit::{Ended, post_exit};
@@ -38,6 +41,7 @@ pub(crate) async fn supervise(engine: &Arc<Engine>, mut run: Run) -> ExitSummary
         let (mut exit, mut hook, mut closed) = (pin!(exit), pin!(hook), pin!(engine.closed()));
         let (mut exited, mut hook_error) = (None, None);
         let (mut hooked, mut detaching) = (false, false);
+        let mut heartbeat = heartbeat(engine);
         // Exit is looked at first: a game seen to exit gets its clean-up even while
         // shutting down. The hook is waited for either way, so its time limit holds.
         while !(hooked && (exited.is_some() || detaching)) {
@@ -46,6 +50,7 @@ pub(crate) async fn supervise(engine: &Arc<Engine>, mut run: Run) -> ExitSummary
                 result = &mut exit, if exited.is_none() => exited = Some(result),
                 error = &mut hook, if !hooked => (hooked, hook_error) = (true, error),
                 () = &mut closed, if !detaching => detaching = true,
+                _ = heartbeat.tick(), if exited.is_none() => beat(engine, run.session_id).await,
             }
         }
         (exited, hook_error)
@@ -58,6 +63,7 @@ pub(crate) async fn supervise(engine: &Arc<Engine>, mut run: Run) -> ExitSummary
         });
     }
     let Some((exit, ended_at)) = exited else {
+        beat(engine, run.session_id).await;
         summary.detached = true;
         return summary;
     };
@@ -81,4 +87,23 @@ pub(crate) async fn supervise(engine: &Arc<Engine>, mut run: Run) -> ExitSummary
         summary: summary.clone(),
     });
     summary
+}
+
+/// Ticks when a running game is due to be noted as seen, the first time at once.
+pub(crate) fn heartbeat(engine: &Engine) -> Interval {
+    let period = engine.config.heartbeat.max(Duration::from_millis(1));
+    let mut ticks = tokio::time::interval(period);
+    ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    ticks
+}
+
+/// Notes that the session's game is running now.
+async fn beat(engine: &Arc<Engine>, session_id: Option<Uuid>) {
+    let Some(id) = session_id else {
+        return;
+    };
+    // A beat that fails only makes a later estimate coarser.
+    let _ = engine
+        .blocking(move |e| Ok(e.store.touch_session(id, Utc::now())?))
+        .await;
 }

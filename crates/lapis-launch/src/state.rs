@@ -1,0 +1,59 @@
+//! What the launcher's tasks share.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::{Arc, MutexGuard, PoisonError};
+
+use lapis_store::Store;
+use tokio::sync::{Mutex, RwLock, broadcast, watch};
+use uuid::Uuid;
+
+use crate::control::Live;
+use crate::forget::ForgetSender;
+use crate::{LaunchEvent, LauncherConfig, ProcessRunner, Result};
+
+#[derive(Debug)]
+pub(crate) struct Engine {
+    pub store: Arc<Store>,
+    pub runner: Arc<dyn ProcessRunner>,
+    pub config: LauncherConfig,
+    pub data_dir: PathBuf,
+    /// Held while a config profile goes in or out, so two games can't swap the same file.
+    pub profiles: Mutex<()>,
+    pub live: std::sync::Mutex<Live>,
+    /// How to ask the watcher of an orphaned game to forget it, by game.
+    pub watchers: std::sync::Mutex<BTreeMap<Uuid, ForgetSender>>,
+    pub events: broadcast::Sender<LaunchEvent>,
+    /// Read by every task that may touch the store; shutdown writes it.
+    pub gate: Arc<RwLock<()>>,
+    /// True once shutdown has begun.
+    pub closing: watch::Sender<bool>,
+    /// Held while a game is frozen or thawed, and while a run is recorded or ended.
+    pub suspension: Arc<Mutex<()>>,
+}
+
+impl Engine {
+    /// Runs blocking store, filesystem and save calls off the async threads.
+    pub(crate) async fn blocking<T: Send + 'static>(
+        self: &Arc<Self>,
+        work: impl FnOnce(&Engine) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let engine = Arc::clone(self);
+        tokio::task::spawn_blocking(move || work(&engine)).await?
+    }
+
+    pub(crate) async fn restore_profile(self: &Arc<Self>, game_id: Uuid) -> Result<bool> {
+        let _guard = self.profiles.lock().await;
+        self.blocking(move |e| Ok(lapis_saves::restore_profile(&e.data_dir, game_id)?))
+            .await
+    }
+
+    pub(crate) fn snapshot_dir(&self) -> PathBuf {
+        self.data_dir.join("save-snapshots")
+    }
+
+    pub(crate) fn watchers(&self) -> MutexGuard<'_, BTreeMap<Uuid, ForgetSender>> {
+        // Every change is a single insert, so a poisoned map is still sound.
+        self.watchers.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}

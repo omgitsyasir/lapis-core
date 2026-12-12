@@ -12,8 +12,8 @@ pub struct PlaySession {
     pub game_id: Uuid,
     pub device_id: String,
     pub started_at: DateTime<Utc>,
-    /// `None` while running. An abandoned session (the engine stopped before the game did)
-    /// has `ended_at == started_at` and is never counted.
+    /// `None` while running. An abandoned session (nothing says how long the game ran) has
+    /// `ended_at == started_at` and is never counted.
     pub ended_at: Option<DateTime<Utc>>,
     /// The game's process, while it is known.
     #[serde(default)]
@@ -22,6 +22,12 @@ pub struct PlaySession {
     /// Opaque: only compare for equality, as what it counts differs between platforms.
     #[serde(default)]
     pub process_started: Option<u64>,
+    /// When an engine last saw the game running.
+    #[serde(default)]
+    pub last_seen: Option<DateTime<Utc>>,
+    /// Nobody saw it end, so `ended_at` is a best guess.
+    #[serde(default)]
+    pub estimated: bool,
 }
 
 /// What one device has played. Only that device ever increases it.

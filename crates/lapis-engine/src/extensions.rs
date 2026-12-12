@@ -3,14 +3,21 @@
 use chrono::Utc;
 use lapis_domain::TrustedPublisher;
 
+use crate::diagnostics::extension_entries;
 use crate::engine::Inner;
 use crate::{EngineEvent, ExtensionsOverview, LapisEngine, RegistryDto, Result};
 
 impl LapisEngine {
     /// Scans the extension folders again.
     pub async fn reload(&self) -> Result<()> {
-        self.change(|inner| Ok(inner.manager.reload(Utc::now())?))
-            .await
+        self.change(|inner| {
+            inner.manager.reload(Utc::now())?;
+            if let Ok(errors) = inner.manager.errors() {
+                inner.log.write(extension_entries(&errors));
+            }
+            Ok(())
+        })
+        .await
     }
 
     /// The recorded extensions, why any failed, and whose signatures count.

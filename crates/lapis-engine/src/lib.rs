@@ -5,6 +5,7 @@
 //! with a stable code. What a host needs from the crates underneath is re-exported here.
 
 mod config;
+mod diagnostics;
 mod dlc;
 mod dto;
 mod editing;
@@ -19,6 +20,8 @@ mod library;
 mod library_dto;
 mod media;
 mod open;
+mod playtime;
+mod redact;
 mod report;
 mod saves;
 mod transfers;
@@ -47,12 +50,13 @@ pub use report::{
 pub use lapis_domain::{
     ActionKind, AgeRating, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId, Compatibility,
     CompatibilityLevel, ConfigFileSwap, ConfigProfile, ConfigTarget, ConnectivityMode,
-    ConnectivityState, ControllerSupport, DeliveredContent, DlcEntry, ExtensionKind,
-    ExtensionLoadError, GameCapabilities, GameEntity, GameMetadata, GameScripts, GameSource,
-    GameSourceKind, GameState, GameVersion, InstallOrigin, InstalledExtension, Language,
-    LaunchAction, LogoPin, LogoPosition, MultiplayerMode, Os, Permission, PrefixTarget,
-    ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, StoreIdentity,
-    StreamKind, TransferJob, TransferKind, TransferState, TreeHash, TrustedPublisher,
+    ConnectivityState, ControllerSupport, DeliveredContent, Diagnostic, DiagnosticFilter,
+    DiagnosticLevel, DiagnosticSource, DlcEntry, ExtensionKind, ExtensionLoadError,
+    GameCapabilities, GameEntity, GameMetadata, GameScripts, GameSource, GameSourceKind, GameState,
+    GameVersion, InstallOrigin, InstalledExtension, Language, LaunchAction, LogoPin, LogoPosition,
+    MultiplayerMode, Os, Permission, PlayInterval, PlaytimeDay, PrefixTarget, ProtectionInfo,
+    Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, StoreIdentity, StreamKind,
+    TransferJob, TransferKind, TransferState, TreeHash, TrustedPublisher,
 };
 pub use lapis_extensions::{
     ExitFuture, OsRunner, SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError,

@@ -5,6 +5,7 @@ use lapis_domain::{GameEntity, GameSource, GameState, InstallOrigin, TransferJob
 use rusqlite::{Transaction, params};
 use uuid::Uuid;
 
+use crate::folders::{RealPaths, folder_key, overlaps};
 use crate::games::{game_in, upsert_game_in};
 use crate::transfers::{ACTIVE, SELECT, read_job, write_job};
 use crate::{Result, Store, StoreError};
@@ -22,8 +23,8 @@ impl Store {
     pub fn enqueue_transfer(&self, game: &GameEntity, job: TransferJob) -> Result<Enqueued> {
         let canonical_id = game.canonical_id.to_string();
 
-        self.write(|tx| {
-            let mut job = job;
+        self.write_resolving(|tx, paths| {
+            let mut job = job.clone();
             let found = game_in(tx, "WHERE canonical_id = ?1", &canonical_id)?;
             let mut record = match found {
                 Some(record) => record,
@@ -36,7 +37,7 @@ impl Store {
             if let Some(active) = active_job(tx, record.id, job.id)? {
                 return Ok(Enqueued::AlreadyActive(active));
             }
-            check_destination(tx, &record, &job)?;
+            check_destination(tx, &record, &job, paths)?;
 
             add_sources(&mut record, &game.sources);
             job.previous_game_state = resting(record.state);
@@ -52,7 +53,7 @@ impl Store {
 
     /// Puts a paused or stopped job back on the queue.
     pub fn resume_transfer(&self, id: Uuid, now: DateTime<Utc>) -> Result<TransferJob> {
-        self.write(|tx| {
+        self.write_resolving(|tx, paths| {
             let mut job = job_in(tx, id)?.ok_or_else(|| StoreError::not_found("transfer", id))?;
             let paused = job.state == TransferState::Paused;
             if !(paused || job.can_resume()) {
@@ -66,7 +67,7 @@ impl Store {
             if let Some(active) = active_job(tx, game_id, id)? {
                 return Err(StoreError::TransferActive(active.id));
             }
-            check_destination(tx, &game, &job)?;
+            check_destination(tx, &game, &job, paths)?;
 
             if !paused && job.pending_commit.is_none() {
                 job.previous_game_state = resting(game.state);
@@ -124,7 +125,13 @@ pub(crate) fn active_job(
 
 /// Refuses a destination that overlaps another game or active job, or that would leave the
 /// game's existing files behind, and any transfer over files the user added by hand.
-fn check_destination(tx: &Transaction<'_>, game: &GameEntity, job: &TransferJob) -> Result<()> {
+/// Overlap is looked for both as the paths are written and where they really lead.
+fn check_destination(
+    tx: &Transaction<'_>,
+    game: &GameEntity,
+    job: &TransferJob,
+    paths: &mut RealPaths,
+) -> Result<()> {
     let has_files = game.state.has_files() || game.state == GameState::Broken;
     if has_files
         && game.install_origin == InstallOrigin::Adopted
@@ -145,11 +152,16 @@ fn check_destination(tx: &Transaction<'_>, game: &GameEntity, job: &TransferJob)
         .prepare(&format!("{SELECT} WHERE id <> ?1 AND {ACTIVE}"))?
         .query_and_then([job.id.to_string()], read_job)?
         .collect::<Result<_>>()?;
-    let mut taken = installs
+    let taken: Vec<&str> = installs
         .iter()
         .map(String::as_str)
-        .chain(others.iter().filter_map(|j| j.destination.as_deref()));
-    if taken.any(|other| overlaps(&wanted, &folder_key(other))) {
+        .chain(others.iter().filter_map(|j| j.destination.as_deref()))
+        .collect();
+    if taken
+        .iter()
+        .any(|other| overlaps(&wanted, &folder_key(other)))
+        || paths.overlaps_any(destination, taken)
+    {
         return Err(StoreError::DestinationTaken(destination.clone()));
     }
 
@@ -163,21 +175,6 @@ fn check_destination(tx: &Transaction<'_>, game: &GameEntity, job: &TransferJob)
         }
         _ => Ok(()),
     }
-}
-
-/// The folder's segments, compared without case or separator style.
-pub(crate) fn folder_key(path: &str) -> Vec<String> {
-    let unified = path.replace('\\', "/");
-    let root = if unified.starts_with('/') { "/" } else { "" };
-    std::iter::once(root)
-        .chain(unified.split('/').filter(|s| !s.is_empty() && *s != "."))
-        .map(str::to_lowercase)
-        .collect()
-}
-
-/// Equal, or one inside the other.
-pub(crate) fn overlaps(a: &[String], b: &[String]) -> bool {
-    a.iter().zip(b).all(|(x, y)| x == y)
 }
 
 #[cfg(test)]

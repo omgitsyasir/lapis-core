@@ -109,3 +109,30 @@ fn discarding_removes_a_record_the_job_made_and_never_an_active_job() {
     assert!(!store.discard_transfer(job.id).unwrap());
     assert!(store.games().unwrap().is_empty());
 }
+
+#[test]
+fn a_game_that_needs_an_action_keeps_saying_so() {
+    let needs_action = |store: &Store, job: &TransferJob| {
+        let game = store.game(job.game_id.unwrap()).unwrap().unwrap();
+        assert_eq!(game.state, GameState::Staged);
+        assert_eq!(game.state_detail.as_deref(), Some(crate::NEEDS_ACTION));
+    };
+    for stopped in [TransferState::Cancelled, TransferState::Failed] {
+        let store = Store::open_in_memory().unwrap();
+        let mut job = queued(&store, 70, GameState::Staged);
+        advance(&store, &mut job, TransferState::Running);
+        job.transition_to(stopped, at(3)).unwrap();
+        let back = GameSettle {
+            state: GameState::Staged,
+            detail: None,
+            clear_overlay: false,
+        };
+        store.settle_transfer(&job, Some(&back)).unwrap();
+        needs_action(&store, &job);
+    }
+
+    let store = Store::open_in_memory().unwrap();
+    let job = queued(&store, 70, GameState::Staged);
+    store.mark_transfers_interrupted(at(3)).unwrap();
+    needs_action(&store, &job);
+}

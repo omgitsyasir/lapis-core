@@ -1,10 +1,12 @@
 //! Starting and stopping games.
 
+use lapis_domain::{DiagnosticLevel, DiagnosticSource};
 use lapis_launch::{LaunchNotice, LaunchRequest};
 use uuid::Uuid;
 
+use crate::diagnostics::{entry, notice_entries};
 use crate::engine::Inner;
-use crate::{EngineEvent, LapisEngine, LaunchRequestDto, LaunchResult, Result};
+use crate::{EngineError, EngineEvent, LapisEngine, LaunchRequestDto, LaunchResult, Result};
 
 impl LapisEngine {
     /// Starts a game. [`EngineEvent::GameExited`] reports how it ends.
@@ -12,9 +14,13 @@ impl LapisEngine {
         self.run(|inner| async move {
             let request = LaunchRequest::from(request);
             let game_id = request.game_id;
+            let compat = request.compat.iter().flat_map(|c| c.env.values().cloned());
+            inner.log.hide_compat(game_id, compat);
             match inner.launcher.launch(request).await {
                 Ok(handle) => {
                     report_conflicts(&inner, game_id, &handle.notices);
+                    let noticed = notice_entries(game_id, &handle.notices);
+                    inner.log.record(noticed).await;
                     Ok(LaunchResult {
                         session_id: handle.session_id,
                         pid: handle.pid,
@@ -23,7 +29,17 @@ impl LapisEngine {
                 }
                 Err(failure) => {
                     report_conflicts(&inner, game_id, &failure.notices);
-                    Err(failure.into())
+                    let mut noticed = notice_entries(game_id, &failure.notices);
+                    let error = EngineError::from(failure);
+                    noticed.push(entry(
+                        DiagnosticLevel::Error,
+                        DiagnosticSource::Launch,
+                        error.code,
+                        &error.message,
+                        Some(game_id),
+                    ));
+                    inner.log.record(noticed).await;
+                    Err(error)
                 }
             }
         })
@@ -33,6 +49,15 @@ impl LapisEngine {
     /// Kills a running or suspended game and what it started.
     pub async fn stop(&self, game_id: Uuid) -> Result<()> {
         self.run(|inner| async move { Ok(inner.launcher.stop(game_id).await?) })
+            .await
+    }
+
+    /// Ends the run of a game an earlier engine started **without killing anything**, for one
+    /// that reads as `Running` but isn't, or that shouldn't be waited for. Its playtime is
+    /// estimated and the game is `Installed` again, so it can be launched anew. A game this
+    /// engine started is refused with `game.running`: [`stop`](Self::stop) it.
+    pub async fn forget_run(&self, game_id: Uuid) -> Result<()> {
+        self.run(|inner| async move { Ok(inner.launcher.forget_run(game_id).await?) })
             .await
     }
 

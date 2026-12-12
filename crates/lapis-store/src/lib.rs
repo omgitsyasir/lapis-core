@@ -3,11 +3,14 @@
 
 mod codec;
 mod db;
+mod diagnostics;
 mod editing;
 mod error;
 mod extension_trust;
 mod extensions;
+mod folders;
 mod games;
+mod history;
 mod lock;
 mod migrations;
 mod running;
@@ -25,6 +28,7 @@ mod test_support;
 
 pub use db::Store;
 pub use error::{Result, StoreError};
+pub use history::Closed;
 pub use lock::EngineLock;
 pub use transfer_commit::{InstallCommit, NEEDS_ACTION};
 pub use transfer_queue::Enqueued;

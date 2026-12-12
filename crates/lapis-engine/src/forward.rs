@@ -4,7 +4,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use lapis_domain::{GameState, TransferState};
+use lapis_domain::{
+    DiagnosticLevel, DiagnosticSource, GameState, NewDiagnostic, TransferJob, TransferState,
+};
 use lapis_launch::LaunchEvent;
 use lapis_store::{Store, StoreError};
 use lapis_transfers::TransferEvent;
@@ -13,6 +15,7 @@ use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::EngineEvent;
+use crate::diagnostics::{Log, entry, exit_entries};
 
 #[derive(Debug)]
 pub(crate) struct Forwarder {
@@ -24,6 +27,7 @@ impl Forwarder {
     /// Reads what there is now, so call before the engine takes its first operation.
     pub(crate) async fn start(
         store: Arc<Store>,
+        log: Arc<Log>,
         events: broadcast::Sender<EngineEvent>,
         transfers: broadcast::Receiver<TransferEvent>,
         launches: broadcast::Receiver<LaunchEvent>,
@@ -31,6 +35,7 @@ impl Forwarder {
     ) -> Self {
         let mut tracker = Tracker {
             store,
+            log,
             events,
             games: HashMap::new(),
             jobs: HashMap::new(),
@@ -52,6 +57,7 @@ impl Forwarder {
 
 struct Tracker {
     store: Arc<Store>,
+    log: Arc<Log>,
     events: broadcast::Sender<EngineEvent>,
     /// The last state seen of each game.
     games: HashMap<Uuid, GameState>,
@@ -73,12 +79,12 @@ impl Tracker {
                 biased;
                 event = transfers.recv() => match event {
                     Ok(event) => self.transfer(event).await,
-                    Err(RecvError::Lagged(_)) => self.resync().await,
+                    Err(RecvError::Lagged(lost)) => self.lagged(lost).await,
                     Err(RecvError::Closed) => break,
                 },
                 event = launches.recv() => match event {
                     Ok(event) => self.launch(event).await,
-                    Err(RecvError::Lagged(_)) => self.resync().await,
+                    Err(RecvError::Lagged(lost)) => self.lagged(lost).await,
                     Err(RecvError::Closed) => break,
                 },
                 Some(game_id) = edits.recv() => self.edited(game_id).await,
@@ -88,14 +94,14 @@ impl Tracker {
         loop {
             match transfers.try_recv() {
                 Ok(event) => self.transfer(event).await,
-                Err(TryRecvError::Lagged(_)) => self.resync().await,
+                Err(TryRecvError::Lagged(lost)) => self.lagged(lost).await,
                 Err(_) => break,
             }
         }
         loop {
             match launches.try_recv() {
                 Ok(event) => self.launch(event).await,
-                Err(TryRecvError::Lagged(_)) => self.resync().await,
+                Err(TryRecvError::Lagged(lost)) => self.lagged(lost).await,
                 Err(_) => break,
             }
         }
@@ -111,7 +117,16 @@ impl Tracker {
     }
 
     /// Events were lost, so what was last seen may be out of date.
-    async fn resync(&mut self) {
+    async fn lagged(&mut self, lost: u64) {
+        let message = format!("{lost} events were lost");
+        let lost = entry(
+            DiagnosticLevel::Warning,
+            DiagnosticSource::Engine,
+            "events.lost",
+            message,
+            None,
+        );
+        self.log.record(vec![lost]).await;
         self.reread().await;
         self.publish(EngineEvent::Resync);
     }
@@ -150,10 +165,13 @@ impl Tracker {
             TransferEvent::Changed(job) => {
                 let (state, game) = (job.state, job.game_id);
                 let before = self.jobs.insert(job.id, (state, game));
+                let moved = before.map(|(state, _)| state) != Some(state);
+                let failure = (moved && state == TransferState::Failed).then(|| failure(&job));
                 self.publish(EngineEvent::TransferChanged { job });
+                self.log.record(failure.into_iter().collect()).await;
                 // Progress alone never moves a game.
                 if let Some(game) = game
-                    && before.map(|(state, _)| state) != Some(state)
+                    && moved
                 {
                     self.check_unless_running(game).await;
                 }
@@ -184,8 +202,14 @@ impl Tracker {
                 self.moved(game_id, Some(GameState::Running));
             }
             LaunchEvent::Exited { game_id, summary } => {
+                let noted = exit_entries(game_id, &summary);
                 self.publish(EngineEvent::GameExited { game_id, summary });
+                self.log.record(noted).await;
                 self.check(game_id).await;
+            }
+            LaunchEvent::Forgotten { game_id } => {
+                self.check(game_id).await;
+                self.publish(EngineEvent::GameChanged { game_id });
             }
             LaunchEvent::Suspended { game_id } => {
                 self.publish(EngineEvent::GameSuspended { game_id });
@@ -235,6 +259,18 @@ impl Tracker {
         // Nobody listening is fine.
         let _ = self.events.send(event);
     }
+}
+
+/// The log entry of a job that has just failed.
+fn failure(job: &TransferJob) -> NewDiagnostic {
+    let error = job.error.as_ref();
+    entry(
+        DiagnosticLevel::Error,
+        DiagnosticSource::Transfer,
+        error.map_or("transfer.failed", |e| e.code.as_str()),
+        error.map_or("the transfer failed", |e| e.message.as_str()),
+        job.game_id,
+    )
 }
 
 /// The games with a play session open.

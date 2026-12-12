@@ -1,14 +1,12 @@
 //! Changes a host makes to the library: editing a record, and adopting files already on disk.
 
-use std::fs;
-use std::path::Path;
-
 use lapis_domain::{GameEntity, GameState, TransferJob, assign_action_ids};
 use rusqlite::Transaction;
 use uuid::Uuid;
 
+use crate::folders::RealPaths;
 use crate::games::{game_in, upsert_game_in};
-use crate::transfer_queue::{add_sources, folder_key, overlaps};
+use crate::transfer_queue::add_sources;
 use crate::transfers::{SELECT, read_job};
 use crate::{NEEDS_ACTION, Result, Store, StoreError};
 
@@ -40,7 +38,7 @@ impl Store {
     pub fn adopt_game(&self, game: &GameEntity) -> Result<Uuid> {
         let canonical_id = game.canonical_id.to_string();
 
-        self.write(|tx| {
+        self.write_resolving(|tx, paths| {
             let found = game_in(tx, "WHERE canonical_id = ?1", &canonical_id)?;
             let record = match found {
                 Some(record) => {
@@ -53,7 +51,7 @@ impl Store {
                 }
                 None => game.clone(),
             };
-            check_install_dir(tx, &record)?;
+            check_install_dir(tx, &record, paths)?;
             upsert_game_in(tx, &record)
         })
     }
@@ -107,32 +105,20 @@ fn owning_jobs(tx: &Transaction<'_>) -> Result<Vec<TransferJob>> {
     Ok(jobs)
 }
 
-/// `folder_key` of where `path` really is: links are resolved in its longest existing
-/// ancestor, and the rest is kept as written.
-fn real_key(path: &str) -> Vec<String> {
-    let path = Path::new(path);
-    let real = path.ancestors().find_map(|ancestor| {
-        let base = fs::canonicalize(ancestor).ok()?;
-        Some(base.join(path.strip_prefix(ancestor).ok()?))
-    });
-    folder_key(&real.as_deref().unwrap_or(path).to_string_lossy())
-}
-
 /// Refuses an install folder that is, holds or lies in another game's or an owning job's.
-fn check_install_dir(tx: &Transaction<'_>, game: &GameEntity) -> Result<()> {
+fn check_install_dir(tx: &Transaction<'_>, game: &GameEntity, paths: &mut RealPaths) -> Result<()> {
     let Some(dir) = &game.install_dir else {
         return Ok(());
     };
     let dir = dir.to_string_lossy();
-    let wanted = real_key(&dir);
 
     let installs: Vec<String> = tx
         .prepare("SELECT install_dir FROM games WHERE install_dir <> '' AND id <> ?1")?
         .query_map([game.id.to_string()], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     let destinations = owning_jobs(tx)?.into_iter().filter_map(|j| j.destination);
-    let mut taken = installs.into_iter().chain(destinations);
-    if taken.any(|other| overlaps(&wanted, &real_key(&other))) {
+    let taken: Vec<String> = installs.into_iter().chain(destinations).collect();
+    if paths.overlaps_any(&dir, taken.iter().map(String::as_str)) {
         return Err(StoreError::InstallDirTaken(dir.into_owned()));
     }
     Ok(())

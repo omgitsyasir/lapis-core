@@ -15,6 +15,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{OwnedRwLockReadGuard, RwLock, broadcast, mpsc, watch};
 use uuid::Uuid;
 
+use crate::diagnostics::Log;
 use crate::forward::Forwarder;
 use crate::open::{Parts, open};
 use crate::{EngineConfig, EngineError, EngineEvent, Result, StartupReport};
@@ -31,6 +32,7 @@ pub(crate) struct Inner {
     pub connectivity: watch::Sender<ConnectivityState>,
     pub data_dir: PathBuf,
     pub host: HostEnv,
+    pub log: Arc<Log>,
     /// Held while artwork files and the record naming them change.
     pub artwork: Mutex<()>,
     /// Games a call changed, for the forwarder to announce.
@@ -79,6 +81,7 @@ impl LapisEngine {
             host,
             edits,
             forwarder,
+            log,
             lock,
         } = parts;
         let inner = Arc::new(Inner {
@@ -89,6 +92,7 @@ impl LapisEngine {
             connectivity,
             data_dir,
             host,
+            log,
             artwork: Mutex::new(()),
             edits,
             events,

@@ -189,6 +189,8 @@ async fn reports_and_the_registry_serialize() {
     assert_eq!(value["transfers"]["interrupted"], json!([]));
     assert_eq!(value["launches"]["stillRunning"], json!([]));
     assert_eq!(value["launches"]["resumed"], json!([]));
+    assert_eq!(value["launches"]["estimatedSessions"], json!([]));
+    assert_eq!(value["runId"], json!(report.run_id));
     assert_eq!(value["extensionErrors"], json!([]));
     let registry = to_value(engine.registry().await.unwrap()).unwrap();
     assert_eq!(registry["manifestSource"], json!([]));

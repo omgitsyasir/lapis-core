@@ -11,7 +11,7 @@ use lapis_domain::SaveLineageEntry;
 use lapis_store::Store;
 use uuid::Uuid;
 
-use crate::{Result, SaveLocation, Snapshot, SnapshotStore, capture};
+use crate::{Result, SaveLocation, Snapshot, SnapshotFile, SnapshotStore, capture};
 
 /// Who holds the states recorded here.
 const PROVIDER: &str = "local";
@@ -92,7 +92,9 @@ impl<'a> SaveSession<'a> {
                 self.record(&fingerprint, None, saved_at, now, Some("first seen"))?;
                 LaunchChange::FirstSeen
             }
-            Some(head) if head.save_id == fingerprint => LaunchChange::Unchanged,
+            Some(head) if self.selects_the_same(&head.save_id, &fingerprint) => {
+                LaunchChange::Unchanged
+            }
             Some(head) => {
                 let note = Some("changed outside Lapis");
                 self.record(&fingerprint, Some(head.save_id), saved_at, now, note)?;
@@ -115,9 +117,47 @@ impl<'a> SaveSession<'a> {
         if before == Some(fingerprint.as_str()) {
             return Ok(None);
         }
-        let parent = before.map(str::to_owned);
+        // What the rules selected of the head isn't a recorded save, so the head stands for it.
+        let parent = match before {
+            Some(before) => Some(match self.head()? {
+                Some(head) if self.selects_the_same(&head.save_id, before) => head.save_id,
+                _ => before.to_owned(),
+            }),
+            None => None,
+        };
         self.record(&fingerprint, parent, saved_at, now, None)?;
         Ok(Some(fingerprint))
+    }
+
+    fn selects_the_same(&self, save_id: &str, fingerprint: &str) -> bool {
+        self.selected_fingerprint(save_id).as_deref() == Some(fingerprint)
+    }
+
+    /// The fingerprint a stored save has under the rules as they are now, which may select
+    /// less than when it was taken: `None` when they select none of it. A save whose
+    /// snapshot can't be loaded is known only by its id.
+    pub(crate) fn selected_fingerprint(&self, save_id: &str) -> Option<String> {
+        let Ok(mut snapshot) = self.snapshots.load(save_id) else {
+            return Some(save_id.to_owned());
+        };
+        snapshot.files.retain(|file| self.selects(file));
+        (!snapshot.files.is_empty()).then(|| snapshot.fingerprint())
+    }
+
+    fn selects(&self, file: &SnapshotFile) -> bool {
+        self.locations.iter().any(|location| {
+            let name = match file.relative.rsplit('/').next() {
+                Some(name) if !name.is_empty() => name.to_owned(),
+                _ => location
+                    .path
+                    .file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            };
+            location.rule == file.rule
+                && location
+                    .filter
+                    .selects(&file.relative, &name, location.ignore_case)
+        })
     }
 
     /// Stores the current saves.

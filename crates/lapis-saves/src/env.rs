@@ -96,6 +96,11 @@ impl HostEnv {
         Some(set.map_or_else(|| self.home.join(fallback), PathBuf::from))
     }
 
+    /// Every variable's value, for keeping them out of logs.
+    pub fn values(&self) -> impl Iterator<Item = &str> {
+        self.vars.values().map(String::as_str)
+    }
+
     /// Windows variable names ignore case.
     fn key(&self, name: &str) -> String {
         if self.os == Os::Windows {

@@ -1,6 +1,7 @@
 use chrono::Utc;
-use lapis_domain::{CanonicalId, GameEntity, GameSourceKind, TransferJob, TransferKind};
+use lapis_domain::{CanonicalId, GameEntity, GameSourceKind, Os, TransferJob, TransferKind};
 use lapis_launch::ExitSummary;
+use lapis_saves::HostEnv;
 
 use super::*;
 
@@ -24,8 +25,11 @@ impl Fed {
         let launches = broadcast::Sender::new(1);
         let sender = broadcast::Sender::new(64);
         let events = sender.subscribe();
+        let host = HostEnv::new(Os::Windows, "home");
+        let log = Log::new(Arc::clone(&store), sender.clone(), &host);
         let forwarder = Forwarder::start(
             Arc::clone(&store),
+            Arc::new(log),
             sender,
             transfers.subscribe(),
             launches.subscribe(),
@@ -52,9 +56,23 @@ impl Fed {
             .unwrap();
     }
 
+    /// The next event that isn't a log entry.
     async fn next(&mut self) -> EngineEvent {
-        let waiting = tokio::time::timeout(std::time::Duration::from_secs(20), self.events.recv());
-        waiting.await.expect("no event").unwrap()
+        loop {
+            let waiting =
+                tokio::time::timeout(std::time::Duration::from_secs(20), self.events.recv());
+            let event = waiting.await.expect("no event").unwrap();
+            if !matches!(event, EngineEvent::Diagnostic { .. }) {
+                return event;
+            }
+        }
+    }
+
+    /// The codes of the logged entries, oldest first.
+    fn logged(&self) -> Vec<String> {
+        let mut entries = self.store.diagnostics(&Default::default()).unwrap();
+        entries.reverse();
+        entries.into_iter().map(|e| e.code).collect()
     }
 
     fn moved_to(&self, state: GameState) -> EngineEvent {
@@ -82,6 +100,7 @@ async fn states_are_read_again_after_events_are_lost() {
     }
     assert_eq!(fed.next().await, EngineEvent::Resync);
     assert!(matches!(fed.next().await, EngineEvent::GameExited { .. }));
+    assert_eq!(fed.logged(), ["events.lost"]);
 
     fed.started();
     fed.next().await;

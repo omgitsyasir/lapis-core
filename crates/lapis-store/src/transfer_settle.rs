@@ -1,14 +1,14 @@
 //! Writes made while a transfer lives and when it stops.
 
 use chrono::Utc;
-use lapis_domain::{CoreError, GameState, OverlayState, TransferJob, TransferState};
+use lapis_domain::{CoreError, GameEntity, GameState, OverlayState, TransferJob, TransferState};
 use rusqlite::params;
 use uuid::Uuid;
 
 use crate::games::{game_in, upsert_game_in};
 use crate::transfer_queue::job_in;
 use crate::transfers::write_job;
-use crate::{Result, Store, StoreError};
+use crate::{NEEDS_ACTION, Result, Store, StoreError};
 
 /// The game side of [`Store::settle_transfer`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +51,7 @@ impl Store {
             };
             game.transition_to(settle.state)?;
             game.state_detail.clone_from(&settle.detail);
+            keep_needs_action(&mut game);
             if settle.clear_overlay {
                 game.overlay = OverlayState::default();
             }
@@ -120,6 +121,14 @@ impl Store {
                 params![keep],
             )?)
         })
+    }
+}
+
+/// A game that goes back to `Staged` with nothing to run still says why.
+pub(crate) fn keep_needs_action(game: &mut GameEntity) {
+    let nothing = game.actions.is_empty() && game.roms.is_empty();
+    if game.state == GameState::Staged && game.state_detail.is_none() && nothing {
+        game.state_detail = Some(NEEDS_ACTION.to_owned());
     }
 }
 

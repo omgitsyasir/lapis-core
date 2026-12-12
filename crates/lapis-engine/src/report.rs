@@ -12,6 +12,8 @@ use uuid::Uuid;
 pub struct StartupReport {
     /// The id this engine records sessions and saves under.
     pub device_id: String,
+    /// Marks this engine's log entries.
+    pub run_id: Uuid,
     pub transfers: TransferRecovery,
     pub launches: LaunchRecovery,
     pub extension_errors: Vec<ExtensionLoadError>,
@@ -53,6 +55,8 @@ pub struct LaunchRecovery {
     pub still_running: Vec<Uuid>,
     /// Session ids, closed without being counted.
     pub abandoned_sessions: Vec<Uuid>,
+    /// Session ids, ended at an estimated time and counted.
+    pub estimated_sessions: Vec<Uuid>,
     pub released_games: Vec<Uuid>,
     pub restored_profiles: Vec<Uuid>,
     /// Games whose processes were left suspended and have been resumed.
@@ -73,6 +77,7 @@ impl From<lapis_launch::RecoveryReport> for LaunchRecovery {
         Self {
             still_running: report.still_running,
             abandoned_sessions: report.abandoned_sessions,
+            estimated_sessions: report.estimated_sessions,
             released_games: report.released_games,
             restored_profiles: report.restored_profiles,
             resumed: report.resumed,

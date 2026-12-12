@@ -4,6 +4,15 @@ use serde::{Deserialize, Serialize};
 
 const MAX_ID: usize = 128;
 
+/// What every setting holding a [`StoreIdentity`] starts with.
+pub const STORE_IDENTITY_PREFIX: &str = "launch.storeIdentity.";
+
+/// The setting holding the [`StoreIdentity`] on `platform`. One each, so two writers can't
+/// lose each other's.
+pub fn store_identity_key(platform: &str) -> String {
+    format!("{STORE_IDENTITY_PREFIX}{}", platform.to_lowercase())
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct StoreIdentity {

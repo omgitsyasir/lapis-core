@@ -28,4 +28,4 @@ pub use resolve::{
     Resolution, ResolveContext, SaveLocation, SkipReason, SkippedRule, resolve_rules,
 };
 pub use restore::RestoreReport;
-pub use snapshot::{Captured, Snapshot, SnapshotFile, SnapshotStore, capture};
+pub use snapshot::{Captured, Snapshot, SnapshotFile, SnapshotStore, capture, newest_write};

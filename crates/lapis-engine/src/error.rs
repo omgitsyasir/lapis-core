@@ -58,6 +58,9 @@ pub(crate) enum LibraryError {
     #[error("the store identity can't be used: {0}")]
     InvalidIdentity(&'static str),
 
+    #[error("a UTC offset of {0} minutes is a day or more")]
+    InvalidOffset(i32),
+
     #[error("a save label has at most 200 characters")]
     InvalidLabel,
 
@@ -96,6 +99,7 @@ fn library_code(error: &LibraryError) -> &'static str {
         LibraryError::InvalidSavePath(_) => "library.invalidSavePath",
         LibraryError::InvalidIdentity(_) => "saves.invalidIdentity",
         LibraryError::InvalidLabel => "saves.invalidLabel",
+        LibraryError::InvalidOffset(_) => "playtime.invalidOffset",
         LibraryError::InvalidInstallDir { .. } => "game.invalidInstallDir",
         LibraryError::InvalidSource { .. } | LibraryError::InvalidLogoPosition => {
             "media.invalidSource"
@@ -173,8 +177,9 @@ fn launch_code(error: &LaunchError) -> &'static str {
         LaunchError::Store(error) => store_code(error),
         LaunchError::Saves(error) => saves_code(error),
         LaunchError::Io(_) => "launch.startFailed",
-        LaunchError::AlreadyRunning(_) => "game.running",
+        LaunchError::AlreadyRunning(_) | LaunchError::Watched(_) => "game.running",
         LaunchError::NotRunning(_) => "game.notRunning",
+        LaunchError::ForgetFailed { .. } => "game.forgetFailed",
         LaunchError::StillStarting(_) => "game.stillStarting",
         LaunchError::StopFailed { .. } => "game.stopFailed",
         LaunchError::SuspendUnsupported { .. } => "game.suspendUnsupported",

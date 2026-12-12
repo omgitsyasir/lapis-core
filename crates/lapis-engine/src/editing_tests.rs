@@ -1,8 +1,10 @@
-use lapis_domain::ProtectionInfo;
+use std::sync::atomic::Ordering;
+
+use lapis_domain::{InstallOrigin, ProtectionInfo, TransferState, TreeHash};
 
 use super::*;
 use crate::EngineEvent;
-use crate::test_support::{Bed, request, until};
+use crate::test_support::{Bed, Builtin, request, until, wait_until};
 
 fn protected(drm: &[&str], anti_cheat: &[&str]) -> GameMetadata {
     let owned = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect();
@@ -154,6 +156,60 @@ async fn a_game_staged_for_another_reason_stays_staged() {
     assert_eq!(game.state, GameState::Staged);
     assert_eq!(game.state_detail.as_deref(), Some("run the installer"));
     engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_stopped_update_of_a_needs_action_game_can_still_be_given_one() {
+    for stopped in ["cancel", "failure", "restart"] {
+        let bed = Bed::new();
+        let id = bed.seed(70, |game| {
+            game.state = GameState::Staged;
+            game.state_detail = Some(NEEDS_ACTION.to_owned());
+            game.install_origin = InstallOrigin::Transfer;
+            game.actions.clear();
+        });
+        let provider = Builtin::new("built", stopped != "failure");
+        let mut config = bed.config();
+        config.providers.push(provider.clone());
+        let (mut engine, _) = LapisEngine::open(config).await.unwrap();
+        let mut events = engine.subscribe();
+        let mut update = bed.transfer(70, "built");
+        if stopped == "failure" {
+            // What is delivered doesn't hash to this.
+            update.expected_tree_hash = TreeHash::from_hex(&"0".repeat(64));
+        }
+        let job = engine.enqueue(update).await.unwrap().job.id;
+
+        match stopped {
+            "failure" => {
+                until(&mut events, |e| {
+                    matches!(e, EngineEvent::TransferChanged { job }
+                        if job.state == TransferState::Failed)
+                })
+                .await;
+            }
+            "cancel" => {
+                wait_until(|| provider.calls.load(Ordering::SeqCst) == 1).await;
+                engine.cancel(job).await.unwrap();
+            }
+            _ => {
+                wait_until(|| provider.calls.load(Ordering::SeqCst) == 1).await;
+                engine.shutdown().await;
+                engine = bed.open().await.0;
+            }
+        }
+        let game = engine.game(id).await.unwrap().unwrap();
+        assert_eq!(
+            (game.state, game.state_detail.as_deref()),
+            (GameState::Staged, Some(NEEDS_ACTION)),
+            "{stopped}"
+        );
+
+        let play = vec![LaunchAction::primary("Play", "game.exe")];
+        let game = engine.set_actions(id, play).await.unwrap();
+        assert_eq!(game.state, GameState::Installed, "{stopped}");
+        engine.shutdown().await;
+    }
 }
 
 #[tokio::test]

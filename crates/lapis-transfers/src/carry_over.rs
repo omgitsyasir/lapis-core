@@ -6,8 +6,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use lapis_domain::{GameEntity, SavePathKind, SavePathRule};
+use lapis_domain::{
+    GameEntity, SavePathKind, SavePathRule, StoreIdentity, is_store_id, store_identity_key,
+};
 use lapis_fs::{copy_atomic, hash_file, load_tree_manifest, safe_relative_path};
+use lapis_store::Store;
 use uuid::Uuid;
 
 use crate::Result;
@@ -166,17 +169,77 @@ fn is_under(path: &str, prefix: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-/// The lowercased folders and files inside the install that the game is expected to change.
-pub(crate) fn mutable_prefixes(game: &GameEntity, delivered: &[SavePathRule]) -> Vec<String> {
-    let rules = if game.save_paths.is_empty() {
+/// The player's accounts by store, in lower case.
+pub(crate) type Identities = HashMap<String, StoreIdentity>;
+
+fn rules_of<'a>(game: &'a GameEntity, delivered: &'a [SavePathRule]) -> &'a [SavePathRule] {
+    if game.save_paths.is_empty() {
         delivered
     } else {
         &game.save_paths
+    }
+}
+
+/// The store whose account a rule's tokens stand for.
+fn store_of(rule: &SavePathRule, game: &GameEntity) -> String {
+    let named = rule.store.as_deref();
+    named
+        .unwrap_or_else(|| game.canonical_id.namespace())
+        .to_lowercase()
+}
+
+/// The accounts the game's save paths can name.
+pub(crate) fn identities(
+    store: &Store,
+    game: &GameEntity,
+    delivered: &[SavePathRule],
+) -> Result<Identities> {
+    let mut found = Identities::new();
+    for rule in rules_of(game, delivered) {
+        let platform = store_of(rule, game);
+        if let Some(identity) = store.setting(&store_identity_key(&platform))? {
+            found.insert(platform, identity);
+        }
+    }
+    Ok(found)
+}
+
+/// `path` with the account's ids in place of their tokens. A token without a usable id stays.
+fn fill(path: &str, identity: Option<&StoreIdentity>) -> String {
+    let Some(identity) = identity else {
+        return path.to_owned();
     };
-    let saves = rules
+    let tokens = [
+        ("{StoreUserId}", Some(identity.user_id.as_str())),
+        ("{StoreAccountId}", identity.account_id.as_deref()),
+    ];
+    tokens.iter().fold(path.to_owned(), |path, (token, id)| {
+        match id.filter(|id| is_store_id(id)) {
+            Some(id) => path.replace(token, id),
+            None => path,
+        }
+    })
+}
+
+/// The lowercased folders and files inside the install that the game is expected to change.
+pub(crate) fn mutable_prefixes(
+    game: &GameEntity,
+    delivered: &[SavePathRule],
+    identities: &Identities,
+) -> Vec<String> {
+    let saves = rules_of(game, delivered)
         .iter()
         .filter(|r| r.kind == SavePathKind::File && !r.is_regex)
-        .filter_map(|r| prefix(&r.path, r.working_dir.as_deref()));
+        .filter_map(|r| {
+            let identity = identities.get(&store_of(r, game));
+            let path = fill(&r.path, identity);
+            let working_dir = r.working_dir.as_deref().map(|w| fill(w, identity));
+            let unfilled = |text: &str| text.contains("{Store");
+            if unfilled(&path) || working_dir.as_deref().is_some_and(unfilled) {
+                return None;
+            }
+            prefix(&path, working_dir.as_deref())
+        });
     let configs = game
         .config_profiles
         .iter()

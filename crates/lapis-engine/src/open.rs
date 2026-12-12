@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use chrono::Utc;
 use lapis_domain::{ConnectivityState, ExtensionLoadError};
@@ -14,12 +15,15 @@ use lapis_transfers::{LayeredProviders, StaticProviders, TransferManager};
 use tokio::sync::{broadcast, mpsc, watch};
 use uuid::Uuid;
 
+use crate::diagnostics::{Log, startup_entries};
 use crate::forward::Forwarder;
 use crate::{EngineConfig, EngineEvent, Result, StartupReport};
 
 const DATABASE: &str = "records.db";
 const DEVICE_ID_KEY: &str = "engine.deviceId";
 const EXTENSIONS_FOLDER: &str = "extensions";
+/// How often a running game is noted as seen.
+const HEARTBEAT: Duration = Duration::from_secs(60);
 
 /// The parts of an open engine.
 #[derive(Debug)]
@@ -33,6 +37,7 @@ pub(crate) struct Parts {
     pub host: HostEnv,
     pub edits: mpsc::UnboundedSender<Uuid>,
     pub forwarder: Forwarder,
+    pub log: Arc<Log>,
     pub lock: EngineLock,
 }
 
@@ -120,6 +125,7 @@ pub(crate) async fn open(
         host: host.clone(),
         hook_timeout: config.hook_timeout,
         orphan_poll: config.orphan_poll,
+        heartbeat: HEARTBEAT,
     };
     let (launcher, launch_report) = GameLauncher::open(
         Arc::clone(&store),
@@ -129,8 +135,10 @@ pub(crate) async fn open(
     )
     .await?;
     let (edits, edited) = mpsc::unbounded_channel();
+    let log = Arc::new(Log::new(Arc::clone(&store), events.clone(), &host));
     let forwarder = Forwarder::start(
         Arc::clone(&store),
+        Arc::clone(&log),
         events,
         transfers.subscribe(),
         launcher.subscribe(),
@@ -140,10 +148,17 @@ pub(crate) async fn open(
 
     let report = StartupReport {
         device_id,
+        run_id: log.run_id,
         transfers: transfer_report.into(),
         launches: launch_report.into(),
         extension_errors,
     };
+    let (noted, records, writer) = (report.clone(), Arc::clone(&store), Arc::clone(&log));
+    // The log is no reason not to open.
+    let _ = tokio::task::spawn_blocking(move || {
+        writer.write(startup_entries(&noted, &records));
+    })
+    .await;
     let parts = Parts {
         store,
         manager,
@@ -154,6 +169,7 @@ pub(crate) async fn open(
         host,
         edits,
         forwarder,
+        log,
         lock,
     };
     Ok((parts, report))

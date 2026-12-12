@@ -289,3 +289,6 @@ fn history_records_sizes_and_conflict_copies() {
     let seen: Vec<_> = history.iter().map(|e| (e.size_bytes, e.conflict)).collect();
     assert_eq!(seen, [(Some(3), false), (Some(5), true), (Some(3), false)]);
 }
+
+#[path = "lifecycle_narrowed_tests.rs"]
+mod narrowed;

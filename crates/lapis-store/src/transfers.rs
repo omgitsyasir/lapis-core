@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::codec::{enum_from_text, enum_to_text, time_to_text, uuid_from_text};
 use crate::games::{game_in, upsert_game_in};
+use crate::transfer_settle::keep_needs_action;
 use crate::{Result, Store};
 
 pub(crate) const SELECT: &str = "SELECT game_id, document FROM transfer_jobs";
@@ -114,6 +115,7 @@ fn revert_transferring(tx: &Transaction<'_>, id: Uuid, to: GameState) -> Result<
     };
     if game.state.is_transferring() {
         game.transition_to(to)?;
+        keep_needs_action(&mut game);
         upsert_game_in(tx, &game)?;
     }
     Ok(())

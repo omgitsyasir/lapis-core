@@ -1,7 +1,6 @@
 //! [`GameLauncher`]. One detached task owns each run from the claim to the clean-up, so a
 //! caller that goes away never leaves it half done.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -9,12 +8,13 @@ use chrono::{DateTime, Utc};
 use lapis_domain::{CoreError, GameEntity};
 use lapis_saves::{HostEnv, ResolveContext};
 use lapis_store::{EngineLock, Store, StoreError};
-use tokio::sync::{Mutex, OwnedMutexGuard, RwLock, broadcast, oneshot, watch};
+use tokio::sync::{Mutex, OwnedMutexGuard, broadcast, mpsc, oneshot, watch};
 use uuid::Uuid;
 
-use crate::control::{Live, LiveProcess, Permit};
+use crate::control::{LiveProcess, Permit};
 use crate::postexit::{RunRecord, run_record_key};
 use crate::prelaunch::pre_launch;
+pub(crate) use crate::state::Engine;
 use crate::supervise::supervise;
 use crate::{
     ExitSummary, LaunchError, LaunchEvent, LaunchFailure, LaunchNotice, LaunchRequest,
@@ -32,45 +32,9 @@ pub struct LauncherConfig {
     pub hook_timeout: Duration,
     /// How often games an earlier engine started are checked on; 2 s is sensible.
     pub orphan_poll: Duration,
-}
-
-#[derive(Debug)]
-pub(crate) struct Engine {
-    pub store: Arc<Store>,
-    pub runner: Arc<dyn ProcessRunner>,
-    pub config: LauncherConfig,
-    pub data_dir: PathBuf,
-    /// Held while a config profile goes in or out, so two games can't swap the same file.
-    pub profiles: Mutex<()>,
-    pub live: std::sync::Mutex<Live>,
-    pub events: broadcast::Sender<LaunchEvent>,
-    /// Read by every task that may touch the store; shutdown writes it.
-    pub gate: Arc<RwLock<()>>,
-    /// True once shutdown has begun.
-    pub closing: watch::Sender<bool>,
-    /// Held while a game is frozen or thawed, and while a run is recorded or ended.
-    pub suspension: Arc<Mutex<()>>,
-}
-
-impl Engine {
-    /// Runs blocking store, filesystem and save calls off the async threads.
-    pub(crate) async fn blocking<T: Send + 'static>(
-        self: &Arc<Self>,
-        work: impl FnOnce(&Engine) -> Result<T> + Send + 'static,
-    ) -> Result<T> {
-        let engine = Arc::clone(self);
-        tokio::task::spawn_blocking(move || work(&engine)).await?
-    }
-
-    pub(crate) async fn restore_profile(self: &Arc<Self>, game_id: Uuid) -> Result<bool> {
-        let _guard = self.profiles.lock().await;
-        self.blocking(move |e| Ok(lapis_saves::restore_profile(&e.data_dir, game_id)?))
-            .await
-    }
-
-    pub(crate) fn snapshot_dir(&self) -> PathBuf {
-        self.data_dir.join("save-snapshots")
-    }
+    /// How often a running game is noted as seen, which bounds what a later engine can get
+    /// wrong about one that ended meanwhile; 60 s is sensible.
+    pub heartbeat: Duration,
 }
 
 #[derive(Debug, Clone)]
@@ -127,17 +91,23 @@ impl GameLauncher {
             data_dir: lock.data_dir().to_path_buf(),
             profiles: Mutex::new(()),
             live: std::sync::Mutex::default(),
+            watchers: std::sync::Mutex::default(),
             events: broadcast::Sender::new(EVENT_BACKLOG),
             gate: Arc::default(),
             closing: watch::Sender::new(false),
             suspension: Arc::default(),
         });
         let report = engine
-            .blocking(|e| recovery::recover(&e.store, e.runner.as_ref(), &e.data_dir))
+            .blocking(|e| {
+                recovery::recover(&e.store, e.runner.as_ref(), &e.data_dir, &e.config.host)
+            })
             .await?;
         for &game_id in &report.still_running {
             let permit = engine.enter()?;
-            tokio::spawn(orphans::watch(Arc::clone(&engine), game_id, permit));
+            let (forget, forgetting) = mpsc::unbounded_channel();
+            engine.watchers().insert(game_id, forget);
+            let engine = Arc::clone(&engine);
+            tokio::spawn(orphans::watch(engine, game_id, forgetting, permit));
         }
         Ok((Self { engine }, report))
     }

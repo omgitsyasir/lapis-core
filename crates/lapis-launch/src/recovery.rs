@@ -1,12 +1,16 @@
 //! What an engine that stopped left behind. A game whose process is still alive keeps its
 //! state, session and swapped config exactly as they are, once any suspension is lifted.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
-use lapis_saves::{SavesError, recover_profiles};
+use chrono::Utc;
+use lapis_domain::PlaySession;
+use lapis_saves::{HostEnv, SavesError, recover_profiles};
 use lapis_store::Store;
 use uuid::Uuid;
 
+use crate::estimate::{Closing, close_runs};
 use crate::suspend::{journaled, thaw};
 use crate::{ProcessRunner, Result, liveness};
 
@@ -15,6 +19,8 @@ pub struct RecoveryReport {
     pub still_running: Vec<Uuid>,
     /// Session ids, closed without being counted.
     pub abandoned_sessions: Vec<Uuid>,
+    /// Session ids, ended at an estimated time and counted.
+    pub estimated_sessions: Vec<Uuid>,
     /// Games moved from `Running` or `Suspended` back to `Installed`.
     pub released_games: Vec<Uuid>,
     pub restored_profiles: Vec<Uuid>,
@@ -45,8 +51,11 @@ pub(crate) fn recover(
     store: &Store,
     runner: &dyn ProcessRunner,
     data_dir: &Path,
+    host: &HostEnv,
 ) -> Result<RecoveryReport> {
     let mut report = RecoveryReport::default();
+    // From before the thaw, so that what it starts counting again is after every estimate.
+    let now = Utc::now();
     // Whatever the game's state: its processes may be frozen still.
     match journaled(store) {
         Ok(games) => {
@@ -62,22 +71,24 @@ pub(crate) fn recover(
     let open = store.list_open_sessions()?;
     let live = &mut report.still_running;
     for session in &open {
-        let alive = session
-            .pid
-            .is_some_and(|pid| liveness::is_alive(pid, session.process_started));
-        if alive && !live.contains(&session.game_id) {
+        if !live.contains(&session.game_id) && liveness::session_alive(session) {
             live.push(session.game_id);
         }
     }
     let live = report.still_running.clone();
 
-    for session in open.iter().filter(|s| !live.contains(&s.game_id)) {
-        match store.abandon_session(session.id) {
-            Ok(true) => report.abandoned_sessions.push(session.id),
-            Ok(false) => {}
-            Err(error) => report.fail(Some(session.game_id), error),
-        }
+    // Before the config profiles are restored, which rewrites files a save rule may cover.
+    let mut over: BTreeMap<Uuid, Vec<PlaySession>> = BTreeMap::new();
+    for session in open.into_iter().filter(|s| !live.contains(&s.game_id)) {
+        over.entry(session.game_id).or_default().push(session);
     }
+    let mut closing = Closing::default();
+    for (game_id, sessions) in over {
+        close_runs(store, host, game_id, sessions, now, &mut closing);
+    }
+    report.estimated_sessions = closing.estimated;
+    report.abandoned_sessions = closing.abandoned;
+    report.failed.append(&mut closing.failed);
     match store.games() {
         Ok(games) => {
             let stuck = games
