@@ -22,6 +22,9 @@ pub type ProcessFuture<'a, T> = Pin<Box<dyn Future<Output = io::Result<T>> + Sen
 
 pub trait ProcessRunner: Send + Sync + fmt::Debug {
     fn spawn(&self, spec: &ProcessSpec) -> io::Result<Box<dyn RunningProcess>>;
+    /// Kills `pid` and everything it started. The process need not be one this runner
+    /// spawned. Blocking.
+    fn kill_tree(&self, pid: u32) -> io::Result<()>;
 }
 
 pub trait RunningProcess: Send {
@@ -47,6 +50,10 @@ impl ProcessRunner for TokioRunner {
             .kill_on_drop(false)
             .spawn()?;
         Ok(Box::new(TokioProcess(child)))
+    }
+
+    fn kill_tree(&self, pid: u32) -> io::Result<()> {
+        crate::kill_tree::kill_tree(pid)
     }
 }
 

@@ -1,29 +1,57 @@
 //! What happens once the game has exited. Every step runs, whatever the others did.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use lapis_saves::SaveSession;
+use lapis_domain::{GameEntity, PrefixTarget, Runtime};
+use lapis_saves::{ResolveContext, SaveSession};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
-use crate::launcher::{Engine, Run};
+use crate::launcher::Engine;
 use crate::prelaunch::resolve_saves;
 use crate::scripts::run_hook;
 use crate::{ExitSummary, Hook, LaunchNotice};
 
+/// What a later engine needs to snapshot the saves of a run it didn't start.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RunRecord {
+    pub session_id: Uuid,
+    pub runtime: Runtime,
+    pub prefix: Option<PrefixTarget>,
+    /// Of the saves before the run.
+    pub fingerprint: Option<String>,
+}
+
+pub(crate) fn run_record_key(game_id: Uuid) -> String {
+    format!("launch.run.{game_id}")
+}
+
+/// A run whose process is gone.
+pub(crate) struct Ended {
+    pub game: Arc<GameEntity>,
+    pub session_id: Option<Uuid>,
+    pub started_at: DateTime<Utc>,
+    pub install_dir: Option<PathBuf>,
+    /// How to find the saves and what they were; `None` when the run wasn't recorded.
+    pub saves: Option<(ResolveContext, Option<String>)>,
+}
+
 /// Playtime, the post-exit script, the host's config, the save snapshot, then `Installed`.
 pub(crate) async fn post_exit(
     engine: &Arc<Engine>,
-    run: Run,
+    run: Ended,
     ended_at: DateTime<Utc>,
     summary: &mut ExitSummary,
 ) {
-    let Run {
+    let Ended {
         game,
-        context,
-        fingerprint,
         session_id,
         started_at,
-        ..
+        install_dir,
+        saves,
     } = run;
     let game_id = game.id;
     let played = (ended_at - started_at).num_seconds();
@@ -39,21 +67,25 @@ pub(crate) async fn post_exit(
     }
 
     if let Some(script) = &game.scripts.post_exit {
-        let ran = run_hook(
-            engine.runner.as_ref(),
-            Hook::PostExit,
-            script,
-            &context.install_dir,
-            engine.config.hook_timeout,
-        )
-        .await;
-        if let Err(error) = ran {
+        let ran = match &install_dir {
+            Some(dir) => run_hook(
+                engine.runner.as_ref(),
+                Hook::PostExit,
+                script,
+                dir,
+                engine.config.hook_timeout,
+            )
+            .await
+            .map_err(|error| error.to_string()),
+            None => Err("the game has no install folder".to_owned()),
+        };
+        if let Err(reason) = ran {
             if !script.continue_on_error {
-                summary.errors.push(error.to_string());
+                summary.errors.push(reason.clone());
             }
             summary.notices.push(LaunchNotice::ScriptFailed {
                 hook: Hook::PostExit,
-                reason: error.to_string(),
+                reason,
             });
         }
     }
@@ -62,29 +94,42 @@ pub(crate) async fn post_exit(
         summary.errors.push(format!("config profile: {error}"));
     }
 
-    let saved = engine
-        .blocking(move |e| {
-            let Some(resolution) = resolve_saves(&context, &game)? else {
-                return Ok(None);
-            };
-            let session = SaveSession::new(
-                &e.store,
-                &e.snapshot_dir(),
-                game_id,
-                &e.config.device_id,
-                resolution.locations,
-            );
-            Ok(Some(session.post_exit(fingerprint.as_deref(), Utc::now())?))
-        })
-        .await;
-    match saved {
-        Ok(Some(save_id)) => summary.save_id = save_id,
-        Ok(None) => summary.notices.push(LaunchNotice::PrefixNotInitialised),
-        Err(error) => summary.errors.push(format!("saves: {error}")),
+    match saves {
+        Some((context, fingerprint)) => {
+            let saved = engine
+                .blocking(move |e| {
+                    let Some(resolution) = resolve_saves(&context, &game)? else {
+                        return Ok(None);
+                    };
+                    let session = SaveSession::new(
+                        &e.store,
+                        &e.snapshot_dir(),
+                        game_id,
+                        &e.config.device_id,
+                        resolution.locations,
+                    );
+                    Ok(Some(session.post_exit(fingerprint.as_deref(), Utc::now())?))
+                })
+                .await;
+            match saved {
+                Ok(Some(save_id)) => summary.save_id = save_id,
+                Ok(None) => summary.notices.push(LaunchNotice::PrefixNotInitialised),
+                Err(error) => summary.errors.push(format!("saves: {error}")),
+            }
+        }
+        None => summary
+            .errors
+            .push("saves: no snapshot, the run was not recorded".to_owned()),
     }
 
     let released = engine
-        .blocking(move |e| Ok(e.store.release_running(game_id)?))
+        .blocking(move |e| {
+            // Before the release: after it, both may belong to the next run.
+            e.live().remove(&game_id);
+            // Left behind, it matches no later session.
+            let _ = e.store.remove_setting(&run_record_key(game_id));
+            Ok(e.store.release_running(game_id)?)
+        })
         .await;
     if let Err(error) = released {
         summary.errors.push(format!("game state: {error}"));

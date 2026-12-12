@@ -33,6 +33,24 @@ fn a_file_database_uses_wal_and_foreign_keys_and_reopens() {
 }
 
 #[test]
+fn a_checkpoint_empties_the_write_ahead_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("records.db");
+    let log = dir.path().join("records.db-wal");
+
+    let store = Store::open(&path).unwrap();
+    let id = store.upsert_game(&game(70)).unwrap();
+    assert!(std::fs::metadata(&log).unwrap().len() > 0);
+
+    store.checkpoint().unwrap();
+
+    assert_eq!(std::fs::metadata(&log).map_or(0, |m| m.len()), 0);
+    drop(store);
+    assert!(Store::open(&path).unwrap().game(id).unwrap().is_some());
+    Store::open_in_memory().unwrap().checkpoint().unwrap();
+}
+
+#[test]
 fn a_failed_write_rolls_back() {
     let store = Store::open_in_memory().unwrap();
 

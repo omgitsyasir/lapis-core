@@ -1,7 +1,7 @@
 //! A game's `Running` state, claimed and released atomically, and the launch's other
 //! narrow writes.
 
-use lapis_domain::{CoreError, GameEntity, GameState, OverlayState};
+use lapis_domain::{ConfigProfile, CoreError, GameEntity, GameState, OverlayState};
 use uuid::Uuid;
 
 use crate::codec::{enum_to_text, time_to_text};
@@ -78,12 +78,30 @@ impl Store {
             Ok(())
         })
     }
+
+    /// Replaces the game's config profiles, leaving the rest of the record as stored.
+    pub fn set_config_profiles(&self, game_id: Uuid, profiles: &[ConfigProfile]) -> Result<()> {
+        let json = serde_json::to_string(profiles)?;
+
+        self.write(|tx| {
+            let changed = tx.execute(
+                "UPDATE games SET document = json_set(document, '$.configProfiles', json(?2)),
+                     updated_at = ?3
+                 WHERE id = ?1",
+                rusqlite::params![game_id.to_string(), json, time_to_text(chrono::Utc::now())],
+            )?;
+            if changed == 0 {
+                return Err(StoreError::not_found("game", game_id));
+            }
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
-    use lapis_domain::OverlayLayer;
+    use lapis_domain::{ConfigTarget, OverlayLayer};
 
     use super::*;
     use crate::test_support::game;
@@ -161,5 +179,24 @@ mod tests {
         assert!(after.overlay.layers.is_empty());
         assert_eq!(after.title, entity.title);
         assert!(store.clear_overlay(Uuid::new_v4()).is_err());
+    }
+
+    #[test]
+    fn setting_config_profiles_changes_nothing_else() {
+        let store = Store::open_in_memory().unwrap();
+        let id = stored(&store, GameState::Installed);
+        store.claim_running(id).unwrap();
+        let before = store.game(id).unwrap().unwrap();
+        let profiles = [ConfigProfile::new("tv", ConfigTarget::Default)];
+
+        store.set_config_profiles(id, &profiles).unwrap();
+
+        let mut expected = before;
+        expected.config_profiles = profiles.to_vec();
+        assert_eq!(store.game(id).unwrap().unwrap(), expected);
+        assert!(matches!(
+            store.set_config_profiles(Uuid::new_v4(), &profiles),
+            Err(StoreError::NotFound { .. })
+        ));
     }
 }

@@ -9,16 +9,20 @@ use chrono::{DateTime, Utc};
 use lapis_domain::{CoreError, GameEntity};
 use lapis_saves::{HostEnv, ResolveContext};
 use lapis_store::{EngineLock, Store, StoreError};
-use tokio::sync::{Mutex, oneshot};
+use tokio::sync::{Mutex, RwLock, broadcast, oneshot, watch};
 use uuid::Uuid;
 
-use crate::postexit::post_exit;
+use crate::control::{Live, LiveProcess, Permit};
+use crate::postexit::{RunRecord, run_record_key};
 use crate::prelaunch::pre_launch;
-use crate::scripts::run_hook;
+use crate::supervise::supervise;
 use crate::{
-    ExitSummary, Hook, LaunchError, LaunchFailure, LaunchNotice, LaunchRequest, ProcessRunner,
-    RecoveryReport, Result, RunningProcess, liveness, recovery,
+    ExitSummary, LaunchError, LaunchEvent, LaunchFailure, LaunchNotice, LaunchRequest,
+    ProcessRunner, RecoveryReport, Result, RunningProcess, liveness, orphans, recovery,
 };
+
+/// Events a slow receiver may fall behind by.
+const EVENT_BACKLOG: usize = 64;
 
 #[derive(Debug, Clone)]
 pub struct LauncherConfig {
@@ -26,6 +30,8 @@ pub struct LauncherConfig {
     pub host: HostEnv,
     /// For scripts without their own; 60 s is a sensible value.
     pub hook_timeout: Duration,
+    /// How often games an earlier engine started are checked on; 2 s is sensible.
+    pub orphan_poll: Duration,
 }
 
 #[derive(Debug)]
@@ -36,6 +42,12 @@ pub(crate) struct Engine {
     pub data_dir: PathBuf,
     /// Held while a config profile goes in or out, so two games can't swap the same file.
     pub profiles: Mutex<()>,
+    pub live: std::sync::Mutex<Live>,
+    pub events: broadcast::Sender<LaunchEvent>,
+    /// Read by every task that may touch the store; shutdown writes it.
+    pub gate: Arc<RwLock<()>>,
+    /// True once shutdown has begun.
+    pub closing: watch::Sender<bool>,
 }
 
 impl Engine {
@@ -61,7 +73,7 @@ impl Engine {
 
 #[derive(Debug, Clone)]
 pub struct GameLauncher {
-    engine: Arc<Engine>,
+    pub(crate) engine: Arc<Engine>,
 }
 
 /// A started game. Dropping it changes nothing about the run.
@@ -111,27 +123,43 @@ impl GameLauncher {
             config,
             data_dir: lock.data_dir().to_path_buf(),
             profiles: Mutex::new(()),
+            live: std::sync::Mutex::default(),
+            events: broadcast::Sender::new(EVENT_BACKLOG),
+            gate: Arc::default(),
+            closing: watch::Sender::new(false),
         });
         let report = engine
             .blocking(|e| recovery::recover(&e.store, &e.data_dir))
             .await?;
+        for &game_id in &report.still_running {
+            let permit = engine.enter()?;
+            tokio::spawn(orphans::watch(Arc::clone(&engine), game_id, permit));
+        }
         Ok((Self { engine }, report))
     }
 
     /// Starts a game. Dropping the returned future does not cancel the launch.
     pub async fn launch(&self, request: LaunchRequest) -> Started {
+        let failed = |error| LaunchFailure {
+            error,
+            notices: Vec::new(),
+        };
+        let permit = self.engine.enter().map_err(failed)?;
         let (started, start) = oneshot::channel();
-        tokio::spawn(lifecycle(Arc::clone(&self.engine), request, started));
-        start.await.unwrap_or_else(|_| {
-            Err(LaunchFailure {
-                error: LaunchError::Interrupted,
-                notices: Vec::new(),
-            })
-        })
+        let engine = Arc::clone(&self.engine);
+        tokio::spawn(lifecycle(engine, request, started, permit));
+        start
+            .await
+            .unwrap_or_else(|_| Err(failed(LaunchError::Interrupted)))
     }
 }
 
-async fn lifecycle(engine: Arc<Engine>, request: LaunchRequest, started: oneshot::Sender<Started>) {
+async fn lifecycle(
+    engine: Arc<Engine>,
+    request: LaunchRequest,
+    started: oneshot::Sender<Started>,
+    _permit: Permit,
+) {
     let mut notices = Vec::new();
     match start(&engine, request, &mut notices).await {
         Err(error) => {
@@ -139,6 +167,11 @@ async fn lifecycle(engine: Arc<Engine>, request: LaunchRequest, started: oneshot
             let _ = started.send(Err(LaunchFailure { error, notices }));
         }
         Ok(run) => {
+            engine.emit(LaunchEvent::Started {
+                game_id: run.game.id,
+                session_id: run.session_id,
+                pid: run.process.id(),
+            });
             let (done, wait) = oneshot::channel();
             let _ = started.send(Ok(LaunchHandle {
                 session_id: run.session_id,
@@ -161,9 +194,12 @@ async fn start(
     // A refused claim returns at once: whatever holds the game must not be touched.
     let game = engine
         .blocking(move |e| {
-            e.store
+            let game = e
+                .store
                 .claim_running(game_id)
-                .map_err(|error| claim_error(game_id, error))
+                .map_err(|error| claim_error(game_id, error))?;
+            e.live().insert(game_id, None);
+            Ok(game)
         })
         .await?;
     let started = spawn(engine, Arc::new(game), request, notices).await;
@@ -171,7 +207,10 @@ async fn start(
         // A failed restore keeps its journal for the next launch or recovery to retry.
         let _ = engine.restore_profile(game_id).await;
         let _ = engine
-            .blocking(move |e| Ok(e.store.release_running(game_id)?))
+            .blocking(move |e| {
+                e.live().remove(&game_id);
+                Ok(e.store.release_running(game_id)?)
+            })
             .await;
     }
     started
@@ -188,15 +227,29 @@ async fn spawn(
     let started_at = Utc::now();
     let (game_id, pid) = (game.id, process.id());
 
+    let context = prepared.context;
+    let record = RunRecord {
+        session_id: Uuid::nil(),
+        runtime: context.runtime,
+        prefix: context.prefix.clone(),
+        fingerprint: prepared.fingerprint.clone(),
+    };
+
     let recorded = engine
         .blocking(move |e| {
+            let mark = pid.and_then(liveness::start_mark);
+            e.live().insert(game_id, Some(LiveProcess { pid, mark }));
             let session = e
                 .store
                 .start_session(game_id, &e.config.device_id, started_at)?;
-            let complete = pid.is_none_or(|pid| {
-                let start = liveness::start_mark(pid);
-                e.store.set_session_process(session.id, pid, start).is_ok()
-            });
+            let complete =
+                pid.is_none_or(|pid| e.store.set_session_process(session.id, pid, mark).is_ok());
+            let record = RunRecord {
+                session_id: session.id,
+                ..record
+            };
+            // Without it a later engine only misses the save snapshot, and says so.
+            let _ = e.store.set_setting(&run_record_key(game_id), &record);
             Ok((session.id, complete))
         })
         .await;
@@ -209,7 +262,7 @@ async fn spawn(
     }
     Ok(Run {
         game,
-        context: prepared.context,
+        context,
         fingerprint: prepared.fingerprint,
         process,
         session_id,
@@ -217,48 +270,7 @@ async fn spawn(
     })
 }
 
-async fn supervise(engine: &Arc<Engine>, mut run: Run) -> ExitSummary {
-    let mut summary = ExitSummary::default();
-    let game = Arc::clone(&run.game);
-    let install_dir = run.context.install_dir.clone();
-
-    let exit = async {
-        let exit = run.process.wait().await;
-        (exit, Utc::now())
-    };
-    let hook = async {
-        match &game.scripts.post_launch {
-            Some(script) => run_hook(
-                engine.runner.as_ref(),
-                Hook::PostLaunch,
-                script,
-                &install_dir,
-                engine.config.hook_timeout,
-            )
-            .await
-            .err(),
-            None => None,
-        }
-    };
-    let ((exit, ended_at), hook_error) = tokio::join!(exit, hook);
-
-    match exit {
-        Ok(code) => summary.exit_code = code,
-        Err(error) => summary
-            .errors
-            .push(format!("waiting for the game: {error}")),
-    }
-    if let Some(error) = hook_error {
-        summary.notices.push(LaunchNotice::ScriptFailed {
-            hook: Hook::PostLaunch,
-            reason: error.to_string(),
-        });
-    }
-    post_exit(engine, run, ended_at, &mut summary).await;
-    summary
-}
-
-fn claim_error(game_id: Uuid, error: StoreError) -> LaunchError {
+pub(crate) fn claim_error(game_id: Uuid, error: StoreError) -> LaunchError {
     match error {
         StoreError::AlreadyRunning(id) => LaunchError::AlreadyRunning(id),
         StoreError::Domain(CoreError::InvalidStateTransition { .. }) => {

@@ -33,6 +33,18 @@ pub enum LaunchError {
     #[error("game {0} is already running")]
     AlreadyRunning(Uuid),
 
+    #[error("game {0} is not running")]
+    NotRunning(Uuid),
+
+    #[error("game {0} is still starting")]
+    StillStarting(Uuid),
+
+    #[error("could not stop game {game_id}: {reason}")]
+    StopFailed { game_id: Uuid, reason: String },
+
+    #[error("the launcher is shutting down")]
+    ShuttingDown,
+
     #[error("game {0} is not installed and ready")]
     NotInstalled(Uuid),
 

@@ -114,7 +114,7 @@ pub(crate) fn resolve_saves(
     }
 }
 
-fn build(
+pub(crate) fn build(
     engine: &Engine,
     game: &GameEntity,
     request: &LaunchRequest,

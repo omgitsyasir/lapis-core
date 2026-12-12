@@ -37,6 +37,14 @@ impl Store {
         })
     }
 
+    /// Moves the write-ahead log into the database and empties it. While another
+    /// connection is using the log, as much as can be is moved and that is not an error.
+    pub fn checkpoint(&self) -> Result<()> {
+        self.lock()
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        Ok(())
+    }
+
     /// Runs `work` on a consistent snapshot.
     pub(crate) fn read<T>(&self, work: impl FnOnce(&Transaction<'_>) -> Result<T>) -> Result<T> {
         self.run(TransactionBehavior::Deferred, work)

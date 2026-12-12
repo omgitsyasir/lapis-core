@@ -95,4 +95,24 @@ pub struct ExitSummary {
     pub notices: Vec<LaunchNotice>,
     /// Steps after the game that failed; the others still ran.
     pub errors: Vec<String>,
+    /// The launcher shut down while the game was still running, so nothing after the game
+    /// has been done yet.
+    pub detached: bool,
+}
+
+/// What [`crate::GameLauncher::subscribe`] reports.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum LaunchEvent {
+    Started {
+        game_id: Uuid,
+        session_id: Option<Uuid>,
+        pid: Option<u32>,
+    },
+    /// The game ended and the clean-up after it is done.
+    Exited { game_id: Uuid, summary: ExitSummary },
 }

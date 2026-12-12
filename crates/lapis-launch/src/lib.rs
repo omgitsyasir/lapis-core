@@ -3,10 +3,13 @@
 //! on the next start if the engine stopped first.
 
 mod command;
+mod control;
 mod emulator;
 mod error;
+mod kill_tree;
 mod launcher;
 mod liveness;
+mod orphans;
 mod postexit;
 mod prelaunch;
 #[cfg(any(target_os = "linux", test))]
@@ -14,7 +17,9 @@ mod proc_stat;
 mod process;
 mod recovery;
 mod request;
+mod save_ops;
 mod scripts;
+mod supervise;
 
 #[cfg(test)]
 #[path = "support_tests.rs"]
@@ -25,4 +30,4 @@ pub use error::{LaunchError, LaunchFailure, Result};
 pub use launcher::{GameLauncher, LaunchHandle, LauncherConfig};
 pub use process::{ProcessFuture, ProcessRunner, ProcessSpec, RunningProcess, TokioRunner};
 pub use recovery::{RecoveryFailure, RecoveryReport};
-pub use request::{Compat, ExitSummary, Hook, LaunchNotice, LaunchRequest};
+pub use request::{Compat, ExitSummary, Hook, LaunchEvent, LaunchNotice, LaunchRequest};

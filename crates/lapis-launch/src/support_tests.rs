@@ -40,6 +40,7 @@ pub(crate) struct FakeRunner {
     on_run: Mutex<BTreeMap<String, OnRun>>,
     killed: Arc<Mutex<Vec<String>>>,
     exit: watch::Sender<Option<i32>>,
+    killed_trees: Mutex<Vec<u32>>,
 }
 
 impl fmt::Debug for FakeRunner {
@@ -61,6 +62,7 @@ impl FakeRunner {
             on_run: Mutex::default(),
             killed: Arc::default(),
             exit: watch::Sender::new(None),
+            killed_trees: Mutex::default(),
         };
         runner.set("game.exe", Behavior::Manual);
         runner
@@ -100,6 +102,11 @@ impl FakeRunner {
     pub(crate) fn killed(&self) -> Vec<String> {
         self.killed.lock().unwrap().clone()
     }
+
+    /// The PIDs given to `kill_tree`.
+    pub(crate) fn killed_trees(&self) -> Vec<u32> {
+        self.killed_trees.lock().unwrap().clone()
+    }
 }
 
 impl ProcessRunner for FakeRunner {
@@ -121,6 +128,12 @@ impl ProcessRunner for FakeRunner {
             exit: self.exit.subscribe(),
             killed: Arc::clone(&self.killed),
         }))
+    }
+
+    /// Only records: the PID it hands out is this test process's own.
+    fn kill_tree(&self, pid: u32) -> io::Result<()> {
+        self.killed_trees.lock().unwrap().push(pid);
+        Ok(())
     }
 }
 
@@ -247,6 +260,7 @@ impl Fixture {
             device_id: "pc".to_owned(),
             host: HostEnv::new(host, self.path("home")),
             hook_timeout: Duration::from_millis(100),
+            orphan_poll: Duration::from_millis(20),
         };
         let runner: Arc<dyn ProcessRunner> = self.runner.clone();
         GameLauncher::open(Arc::clone(&self.store), runner, config, &self.lock)

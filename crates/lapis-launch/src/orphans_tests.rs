@@ -1,0 +1,109 @@
+use std::time::Duration;
+
+use chrono::{TimeDelta, Utc};
+use lapis_domain::{GameState, Os, Runtime, select_profile};
+use lapis_saves::{HostEnv, ResolveContext, apply_profile};
+
+use super::*;
+use crate::test_support::Fixture;
+use crate::{ProcessRunner, ProcessSpec, RunningProcess, TokioRunner};
+
+/// A real process for the orphaned game to be.
+fn sleeper(f: &Fixture) -> Box<dyn RunningProcess> {
+    let (program, args): (&str, &[&str]) = if cfg!(windows) {
+        ("pwsh", &["-NoProfile", "-Command", "Start-Sleep 120"])
+    } else {
+        ("sleep", &["120"])
+    };
+    let spec = ProcessSpec {
+        program: program.to_owned(),
+        args: args.iter().map(|&a| a.to_owned()).collect(),
+        working_dir: f.path("game"),
+        ..Default::default()
+    };
+    TokioRunner.spawn(&spec).unwrap()
+}
+
+/// What an engine that stopped mid-run leaves behind for `pid`.
+fn orphaned(f: &Fixture, pid: u32, record: bool) {
+    let game = f.store.claim_running(f.game).unwrap();
+    let ctx = ResolveContext {
+        env: HostEnv::new(Os::Windows, f.path("home")),
+        runtime: Runtime::Native,
+        install_dir: f.path("game"),
+        prefix: None,
+    };
+    let profile = select_profile(&game.config_profiles, "pc", None).unwrap();
+    apply_profile(&ctx, &f.path("data"), f.game, profile).unwrap();
+    let started = Utc::now() - TimeDelta::seconds(90);
+    let session = f.store.start_session(f.game, "pc", started).unwrap();
+    f.store
+        .set_session_process(session.id, pid, liveness::start_mark(pid))
+        .unwrap();
+    if record {
+        let run = RunRecord {
+            session_id: session.id,
+            runtime: Runtime::Native,
+            prefix: None,
+            fingerprint: None,
+        };
+        f.store.set_setting(&run_record_key(f.game), &run).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn an_orphan_that_ends_is_cleaned_up_after() {
+    for record in [true, false] {
+        let f = Fixture::new();
+        f.edit(|g| g.scripts.post_exit = f.hook("post"));
+        let mut process = sleeper(&f);
+        orphaned(&f, process.id().unwrap(), record);
+        let (launcher, report) = f.open_on(Os::Windows).await;
+        assert_eq!(report.still_running, [f.game]);
+        let mut events = launcher.subscribe();
+
+        process.kill().await.unwrap();
+        process.wait().await.unwrap();
+
+        let event = tokio::time::timeout(Duration::from_secs(60), events.recv()).await;
+        let Ok(Ok(LaunchEvent::Exited { game_id, summary })) = event else {
+            panic!("no exit event: {event:?}");
+        };
+        assert_eq!(game_id, f.game);
+        assert_eq!(summary.exit_code, None);
+        assert!(summary.played_seconds >= 90);
+        assert_eq!(f.runner.started(), ["post"]);
+        assert_eq!(f.state(), GameState::Installed);
+        assert_eq!(f.read("game/video.ini"), "host video");
+        assert!(f.store.list_open_sessions().unwrap().is_empty());
+        assert_eq!(f.entity().playtime.session_count(), 1);
+        let head = f.store.save_head_for_device(f.game, Some("pc")).unwrap();
+        if record {
+            assert_eq!(summary.errors, Vec::<String>::new());
+            assert!(summary.save_id.is_some());
+            assert_eq!(head.map(|h| h.save_id), summary.save_id);
+        } else {
+            assert_eq!(summary.errors.len(), 1, "{:?}", summary.errors);
+            assert!(summary.save_id.is_none() && head.is_none());
+        }
+        let left = f.store.setting::<RunRecord>(&run_record_key(f.game));
+        assert!(left.unwrap().is_none());
+    }
+}
+
+#[tokio::test]
+async fn a_live_orphan_is_left_alone() {
+    let f = Fixture::new();
+    orphaned(&f, std::process::id(), true);
+    let (launcher, _) = f.open_on(Os::Windows).await;
+    let mut events = launcher.subscribe();
+
+    // Several polls of the fixture's 20 ms.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    launcher.shutdown().await;
+
+    assert!(events.try_recv().is_err());
+    assert_eq!(f.state(), GameState::Running);
+    assert_eq!(f.read("game/video.ini"), "tv video");
+    assert_eq!(f.store.list_open_sessions().unwrap().len(), 1);
+}
