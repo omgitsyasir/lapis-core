@@ -30,3 +30,14 @@ Headless Rust engine for Lapis (games, native saves/configs, transfers, overlays
 - **Worker:** Read `CLAUDE.md` + `.lapis/plan.json`; touch only listed crates/files; pass `check_cmd` and `just verify`; fill `.lapis/change.json`; stop. Then `just prompt-audit`.
 - **Auditor:** Check the diff against `acceptance`, safety rules, edge cases, crate boundaries; write `.lapis/audit.json` (`pass`/`fail` + notes); no code edits; stop.
 - **Release:** `just release <beta|stable> <version>` from a clean `dev`.
+
+## Terminology
+- **Filesystem overlay (`lapis-fs`)**: generic `.lapis-vanilla/` layering mechanism (used by emulators, patches, mods).
+- **Storefront emulators (`lapis-emu-*`)**: emulator extensions (`lapis-emu-steam`, `lapis-emu-epic`, etc.) applied via a filesystem overlay.
+- **In-game HUD (`lapis-hud`)**: rendered in-game overlay UI talking over Lapis IPC.
+
+## Session Handoff (1-Click)
+- Keep handoff prompts short (<= 6 lines): state the next role, plan id, and which `.lapis/*.json` file to read. Never paste code or diffs into the prompt.
+- **Planner** -> after writing `.lapis/plan.json`, start a new **Worker** session (Sonnet medium).
+- **Worker** -> after `check_cmd`, `just verify`, and `.lapis/change.json` are done, start a new **Auditor** session (Sonnet high).
+- **Auditor** -> on `fail`, start a new **Worker** fix session (Sonnet medium) scoped to `.lapis/audit.json` (after 2 failed loops, pause and ask the user whether to escalate the model). On `pass`, stop and hand off to `just ship-push`.
