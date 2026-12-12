@@ -1,0 +1,158 @@
+# Writing extensions
+
+An extension is a folder with a manifest and files. In `beta.1` the one thing an extension
+program can do is **acquire** a game's files. This page is the guide; the exact rules are in
+[signing and trust](../protocol/v1/lapis-extension-signing.md),
+[sidecar protocol](../protocol/v1/lapis-extension-sidecar.md) and the
+[manifest schema](../protocol/v1/lapis-extension.schema.json).
+
+## Package and manifest
+
+```text
+<data_dir>/extensions/example-provider/1.0.0/
+  lapis-extension.json
+  bin/sidecar.exe
+```
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "example-provider",
+  "version": "1.0.0",
+  "kind": "Acquisition",
+  "displayName": "Example provider",
+  "provides": ["acquisition:example"],
+  "permissions": ["network"],
+  "platforms": ["windows"],
+  "entryPoints": ["bin/sidecar.exe"],
+  "files": [{ "path": "bin/sidecar.exe", "size": 123456, "blake3": "<64 hex>" }],
+  "publisherKey": "<base64 ed25519 public key>",
+  "signature": "<base64 ed25519 signature>"
+}
+```
+
+- The two folder names must equal `id` and `version`.
+- **Every** file except the manifest is listed, with its size and BLAKE3. An extra, missing or
+  changed file refuses the package, so never write into your own package folder.
+- `kind` is `Acquisition`, `Overlay`, `Discover`, `ManifestSource`, `SaveSync` or `Preset`.
+- A `provides` entry uses the kind's prefix, e.g. `acquisition:<key>`.
+- `permissions` are `network`, `server` and `gameFiles`. **They are not a sandbox:** an
+  approved program runs with the player's rights.
+- `platforms` is `windows`, `linux`, `macos`, or empty for all.
+
+## Signing
+
+The signature is ed25519 over a canonical text form of the manifest, not over the JSON bytes.
+In Rust, `lapis_extensions::canonical_bytes` produces it (dependencies: `lapis-extensions`,
+`lapis-domain`, `ed25519-dalek` 2, `base64`):
+
+```rust
+fn sign(manifest: &mut ExtensionManifest, key: &SigningKey) {
+    manifest.publisher_key = Some(STANDARD.encode(key.verifying_key().to_bytes()));
+    let signature = key.sign(&canonical_bytes(manifest));
+    manifest.signature = Some(STANDARD.encode(signature.to_bytes()));
+}
+```
+
+`ExtensionManifest` is `lapis_domain::ExtensionManifest`; call `validate()` on it before
+shipping. In other languages, follow
+[canonical bytes](../protocol/v1/lapis-extension-signing.md#canonical-bytes). Keep the private
+key out of the package. No packaging tool ships yet.
+
+## Trust and approval
+
+An executable package (entry points, `Acquisition` or `Overlay` kind, or program-like files)
+starts disabled and needs all three from the player:
+
+```rust
+engine.trust_publisher(&publisher_key, "Example Publisher").await?;
+engine.reload().await?;                                      // scan the folders
+engine.approve("example-provider", "1.0.0").await?;          // this exact build
+engine.set_enabled("example-provider", true).await?;
+```
+
+Approval covers the exact signed content: a new version, or changed content under the same
+version, must be approved again. A new version also comes up disabled. `extensions().errors`
+says why a package is not usable. Data-only packages need none of this and start enabled.
+
+## Provider lookup
+
+A transfer names a `driverKey`. The engine looks, in this order:
+
+1. A built-in provider for the key, or for its family (the part before the first dot).
+2. An extension providing `acquisition:<key>` exactly.
+3. An extension providing `acquisition:<family>`.
+
+So `acquisition:depot` also serves `depot.anything`. If two extensions claim one capability,
+the lower `id` wins and `registry().conflicts` lists the other. Lookup happens at each enqueue
+and download attempt, so enabling or disabling needs no restart. Nothing found is
+`transfer.unknownProvider`.
+
+## Lifecycle
+
+- One process per operation, started from `entryPoints[0]` with no arguments, after the package
+  is verified again. On Windows ship an `.exe`; on Unix set the execute bit.
+- It runs in `<data_dir>/extension-data/<id in lower case>/`, which persists. The environment
+  is cleared apart from `PATH`, temp and home variables and `LAPIS_EXTENSION_ID`,
+  `LAPIS_EXTENSION_DATA_DIR`, `LAPIS_PROTOCOL_VERSION`.
+- It dies with the operation, along with its children. There are no long-running daemons.
+- It is killed after 5 minutes without any output, so keep sending `progress`.
+
+## Protocol
+
+JSON-RPC 2.0, one object per line. stdin is from the host, stdout carries **only** messages,
+stderr is free-form log.
+
+```text
+> {"jsonrpc":"2.0","id":1,"method":"acquire","params":{...}}
+< {"jsonrpc":"2.0","method":"log","params":{"line":"starting"}}
+< {"jsonrpc":"2.0","method":"progress","params":{"bytesDone":7,"bytesTotal":7}}
+< {"jsonrpc":"2.0","id":1,"result":{"content":{}}}
+```
+
+- `params`: `protocolVersion`, `capability`, `jobId`, `canonicalId`, `title`, `stagingDir`,
+  `dataDir`, `driverState`, `attempt`.
+- Put files in `stagingDir` only. It may hold files from an earlier attempt: continue.
+- Notifications: `progress`, `log`, and `driverState` (`{"state": string}`), which is handed
+  back on a resume. Save it as you go.
+- `cancel` arrives as a notification on stdin. Respond and exit within 10 s.
+- Answer once, with id `1`: `result.content` with `actions`, `roms` and `savePaths` (all
+  optional) and an optional `expectedTreeHash`; or `error` with `data.code`, `data.retryable`
+  and `data.action`.
+- Deliver `actions` or `roms`, or a new game ends up `Staged` rather than `Installed`.
+
+## Minimal sidecar
+
+Uses `serde_json`. It writes one file and reports no launch actions.
+
+```rust
+fn sidecar() -> Result<(), Box<dyn std::error::Error>> {
+    let mut first = String::new();
+    std::io::stdin().lock().read_line(&mut first)?;
+    let request: Value = serde_json::from_str(&first)?;
+    let params = &request["params"];
+    let staging = Path::new(params["stagingDir"].as_str().ok_or("no stagingDir")?);
+
+    send(json!({"jsonrpc": "2.0", "method": "log", "params": {"line": "starting"}}))?;
+    std::fs::write(staging.join("data.bin"), b"example")?;
+    send(json!({"jsonrpc": "2.0", "method": "progress", "params": {"bytesDone": 7, "bytesTotal": 7}}))?;
+    send(json!({"jsonrpc": "2.0", "id": 1, "result": {"content": {}}}))
+}
+
+/// One message per line on stdout; anything else there fails the operation.
+fn send(message: Value) -> Result<(), Box<dyn std::error::Error>> {
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "{message}")?;
+    out.flush()?;
+    Ok(())
+}
+```
+
+It ignores `cancel`, so the engine kills it after the grace period. A real provider should
+keep reading stdin while it works.
+
+## Other kinds
+
+Packages of the other kinds are loaded, verified and listed in `registry()`. The engine does
+not run them yet. Overlay packs can be applied through `lapis-extensions`
+(`ExtensionManager::apply_overlay`), which `LapisEngine` does not expose yet.

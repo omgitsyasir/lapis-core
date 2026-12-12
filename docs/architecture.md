@@ -1,0 +1,98 @@
+# Architecture
+
+## Crates
+
+Dependencies point downwards; only `lapis-engine` sees everything.
+
+```text
+lapis-engine
+├── lapis-extensions ── lapis-transfers, lapis-fs, lapis-store
+├── lapis-launch ────── lapis-saves, lapis-fs, lapis-store
+├── lapis-transfers ─── lapis-fs, lapis-store
+├── lapis-saves ─────── lapis-fs, lapis-store
+└── lapis-store
+every crate ─────────── lapis-domain
+```
+
+| Crate | Boundary |
+| :--- | :--- |
+| `lapis-domain` | Types and rules. No filesystem, network, clock or processes |
+| `lapis-store` | The only SQL. Calls block |
+| `lapis-fs` | Tree hashing, protection guard, overlays, Unix execute bits. Calls block |
+| `lapis-saves` | Where saves are, snapshots, config swapping. Calls block |
+| `lapis-transfers` | Job lifecycle. Knows providers only through a trait |
+| `lapis-launch` | Game processes. Processes are started through a trait |
+| `lapis-extensions` | Package loading and trust, and the sidecar host |
+| `lapis-engine` | Wires the above, serde DTOs, events. Moves blocking work off async threads |
+
+The workspace forbids `unsafe`, and library code may not `unwrap` or `expect`.
+
+## Data folder
+
+```text
+<data_dir>/
+  engine.lock              held while an engine is open
+  records.db               games, transfers, sessions, playtime, save history,
+                           extensions, approvals, trusted publishers, settings
+  extensions/<id>/<version>/        packages (default root)
+  extension-data/<id>/              each sidecar's own files
+  save-snapshots/<game>/            blobs/ by BLAKE3, snapshots/ listing them
+  config-profiles/<game>/           the profile copies of config files
+  config-sessions/<game>/           journal and backups while a profile is swapped in
+```
+
+Next to installs, outside the data folder:
+
+```text
+<destination's parent>/.lapis-staging/<job>/   files arriving, and the replaced install
+<install>/.lapis-vanilla/                      tree manifest, overlay records and originals
+```
+
+Staging sits beside the destination so that the final step is a rename on one volume.
+
+## One engine per folder
+
+`engine.lock` is an operating-system file lock, so it is released even if the process dies.
+`records.db` is SQLite in WAL mode. A second `open` fails with `engine.alreadyRunning`.
+
+## Transfers
+
+The job is written before anything moves. A provider fills the staging folder; the engine
+checks the files (including the expected [tree hash](../protocol/v1/lapis-tree-v1.md), when
+one is known), then records its intent and swaps the folder into place. A job can be paused
+while it waits or downloads, and cancelled until the swap begins.
+
+## Launching and process tracking
+
+A launch claims the game (`Running`) in one transaction, removes overlays from a protected
+game, records the saves, swaps in the config profile, runs the pre-launch hook and starts the
+process. After the exit it counts playtime, runs the post-exit hook, restores the config,
+records changed saves and releases the game.
+
+A process is remembered by PID **and start mark**, so a reused PID is never mistaken for the
+game. The mark is the process start time; on Linux it is the start tick from `/proc` with the
+boot id, which a clock change does not move.
+
+| | Games | Sidecars |
+| :--- | :--- | :--- |
+| Tied to the engine's life | No, they outlive it | Yes |
+| Tree kill | Walks parent links from the PID | Job object (Windows), process group (Unix) |
+| Escapes a kill | A process re-parented out of the tree | A Unix child that leaves the group |
+
+Scripts ending `.ps1` run with `pwsh`, `.sh` with `sh`; anything else runs directly.
+
+## Recovery
+
+Every `open` puts right what a crash or exit left:
+
+- **Transfers:** a swap that was under way is finished. Other active jobs become
+  `Interrupted`; no provider is started.
+- **Dead games:** the session is closed without counting playtime, the game is released and
+  swapped configs are restored.
+- **Live games (orphans):** left running and polled every `orphan_poll`. When one exits it gets
+  the normal clean-up, with playtime counted from its original start. The exit code is unknown.
+- **Save restores:** an interrupted restore is finished at the next launch, snapshot or
+  restore of that game, keeping anything changed since as a conflict copy.
+- **Overlays:** interrupted changes are journalled and recovered before the next one.
+
+Shutting down cleanly leaves running games exactly as an orphan expects them.
