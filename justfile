@@ -24,3 +24,31 @@ bump version:
 # verify, then git push
 push:
     {{dev}} push
+
+# checks, then commit from .lapis/change.json
+ship:
+    {{dev}} ship
+
+# ship, then push the current branch
+ship-push:
+    {{dev}} ship-push
+
+# validate change.json, branch and audit gate only
+ship-dry:
+    {{dev}} ship-dry
+
+# empty the .lapis/ flow files
+reset-flow:
+    {{dev}} reset-flow
+
+# copy the worker handoff prompt
+prompt-worker:
+    {{dev}} prompt-worker
+
+# copy the auditor handoff prompt
+prompt-audit:
+    {{dev}} prompt-audit
+
+# release beta|stable <semver> [-DryRun]
+release channel version *flags:
+    {{dev}} release {{channel}} {{version}} {{flags}}

@@ -21,3 +21,12 @@ Headless Rust engine for Lapis (games, native saves/configs, transfers, overlays
 | `lapis-extension.json` v1, GitHub Releases, BLAKE3/ed25519 trust | `crates/lapis-extensions` |
 | JSON-RPC 2.0 / HTTP+WS server (`lapis-cored`) & Tauri facade | `crates/lapis-rpc` |
 | External JSON schemas (`v1`) for launcher, server, addons | `protocol/v1` |
+
+## Workflow (`.lapis/`)
+- **Git:** Never run `git commit` or `git push` directly unless asked; `just ship` handles it.
+- **Fast Track** (small change, `plan.json` `id` empty): edit, fill `.lapis/change.json`, `just ship`.
+- **Full Track:** Planner -> Worker -> Auditor, each in a fresh session, then `just ship`.
+- **Planner:** Write `.lapis/plan.json` (shape in `.lapis/templates/`) with a unique `id`, narrow `crates`/`files`, testable `acceptance`. No code edits. Then `just prompt-worker`.
+- **Worker:** Read `CLAUDE.md` + `.lapis/plan.json`; touch only listed crates/files; pass `check_cmd` and `just verify`; fill `.lapis/change.json`; stop. Then `just prompt-audit`.
+- **Auditor:** Check the diff against `acceptance`, safety rules, edge cases, crate boundaries; write `.lapis/audit.json` (`pass`/`fail` + notes); no code edits; stop.
+- **Release:** `just release <beta|stable> <version>` from a clean `dev`.

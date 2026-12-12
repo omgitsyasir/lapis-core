@@ -3,3 +3,7 @@
 *.db
 *.db-shm
 *.db-wal
+/.lapis/plan.json
+/.lapis/audit.json
+/.lapis/change.json
+/.lapis/checks/

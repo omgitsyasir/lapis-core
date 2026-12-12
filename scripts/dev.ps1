@@ -3,12 +3,20 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('check', 'check-crate', 'verify', 'build', 'bump', 'push')]
+    [ValidateSet('check', 'check-crate', 'verify', 'build', 'bump', 'push',
+        'ship', 'ship-push', 'ship-dry', 'reset-flow', 'prompt-worker', 'prompt-audit', 'release')]
     [string]$Target = 'verify',
 
-    # Crate name for check/check-crate, version for bump.
+    # Crate name for check/check-crate, version for bump, channel for release.
     [Parameter(Position = 1)]
-    [string]$Argument
+    [string]$Argument,
+
+    # Version for release.
+    [Parameter(Position = 2)]
+    [string]$Version,
+
+    # Release only: validate without changing anything.
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
@@ -69,7 +77,19 @@ try {
             Invoke-Verify
             Invoke-Step git @('push')
         }
+        'ship' { & "$PSScriptRoot/ship.ps1" }
+        'ship-push' { & "$PSScriptRoot/ship.ps1" -Push }
+        'ship-dry' { & "$PSScriptRoot/ship.ps1" -DryRun }
+        'reset-flow' { & "$PSScriptRoot/reset-flow.ps1" }
+        'prompt-worker' { & "$PSScriptRoot/handoff.ps1" -Role worker }
+        'prompt-audit' { & "$PSScriptRoot/handoff.ps1" -Role audit }
+        'release' { & "$PSScriptRoot/release.ps1" -Channel $Argument -Version $Version -DryRun:$DryRun }
     }
+}
+catch {
+    # One line per failure instead of a PowerShell stack view.
+    Write-Host "error: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
 }
 finally {
     Pop-Location
