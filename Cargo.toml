@@ -1,6 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/lapis-domain", "crates/lapis-store"]
+members = [
+    "crates/lapis-domain",
+    "crates/lapis-store",
+    "crates/lapis-fs",
+    "crates/lapis-saves",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,7 +15,11 @@ publish = false
 
 [workspace.dependencies]
 lapis-domain = { path = "crates/lapis-domain" }
+lapis-fs = { path = "crates/lapis-fs" }
+lapis-saves = { path = "crates/lapis-saves" }
+lapis-store = { path = "crates/lapis-store" }
 
+blake3 = "1"
 chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

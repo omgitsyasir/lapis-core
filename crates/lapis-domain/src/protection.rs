@@ -39,15 +39,57 @@ impl ProtectionInfo {
 
     /// Invasive DRM or kernel anti-cheat: an emulator must never be injected automatically.
     pub fn blocks_automatic_overlay(&self) -> bool {
-        self.drm.iter().any(|d| contains_any(d, INVASIVE_DRM))
-            || self.anti_cheat.iter().any(|a| {
+        !self.blocking_reasons().is_empty()
+    }
+
+    /// Why the overlay is blocked, in player-readable form. Empty when it isn't.
+    pub fn blocking_reasons(&self) -> Vec<String> {
+        let drm = self
+            .drm
+            .iter()
+            .filter(|d| contains_any(d, INVASIVE_DRM))
+            .map(|d| format!("invasive DRM: {d}"));
+        let anti_cheat = self
+            .anti_cheat
+            .iter()
+            .filter(|a| {
                 contains_any(a, KERNEL_ANTI_CHEAT)
                     || SHORT_ANTI_CHEAT.contains(&normalize(a).as_str())
             })
-            || self.notice.as_ref().is_some_and(|n| {
-                contains_any(n, INVASIVE_DRM) || contains_any(n, KERNEL_ANTI_CHEAT)
-            })
+            .map(|a| format!("kernel anti-cheat: {a}"));
+        let notice = self
+            .notice
+            .iter()
+            .filter(|n| contains_any(n, INVASIVE_DRM) || contains_any(n, KERNEL_ANTI_CHEAT))
+            .map(|n| format!("store notice: {n}"));
+        drm.chain(anti_cheat).chain(notice).collect()
     }
+
+    /// Everything either side knows. Names are compared without case; both notices are
+    /// kept, so merging never loses a reason to block.
+    pub fn merge(&self, other: &Self) -> Self {
+        let notice = match (&self.notice, &other.notice) {
+            (Some(a), Some(b)) if a != b => Some(format!("{a}\n{b}")),
+            (a, b) => a.clone().or_else(|| b.clone()),
+        };
+        Self {
+            drm: union(&self.drm, &other.drm),
+            anti_cheat: union(&self.anti_cheat, &other.anti_cheat),
+            notice,
+            requires_third_party_account: self.requires_third_party_account
+                || other.requires_third_party_account,
+        }
+    }
+}
+
+fn union(first: &[String], second: &[String]) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    for name in first.iter().chain(second) {
+        if !all.iter().any(|n| n.to_lowercase() == name.to_lowercase()) {
+            all.push(name.clone());
+        }
+    }
+    all
 }
 
 fn contains_any(value: &str, markers: &[&str]) -> bool {
@@ -81,6 +123,21 @@ mod tests {
         assert!(with(&[], &["Easy Anti-Cheat"]).blocks_automatic_overlay());
         assert!(with(&[], &["EAC"]).blocks_automatic_overlay());
         assert!(!with(&["SteamStub"], &["Peacemaker"]).blocks_automatic_overlay());
+    }
+
+    #[test]
+    fn merging_unions_names_and_keeps_every_reason() {
+        let mut metadata = with(&["SteamStub"], &[]);
+        metadata.notice = Some("Online only".into());
+        let mut found = with(&["steamstub", "VMProtect"], &["BattlEye"]);
+        found.requires_third_party_account = true;
+        let merged = metadata.merge(&found);
+
+        assert_eq!(merged.drm, ["SteamStub", "VMProtect"]);
+        assert_eq!(merged.notice.as_deref(), Some("Online only"));
+        assert!(merged.requires_third_party_account);
+        assert_eq!(merged.blocking_reasons().len(), 2);
+        assert!(metadata.blocking_reasons().is_empty());
     }
 
     #[test]

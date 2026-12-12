@@ -1,23 +1,25 @@
 //! The `save_lineage` table: append-only.
 
 use lapis_domain::SaveLineageEntry;
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, Row, ToSql, params};
 use uuid::Uuid;
 
 use crate::codec::{time_from_text, time_to_text, uuid_from_text};
 use crate::{Result, Store};
 
 const NEWEST_FIRST: &str = "WHERE game_id = ?1 ORDER BY recorded_at DESC, seq DESC";
+const DEVICE_NEWEST_FIRST: &str =
+    "WHERE game_id = ?1 AND device_id IS ?2 ORDER BY recorded_at DESC, seq DESC";
 
 impl Store {
-    /// Appends the entry unless the game's head already has its save id. Returns whether
-    /// it was added.
+    /// Appends the entry unless the latest one from the same device already has its save id.
+    /// Returns whether it was added.
     pub fn append_save(&self, entry: &SaveLineageEntry) -> Result<bool> {
         self.write(|tx| {
             let head: Option<String> = tx
                 .query_row(
-                    &format!("SELECT save_id FROM save_lineage {NEWEST_FIRST} LIMIT 1"),
-                    [entry.game_id.to_string()],
+                    &format!("SELECT save_id FROM save_lineage {DEVICE_NEWEST_FIRST} LIMIT 1"),
+                    params![entry.game_id.to_string(), entry.device_id],
                     |row| row.get(0),
                 )
                 .optional()?;
@@ -47,6 +49,32 @@ impl Store {
     /// The most recently recorded entry, from any device.
     pub fn save_head(&self, game_id: Uuid) -> Result<Option<SaveLineageEntry>> {
         Ok(self.save_history(game_id, 1)?.into_iter().next())
+    }
+
+    /// The most recently recorded entry from one device.
+    pub fn save_head_for_device(
+        &self,
+        game_id: Uuid,
+        device_id: Option<&str>,
+    ) -> Result<Option<SaveLineageEntry>> {
+        self.one_save(DEVICE_NEWEST_FIRST, params![game_id.to_string(), device_id])
+    }
+
+    /// The most recently recorded entry holding `save_id`.
+    pub fn save_entry(&self, game_id: Uuid, save_id: &str) -> Result<Option<SaveLineageEntry>> {
+        self.one_save(
+            "WHERE game_id = ?1 AND save_id = ?2 ORDER BY recorded_at DESC, seq DESC",
+            params![game_id.to_string(), save_id],
+        )
+    }
+
+    fn one_save(&self, filter: &str, values: &[&dyn ToSql]) -> Result<Option<SaveLineageEntry>> {
+        self.read(|tx| {
+            tx.prepare(&format!("SELECT * FROM save_lineage {filter} LIMIT 1"))?
+                .query_and_then(values, read_entry)?
+                .next()
+                .transpose()
+        })
     }
 
     /// Newest first.
@@ -107,6 +135,27 @@ mod tests {
 
         assert_eq!(store.save_head(id).unwrap(), Some(second.clone()));
         assert_eq!(store.save_history(id, 10).unwrap(), [second, first]);
+    }
+
+    #[test]
+    fn each_device_has_its_own_head() {
+        let store = Store::open_in_memory().unwrap();
+        let id = store.upsert_game(&game(70)).unwrap();
+        let mine = entry(id, "a", None, 1);
+        let other = SaveLineageEntry {
+            device_id: Some("deck".into()),
+            ..entry(id, "b", None, 2)
+        };
+        assert!(store.append_save(&mine).unwrap());
+        assert!(store.append_save(&other).unwrap());
+
+        assert!(!store.append_save(&mine).unwrap());
+        assert_eq!(
+            store.save_head_for_device(id, Some("pc")).unwrap(),
+            Some(mine)
+        );
+        assert_eq!(store.save_entry(id, "b").unwrap(), Some(other));
+        assert_eq!(store.save_head_for_device(id, None).unwrap(), None);
     }
 
     #[test]

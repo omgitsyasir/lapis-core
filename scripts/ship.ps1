@@ -72,6 +72,7 @@ function Invoke-PlanChecks {
         # Stop on the first failing native command, so 'a; b' cannot hide a failure of 'a'.
         $strict = '$ErrorActionPreference = ''Stop''; $PSNativeCommandUseErrorActionPreference = $true'
         Invoke-Step pwsh @('-NoLogo', '-NoProfile', '-Command', "$strict; $command")
+        return
     }
 
     $checks = Join-Path $Flow 'checks'

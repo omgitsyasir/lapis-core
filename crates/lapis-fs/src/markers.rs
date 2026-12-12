@@ -1,0 +1,88 @@
+//! Names that identify anti-cheat and DRM on disk. A name matches only as a whole: substring
+//! matching flags `AdobeClient.dll` as BattlEye's `beclient`.
+//!
+//! Denuvo is mostly undetectable on disk (it is inside the game's own binary), so the store
+//! metadata flags are the primary source for it and these names are only a backstop.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    AntiCheat,
+    Drm,
+}
+
+const MARKERS: &[(&str, Kind, &[&str])] = &[
+    (
+        "EasyAntiCheat",
+        Kind::AntiCheat,
+        &[
+            "easyanticheat",
+            "easyanticheateos",
+            "easyanticheatx64",
+            "easyanticheatx86",
+            "easyanticheateossetup",
+            "easyanticheatsetup",
+            "startprotectedgame",
+            "eaclauncher",
+        ],
+    ),
+    (
+        "BattlEye",
+        Kind::AntiCheat,
+        &[
+            "battleye",
+            "beservice",
+            "beservicex64",
+            "beclient",
+            "beclientx64",
+        ],
+    ),
+    (
+        "GameGuard",
+        Kind::AntiCheat,
+        &["gameguard", "npggnt", "npggnt64"],
+    ),
+    ("XIGNCODE3", Kind::AntiCheat, &["xigncode", "x3xem"]),
+    ("Vanguard", Kind::AntiCheat, &["vgksys", "vgcexe"]),
+    ("FACEIT", Kind::AntiCheat, &["faceitac"]),
+    ("EQU8", Kind::AntiCheat, &["equ8"]),
+    ("Denuvo", Kind::Drm, &["denuvo", "denuvo64"]),
+    (
+        "VMProtect",
+        Kind::Drm,
+        &["vmprotectsdk32", "vmprotectsdk64"],
+    ),
+];
+
+fn normalize(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// What a file or folder name identifies. Files also match without their extension.
+pub(crate) fn match_name(name: &str, is_file: bool) -> Option<(&'static str, Kind)> {
+    let full = normalize(name);
+    let stem = name
+        .rsplit_once('.')
+        .filter(|_| is_file)
+        .map(|(stem, _)| normalize(stem));
+    MARKERS
+        .iter()
+        .find(|(_, _, names)| {
+            names
+                .iter()
+                .any(|n| *n == full || stem.as_deref() == Some(*n))
+        })
+        .map(|(vendor, kind, _)| (*vendor, *kind))
+}
+
+/// What a PE section name identifies.
+pub(crate) fn match_section(name: &str) -> Option<&'static str> {
+    match name {
+        ".bind" => Some("SteamStub"),
+        ".themida" | ".winlice" => Some("Themida"),
+        _ if name.starts_with(".vmp") => Some("VMProtect"),
+        _ => None,
+    }
+}
