@@ -4,7 +4,9 @@
 use std::collections::HashMap;
 
 use chrono::Utc;
-use lapis_domain::{CanonicalId, GameCapabilities, GameEntity, GameState, PlaytimeLedger};
+use lapis_domain::{
+    CanonicalId, GameCapabilities, GameEntity, GameState, PlaytimeLedger, assign_action_ids,
+};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use uuid::Uuid;
 
@@ -99,12 +101,14 @@ pub(crate) fn upsert_game_in(tx: &Transaction<'_>, game: &GameEntity) -> Result<
         }
         None => game.id,
     };
-    let document = serde_json::to_string(&GameEntity {
+    let mut record = GameEntity {
         id,
         playtime: PlaytimeLedger::default(),
         capabilities: GameCapabilities::default(),
         ..game.clone()
-    })?;
+    };
+    assign_action_ids(&mut record.actions);
+    let document = serde_json::to_string(&record)?;
 
     tx.execute(
         "INSERT INTO games (id, canonical_id, title, state, state_detail, install_dir,
@@ -184,6 +188,8 @@ fn read_game(row: &Row<'_>) -> Result<GameEntity> {
     game.id = uuid_from_text("games.id", &row.get::<_, String>("id")?)?;
     game.state = enum_from_text("games.state", &row.get::<_, String>("state")?)?;
     game.state_detail = row.get("state_detail")?;
+    // Records from before actions had ids.
+    assign_action_ids(&mut game.actions);
     Ok(game)
 }
 

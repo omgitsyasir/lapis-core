@@ -15,6 +15,7 @@ fn a_game_reads_back_as_written() {
     written.install_dir = Some("games/hl".into());
     written.install_size_bytes = Some(42);
     written.actions = vec![LaunchAction::primary("Play", "hl.exe")];
+    written.actions[0].id = "play".into();
     written.playtime.record_session("pc", at(1), 30);
 
     let id = store.upsert_game(&written).unwrap();
@@ -25,6 +26,27 @@ fn a_game_reads_back_as_written() {
         Some(written.clone())
     );
     assert_eq!(store.games().unwrap(), [written]);
+}
+
+#[test]
+fn a_document_from_before_ids_reads_the_same_ids_every_time() {
+    let store = store();
+    let id = store.upsert_game(&game(70)).unwrap();
+    // As 6a wrote it: none of the newer members.
+    let old = format!(
+        r#"{{"id":"{id}","canonicalId":"steam:70","title":"Game","actions":[
+            {{"name":"Play","executable":"a.exe"}},{{"name":"Play","executable":"b.exe"}}]}}"#
+    );
+    store
+        .lock()
+        .execute("UPDATE games SET document = ?1", [old])
+        .unwrap();
+
+    let read = store.game(id).unwrap().unwrap();
+    let ids: Vec<&str> = read.actions.iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(ids, ["play", "play-2"]);
+    assert_eq!((&read.version, read.dlc.len()), (&None, 0));
+    assert_eq!(store.games().unwrap(), [read]);
 }
 
 #[test]

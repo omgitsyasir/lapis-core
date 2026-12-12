@@ -6,8 +6,8 @@ re-checks it against the code as it landed. Planned against `v0.1.0-beta.1` (5e0
 
 | Plan | Scope (request item) | Needs |
 | :--- | :--- | :--- |
-| **6a** library editing and media (in `plan.json`) | 4, 5 | - |
-| **6b** domain enrichment and launch gating | 5 | 6a |
+| **6a** library editing and media (shipped, ebb1aae) | 4, 5 | - |
+| **6b** domain enrichment and launch gating (in `plan.json`) | 5 | 6a |
 | **6c** save rules and save metadata | 5 | - |
 | **6d** suspend and resume | 1 | - |
 | **6e** playtime, recovery, diagnostics | 1, 6 | 6d |
@@ -85,6 +85,12 @@ Crates: domain, launch, engine, extensions (`wire.rs`), store (`transfer_commit.
 Acceptance: old documents and `acquire` responses still parse; each gating rule has a test;
 two actions with one name are both reachable by id.
 
+Re-checked against 6a (`plan.json` has the detail). Added: `lapis-saves` (`HostEnv` had no
+arch), store `games.rs` and `editing.rs` (action ids must be assigned on every read and
+write), `set_version` / `set_available_version`. DLC headers live in `media/<id>/dlc/`,
+because `set_artwork` deletes every other file in `media/<id>/`. 6h icons need their own
+subfolder for the same reason.
+
 ## 6c: save rules and save metadata
 
 Crates: domain, saves, store, launch, engine.
@@ -106,6 +112,16 @@ Crates: domain, saves, store, launch, engine.
 
 Acceptance: restore leaves non-matching neighbours; `save****.sav` cannot hang; a separator or
 `..` in an identity is rejected; a `beta.1` snapshot restores after the upgrade.
+
+From the 6b audit:
+- `snapshot_saves` and `restore_saves` pick a launch action as a launch does, so the gating
+  now blocks them (`launch.nothingToRun`, `launch.dlcRequired`). Save operations must not be
+  gated: fall back to any action that fits the OS.
+- An `acquire` response with an unknown action `kind` or `arch`, or a malformed
+  `requiresDlc` or `content.version`, now fails as a whole (add `lapis-extensions`). Read an
+  unknown `kind` as `other`, and drop a bad optional member instead of failing.
+- Add a test loading an old transfer-job document; say in `docs/engine-api.md` that a DLC
+  header's `kind` must still be present.
 
 ## 6d: suspend and resume
 

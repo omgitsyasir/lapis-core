@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use lapis_domain::Os;
+use lapis_domain::{Arch, Os};
 
 use crate::{Result, SavesError};
 
@@ -10,6 +10,7 @@ use crate::{Result, SavesError};
 pub struct HostEnv {
     pub os: Os,
     pub home: PathBuf,
+    pub arch: Arch,
     vars: BTreeMap<String, String>,
 }
 
@@ -18,8 +19,16 @@ impl HostEnv {
         Self {
             os,
             home: home.into(),
+            arch: target_arch(),
             vars: BTreeMap::new(),
         }
+    }
+
+    /// The host's processor, where it isn't the one this was built for.
+    #[must_use]
+    pub fn with_arch(mut self, arch: Arch) -> Self {
+        self.arch = arch;
+        self
     }
 
     /// Also how a moved known folder is given: `DOCUMENTS` or `SAVEDGAMES` under OneDrive.
@@ -94,5 +103,15 @@ impl HostEnv {
         } else {
             name.to_owned()
         }
+    }
+}
+
+fn target_arch() -> Arch {
+    if cfg!(target_arch = "x86") {
+        Arch::X86
+    } else if cfg!(target_arch = "aarch64") {
+        Arch::Arm64
+    } else {
+        Arch::X64
     }
 }

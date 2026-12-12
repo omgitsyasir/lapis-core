@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    ArtworkSet, CanonicalId, CapabilityContext, ConfigProfile, CoreError, GameCapabilities,
-    GameMetadata, GameScripts, GameSource, GameState, LaunchAction, OverlayState, PlaytimeLedger,
-    RomEntry, SavePathRule,
+    ArtworkSet, CanonicalId, CapabilityContext, ConfigProfile, CoreError, DlcEntry,
+    GameCapabilities, GameMetadata, GameScripts, GameSource, GameState, GameVersion, LaunchAction,
+    OverlayState, PlaytimeLedger, RomEntry, SavePathRule,
 };
 
 /// How the files of an install got there.
@@ -41,6 +41,14 @@ pub struct GameEntity {
     /// `tree:blake3:{hex}` of the base install, when hashed.
     #[serde(default)]
     pub tree_hash: Option<String>,
+    /// The installed build, when something said which.
+    #[serde(default)]
+    pub version: Option<GameVersion>,
+    /// The newest build known to be on offer.
+    #[serde(default)]
+    pub available_version: Option<GameVersion>,
+    #[serde(default)]
+    pub dlc: Vec<DlcEntry>,
     #[serde(default)]
     pub sources: Vec<GameSource>,
     #[serde(default)]
@@ -78,6 +86,9 @@ impl GameEntity {
             install_origin: InstallOrigin::default(),
             install_size_bytes: None,
             tree_hash: None,
+            version: None,
+            available_version: None,
+            dlc: Vec::new(),
             sources: Vec::new(),
             metadata: GameMetadata::default(),
             artwork: ArtworkSet::default(),

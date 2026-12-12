@@ -168,3 +168,40 @@ fn the_request_is_one_line_with_every_param() {
         })
     );
 }
+
+fn content_of(content: &str) -> lapis_domain::DeliveredContent {
+    let line = format!(r#"{{"jsonrpc":"2.0","id":1,"result":{{"content":{content}}}}}"#);
+    match parse(line.as_bytes()).unwrap() {
+        Incoming::Response(Ok(delivery)) => delivery.content,
+        other => panic!("not a result: {other:?}"),
+    }
+}
+
+#[test]
+fn a_version_and_the_newer_action_members_are_optional() {
+    let old = content_of(r#"{"actions":[{"name":"Play","executable":"a.exe"}]}"#);
+    assert_eq!(old.version, None);
+    assert_eq!(
+        old.actions,
+        [lapis_domain::LaunchAction {
+            name: "Play".into(),
+            executable: "a.exe".into(),
+            ..Default::default()
+        }]
+    );
+
+    let new = content_of(
+        r#"{"version":{"buildId":"9","branch":"beta","updatedAt":"2026-01-02T03:04:05Z"},
+            "actions":[{"name":"Server","executable":"s.exe","id":"srv","kind":"server",
+            "arch":"x64","branch":"beta","requiresDlc":"steam:71"}]}"#,
+    );
+    let version = new.version.unwrap();
+    assert_eq!(version.build_id.as_deref(), Some("9"));
+    assert_eq!(version.branch.as_deref(), Some("beta"));
+    assert!(version.updated_at.is_some());
+    let action = &new.actions[0];
+    assert_eq!(action.id, "srv");
+    assert_eq!(action.kind, lapis_domain::ActionKind::Server);
+    assert_eq!(action.arch, Some(lapis_domain::Arch::X64));
+    assert_eq!(action.requires_dlc, Some(CanonicalId::steam(71)));
+}

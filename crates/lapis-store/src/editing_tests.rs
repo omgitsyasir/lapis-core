@@ -1,6 +1,6 @@
 use lapis_domain::{
-    GameSource, GameSourceKind, InstallOrigin, LaunchAction, PendingCommit, TransferKind,
-    TransferState, TreeHash,
+    GameSource, GameSourceKind, GameVersion, InstallOrigin, LaunchAction, PendingCommit,
+    TransferKind, TransferState, TreeHash,
 };
 
 use super::*;
@@ -60,6 +60,23 @@ fn an_edit_keeps_ids_and_playtime_and_a_failed_one_writes_nothing() {
 }
 
 #[test]
+fn an_edit_returns_actions_with_ids() {
+    let store = Store::open_in_memory().unwrap();
+    let id = store.upsert_game(&game(70)).unwrap();
+
+    let ((), after) = store
+        .edit_game(id, |game| {
+            game.actions = vec![LaunchAction::primary("Play", "a.exe"); 2];
+            Ok(())
+        })
+        .unwrap();
+
+    let ids: Vec<&str> = after.actions.iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(ids, ["play", "play-2"]);
+    assert_eq!(store.game(id).unwrap(), Some(after));
+}
+
+#[test]
 fn adopting_binds_only_a_record_with_no_install() {
     let store = Store::open_in_memory().unwrap();
     let mut known = game(70);
@@ -91,6 +108,25 @@ fn adopting_binds_only_a_record_with_no_install() {
         ));
     }
     assert_eq!(store.games().unwrap().len(), 1);
+}
+
+#[test]
+fn adopting_forgets_the_installed_build_but_not_the_offered_one() {
+    let store = Store::open_in_memory().unwrap();
+    let version = |build: &str| GameVersion {
+        build_id: Some(build.into()),
+        ..Default::default()
+    };
+    let mut known = game(70);
+    known.version = Some(version("1"));
+    known.available_version = Some(version("2"));
+    let id = store.upsert_game(&known).unwrap();
+
+    assert_eq!(store.adopt_game(&adopted(70, "/games/a")).unwrap(), id);
+
+    let record = store.game(id).unwrap().unwrap();
+    assert_eq!(record.version, None);
+    assert_eq!(record.available_version, Some(version("2")));
 }
 
 #[test]

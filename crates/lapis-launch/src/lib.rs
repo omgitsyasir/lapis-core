@@ -19,6 +19,7 @@ mod recovery;
 mod request;
 mod save_ops;
 mod scripts;
+mod select;
 mod supervise;
 
 #[cfg(test)]

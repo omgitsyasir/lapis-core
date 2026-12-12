@@ -6,6 +6,7 @@ mod canonical_id;
 mod capabilities;
 mod config_profile;
 mod connectivity;
+mod dlc;
 mod error;
 mod extension;
 mod extension_capability;
@@ -28,22 +29,27 @@ mod transfer;
 mod transfer_payload;
 mod transfer_state;
 mod tree;
+mod version;
 
 pub use artwork::{ArtworkImage, ArtworkKind, ArtworkSet, LogoPin, LogoPosition, StreamKind};
 pub use canonical_id::CanonicalId;
 pub use capabilities::{CapabilityContext, GameCapabilities};
 pub use config_profile::{ConfigFileSwap, ConfigProfile, ConfigTarget, select_profile};
 pub use connectivity::{ConnectivityMode, ConnectivityState};
+pub use dlc::DlcEntry;
 pub use error::CoreError;
 pub use extension::{ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension};
 pub use extension_capability::{OverlayRules, Permission, ReplaceRule};
 pub use extension_trust::{ExtensionApproval, ExtensionLoadError, TrustedPublisher};
 pub use game::{GameEntity, InstallOrigin};
-pub use launch::{GameScripts, LaunchAction, ScriptHook};
-pub use metadata::{GameMetadata, MultiplayerMode};
+pub use launch::{ActionKind, GameScripts, LaunchAction, ScriptHook, assign_action_ids};
+pub use metadata::{
+    AgeRating, Compatibility, CompatibilityLevel, ControllerSupport, GameMetadata, Language,
+    MultiplayerMode, Rating,
+};
 pub use overlay::{OverlayFileChange, OverlayLayer, OverlaySafety, OverlayState};
 pub use overlay_manifest::{OverlayFileRecord, OverlayManifest};
-pub use platform::{Os, Runtime};
+pub use platform::{Arch, Os, Runtime};
 pub use playtime::{DevicePlaytime, PlaySession, PlaytimeLedger};
 pub use prefix::PrefixTarget;
 pub use protection::ProtectionInfo;
@@ -56,3 +62,4 @@ pub use transfer::{TransferError, TransferJob, TransferKind, TransferStep};
 pub use transfer_payload::{DeliveredContent, PendingCommit};
 pub use transfer_state::TransferState;
 pub use tree::{TreeEntry, TreeHash, TreeManifest};
+pub use version::GameVersion;

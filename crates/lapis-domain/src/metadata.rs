@@ -16,6 +16,65 @@ pub struct MultiplayerMode {
     pub description: Option<String>,
 }
 
+/// One score, as its source gives it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Rating {
+    /// Who rated it (`metacritic`, `steam`).
+    pub source: String,
+    pub score: Option<u32>,
+    pub percent: Option<u8>,
+    /// How many ratings it sums up.
+    pub count: Option<u64>,
+    /// The source's words for it, like `Very Positive`.
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ControllerSupport {
+    Full,
+    Partial,
+    Unsupported,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CompatibilityLevel {
+    #[default]
+    Unknown,
+    Unsupported,
+    Playable,
+    Verified,
+}
+
+/// How well a game runs on one target.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Compatibility {
+    /// e.g. `steamdeck`, `linux`.
+    pub target: String,
+    pub level: CompatibilityLevel,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Language {
+    /// BCP 47, like `en` or `pt-BR`.
+    pub code: String,
+    pub interface: bool,
+    pub audio: bool,
+    pub subtitles: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AgeRating {
+    /// e.g. `PEGI`, `ESRB`.
+    pub board: String,
+    pub rating: String,
+}
+
 /// What a game page shows, kept locally so it opens fully offline.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -42,6 +101,11 @@ pub struct GameMetadata {
     /// Who it came from (`steam`, `lapis-server`, `manual`).
     pub source: Option<String>,
     pub fetched_on: Option<DateTime<Utc>>,
+    pub ratings: Vec<Rating>,
+    pub controller_support: Option<ControllerSupport>,
+    pub compatibility: Vec<Compatibility>,
+    pub languages: Vec<Language>,
+    pub age_rating: Option<AgeRating>,
 }
 
 impl GameMetadata {
@@ -63,6 +127,13 @@ impl GameMetadata {
         fill_list(&mut self.collections, &other.collections);
         fill_list(&mut self.categories, &other.categories);
         fill_list(&mut self.multiplayer_modes, &other.multiplayer_modes);
+        fill_list(&mut self.ratings, &other.ratings);
+        fill_list(&mut self.compatibility, &other.compatibility);
+        fill_list(&mut self.languages, &other.languages);
+        self.controller_support = self.controller_support.or(other.controller_support);
+        if self.age_rating.is_none() {
+            self.age_rating.clone_from(&other.age_rating);
+        }
         self.released_on = self.released_on.or(other.released_on);
         self.fetched_on = self.fetched_on.or(other.fetched_on);
         self.singleplayer |= other.singleplayer;
@@ -107,5 +178,41 @@ mod tests {
         assert_eq!(server.description.as_deref(), Some("Server text"));
         assert_eq!(server.short_description.as_deref(), Some("Short"));
         assert_eq!(server.genres, ["Shooter"]);
+    }
+
+    #[test]
+    fn fill_from_fills_the_richer_fields_only_when_empty() {
+        let store = GameMetadata {
+            ratings: vec![Rating {
+                source: "steam".into(),
+                percent: Some(96),
+                ..Default::default()
+            }],
+            controller_support: Some(ControllerSupport::Full),
+            compatibility: vec![Compatibility::default()],
+            languages: vec![Language {
+                code: "en".into(),
+                ..Default::default()
+            }],
+            age_rating: Some(AgeRating {
+                board: "PEGI".into(),
+                rating: "16".into(),
+            }),
+            ..Default::default()
+        };
+        let mut empty = GameMetadata::default();
+        empty.fill_from(&store);
+        assert_eq!(empty, store);
+
+        let other = GameMetadata {
+            ratings: vec![Rating::default()],
+            controller_support: Some(ControllerSupport::Partial),
+            compatibility: vec![Compatibility::default(); 2],
+            languages: vec![Language::default()],
+            age_rating: Some(AgeRating::default()),
+            ..Default::default()
+        };
+        empty.fill_from(&other);
+        assert_eq!(empty, store);
     }
 }

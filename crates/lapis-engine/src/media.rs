@@ -23,16 +23,16 @@ const IMAGE_TYPES: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "ico"];
 const VIDEO_TYPES: &[&str] = &["mp4", "webm"];
 
 /// A file that passed the checks.
-struct Source {
+pub(crate) struct Source {
     path: PathBuf,
     extension: String,
 }
 
 /// An input with its files checked and not yet copied.
-struct Checked {
-    image: ArtworkImage,
-    file: Option<Source>,
-    thumb: Option<Source>,
+pub(crate) struct Checked {
+    pub image: ArtworkImage,
+    pub file: Option<Source>,
+    pub thumb: Option<Source>,
 }
 
 impl LapisEngine {
@@ -50,7 +50,7 @@ impl LapisEngine {
 }
 
 impl Inner {
-    fn media_root(&self) -> PathBuf {
+    pub(crate) fn media_root(&self) -> PathBuf {
         self.data_dir.join(MEDIA_FOLDER)
     }
 }
@@ -65,7 +65,8 @@ fn replace(inner: &Inner, id: Uuid, request: ArtworkRequest) -> Result<GameEntit
     }
 
     let folder = inner.media_root().join(id.to_string());
-    let keep = |source: Option<Source>| source.map(|s| keep(&folder, id, &s)).transpose();
+    let prefix = id.to_string();
+    let keep = |source: Option<Source>| source.map(|s| keep(&folder, &prefix, &s)).transpose();
     let mut images = Vec::with_capacity(checked.len());
     for Checked {
         mut image,
@@ -86,7 +87,9 @@ fn replace(inner: &Inner, id: Uuid, request: ArtworkRequest) -> Result<GameEntit
         game.artwork = artwork;
         Ok(())
     })?;
-    prune(&folder, &game.artwork);
+    let paths = game.artwork.images.iter();
+    let paths = paths.flat_map(|i| [&i.local_path, &i.thumb_path]);
+    prune(&folder, paths.flatten().map(String::as_str));
     inner.changed(id);
     Ok(inner.viewed(game))
 }
@@ -105,32 +108,31 @@ fn check(
         return Err(LibraryError::InvalidLogoPosition);
     }
 
+    inputs.into_iter().map(check_input).collect()
+}
+
+pub(crate) fn check_input(input: ArtworkInput) -> Result<Checked, LibraryError> {
     let given = |url: &Option<String>| url.as_ref().is_some_and(|u| !u.trim().is_empty());
-    inputs
-        .into_iter()
-        .map(|input| {
-            if input.source.is_none() && !given(&input.remote_url) && !given(&input.stream_url) {
-                return Err(LibraryError::InvalidSource {
-                    path: None,
-                    reason: "it names no file, URL or stream",
-                });
-            }
-            let video = input.kind == ArtworkKind::Video;
-            Ok(Checked {
-                file: input.source.map(|p| source(p, video)).transpose()?,
-                thumb: input.thumb_source.map(|p| source(p, false)).transpose()?,
-                image: ArtworkImage {
-                    remote_url: input.remote_url,
-                    thumb_url: input.thumb_url,
-                    stream_url: input.stream_url,
-                    stream_kind: input.stream_kind,
-                    title: input.title,
-                    sort_order: input.sort_order,
-                    ..ArtworkImage::new(input.kind)
-                },
-            })
-        })
-        .collect()
+    if input.source.is_none() && !given(&input.remote_url) && !given(&input.stream_url) {
+        return Err(LibraryError::InvalidSource {
+            path: None,
+            reason: "it names no file, URL or stream",
+        });
+    }
+    let video = input.kind == ArtworkKind::Video;
+    Ok(Checked {
+        file: input.source.map(|p| source(p, video)).transpose()?,
+        thumb: input.thumb_source.map(|p| source(p, false)).transpose()?,
+        image: ArtworkImage {
+            remote_url: input.remote_url,
+            thumb_url: input.thumb_url,
+            stream_url: input.stream_url,
+            stream_kind: input.stream_kind,
+            title: input.title,
+            sort_order: input.sort_order,
+            ..ArtworkImage::new(input.kind)
+        },
+    })
 }
 
 fn source(path: PathBuf, video_allowed: bool) -> Result<Source, LibraryError> {
@@ -161,8 +163,8 @@ fn source(path: PathBuf, video_allowed: bool) -> Result<Source, LibraryError> {
     Ok(Source { path, extension })
 }
 
-/// Puts the file in the game's media folder, named by its hash, and returns its stored path.
-fn keep(folder: &Path, id: Uuid, source: &Source) -> Result<String> {
+/// Puts the file in `folder`, named by its hash, and returns its stored path under `prefix`.
+pub(crate) fn keep(folder: &Path, prefix: &str, source: &Source) -> Result<String> {
     let (_, hash) = hash_file(&source.path).map_err(LibraryError::from)?;
     let name = format!("{hash}.{}", source.extension);
     let target = folder.join(&name);
@@ -179,19 +181,13 @@ fn keep(folder: &Path, id: Uuid, source: &Source) -> Result<String> {
             .into());
         }
     }
-    Ok(format!("{id}/{name}"))
+    Ok(format!("{prefix}/{name}"))
 }
 
-/// Removes the game's files that `artwork` doesn't name. The record is already written, so
-/// one that can't be removed is only left behind.
-fn prune(folder: &Path, artwork: &ArtworkSet) {
-    let named: HashSet<&str> = artwork
-        .images
-        .iter()
-        .flat_map(|i| [&i.local_path, &i.thumb_path])
-        .flatten()
-        .filter_map(|path| path.rsplit('/').next())
-        .collect();
+/// Removes the files of `folder` that none of the stored `paths` names; folders stay. The
+/// record is already written, so one that can't be removed is only left behind.
+pub(crate) fn prune<'a>(folder: &Path, paths: impl Iterator<Item = &'a str>) {
+    let named: HashSet<&str> = paths.filter_map(|path| path.rsplit('/').next()).collect();
     // A link here would lead outside the media folder.
     if !fs::symlink_metadata(folder).is_ok_and(|m| m.is_dir()) {
         return;

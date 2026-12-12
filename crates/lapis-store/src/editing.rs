@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use lapis_domain::{GameEntity, GameState, TransferJob};
+use lapis_domain::{GameEntity, GameState, TransferJob, assign_action_ids};
 use rusqlite::Transaction;
 use uuid::Uuid;
 
@@ -28,6 +28,7 @@ impl Store {
             let value = edit(&mut game)?;
             game.id = id;
             game.canonical_id = canonical_id;
+            assign_action_ids(&mut game.actions);
             upsert_game_in(tx, &game)?;
             Ok((value, game))
         })
@@ -64,6 +65,8 @@ fn bind(mut record: GameEntity, new: &GameEntity) -> Result<GameEntity> {
     record.install_size_bytes = new.install_size_bytes;
     record.install_origin = new.install_origin;
     record.tree_hash.clone_from(&new.tree_hash);
+    // Nobody knows which build an adopted folder holds.
+    record.version.clone_from(&new.version);
     record.overlay.clone_from(&new.overlay);
 
     let protection = record.metadata.protection.merge(&new.metadata.protection);

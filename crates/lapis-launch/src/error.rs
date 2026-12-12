@@ -1,6 +1,7 @@
 use std::io;
 use std::path::PathBuf;
 
+use lapis_domain::CanonicalId;
 use lapis_fs::FsError;
 use lapis_saves::SavesError;
 use lapis_store::StoreError;
@@ -50,6 +51,9 @@ pub enum LaunchError {
 
     #[error("the game has no action '{0}' for this device")]
     UnknownAction(String),
+
+    #[error("'{action}' needs the DLC {dlc}")]
+    DlcRequired { action: String, dlc: CanonicalId },
 
     #[error("the game has no ROM '{0}'")]
     UnknownRom(String),

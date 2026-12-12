@@ -73,7 +73,7 @@ impl From<Enqueued> for EnqueueResult {
 #[serde(rename_all = "camelCase")]
 pub struct LaunchRequestDto {
     pub game_id: Uuid,
-    /// A launch action by name; the primary one if `None`.
+    /// A launch action by id, else by name. If `None`, a game action is chosen for the host.
     #[serde(default)]
     pub action: Option<String>,
     /// A ROM by its path in the game; wins over `action`.

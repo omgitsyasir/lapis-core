@@ -128,9 +128,18 @@ responded.
 - `content` (required object): what came with the files. Every member is optional.
   - `actions`: ways to start the game, `{name, executable, arguments?: [string], workingDir?,
     isPrimary?, os?: ["windows"|"linux"|"macos"], runtime?: "native"|"wine"|"proton",
-    env?: {name: value}}`. `executable` is relative to the install folder.
+    env?: {name: value}, id?, kind?, arch?, branch?, requiresDlc?}`. `executable` is relative to
+    the install folder.
+    - `id`: unique among the actions; one is made from the name if missing or repeated.
+    - `kind`: `"game"` (default), `"tool"`, `"config"`, `"server"`, `"editor"` or `"other"`. Only
+      `game` actions are started without the player picking one.
+    - `arch`: `"x86"`, `"x64"` or `"arm64"`; leave it out if it doesn't matter.
+    - `branch`: the only branch the action is for.
+    - `requiresDlc`: the canonical id of a DLC the player must own, e.g. `"steam:71"`.
   - `roms`: `{path, system, label?, region?, discNumber?, sizeBytes?, blake3?}`.
   - `savePaths`: `{path, kind?: "File"|"Registry", os?: [...], workingDir?, isRegex?}`.
+  - `version`: which build the files are, `{buildId?, branch?, label?, updatedAt?}`. No `branch`
+    means the store's default one; `updatedAt` is RFC 3339.
 
 ### Error
 

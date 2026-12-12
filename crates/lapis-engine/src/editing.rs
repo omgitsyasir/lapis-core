@@ -1,9 +1,10 @@
 //! Editing what a game's record says.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use lapis_domain::{
-    CapabilityContext, GameEntity, GameMetadata, GameState, LaunchAction, SavePathRule,
+    CapabilityContext, GameEntity, GameMetadata, GameState, GameVersion, LaunchAction, SavePathRule,
 };
 use lapis_fs::safe_relative_path;
 use lapis_store::{NEEDS_ACTION, StoreError};
@@ -48,6 +49,32 @@ impl LapisEngine {
             inner.edit(id, move |game| {
                 game.actions = actions;
                 follow_actions(game)
+            })
+        })
+        .await
+    }
+
+    /// Records which build is installed, or that it isn't known.
+    pub async fn set_version(&self, id: Uuid, version: Option<GameVersion>) -> Result<GameEntity> {
+        self.blocking(move |inner| {
+            inner.edit(id, move |game| {
+                game.version = version;
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    /// Records the newest build on offer, as whoever looked it up says.
+    pub async fn set_available_version(
+        &self,
+        id: Uuid,
+        version: Option<GameVersion>,
+    ) -> Result<GameEntity> {
+        self.blocking(move |inner| {
+            inner.edit(id, move |game| {
+                game.available_version = version;
+                Ok(())
             })
         })
         .await
@@ -124,6 +151,7 @@ fn follow_actions(game: &mut GameEntity) -> lapis_store::Result<()> {
 }
 
 pub(crate) fn check_actions(actions: &[LaunchAction]) -> Result<(), LibraryError> {
+    let mut ids = HashSet::new();
     for action in actions {
         let invalid = |reason| LibraryError::InvalidAction {
             name: action.name.clone(),
@@ -131,6 +159,9 @@ pub(crate) fn check_actions(actions: &[LaunchAction]) -> Result<(), LibraryError
         };
         if action.name.trim().is_empty() {
             return Err(invalid("it has no name"));
+        }
+        if !action.id.is_empty() && !ids.insert(&action.id) {
+            return Err(invalid("another action has the same id"));
         }
         if action.executable.trim().is_empty() {
             return Err(invalid("it has no executable"));

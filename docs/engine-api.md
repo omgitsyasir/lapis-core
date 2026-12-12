@@ -47,6 +47,8 @@ runs on its own task, so dropping the future does not leave the work half done.
 | `fill_metadata(id, metadata)`, `set_metadata(id, metadata)` | `GameEntity` |
 | `set_actions(id, actions)`, `set_save_paths(id, rules)` | `GameEntity` |
 | `set_artwork(id, ArtworkRequest)` | `GameEntity` |
+| `set_dlc(id, Vec<DlcInput>)` | `GameEntity` |
+| `set_version(id, version)`, `set_available_version(id, version)` | `GameEntity` |
 | `media_root()` (not `async`) | `PathBuf` |
 | `set_config_profiles(game_id, profiles)` | `()` |
 | `emulator_template(system)`, `set_emulator_template(system, template)` | `Option<EmulatorTemplate>`, `()` |
@@ -87,11 +89,15 @@ folder's contents.** The game gets `install_origin: Adopted`, and no transfer wi
 
 - `fill_metadata` fills empty fields; `set_metadata` replaces them. Neither removes known DRM
   or anti-cheat.
-- `set_actions` needs a name and an executable per action; a relative executable must stay
-  inside the install folder. An `Installed` game left with nothing to run becomes `Staged`, and
+- `set_actions` needs a name and an executable per action, and no `id` twice; an action without
+  an `id` is given one from its name. A relative executable must stay inside the install folder. An `Installed` game left with nothing to run becomes `Staged`, and
   returns to `Installed` once it has an action.
 - `set_save_paths` refuses `..`, a running game (`game.running`) and a game with an unfinished
   save restore (`saves.restorePending`).
+- `set_version` records the installed build and `set_available_version` the newest one on offer;
+  `None` clears either. The engine looks neither up. An install sets `version` from what was
+  delivered, clears it if the files changed without one, and drops `available_version` once both
+  have the same `buildId`.
 
 ### Artwork
 
@@ -104,6 +110,14 @@ most 256 entries. If any entry is refused, nothing changes.
 Copies live in `media_root()` (`<data_dir>/media`). `local_path` and `thumb_path` are relative
 to it, with `/`. **Scope your app's file access to that folder.** The engine only creates and
 removes files in its per-game `<game id>` folders.
+
+### DLC
+
+`set_dlc` replaces a game's DLC list. A `DlcInput` has `name` and optionally `canonical_id`,
+`description`, `owned`, `installed`, `size_bytes`, `released_on` and `header`, an `ArtworkInput`
+(its `kind` is ignored: it is stored as `Header`). Headers follow the artwork file rules and are
+copied to `media_root()/<game id>/dlc/`. An empty name, a repeated `canonical_id` or more than
+4096 entries is refused (`library.invalidDlc`). If any entry is refused, nothing changes.
 
 ## Installing a game
 
@@ -205,10 +219,17 @@ On failure `job.error` has a stable `code`, a `message`, `retryable` and maybe a
 
 ## Launching and saves
 
-`LaunchRequestDto` needs only `game_id`. Optional: `action` (by name), `rom` (by path),
+`LaunchRequestDto` needs only `game_id`. Optional: `action` (by id, else name), `rom` (by path),
 `client_id` (picks a config profile), `compat` (Wine or Proton: `program`, `args`, `env`,
 `prefix`) and `extra_args`. `launch` returns once the game has started; `GameExited` reports
 the end, after clean-up. `stop` force-kills the game and its child processes.
+
+**Which action runs.** Without `action`, only `game` actions count that fit the host's OS and
+processor, the installed `branch` and the DLC owned (`requiresDlc`). The primary one wins, then
+one naming the installed branch, then the closest processor build (64-bit over 32-bit on a 64-bit
+host), then list order. If none fits, the first disc runs, else `launch.nothingToRun`. A named
+action may be of any `kind`, branch or processor, though a fitting one is preferred among
+namesakes; if it needs DLC the player doesn't own, the launch fails with `launch.dlcRequired`.
 
 A launch records the saves before and after on its own. `snapshot_saves` and `restore_saves`
 take the same request, since `compat` decides where saves are. They are refused while the game
@@ -242,10 +263,10 @@ change. `notices` is present when a failed launch had noticed something.
 | :--- | :--- |
 | `engine.` | `alreadyRunning`, `shuttingDown` |
 | `game.` | `notFound`, `running`, `notInstalled`, `exists`, `invalidInstallDir`, `installDirTaken` |
-| `launch.` | `unknownAction`, `noEmulator`, `runnerRequired`, `scriptFailed` |
+| `launch.` | `unknownAction`, `dlcRequired`, `noEmulator`, `runnerRequired`, `scriptFailed` |
 | `transfer.` | `unknownProvider`, `invalidDestination`, `adoptedInstall`, `halfApplied` |
 | `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse`, `restorePending` |
-| `library.` | `invalidAction`, `invalidSavePath` |
+| `library.` | `invalidAction`, `invalidDlc`, `invalidSavePath` |
 | `media.` | `invalidSource`, `tooLarge`, `unsupportedType` |
 | `extension.` | `notFound`, `notUsable`, `notExecutable`, `invalidPublisherKey` |
 | other | `store.unsupportedSchema`, `internal` |

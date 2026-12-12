@@ -1,6 +1,6 @@
 use std::fs;
 
-use lapis_domain::{CanonicalId, ScriptHook};
+use lapis_domain::ScriptHook;
 
 use super::*;
 use crate::Compat;
@@ -87,35 +87,6 @@ fn wine_actions_need_a_runner_and_get_the_prefix() {
         assert_eq!(spec.env["B"], "compat");
         assert_eq!(spec.env[variable], "/prefix");
     }
-}
-
-#[test]
-fn chooses_the_action_for_this_host_then_the_first_disc() {
-    let mut game = GameEntity::new(CanonicalId::steam(70), "Game");
-    let mut linux = LaunchAction::primary("Play", "game");
-    linux.os = vec![Os::Linux];
-    let other = LaunchAction {
-        name: "Setup".to_owned(),
-        ..Default::default()
-    };
-    game.actions = vec![linux, other];
-    let request = LaunchRequest::default();
-    let chosen = |game: &GameEntity, host| match choose(game, &request, host) {
-        Ok(Choice::Action(a)) => a.name.clone(),
-        Ok(Choice::Rom(r)) => r.path.clone(),
-        Err(e) => e.to_string(),
-    };
-
-    assert_eq!(chosen(&game, Os::Linux), "Play");
-    assert_eq!(chosen(&game, Os::Windows), "Setup");
-
-    game.actions.clear();
-    let mut second = RomEntry::new("a.cue", "psx");
-    second.disc_number = Some(2);
-    let mut first = RomEntry::new("b.cue", "psx");
-    first.disc_number = Some(1);
-    game.roms = vec![second, first];
-    assert_eq!(chosen(&game, Os::Windows), "b.cue");
 }
 
 #[test]

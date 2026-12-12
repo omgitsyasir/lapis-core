@@ -49,6 +49,9 @@ pub(crate) enum LibraryError {
     #[error("launch action '{name}' can't be used: {reason}")]
     InvalidAction { name: String, reason: &'static str },
 
+    #[error("the DLC list can't be used: {0}")]
+    InvalidDlc(&'static str),
+
     #[error("save path '{0}' is empty or contains '..'")]
     InvalidSavePath(String),
 
@@ -83,6 +86,7 @@ pub(crate) enum LibraryError {
 fn library_code(error: &LibraryError) -> &'static str {
     match error {
         LibraryError::InvalidAction { .. } => "library.invalidAction",
+        LibraryError::InvalidDlc(_) => "library.invalidDlc",
         LibraryError::InvalidSavePath(_) => "library.invalidSavePath",
         LibraryError::InvalidInstallDir { .. } => "game.invalidInstallDir",
         LibraryError::InvalidSource { .. } | LibraryError::InvalidLogoPosition => {
@@ -168,6 +172,7 @@ fn launch_code(error: &LaunchError) -> &'static str {
         LaunchError::NotInstalled(_) => "game.notInstalled",
         LaunchError::UnknownAction(_) => "launch.unknownAction",
         LaunchError::UnknownRom(_) => "launch.unknownRom",
+        LaunchError::DlcRequired { .. } => "launch.dlcRequired",
         LaunchError::NothingToRun => "launch.nothingToRun",
         LaunchError::NoEmulator(_) => "launch.noEmulator",
         LaunchError::RunnerRequired => "launch.runnerRequired",

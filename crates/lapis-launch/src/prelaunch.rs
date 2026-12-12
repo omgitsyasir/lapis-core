@@ -10,9 +10,10 @@ use lapis_saves::{
     LaunchChange, Resolution, ResolveContext, SaveSession, SavesError, apply_profile, resolve_rules,
 };
 
-use crate::command::{Choice, Command, action_command, choose, rom_command};
+use crate::command::{Command, action_command, rom_command};
 use crate::launcher::Engine;
 use crate::scripts::run_hook;
+use crate::select::{Choice, choose};
 use crate::{
     EmulatorTemplate, Hook, LaunchError, LaunchNotice, LaunchRequest, Result, emulator_setting_key,
 };
@@ -120,7 +121,8 @@ pub(crate) fn build(
     request: &LaunchRequest,
     install_dir: &Path,
 ) -> Result<Command> {
-    match choose(game, request, engine.config.host.os)? {
+    let host = &engine.config.host;
+    match choose(game, request, host.os, host.arch)? {
         Choice::Action(action) => action_command(action, request, install_dir),
         Choice::Rom(rom) => {
             let key = emulator_setting_key(&rom.system);

@@ -1,4 +1,4 @@
-use lapis_domain::{GameState, ScriptHook};
+use lapis_domain::{CanonicalId, DlcEntry, GameState, ScriptHook};
 
 use super::*;
 use crate::test_support::{Bed, request, until};
@@ -35,6 +35,40 @@ async fn a_launch_and_its_exit_are_reported() {
             if *game_id == id && summary.exit_code == Some(3)
     )));
     assert_eq!(bed.read("games/70/video.ini"), "host video");
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_action_that_needs_unowned_dlc_starts_nothing() {
+    let bed = Bed::new();
+    let dlc = CanonicalId::steam(71);
+    let id = bed.seed(70, |game| {
+        game.actions[0].requires_dlc = Some(dlc.clone());
+        game.dlc = vec![DlcEntry {
+            canonical_id: Some(dlc.clone()),
+            name: "Extra".into(),
+            ..Default::default()
+        }];
+    });
+    let (engine, _) = bed.open().await;
+    let mut play = request(id);
+    play.action = Some("play".into());
+
+    let refused = engine.launch(play.clone()).await.unwrap_err();
+    assert_eq!(refused.code, "launch.dlcRequired", "{}", refused.message);
+    assert!(bed.runner.specs().is_empty());
+    let game = engine.game(id).await.unwrap().unwrap();
+    assert_eq!(game.state, GameState::Installed);
+
+    let owned = crate::DlcInput {
+        canonical_id: Some(dlc),
+        name: "Extra".into(),
+        owned: true,
+        ..Default::default()
+    };
+    engine.set_dlc(id, vec![owned]).await.unwrap();
+    engine.launch(play).await.unwrap();
+    bed.runner.exit(0);
     engine.shutdown().await;
 }
 

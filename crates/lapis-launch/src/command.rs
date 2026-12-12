@@ -1,18 +1,12 @@
-//! Choosing what to run and turning it into a [`ProcessSpec`]. Blocking: it looks for the
-//! files it names.
+//! Turning a chosen action or ROM into a [`ProcessSpec`]. Blocking: it looks for the files
+//! it names.
 
 use std::path::{Path, PathBuf};
 
-use lapis_domain::{GameEntity, LaunchAction, Os, PrefixTarget, RomEntry, Runtime};
+use lapis_domain::{LaunchAction, PrefixTarget, RomEntry, Runtime};
 
 use crate::emulator::Placeholders;
 use crate::{EmulatorTemplate, LaunchError, LaunchRequest, ProcessSpec, Result};
-
-#[derive(Debug)]
-pub(crate) enum Choice<'a> {
-    Action(&'a LaunchAction),
-    Rom(&'a RomEntry),
-}
 
 #[derive(Debug)]
 pub(crate) struct Command {
@@ -21,38 +15,6 @@ pub(crate) struct Command {
     pub prefix: Option<PrefixTarget>,
     /// The game's own program, when the run has one.
     pub executable: Option<PathBuf>,
-}
-
-/// The requested ROM or action, else the primary (else first) action for this host, else
-/// the first disc.
-pub(crate) fn choose<'a>(
-    game: &'a GameEntity,
-    request: &LaunchRequest,
-    host: Os,
-) -> Result<Choice<'a>> {
-    let applies = |a: &&LaunchAction| a.os.is_empty() || a.os.contains(&a.runtime.guest_os(host));
-    if let Some(wanted) = &request.rom {
-        let rom = game.roms.iter().find(|r| r.path == *wanted);
-        return rom
-            .map(Choice::Rom)
-            .ok_or_else(|| LaunchError::UnknownRom(wanted.clone()));
-    }
-    if let Some(wanted) = &request.action {
-        let mut named = game.actions.iter().filter(|a| a.name == *wanted);
-        return named
-            .find(applies)
-            .map(Choice::Action)
-            .ok_or_else(|| LaunchError::UnknownAction(wanted.clone()));
-    }
-    let primary = game.actions.iter().filter(applies).find(|a| a.is_primary);
-    if let Some(action) = primary.or_else(|| game.actions.iter().find(applies)) {
-        return Ok(Choice::Action(action));
-    }
-    game.roms
-        .iter()
-        .min_by_key(|r| (r.disc_number, &r.path))
-        .map(Choice::Rom)
-        .ok_or(LaunchError::NothingToRun)
 }
 
 pub(crate) fn action_command(

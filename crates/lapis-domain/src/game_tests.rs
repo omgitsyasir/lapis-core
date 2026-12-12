@@ -11,6 +11,21 @@ fn full_game() -> GameEntity {
     game.install_dir = Some("games/half-life".into());
     game.install_size_bytes = Some(5_000_000_000);
     game.tree_hash = Some(format!("tree:blake3:{}", "a".repeat(64)));
+    game.version = Some(GameVersion {
+        build_id: Some("100".into()),
+        branch: Some("beta".into()),
+        label: Some("1.1".into()),
+        updated_at: Some(at),
+    });
+    game.available_version = Some(GameVersion::default());
+    game.dlc = vec![DlcEntry {
+        canonical_id: Some(CanonicalId::steam(71)),
+        name: "Extra".into(),
+        owned: true,
+        released_on: Some(at),
+        header: Some(ArtworkImage::new(ArtworkKind::Header)),
+        ..Default::default()
+    }];
     game.sources = vec![GameSource::new(GameSourceKind::Depot, "steam-tool", "70")];
     game.metadata.developers = vec!["Valve".into()];
     game.metadata.released_on = Some(at);
@@ -71,6 +86,8 @@ fn a_minimal_document_reads_with_defaults() {
     assert!(game.actions.is_empty());
     assert_eq!(game.install_origin, InstallOrigin::Transfer);
     assert_eq!(game.artwork.logo_position, None);
+    assert_eq!((game.version, game.available_version), (None, None));
+    assert!(game.dlc.is_empty());
     assert_eq!(game.capabilities, GameCapabilities::default());
 }
 

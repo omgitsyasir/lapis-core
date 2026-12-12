@@ -46,7 +46,19 @@ impl Store {
             game.install_dir = Some(install.install_dir.clone());
             game.install_origin = InstallOrigin::Transfer;
             game.install_size_bytes = Some(install.install_size_bytes);
-            game.tree_hash = Some(install.tree_hash.to_string());
+            let tree_hash = install.tree_hash.to_string();
+            // A build nobody named is unknown once the files change.
+            if let Some(version) = &install.delivered.version {
+                game.version = Some(version.clone());
+            } else if game.tree_hash.as_ref() != Some(&tree_hash) {
+                game.version = None;
+            }
+            let installed = game.version.as_ref().and_then(|v| v.build_id.as_ref());
+            let offered = game.available_version.as_ref();
+            if installed.is_some() && installed == offered.and_then(|v| v.build_id.as_ref()) {
+                game.available_version = None;
+            }
+            game.tree_hash = Some(tree_hash);
             game.metadata.protection = game.metadata.protection.merge(&install.protection);
             if game.actions.is_empty() {
                 game.actions.clone_from(&install.delivered.actions);

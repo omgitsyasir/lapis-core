@@ -69,11 +69,13 @@ async fn actions_move_a_game_between_installed_and_staged() {
 
     let play = vec![LaunchAction::primary("Play", "./game.exe")];
     let game = engine.set_actions(id, play.clone()).await.unwrap();
+    let mut stored = play;
+    stored[0].id = "play".into();
     assert_eq!(
         (game.state, game.state_detail),
         (GameState::Installed, None)
     );
-    assert_eq!(game.actions, play);
+    assert_eq!(game.actions, stored);
     assert_eq!(
         until(&mut events, changed).await,
         moved(GameState::Installed)
@@ -98,6 +100,41 @@ async fn actions_move_a_game_between_installed_and_staged() {
         let refused = engine.set_actions(id, bad).await.unwrap_err();
         assert_eq!(refused.code, "library.invalidAction", "{executable}");
     }
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn versions_are_set_and_repeated_action_ids_refused() {
+    let bed = Bed::new();
+    let id = bed.game(70);
+    let (engine, _) = bed.open().await;
+    let mut events = engine.subscribe();
+    let version = GameVersion {
+        build_id: Some("7".into()),
+        ..Default::default()
+    };
+
+    let game = engine.set_version(id, Some(version.clone())).await.unwrap();
+    assert_eq!(game.version.as_ref(), Some(&version));
+    until(&mut events, |e| {
+        *e == EngineEvent::GameChanged { game_id: id }
+    })
+    .await;
+    let offered = engine.set_available_version(id, Some(version.clone()));
+    assert_eq!(offered.await.unwrap().available_version, Some(version));
+    let cleared = engine.set_version(id, None).await.unwrap();
+    assert_eq!(cleared.version, None);
+
+    let mut twice = vec![LaunchAction::primary("Play", "game.exe"); 2];
+    let named = engine.set_actions(id, twice.clone()).await.unwrap().actions;
+    assert_eq!(
+        (named[0].id.as_str(), named[1].id.as_str()),
+        ("play", "play-2")
+    );
+    twice[0].id = "same".into();
+    twice[1].id = "same".into();
+    let refused = engine.set_actions(id, twice).await.unwrap_err();
+    assert_eq!(refused.code, "library.invalidAction");
     engine.shutdown().await;
 }
 

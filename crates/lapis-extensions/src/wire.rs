@@ -3,7 +3,9 @@
 
 use std::path::Path;
 
-use lapis_domain::{CanonicalId, DeliveredContent, LaunchAction, RomEntry, SavePathRule, TreeHash};
+use lapis_domain::{
+    CanonicalId, DeliveredContent, GameVersion, LaunchAction, RomEntry, SavePathRule, TreeHash,
+};
 use lapis_transfers::{Delivery, ProviderError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -83,7 +85,7 @@ struct Delivered {
     content: Content,
 }
 
-/// [`DeliveredContent`], with every list optional.
+/// [`DeliveredContent`], with every member optional.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 #[derive(Default)]
@@ -91,6 +93,7 @@ struct Content {
     actions: Vec<LaunchAction>,
     roms: Vec<RomEntry>,
     save_paths: Vec<SavePathRule>,
+    version: Option<GameVersion>,
 }
 
 #[derive(Deserialize)]
@@ -146,6 +149,7 @@ pub(crate) fn parse(line: &[u8]) -> Result<Incoming, String> {
                     actions: delivered.content.actions,
                     roms: delivered.content.roms,
                     save_paths: delivered.content.save_paths,
+                    version: delivered.content.version,
                 },
             })))
         }

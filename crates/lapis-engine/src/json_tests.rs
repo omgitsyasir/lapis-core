@@ -125,6 +125,17 @@ fn library_requests_are_camel_case_and_library_errors_have_codes() {
         json!(null)
     );
 
+    let dlc: crate::DlcInput = serde_json::from_value(json!({
+        "name": "Extra", "canonicalId": "steam:71", "sizeBytes": 5,
+    }))
+    .unwrap();
+    assert_eq!((dlc.size_bytes, dlc.owned), (Some(5), false));
+    let locked = LaunchError::DlcRequired {
+        action: "Play".into(),
+        dlc: crate::CanonicalId::steam(71),
+    };
+    assert_eq!(EngineError::from(locked).code, "launch.dlcRequired");
+
     let codes = [
         (StoreError::GameExists(Uuid::nil()), "game.exists"),
         (
@@ -177,6 +188,9 @@ fn futures_are_send(engine: &LapisEngine, transfer: TransferRequestDto, local: L
     send(engine.set_actions(id, Vec::new()));
     send(engine.set_save_paths(id, Vec::new()));
     send(engine.set_artwork(id, Default::default()));
+    send(engine.set_dlc(id, Vec::new()));
+    send(engine.set_version(id, None));
+    send(engine.set_available_version(id, None));
     send(engine.set_config_profiles(id, Vec::new()));
     send(engine.set_connectivity(Default::default()));
     send(engine.pause(id));

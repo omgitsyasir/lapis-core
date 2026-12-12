@@ -5,6 +5,7 @@
 //! with a stable code. What a host needs from the crates underneath is re-exported here.
 
 mod config;
+mod dlc;
 mod dto;
 mod editing;
 mod engine;
@@ -37,20 +38,21 @@ pub use dto::{
 pub use engine::LapisEngine;
 pub use error::{EngineError, Result};
 pub use events::{ConflictReason, EngineEvent};
-pub use library_dto::{ArtworkInput, ArtworkRequest, LocalGameDto};
+pub use library_dto::{ArtworkInput, ArtworkRequest, DlcInput, LocalGameDto};
 pub use report::{
     CapabilityDto, ConflictDto, ExtensionsOverview, FailedCommit, FailedRecovery, LaunchRecovery,
     RegistryDto, StartupReport, TransferRecovery,
 };
 
 pub use lapis_domain::{
-    ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId, ConfigFileSwap, ConfigProfile,
-    ConfigTarget, ConnectivityMode, ConnectivityState, DeliveredContent, ExtensionKind,
+    ActionKind, AgeRating, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId, Compatibility,
+    CompatibilityLevel, ConfigFileSwap, ConfigProfile, ConfigTarget, ConnectivityMode,
+    ConnectivityState, ControllerSupport, DeliveredContent, DlcEntry, ExtensionKind,
     ExtensionLoadError, GameCapabilities, GameEntity, GameMetadata, GameScripts, GameSource,
-    GameSourceKind, GameState, InstallOrigin, InstalledExtension, LaunchAction, LogoPin,
-    LogoPosition, MultiplayerMode, Os, Permission, PrefixTarget, ProtectionInfo, RomEntry,
-    SaveLineageEntry, SavePathKind, SavePathRule, StreamKind, TransferJob, TransferKind,
-    TransferState, TreeHash, TrustedPublisher,
+    GameSourceKind, GameState, GameVersion, InstallOrigin, InstalledExtension, Language,
+    LaunchAction, LogoPin, LogoPosition, MultiplayerMode, Os, Permission, PrefixTarget,
+    ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, StreamKind,
+    TransferJob, TransferKind, TransferState, TreeHash, TrustedPublisher,
 };
 pub use lapis_extensions::{
     ExitFuture, OsRunner, SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError,

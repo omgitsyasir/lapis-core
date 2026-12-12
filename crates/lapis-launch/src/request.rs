@@ -10,7 +10,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Default)]
 pub struct LaunchRequest {
     pub game_id: Uuid,
-    /// A [`lapis_domain::LaunchAction`] by name; the primary one if `None`.
+    /// A [`lapis_domain::LaunchAction`] by id, else by name; chosen for the host if `None`.
     pub action: Option<String>,
     /// A ROM by its [`lapis_domain::RomEntry::path`]; wins over `action`.
     pub rom: Option<String>,

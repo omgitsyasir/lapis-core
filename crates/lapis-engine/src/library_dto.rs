@@ -1,7 +1,8 @@
-//! What a host passes to add a game or set its artwork.
+//! What a host passes to add a game or set its artwork and DLC.
 
 use std::path::PathBuf;
 
+use chrono::{DateTime, Utc};
 use lapis_domain::{
     ArtworkKind, CanonicalId, GameMetadata, LaunchAction, LogoPosition, RomEntry, SavePathRule,
     StreamKind,
@@ -60,4 +61,19 @@ pub struct ArtworkInput {
 pub struct ArtworkRequest {
     pub images: Vec<ArtworkInput>,
     pub logo_position: Option<LogoPosition>,
+}
+
+/// One DLC of a game: a [`lapis_domain::DlcEntry`] whose header is still to be copied.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DlcInput {
+    pub canonical_id: Option<CanonicalId>,
+    pub name: String,
+    pub description: Option<String>,
+    pub owned: bool,
+    pub installed: bool,
+    pub size_bytes: Option<u64>,
+    pub released_on: Option<DateTime<Utc>>,
+    /// Stored as a `Header` image, whatever `kind` it says.
+    pub header: Option<ArtworkInput>,
 }

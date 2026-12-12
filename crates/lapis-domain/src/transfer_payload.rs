@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{LaunchAction, ProtectionInfo, RomEntry, SavePathRule, TreeHash};
+use crate::{GameVersion, LaunchAction, ProtectionInfo, RomEntry, SavePathRule, TreeHash};
 
 /// What came with the files, to fill in a game record that doesn't say.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -11,6 +11,9 @@ pub struct DeliveredContent {
     pub actions: Vec<LaunchAction>,
     pub roms: Vec<RomEntry>,
     pub save_paths: Vec<SavePathRule>,
+    /// Which build the files are.
+    #[serde(default)]
+    pub version: Option<GameVersion>,
 }
 
 /// Verified files being swapped into the destination. While it is set, the job finishes the
