@@ -17,6 +17,7 @@ use lapis_store::{EngineLock, Store};
 use tokio::sync::watch;
 use uuid::Uuid;
 
+use crate::overlays::tests::FakeOverlays;
 use crate::{
     GameLauncher, LaunchRequest, LauncherConfig, ProcessFuture, ProcessRunner, ProcessSpec,
     RecoveryReport, RunningProcess,
@@ -264,7 +265,8 @@ impl Fixture {
             heartbeat: Duration::from_millis(20),
         };
         let runner: Arc<dyn ProcessRunner> = self.runner.clone();
-        GameLauncher::open(Arc::clone(&self.store), runner, config, &self.lock)
+        let store = Arc::clone(&self.store);
+        GameLauncher::open(store, runner, Arc::new(FakeOverlays), config, &self.lock)
             .await
             .unwrap()
     }

@@ -18,7 +18,8 @@ pub(crate) use crate::state::Engine;
 use crate::supervise::supervise;
 use crate::{
     ExitSummary, LaunchError, LaunchEvent, LaunchFailure, LaunchNotice, LaunchRequest,
-    ProcessRunner, RecoveryReport, Result, RunningProcess, liveness, orphans, recovery,
+    OverlayApplier, ProcessRunner, RecoveryReport, Result, RunningProcess, liveness, orphans,
+    recovery,
 };
 
 /// Events a slow receiver may fall behind by.
@@ -81,12 +82,14 @@ impl GameLauncher {
     pub async fn open(
         store: Arc<Store>,
         runner: Arc<dyn ProcessRunner>,
+        overlays: Arc<dyn OverlayApplier>,
         config: LauncherConfig,
         lock: &EngineLock,
     ) -> Result<(Self, RecoveryReport)> {
         let engine = Arc::new(Engine {
             store,
             runner,
+            overlays,
             config,
             data_dir: lock.data_dir().to_path_buf(),
             profiles: Mutex::new(()),
@@ -179,8 +182,9 @@ async fn start(
         .await?;
     let started = spawn(engine, Arc::new(game), request, notices).await;
     if started.is_err() {
-        // A failed restore keeps its journal for the next launch or recovery to retry.
-        let _ = engine.restore_profile(game_id).await;
+        // A failed strip keeps its marker and a failed restore its journal, for the next
+        // launch or recovery to retry.
+        engine.undo_swaps(game_id).await;
         let _ = engine
             .blocking(move |e| {
                 e.live().remove(&game_id);

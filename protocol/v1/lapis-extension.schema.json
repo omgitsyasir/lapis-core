@@ -77,6 +77,24 @@
               "source": { "$ref": "#/$defs/path", "description": "One of files[].path." }
             }
           }
+        },
+        "add": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "source"],
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/path",
+                "description": "Where the file goes. Its first segment is not .lapis-vanilla, .lancommander or lapis_tree.json in any case."
+              },
+              "source": { "$ref": "#/$defs/path", "description": "One of files[].path." },
+              "beside": {
+                "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^[^/]+$" }],
+                "description": "A file name: path is then below the folder of every game file of that name, ignoring case."
+              }
+            }
+          }
         }
       }
     }

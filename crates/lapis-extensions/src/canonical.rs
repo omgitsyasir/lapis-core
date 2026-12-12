@@ -45,6 +45,13 @@ pub fn canonical_bytes(manifest: &ExtensionManifest) -> Vec<u8> {
     for rule in rules {
         line(&["replace", &rule.target, &rule.source]);
     }
+    let added = manifest.overlay.iter().flat_map(|o| &o.add);
+    for (path, source, beside) in sorted(added.map(|r| {
+        let beside = r.beside.as_deref().unwrap_or_default();
+        (r.path.as_str(), r.source.as_str(), beside)
+    })) {
+        line(&["add", path, source, beside]);
+    }
 
     out.into_bytes()
 }

@@ -120,6 +120,7 @@ pub(crate) fn pack(id: &str, version: &str) -> ExtensionManifest {
             target: "steam_api64.dll".into(),
             source: "files/steam_api64.dll".into(),
         }],
+        add: Vec::new(),
     });
     sign(&mut pack);
     pack

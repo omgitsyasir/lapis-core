@@ -67,9 +67,19 @@ while it waits or downloads, and cancelled until the swap begins.
 ## Launching and process tracking
 
 A launch claims the game (`Running`) in one transaction, removes overlays from a protected
-game, records the saves, swaps in the config profile, runs the pre-launch hook and starts the
-process. After the exit it counts playtime, runs the post-exit hook, restores the config,
-records changed saves and releases the game.
+game and any an earlier run left, records the saves, swaps in the config profile, applies the
+bound overlay packs, runs the pre-launch hook and starts the process. So the save snapshot is of
+the game's own files. After the exit it counts playtime, runs the post-exit hook, removes the
+overlays, restores the config, records changed saves and releases the game. Overlays always
+come off before the config is restored, since one may have gone over a swapped file. While one
+can't be taken off, the restore waits and the profile's journal is kept: restoring would keep the
+overlay's content as the profile's. That holds after an exit, a failed launch, `forget_run`,
+recovery and a save operation, which fails instead.
+
+Before the first overlay goes on, the setting `launch.overlay.<game>` notes the install folder;
+it is removed once every overlay is off. A launch that fails takes them off again. A pack
+can't add the launched program, which must exist before overlays apply, and files that the game
+or an emulator creates itself are not removed.
 
 A process is remembered by PID **and start mark**, so a reused PID is never mistaken for the
 game. The mark is the process start time; on Linux it is the start tick from `/proc` with the
@@ -107,7 +117,10 @@ Every `open` puts right what a crash or exit left:
   the normal clean-up, with playtime counted from its original start. The exit code is unknown.
 - **Save restores:** an interrupted restore is finished at the next launch, snapshot or
   restore of that game, keeping anything changed since as a conflict copy.
-- **Overlays:** interrupted changes are journalled and recovered before the next one.
+- **Overlays:** every noted game that isn't running any more has its overlays removed, before
+  the configs are restored. Until that `open` the install stays overlaid. A failure is reported
+  and tried again at the next `open` or launch, and that game's config is restored only then. An interrupted apply or strip is journalled and
+  finished first.
 
-Shutting down cleanly resumes suspended games and leaves running ones exactly as an orphan
-expects them.
+Shutting down cleanly resumes suspended games and leaves running ones, with their overlays,
+exactly as an orphan expects them.

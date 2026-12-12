@@ -1,4 +1,4 @@
-use lapis_domain::{OverlayRules, Permission, ReplaceRule};
+use lapis_domain::{AddRule, OverlayRules, Permission, ReplaceRule};
 
 use super::*;
 use crate::test_support::manifest;
@@ -52,6 +52,7 @@ fn capabilities_permissions_and_rules_are_signed() {
             target: "a.dll".into(),
             source: "B.json".into(),
         }],
+        add: Vec::new(),
     });
     let bytes = text(&full);
     assert!(bytes.starts_with(&text(&legacy())));
@@ -71,6 +72,41 @@ fn capabilities_permissions_and_rules_are_signed() {
     for change in changes {
         let mut changed = full.clone();
         change(&mut changed);
+        assert_ne!(text(&changed), bytes);
+    }
+}
+
+#[test]
+fn add_lines_follow_replace_lines_in_order_and_are_signed() {
+    let rule = |path: &str, beside: Option<&str>| AddRule {
+        path: path.into(),
+        source: "B.json".into(),
+        beside: beside.map(Into::into),
+    };
+    let mut full = legacy();
+    full.overlay = Some(OverlayRules {
+        replace: Vec::new(),
+        add: vec![
+            rule("b.txt", None),
+            rule("a.txt", Some("x.dll")),
+            rule("a.txt", None),
+        ],
+    });
+    let bytes = text(&full);
+    assert!(bytes.ends_with(
+        "add\ta.txt\tB.json\t\n\
+         add\ta.txt\tB.json\tx.dll\n\
+         add\tb.txt\tB.json\t\n"
+    ));
+
+    let changes: [fn(&mut AddRule); 3] = [
+        |r| r.path = "c.txt".into(),
+        |r| r.source = "b.sh".into(),
+        |r| r.beside = Some("y.dll".into()),
+    ];
+    for change in changes {
+        let mut changed = full.clone();
+        change(&mut changed.overlay.as_mut().unwrap().add[0]);
         assert_ne!(text(&changed), bytes);
     }
 }

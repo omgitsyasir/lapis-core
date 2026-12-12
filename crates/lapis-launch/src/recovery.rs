@@ -7,10 +7,11 @@ use std::path::Path;
 use chrono::Utc;
 use lapis_domain::PlaySession;
 use lapis_saves::{HostEnv, SavesError, recover_profiles};
-use lapis_store::Store;
+use lapis_store::{Store, StoreError};
 use uuid::Uuid;
 
 use crate::estimate::{Closing, close_runs};
+use crate::overlays::{self, MARKER_PREFIX};
 use crate::suspend::{journaled, thaw};
 use crate::{ProcessRunner, Result, liveness};
 
@@ -26,6 +27,8 @@ pub struct RecoveryReport {
     pub restored_profiles: Vec<Uuid>,
     /// Games whose processes were left suspended and have been resumed.
     pub resumed: Vec<Uuid>,
+    /// Games an earlier engine's overlays have been taken off.
+    pub stripped_overlays: Vec<Uuid>,
     pub failed: Vec<RecoveryFailure>,
 }
 
@@ -104,7 +107,18 @@ pub(crate) fn recover(
         }
         Err(error) => report.fail(None, error),
     }
-    match recover_profiles(data_dir, &live) {
+    // Before the config profiles, as the overlays went on after them.
+    match strip_leftovers(store, &live, &mut report) {
+        Ok(overlaid) => restore_configs(data_dir, &[live, overlaid].concat(), &mut report),
+        // Which games are overlaid is unknown, so no config is safe to restore.
+        Err(error) => report.fail(None, error),
+    }
+    Ok(report)
+}
+
+/// Restores the config of every game not in `keep`.
+fn restore_configs(data_dir: &Path, keep: &[Uuid], report: &mut RecoveryReport) {
+    match recover_profiles(data_dir, keep) {
         Ok(restored) => report.restored_profiles = restored,
         Err(SavesError::RecoveryFailed { recovered, failed }) => {
             report.restored_profiles = recovered;
@@ -114,7 +128,31 @@ pub(crate) fn recover(
         }
         Err(error) => report.fail(None, error),
     }
-    Ok(report)
+}
+
+/// Takes the overlays off every marked game that isn't running any more, and returns those
+/// it couldn't.
+fn strip_leftovers(
+    store: &Store,
+    live: &[Uuid],
+    report: &mut RecoveryReport,
+) -> std::result::Result<Vec<Uuid>, StoreError> {
+    let keys = store.setting_keys(MARKER_PREFIX)?;
+    let mut overlaid = Vec::new();
+    let marked = keys
+        .iter()
+        .filter_map(|key| key.strip_prefix(MARKER_PREFIX)?.parse().ok());
+    for game_id in marked.filter(|id| !live.contains(id)) {
+        match overlays::strip(store, game_id) {
+            Ok(true) => report.stripped_overlays.push(game_id),
+            Ok(false) => {}
+            Err(error) => {
+                overlaid.push(game_id);
+                report.fail(Some(game_id), format!("overlay: {error}"));
+            }
+        }
+    }
+    Ok(overlaid)
 }
 
 #[cfg(test)]

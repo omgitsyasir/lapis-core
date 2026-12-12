@@ -10,12 +10,13 @@ use uuid::Uuid;
 
 use crate::control::Live;
 use crate::forget::ForgetSender;
-use crate::{LaunchEvent, LauncherConfig, ProcessRunner, Result};
+use crate::{LaunchEvent, LauncherConfig, OverlayApplier, ProcessRunner, Result, overlays};
 
 #[derive(Debug)]
 pub(crate) struct Engine {
     pub store: Arc<Store>,
     pub runner: Arc<dyn ProcessRunner>,
+    pub overlays: Arc<dyn OverlayApplier>,
     pub config: LauncherConfig,
     pub data_dir: PathBuf,
     /// Held while a config profile goes in or out, so two games can't swap the same file.
@@ -46,6 +47,21 @@ impl Engine {
         let _guard = self.profiles.lock().await;
         self.blocking(move |e| Ok(lapis_saves::restore_profile(&e.data_dir, game_id)?))
             .await
+    }
+
+    /// See [`overlays::strip`].
+    pub(crate) async fn strip_overlays(self: &Arc<Self>, game_id: Uuid) -> Result<bool> {
+        self.blocking(move |e| overlays::strip(&e.store, game_id))
+            .await
+    }
+
+    /// Takes the overlays off and then restores the config, as far as that goes. While the
+    /// strip fails the config stays swapped: an overlay may be over one of its files, and a
+    /// restore would keep the overlay's content as the profile's.
+    pub(crate) async fn undo_swaps(self: &Arc<Self>, game_id: Uuid) {
+        if self.strip_overlays(game_id).await.is_ok() {
+            let _ = self.restore_profile(game_id).await;
+        }
     }
 
     pub(crate) fn snapshot_dir(&self) -> PathBuf {

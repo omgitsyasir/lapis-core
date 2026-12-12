@@ -77,7 +77,9 @@ async fn on_saves<T: Send + 'static>(
     request: LaunchRequest,
     work: impl FnOnce(&SaveSession<'_>) -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    // A swap left over from a crash must not reach the snapshot.
+    // An overlay or a swap left over from a crash must not reach the snapshot. The swap can't
+    // be undone under an overlay, so a strip that fails stops here.
+    engine.strip_overlays(game.id).await?;
     engine.restore_profile(game.id).await?;
     engine
         .blocking(move |e| {

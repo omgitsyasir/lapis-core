@@ -54,6 +54,7 @@ runs on its own task, so dropping the future does not leave the work half done.
 | `set_version(id, version)`, `set_available_version(id, version)` | `GameEntity` |
 | `media_root()` (not `async`) | `PathBuf` |
 | `set_config_profiles(game_id, profiles)` | `()` |
+| `set_game_overlays(id, Vec<OverlayBinding>)`, `game_overlays(id)` | `()`, `Vec<OverlayBinding>` |
 | `emulator_template(system)`, `set_emulator_template(system, template)` | `Option<EmulatorTemplate>`, `()` |
 | `set_connectivity(state)` | `()` |
 | `enqueue(TransferRequestDto)` | `EnqueueResult { job, already_active }` |
@@ -256,6 +257,41 @@ and `conflict`, set on the copy a restore put aside. `set_save_label` names ever
 save: the text is trimmed, a blank one or `None` removes the name, more than 200 characters is
 `saves.invalidLabel` and an unknown save `saves.snapshotMissing`. A restore keeps the name.
 
+## Overlays
+
+`set_game_overlays` binds [overlay packs](extensions.md#overlay-packs) to a game, applied in
+that order for the length of each launch. A binding is `{extensionId, confirmed, extraFiles}`;
+`extraFiles` are `{path, text}` written along with the pack's, such as an emulator's settings.
+`game_overlays` returns what was set, and an empty list removes it. It may be set while the game
+runs, and takes effect at the next launch.
+
+Refused with `overlay.invalidBinding`: an extension bound twice, more than 64 extra files in a
+binding, one over 256 KiB, a path that is absolute, leaves the folder, has `:` or a reserved
+Windows name, is in `.lapis-vanilla/` or another folder of Lapis's, or is written twice. An
+extension that isn't recorded is `extension.notFound`, one of another kind
+`extension.notOverlay`. Trust, approval, enablement and the game's protection are checked at
+launch, not here.
+
+**Launch order:** overlays an earlier run left are removed, the saves are recorded, the config
+profile goes in, the packs are applied, then the pre-launch hook runs and the game starts. After
+the exit: post-exit hook, overlays off, config restored, saves recorded. `GameEntity.overlay`
+lists the layers while they are on.
+
+**A pack that can't be applied stops the launch**, and whatever went on is taken off:
+`extension.disabled`, `extension.notUsable`, `extension.nothingToReplace`,
+`overlay.protectedTitle` (Denuvo or kernel anti-cheat: unbind to launch),
+`overlay.needsConfirmation` (other protection, with `confirmed` false), `overlay.pathConflict`
+or `overlay.blocked`. An overlay that can't be taken off after the exit is in the summary's
+`errors`, or `overlay.stripIncomplete` at the next launch, which it stops.
+
+**The config restore waits for the strip**, since an overlay may be over a file the profile
+swapped. While an overlay can't be taken off, the profile stays swapped in and `snapshot_saves`
+and `restore_saves` fail. The next launch or `open` that removes the overlay restores it.
+
+**Cleanup after a crash runs at the next `open`**, and not before: until then the install stays
+overlaid. The games it cleaned are in `StartupReport.launches.strippedOverlays`. A game that is
+still running keeps its overlays until it ends, also across `shutdown`.
+
 ## Suspending a game
 
 `suspend_game` freezes a running game and everything it started; `resume_game` lets it go on.
@@ -321,8 +357,9 @@ if that is later; a write after a restart of the computer is ignored. Its sessio
 
 `forget_run(game_id)` declares over a game an **earlier** engine started, **without killing
 anything**: for one that reads as `Running` but isn't, or that shouldn't be waited for. A
-suspended game is resumed first, playtime is estimated as above, the config profile is restored
-and the game is `Installed` again; no script runs and no save is recorded. `GameStateChanged` and
+suspended game is resumed first, playtime is estimated as above, the overlays are removed, the
+config profile is restored (only once they are off) and the game is `Installed` again; no script runs and no save is
+recorded. `GameStateChanged` and
 `GameChanged` follow, and no `GameExited`. A process that is still there keeps running, and the
 game can be launched again beside it. A game this engine started is refused with `game.running`
 (use `stop`), and one that isn't running with `game.notRunning`. If its playtime can't be
@@ -410,7 +447,8 @@ change. `notices` is present when a failed launch had noticed something.
 | `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse`, `restorePending`, `invalidIdentity`, `invalidLabel` |
 | `library.` | `invalidAction`, `invalidDlc`, `invalidSavePath` |
 | `media.` | `invalidSource`, `tooLarge`, `unsupportedType` |
-| `extension.` | `notFound`, `notUsable`, `notExecutable`, `invalidPublisherKey` |
+| `extension.` | `notFound`, `notUsable`, `notExecutable`, `notOverlay`, `nothingToReplace`, `invalidPublisherKey` |
+| `overlay.` | `invalidBinding`, `protectedTitle`, `needsConfirmation`, `pathConflict`, `blocked`, `stripIncomplete` |
 | `playtime.` | `invalidOffset` |
 | other | `store.unsupportedSchema`, `internal` |
 
@@ -425,7 +463,7 @@ change. `notices` is present when a failed launch had noticed something.
   [estimate](#playtime-nobody-saw). Its save changes are picked up at the next launch or
   snapshot.
 - The ROMs and scripts of an existing game can't be edited.
-- **Not exposed yet:** applying or removing overlays, and uninstalling games.
+- **Not exposed yet:** uninstalling games.
 - Disabling an extension does not stop an operation it is already running.
 - A failed `set_enabled(id, true)` can change `extensions().errors` without an event.
 - A leftover run whose process start time was never recorded shows as `Running` while a process

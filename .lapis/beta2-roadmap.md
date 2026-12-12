@@ -221,6 +221,12 @@ Crates: domain, fs (only if a gap shows), extensions, launch, engine, protocol.
 Acceptance: after exit, failed spawn and simulated crash the install's tree hash equals the
 original; replaced files are restored; `Denuvo` or kernel anti-cheat refuses to apply.
 
+Re-checked against 6e (`plan.json` has the detail). Added: `lapis-store` (`set_overlay`), and in
+`lapis-fs` only a public overlay path check. `hash_tree` looks through overlays, so a test must
+also check bytes and manifests. Cleanup is driven by a `launch.overlay.<game>` setting written
+before the first apply, and runs before the config profile is restored. A protected game with
+bindings does not launch until they are cleared.
+
 ## 6g: uninstall
 
 Crates: store, saves, launch, engine.
@@ -238,6 +244,15 @@ Crates: store, saves, launch, engine.
 
 Acceptance: a plan equals what gets deleted; each refusal deletes nothing; an imported folder
 survives without `allow_adopted`; an interrupted uninstall finishes on reopen.
+
+From the 6f audit:
+- An overlay that can never be stripped (backup lost) blocks launch, save operations, repair
+  and update, and unbinding does not help. Give a way out: uninstall must still work, and
+  remove the `launch.overlay.<game>` and `overlay.bindings.<game>` settings.
+- `lapis-launch` `overlays.rs` drops the marker when a game moved while overlaid; strip the
+  current install folder instead.
+- `engine-api.md` omits `extension.notFound` and `extension.sourceChanged` as launch failures;
+  the `NotAnOverlay` message still says "files to replace".
 
 ## 6h: achievements
 

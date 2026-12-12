@@ -1,5 +1,5 @@
 use super::*;
-use crate::{OverlayRules, Permission, ReplaceRule};
+use crate::{AddRule, OverlayRules, Permission, ReplaceRule};
 
 const JSON: &str = r#"{
   "id": "lapis.presets",
@@ -72,6 +72,7 @@ fn overlay_manifest() -> ExtensionManifest {
             target: "steam_api64.dll".into(),
             source: "data/saves.json".into(),
         }],
+        add: Vec::new(),
     });
     overlay
 }
@@ -139,5 +140,57 @@ fn refuses_bad_capabilities_rules_and_line_breaks() {
         }
         breaker(&mut broken);
         assert!(broken.validate().is_err(), "case {index} should be refused");
+    }
+}
+
+fn add_rule(path: &str, beside: Option<&str>) -> AddRule {
+    AddRule {
+        path: path.into(),
+        source: "data/saves.json".into(),
+        beside: beside.map(Into::into),
+    }
+}
+
+fn adds(manifest: &mut ExtensionManifest) -> &mut Vec<AddRule> {
+    &mut manifest.overlay.as_mut().unwrap().add
+}
+
+#[test]
+fn add_rules_are_checked_and_stay_out_when_there_are_none() {
+    let mut overlay = overlay_manifest();
+    assert!(!serde_json::to_string(&overlay).unwrap().contains("\"add\""));
+    *adds(&mut overlay) = vec![
+        add_rule("steam_settings/a.txt", None),
+        add_rule("steam_settings/a.txt", Some("steam_api.dll")),
+        add_rule("steam_settings/a.txt", Some("steam_api64.dll")),
+    ];
+    overlay.validate().unwrap();
+    let json = serde_json::to_string(&overlay).unwrap();
+    assert_eq!(
+        serde_json::from_str::<ExtensionManifest>(&json).unwrap(),
+        overlay
+    );
+
+    let refused = [
+        add_rule("../a", None),
+        add_rule("/a", None),
+        add_rule("C:/a", None),
+        add_rule("a\\b", None),
+        add_rule(".Lapis-Vanilla/a", None),
+        add_rule(".lancommander/a", None),
+        add_rule("LAPIS_TREE.json", None),
+        add_rule("a", Some("bin/x.dll")),
+        add_rule("a", Some("..")),
+        add_rule("STEAM_SETTINGS/A.TXT", None),
+        add_rule("steam_settings/a.txt", Some("STEAM_API.DLL")),
+        AddRule {
+            source: "data/other".into(),
+            ..add_rule("b", None)
+        },
+    ];
+    for rule in refused {
+        let mut broken = overlay.clone();
+        adds(&mut broken).push(rule.clone());
+        assert!(broken.validate().is_err(), "{rule:?}");
     }
 }

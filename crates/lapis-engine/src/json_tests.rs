@@ -51,6 +51,26 @@ fn errors_carry_a_code_a_message_and_any_notices() {
 
     let code = |error: ManagerError| EngineError::from(error).code;
     assert_eq!(code(ManagerError::ShuttingDown), "engine.shuttingDown");
+    let overlays = [
+        (FsError::NeedsConfirmation, "overlay.needsConfirmation"),
+        (FsError::DuplicatePath("a".into()), "overlay.pathConflict"),
+        (FsError::BackupInvalid("a".into()), "overlay.blocked"),
+        (
+            FsError::StripIncomplete { paths: Vec::new() },
+            "overlay.stripIncomplete",
+        ),
+        (FsError::InvalidProvider("a".into()), "internal"),
+    ];
+    for (error, code) in overlays {
+        assert_eq!(EngineError::from(LaunchError::Fs(error)).code, code);
+    }
+    let refused = LaunchError::Overlay {
+        extension_id: "emu".into(),
+        code: "extension.disabled",
+        message: "off".into(),
+    };
+    assert_eq!(EngineError::from(refused).code, "extension.disabled");
+
     let other = ExtensionError::Io(std::io::Error::other("disk"));
     assert_eq!(EngineError::from(other).code, "internal");
 }
@@ -189,6 +209,7 @@ async fn reports_and_the_registry_serialize() {
     assert_eq!(value["transfers"]["interrupted"], json!([]));
     assert_eq!(value["launches"]["stillRunning"], json!([]));
     assert_eq!(value["launches"]["resumed"], json!([]));
+    assert_eq!(value["launches"]["strippedOverlays"], json!([]));
     assert_eq!(value["launches"]["estimatedSessions"], json!([]));
     assert_eq!(value["runId"], json!(report.run_id));
     assert_eq!(value["extensionErrors"], json!([]));

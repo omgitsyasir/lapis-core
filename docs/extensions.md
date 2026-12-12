@@ -151,8 +151,36 @@ fn send(message: Value) -> Result<(), Box<dyn std::error::Error>> {
 It ignores `cancel`, so the engine kills it after the grace period. A real provider should
 keep reading stdin while it works.
 
+## Overlay packs
+
+An `Overlay` package is data: it says which of a game's files to replace and which to add. It
+needs the `gameFiles` permission, a signature and the player's approval, and is applied only
+while a game it is [bound to](engine-api.md#overlays) runs.
+
+```json
+"overlay": {
+  "replace": [{ "target": "steam_api64.dll", "source": "files/steam_api64.dll" }],
+  "add": [
+    { "path": "steam_settings/account.txt", "source": "files/account.txt",
+      "beside": "steam_api64.dll" },
+    { "path": "emulator.ini", "source": "files/emulator.ini" }
+  ]
+}
+```
+
+- `replace`: every game file named `target`, anywhere and ignoring case, gets `source`.
+- `add`: `source` is written at `path`, over a file that is there or as a new one.
+- `beside`: `path` is then below the folder of every game file of that name, not the game
+  folder. Rules that come to the same path and `source` count once; two sources on one path are
+  refused.
+- A pack that puts nothing into a game (no target found and no add rule that matches) is
+  `extension.nothingToReplace`.
+
+Overlays go on after the launch action has been resolved, so its executable must be there
+already: **a pack can't add the program that is launched.** What the game or an emulator writes
+by itself is not part of the overlay and stays.
+
 ## Other kinds
 
 Packages of the other kinds are loaded, verified and listed in `registry()`. The engine does
-not run them yet. Overlay packs can be applied through `lapis-extensions`
-(`ExtensionManager::apply_overlay`), which `LapisEngine` does not expose yet.
+not run them yet.

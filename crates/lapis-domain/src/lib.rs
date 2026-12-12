@@ -16,6 +16,8 @@ mod game;
 mod launch;
 mod metadata;
 mod overlay;
+mod overlay_binding;
+mod overlay_check;
 mod overlay_manifest;
 mod platform;
 mod playtime;
@@ -45,7 +47,7 @@ pub use diagnostic::{
 pub use dlc::DlcEntry;
 pub use error::CoreError;
 pub use extension::{ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension};
-pub use extension_capability::{OverlayRules, Permission, ReplaceRule};
+pub use extension_capability::{AddRule, OverlayRules, Permission, ReplaceRule};
 pub use extension_trust::{ExtensionApproval, ExtensionLoadError, TrustedPublisher};
 pub use game::{GameEntity, InstallOrigin};
 pub use launch::{ActionKind, GameScripts, LaunchAction, ScriptHook, assign_action_ids};
@@ -54,6 +56,9 @@ pub use metadata::{
     MultiplayerMode, Rating,
 };
 pub use overlay::{OverlayFileChange, OverlayLayer, OverlaySafety, OverlayState};
+pub use overlay_binding::{
+    OVERLAY_BINDINGS_PREFIX, OverlayBinding, OverlayTextFile, overlay_bindings_key,
+};
 pub use overlay_manifest::{OverlayFileRecord, OverlayManifest};
 pub use platform::{Arch, Os, Runtime};
 pub use playtime::{DevicePlaytime, PlaySession, PlaytimeLedger};

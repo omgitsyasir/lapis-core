@@ -39,10 +39,14 @@ tab. No value may contain a control character, so a line can't be forged. In thi
 | `provides` TAB capability | only when present; sorted |
 | `permission` TAB permission | only when present; `network`, `server`, `gameFiles`; sorted |
 | `replace` TAB target TAB source | only when present; sorted by target |
+| `add` TAB path TAB source TAB beside | only when present; beside empty when none; sorted by (path, source, beside) |
 
 A manifest without `provides`, `permissions` or `overlay` has the same bytes as before those
 fields existed. Sort order is by bytes. `signature` is the base64 ed25519 signature of these
 bytes, checked strictly (RFC 8032 without the permissive cases).
+
+A `beta.1` engine doesn't know `overlay.add`: it leaves the lines out of the bytes it checks, so
+it refuses the signature of a pack that uses it.
 
 ## What can run
 

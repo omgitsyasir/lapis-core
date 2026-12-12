@@ -67,14 +67,19 @@ impl Store {
 
     /// Records that no overlay is on the game, leaving the rest of the record as stored.
     pub fn clear_overlay(&self, game_id: Uuid) -> Result<()> {
-        let empty = serde_json::to_string(&OverlayState::default())?;
+        self.set_overlay(game_id, &OverlayState::default())
+    }
+
+    /// Replaces the game's overlay state, leaving the rest of the record as stored.
+    pub fn set_overlay(&self, game_id: Uuid, overlay: &OverlayState) -> Result<()> {
+        let json = serde_json::to_string(overlay)?;
 
         self.write(|tx| {
             let changed = tx.execute(
                 "UPDATE games SET document = json_set(document, '$.overlay', json(?2)),
                      updated_at = ?3
                  WHERE id = ?1",
-                rusqlite::params![game_id.to_string(), empty, time_to_text(chrono::Utc::now())],
+                rusqlite::params![game_id.to_string(), json, time_to_text(chrono::Utc::now())],
             )?;
             if changed == 0 {
                 return Err(StoreError::not_found("game", game_id));
@@ -176,6 +181,11 @@ mod tests {
             files: Vec::new(),
         });
         let id = store.upsert_game(&entity).unwrap();
+
+        let mut two = entity.overlay.clone();
+        two.layers.push(two.layers[0].clone());
+        store.set_overlay(id, &two).unwrap();
+        assert_eq!(store.game(id).unwrap().unwrap().overlay, two);
 
         store.clear_overlay(id).unwrap();
 

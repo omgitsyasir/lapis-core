@@ -1,11 +1,11 @@
 use std::fs;
 use std::path::PathBuf;
 
-use lapis_domain::ProtectionInfo;
+use lapis_domain::{AddRule, OverlayRules, ProtectionInfo};
 use lapis_fs::FsError;
 
 use super::*;
-use crate::test_support::{Fixture, PACK_FILES, at, install, pack, publisher, write};
+use crate::test_support::{Fixture, PACK_FILES, at, install, pack, publisher, sign, write};
 
 const ORIGINALS: &[(&str, &[u8])] = &[
     ("steam_api64.dll", b"root original"),
@@ -27,10 +27,48 @@ fn setup() -> (Fixture, PathBuf, PathBuf) {
     (fixture, folder, game)
 }
 
+fn binding(extra: &[(&str, &str)]) -> OverlayBinding {
+    OverlayBinding {
+        extension_id: "lapis.emu".into(),
+        confirmed: false,
+        extra_files: extra
+            .iter()
+            .map(|(path, text)| OverlayTextFile {
+                path: (*path).into(),
+                text: (*text).into(),
+            })
+            .collect(),
+    }
+}
+
 fn apply(fixture: &Fixture, game: &Path, protection: &ProtectionInfo) -> Result<OverlayManifest> {
     fixture
         .manager
-        .apply_overlay("lapis.emu", game, protection, false, at(3))
+        .apply_overlay(&binding(&[]), game, protection, at(3))
+}
+
+/// An enabled pack that only adds `rules`, as (path, source, beside).
+fn adding(rules: &[(&str, &str, Option<&str>)]) -> Fixture {
+    let files: &[(&str, &[u8])] = &[("files/a.txt", b"added"), ("files/b.txt", b"other")];
+    let fixture = Fixture::new();
+    let mut manifest = pack("Lapis.Emu", "1.0.0");
+    manifest.files = crate::test_support::manifest("x", ExtensionKind::Overlay, files).files;
+    manifest.overlay = Some(OverlayRules {
+        replace: Vec::new(),
+        add: rules
+            .iter()
+            .map(|(path, source, beside)| AddRule {
+                path: (*path).into(),
+                source: (*source).into(),
+                beside: beside.map(Into::into),
+            })
+            .collect(),
+    });
+    sign(&mut manifest);
+    install(&fixture.root, &manifest, files);
+    fixture.reload();
+    fixture.enable("Lapis.Emu", "1.0.0");
+    fixture
 }
 
 fn assert_untouched(game: &Path) {
@@ -110,6 +148,120 @@ fn nothing_to_replace_and_protected_titles_leave_the_folder_alone() {
     assert!(matches!(
         result,
         Err(ExtensionError::Fs(FsError::ProtectedTitle { .. }))
+    ));
+    assert_untouched(&game);
+}
+
+#[test]
+fn a_beside_rule_adds_next_to_every_match() {
+    let fixture = adding(&[
+        ("cfg/a.txt", "files/a.txt", Some("steam_api.dll")),
+        ("cfg/a.txt", "files/a.txt", Some("steam_api64.dll")),
+        ("top.txt", "files/a.txt", None),
+    ]);
+    let game = fixture.dir.path().join("game");
+    for path in [
+        "steam_api.dll",
+        "steam_api64.dll",
+        "bin/x64/STEAM_API64.DLL",
+    ] {
+        write(&game.join(path), b"original");
+    }
+
+    let written = apply(&fixture, &game, &ProtectionInfo::default()).unwrap();
+
+    let mut paths: Vec<_> = written.files.iter().map(|f| f.path.as_str()).collect();
+    paths.sort_unstable();
+    assert_eq!(paths, ["bin/x64/cfg/a.txt", "cfg/a.txt", "top.txt"]);
+    for path in paths {
+        assert_eq!(fs::read(game.join(path)).unwrap(), b"added", "{path}");
+    }
+    assert_eq!(fs::read(game.join("steam_api.dll")).unwrap(), b"original");
+
+    fixture.manager.remove_overlay("lapis.emu", &game).unwrap();
+    assert!(!game.join("cfg").exists() && !game.join("bin/x64/cfg").exists());
+    assert!(!game.join("top.txt").exists());
+}
+
+#[test]
+fn two_sources_on_one_path_are_refused() {
+    let fixture = adding(&[
+        ("a.txt", "files/a.txt", Some("x.dll")),
+        ("a.txt", "files/b.txt", Some("y.dll")),
+    ]);
+    let game = fixture.dir.path().join("game");
+    write(&game.join("x.dll"), b"x");
+    write(&game.join("y.dll"), b"y");
+
+    let result = apply(&fixture, &game, &ProtectionInfo::default());
+
+    assert!(matches!(
+        result,
+        Err(ExtensionError::Fs(FsError::DuplicatePath(_)))
+    ));
+    assert!(!game.join("a.txt").exists());
+}
+
+#[test]
+fn extra_files_go_with_the_pack_but_are_not_enough_alone() {
+    let (fixture, _, game) = setup();
+    let extra = binding(&[("steam_settings\\name.txt", "Player")]);
+    let none = ProtectionInfo::default();
+
+    let written = fixture
+        .manager
+        .apply_overlay(&extra, &game, &none, at(3))
+        .unwrap();
+    assert_eq!(written.files.len(), 3);
+    let settings = game.join("steam_settings/name.txt");
+    assert_eq!(fs::read_to_string(&settings).unwrap(), "Player");
+    fixture.manager.remove_overlay("lapis.emu", &game).unwrap();
+    assert!(!settings.exists());
+    assert_untouched(&game);
+
+    let empty = fixture.dir.path().join("empty");
+    write(&empty.join("game.exe"), b"x");
+    let result = fixture.manager.apply_overlay(&extra, &empty, &none, at(3));
+    assert!(matches!(result, Err(ExtensionError::NothingToReplace(_))));
+    assert!(!empty.join("steam_settings").exists());
+}
+
+#[test]
+fn an_add_rule_on_a_replaced_file_with_its_source_applies_once() {
+    let fixture = Fixture::new();
+    let mut manifest = pack("Lapis.Emu", "1.0.0");
+    if let Some(overlay) = manifest.overlay.as_mut() {
+        overlay.add.push(AddRule {
+            path: "steam_api64.dll".into(),
+            source: PACK_FILES[0].0.into(),
+            beside: Some("steam_api64.dll".into()),
+        });
+    }
+    sign(&mut manifest);
+    install(&fixture.root, &manifest, PACK_FILES);
+    fixture.reload();
+    fixture.enable("Lapis.Emu", "1.0.0");
+    let game = fixture.dir.path().join("game");
+    write(&game.join("steam_api64.dll"), b"original");
+
+    let written = apply(&fixture, &game, &ProtectionInfo::default()).unwrap();
+
+    assert_eq!(written.files.len(), 1);
+    assert!(written.files[0].replaced);
+}
+
+/// Both are real files only where names are case-sensitive.
+#[cfg(target_os = "linux")]
+#[test]
+fn matches_differing_only_in_case_are_refused_rather_than_dropped() {
+    let (fixture, _, game) = setup();
+    write(&game.join("Bin/x64/steam_api64.dll"), b"other case");
+
+    let result = apply(&fixture, &game, &ProtectionInfo::default());
+
+    assert!(matches!(
+        result,
+        Err(ExtensionError::Fs(FsError::DuplicatePath(_)))
     ));
     assert_untouched(&game);
 }

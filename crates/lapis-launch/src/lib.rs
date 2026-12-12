@@ -1,6 +1,6 @@
-//! Launching games. [`GameLauncher`] claims the game, applies the overlay guard, saves and
-//! config profile, runs the hooks, supervises the process and undoes it all afterwards, or
-//! on the next start if the engine stopped first. A running game can be suspended and
+//! Launching games. [`GameLauncher`] claims the game, applies the overlay guard, saves,
+//! config profile and overlay packs, runs the hooks, supervises the process and undoes it
+//! all afterwards, or on the next start if the engine stopped first. A running game can be suspended and
 //! resumed; what is frozen is journaled first, so that no stop leaves it that way.
 
 mod command;
@@ -14,6 +14,7 @@ mod kill_tree;
 mod launcher;
 mod liveness;
 mod orphans;
+mod overlays;
 mod postexit;
 mod prelaunch;
 mod process;
@@ -35,6 +36,7 @@ pub use emulator::{EmulatorTemplate, emulator_setting_key};
 pub use error::{LaunchError, LaunchFailure, Result};
 pub use identity::store_identity_key;
 pub use launcher::{GameLauncher, LaunchHandle, LauncherConfig};
+pub use overlays::{OverlayApplier, OverlayRefusal};
 pub use process::{
     ProcessFuture, ProcessMark, ProcessRunner, ProcessSpec, RunningProcess, SuspendJournal,
     TokioRunner,

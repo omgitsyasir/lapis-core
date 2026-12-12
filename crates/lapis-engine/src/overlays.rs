@@ -1,0 +1,117 @@
+//! Which overlay packs go on a game, and putting them there for the launcher.
+
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+use lapis_domain::{
+    ExtensionKind, OverlayBinding, OverlayManifest, ProtectionInfo, overlay_bindings_key,
+};
+use lapis_extensions::{ExtensionError, ExtensionManager};
+use lapis_launch::{OverlayApplier, OverlayRefusal};
+use lapis_store::StoreError;
+use uuid::Uuid;
+
+use crate::engine::Inner;
+use crate::error::LibraryError;
+use crate::{EngineError, LapisEngine, Result};
+
+const MAX_EXTRA_FILES: usize = 64;
+const MAX_EXTRA_BYTES: usize = 256 * 1024;
+
+/// The launcher's applier: the packs the extension manager trusts.
+#[derive(Debug)]
+pub(crate) struct ManagerOverlays(pub Arc<ExtensionManager>);
+
+impl OverlayApplier for ManagerOverlays {
+    fn apply(
+        &self,
+        game_root: &Path,
+        binding: &OverlayBinding,
+        protection: &ProtectionInfo,
+        now: DateTime<Utc>,
+    ) -> std::result::Result<OverlayManifest, OverlayRefusal> {
+        self.0
+            .apply_overlay(binding, game_root, protection, now)
+            .map_err(|error| {
+                let EngineError { code, message, .. } = error.into();
+                OverlayRefusal { code, message }
+            })
+    }
+}
+
+impl LapisEngine {
+    /// Sets the overlay packs applied to the game, in this order, for the length of each
+    /// launch; an empty list removes them. Takes effect at the next launch, which is also
+    /// when trust, approval, enablement and the game's protection are checked. What an
+    /// engine that stopped mid-run left applied is removed at the next
+    /// [`open`](Self::open).
+    pub async fn set_game_overlays(&self, id: Uuid, bindings: Vec<OverlayBinding>) -> Result<()> {
+        self.blocking(move |inner| set(inner, id, &bindings)).await
+    }
+
+    /// What [`set_game_overlays`](Self::set_game_overlays) stored for the game.
+    pub async fn game_overlays(&self, id: Uuid) -> Result<Vec<OverlayBinding>> {
+        self.blocking(move |inner| {
+            let stored = inner.store.setting(&overlay_bindings_key(id))?;
+            Ok(stored.unwrap_or_default())
+        })
+        .await
+    }
+}
+
+fn set(inner: &Inner, id: Uuid, bindings: &[OverlayBinding]) -> Result<()> {
+    let key = overlay_bindings_key(id);
+    if bindings.is_empty() {
+        inner.store.remove_setting(&key)?;
+        return Ok(());
+    }
+    if inner.store.game(id)?.is_none() {
+        let id = id.to_string();
+        return Err(StoreError::NotFound { entity: "game", id }.into());
+    }
+    let installed = inner.manager.list()?;
+    for binding in bindings {
+        let named = &binding.extension_id;
+        let found = installed.iter().find(|e| e.id.eq_ignore_ascii_case(named));
+        match found {
+            None => return Err(ExtensionError::NotFound(named.clone()).into()),
+            Some(e) if e.kind != ExtensionKind::Overlay => {
+                return Err(ExtensionError::NotAnOverlay(named.clone()).into());
+            }
+            Some(_) => {}
+        }
+    }
+    check(bindings)?;
+    Ok(inner.store.set_setting(&key, &bindings)?)
+}
+
+/// The bounds and paths of the bindings themselves.
+fn check(bindings: &[OverlayBinding]) -> Result<(), LibraryError> {
+    let fail = |reason: String| Err(LibraryError::InvalidBinding(reason));
+    let (mut ids, mut paths) = (HashSet::new(), HashSet::new());
+    for binding in bindings {
+        if !ids.insert(binding.extension_id.to_lowercase()) {
+            return fail(format!("'{}' is bound twice", binding.extension_id));
+        }
+        if binding.extra_files.len() > MAX_EXTRA_FILES {
+            return fail("a binding has more than 64 extra files".to_owned());
+        }
+        for file in &binding.extra_files {
+            let path = lapis_fs::safe_overlay_path(&file.path)
+                .map_err(|error| LibraryError::InvalidBinding(error.to_string()))?;
+            if file.text.len() > MAX_EXTRA_BYTES {
+                return fail(format!("'{path}' is larger than 256 KiB"));
+            }
+            if !paths.insert(path.to_lowercase()) {
+                return fail(format!("'{path}' is written twice"));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "overlays_tests.rs"]
+mod tests;

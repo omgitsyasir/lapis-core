@@ -11,6 +11,7 @@ use crate::{FsError, Result};
 pub(crate) const VANILLA_DIR: &str = ".lapis-vanilla";
 /// Root entries that are Lapis's own and not part of the game.
 const EXCLUDED: &[&str] = &[VANILLA_DIR, ".lancommander", "lapis_tree.json"];
+const MAX_OVERLAY_PATH: usize = 240;
 
 pub(crate) fn is_excluded_root(name: &str) -> bool {
     EXCLUDED.iter().any(|e| name.eq_ignore_ascii_case(e))
@@ -41,6 +42,23 @@ pub fn safe_relative_path(path: &str) -> Result<String> {
         }
     }
     Ok(normalized)
+}
+
+/// [`safe_relative_path`] for a file an overlay is to write: not one of Lapis's own, and no
+/// longer than a manifest path may be.
+pub fn safe_overlay_path(path: &str) -> Result<String> {
+    let normalized = safe_relative_path(path)?;
+    let reason = if is_excluded_root(normalized.split('/').next().unwrap_or_default()) {
+        "belongs to Lapis"
+    } else if normalized.len() > MAX_OVERLAY_PATH {
+        "longer than 240 bytes"
+    } else {
+        return Ok(normalized);
+    };
+    Err(FsError::InvalidPath {
+        path: normalized,
+        reason,
+    })
 }
 
 fn is_reserved(segment: &str) -> bool {
@@ -155,4 +173,28 @@ pub(crate) fn resolve_case(root: &Path, relative: &str) -> Result<String> {
         spelled.push(found);
     }
     Ok(spelled.join("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlay_paths_stay_out_of_lapiss_own_and_are_bounded() {
+        assert_eq!(safe_overlay_path("a\\b.txt").unwrap(), "a/b.txt");
+        assert!(safe_overlay_path(&"a".repeat(240)).is_ok());
+        let long = "a".repeat(241);
+        for bad in [
+            "../a",
+            "/a",
+            "C:/a",
+            "CON",
+            ".lapis-vanilla/a",
+            ".LanCommander/a",
+            "lapis_tree.json",
+            &long,
+        ] {
+            assert!(safe_overlay_path(bad).is_err(), "{bad}");
+        }
+    }
 }

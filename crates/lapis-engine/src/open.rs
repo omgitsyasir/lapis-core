@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::diagnostics::{Log, startup_entries};
 use crate::forward::Forwarder;
+use crate::overlays::ManagerOverlays;
 use crate::{EngineConfig, EngineEvent, Result, StartupReport};
 
 const DATABASE: &str = "records.db";
@@ -130,6 +131,7 @@ pub(crate) async fn open(
     let (launcher, launch_report) = GameLauncher::open(
         Arc::clone(&store),
         config.process_runner,
+        Arc::new(ManagerOverlays(Arc::clone(&manager))),
         launcher_config,
         &lock,
     )

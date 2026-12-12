@@ -61,6 +61,8 @@ pub struct LaunchRecovery {
     pub restored_profiles: Vec<Uuid>,
     /// Games whose processes were left suspended and have been resumed.
     pub resumed: Vec<Uuid>,
+    /// Games an earlier engine's overlays have been taken off.
+    pub stripped_overlays: Vec<Uuid>,
     pub failed: Vec<FailedRecovery>,
 }
 
@@ -81,6 +83,7 @@ impl From<lapis_launch::RecoveryReport> for LaunchRecovery {
             released_games: report.released_games,
             restored_profiles: report.restored_profiles,
             resumed: report.resumed,
+            stripped_overlays: report.stripped_overlays,
             failed: report
                 .failed
                 .into_iter()

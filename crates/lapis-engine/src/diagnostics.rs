@@ -167,6 +167,11 @@ pub(crate) fn startup_entries(report: &StartupReport, store: &Store) -> Vec<NewD
             "config restored",
         ),
         (&launches.resumed, "resumed", "suspended processes resumed"),
+        (
+            &launches.stripped_overlays,
+            "strippedOverlay",
+            "overlay removed",
+        ),
         (&launches.still_running, "stillRunning", "still running"),
     ];
     for (ids, code, message) in games {

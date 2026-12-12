@@ -67,7 +67,7 @@ pub use exec_bits::{qualifies, restore as restore_exec_bits};
 pub use hash::{hash_bytes, hash_file};
 pub use inspect::inspect_protection;
 pub use overlay::{OverlayFile, OverlayRequest, OverlaySource, apply_overlay};
-pub use paths::safe_relative_path;
+pub use paths::{safe_overlay_path, safe_relative_path};
 pub use strip::{
     enforce_overlay_guard, overlay_tree_hash, recover_overlay, strip_all, strip_overlay,
 };

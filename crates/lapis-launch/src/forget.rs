@@ -20,8 +20,9 @@ pub(crate) type ForgetReceiver = mpsc::UnboundedReceiver<Forget>;
 
 impl GameLauncher {
     /// Ends the run of a game an earlier engine started, **killing nothing**: a suspended game
-    /// is resumed, playtime is estimated as at recovery, the config profile is restored and the
-    /// game is `Installed` again. No hook runs and no save is recorded. A game this launcher
+    /// is resumed, playtime is estimated as at recovery, the overlays are taken off and then
+    /// the config profile restored, and the game is `Installed` again. The run counts as over,
+    /// even if the process is still there. No hook runs and no save is recorded. A game this launcher
     /// started is refused; [`stop`](Self::stop) it instead.
     pub async fn forget_run(&self, game_id: Uuid) -> Result<()> {
         let permit = self.engine.enter()?;
@@ -54,8 +55,9 @@ async fn route(engine: &Arc<Engine>, game_id: Uuid) -> Result<()> {
 pub(crate) async fn forget(engine: &Arc<Engine>, game_id: Uuid, watched: bool) -> Result<()> {
     let _suspension = engine.suspension.lock().await;
     let running = engine.blocking(move |e| close(e, game_id, watched)).await?;
-    // A failed restore keeps its journal for the next launch or recovery to retry.
-    let _ = engine.restore_profile(game_id).await;
+    // A failed strip keeps its marker and a failed restore its journal, for the next launch
+    // or recovery to retry.
+    engine.undo_swaps(game_id).await;
     engine
         .blocking(move |e| {
             // Left behind, it matches no later session.

@@ -13,6 +13,7 @@ use lapis_saves::{
 use crate::command::{Command, action_command, rom_command};
 use crate::identity::store_users;
 use crate::launcher::Engine;
+use crate::overlays;
 use crate::scripts::run_hook;
 use crate::select::{Choice, choose};
 use crate::{
@@ -59,6 +60,11 @@ pub(crate) async fn pre_launch(
             .blocking(move |e| Ok(e.store.clear_overlay(game_id)?))
             .await?;
     }
+    // Before the profile is restored: overlays went on after it.
+    let folder = install_dir.clone();
+    let bindings = engine
+        .blocking(move |e| overlays::prepare(&e.store, game_id, &folder))
+        .await?;
     if let Some(executable) = command.executable.clone() {
         let folder = install_dir.clone();
         engine
@@ -84,6 +90,9 @@ pub(crate) async fn pre_launch(
         prefix: command.prefix.clone(),
     };
     let fingerprint = prepare_saves(engine, game, &context, client_id, notices).await?;
+    // After the snapshot, which is of the game's own files.
+    let protection = game.metadata.protection.clone();
+    overlays::apply(engine, game_id, install_dir.clone(), protection, bindings).await?;
 
     if let Some(script) = &game.scripts.pre_launch {
         let ran = run_hook(

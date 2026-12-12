@@ -10,6 +10,7 @@ use lapis_store::Store;
 use tokio::sync::broadcast::Receiver;
 
 use super::journal_key;
+use crate::overlays::tests::FakeOverlays;
 use crate::test_support::{FakeRunner, Fixture};
 use crate::{
     GameLauncher, LaunchEvent, LaunchHandle, LauncherConfig, ProcessMark, ProcessRunner,
@@ -114,7 +115,8 @@ pub(crate) async fn open(f: &Fixture, runner: &Arc<Freezer>) -> (GameLauncher, R
         heartbeat: Duration::from_millis(20),
     };
     let runner: Arc<dyn ProcessRunner> = runner.clone();
-    GameLauncher::open(Arc::clone(&f.store), runner, config, &f.lock)
+    let store = Arc::clone(&f.store);
+    GameLauncher::open(store, runner, Arc::new(FakeOverlays), config, &f.lock)
         .await
         .unwrap()
 }

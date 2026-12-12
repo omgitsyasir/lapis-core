@@ -169,36 +169,6 @@ impl ExtensionManifest {
             None => Ok(()),
         }
     }
-
-    fn check_overlay(&self) -> Result<(), CoreError> {
-        let fail = |reason: String| Err(CoreError::InvalidManifest(reason));
-        let Some(rules) = &self.overlay else {
-            return Ok(());
-        };
-        if self.kind != ExtensionKind::Overlay {
-            return fail("overlay rules need kind Overlay".into());
-        }
-        if !self.permissions.contains(&Permission::GameFiles) {
-            return fail("overlay rules need the gameFiles permission".into());
-        }
-
-        let mut targets = HashSet::new();
-        for rule in &rules.replace {
-            if !is_bare_file_name(&rule.target) {
-                return fail(format!("unsafe overlay target '{}'", rule.target));
-            }
-            if !targets.insert(rule.target.to_lowercase()) {
-                return fail(format!("overlay target '{}' is listed twice", rule.target));
-            }
-            if !self.files.iter().any(|f| f.path == rule.source) {
-                return fail(format!(
-                    "overlay source '{}' isn't one of its files",
-                    rule.source
-                ));
-            }
-        }
-        Ok(())
-    }
 }
 
 fn is_safe_name(value: &str, punctuation: &[u8]) -> bool {
@@ -211,7 +181,7 @@ fn is_safe_name(value: &str, punctuation: &[u8]) -> bool {
         && !value.ends_with('.')
 }
 
-fn is_safe_relative_path(path: &str) -> bool {
+pub(crate) fn is_safe_relative_path(path: &str) -> bool {
     !path.trim().is_empty()
         && path.len() <= 240
         && !path.contains(['\\', ':'])
@@ -233,7 +203,7 @@ fn is_capability_key(key: &str) -> bool {
             .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_' | b'-'))
 }
 
-fn is_bare_file_name(name: &str) -> bool {
+pub(crate) fn is_bare_file_name(name: &str) -> bool {
     !name.contains('/') && is_safe_relative_path(name)
 }
 

@@ -1,4 +1,5 @@
-//! What happens once the game has exited. Every step runs, whatever the others did.
+//! What happens once the game has exited. Every step runs, whatever the others did, except
+//! that the config isn't restored under an overlay that can't be taken off.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -44,7 +45,8 @@ pub(crate) struct Ended {
     pub saves: Option<(ResolveContext, Option<String>)>,
 }
 
-/// Playtime, the processes still frozen, the post-exit script, the host's config, the save snapshot, then `Installed`.
+/// Playtime, the processes still frozen, the post-exit script, the overlays, the host's config,
+/// the save snapshot, then `Installed`.
 pub(crate) async fn post_exit(
     engine: &Arc<Engine>,
     run: Ended,
@@ -107,8 +109,19 @@ pub(crate) async fn post_exit(
         }
     }
 
-    if let Err(error) = engine.restore_profile(game_id).await {
-        summary.errors.push(format!("config profile: {error}"));
+    // Before the profile: an overlay may have gone over a file the profile swapped, and a
+    // restore would then keep the overlay's content as the profile's.
+    match engine.strip_overlays(game_id).await {
+        Ok(_) => {
+            if let Err(error) = engine.restore_profile(game_id).await {
+                summary.errors.push(format!("config profile: {error}"));
+            }
+        }
+        Err(error) => {
+            summary.errors.push(format!("overlay: {error}"));
+            let deferred = "config profile: not restored until the overlays are off";
+            summary.errors.push(deferred.to_owned());
+        }
     }
 
     match saves {

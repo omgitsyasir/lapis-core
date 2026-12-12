@@ -8,6 +8,7 @@ use lapis_domain::{GameState, Os, select_profile};
 use lapis_saves::{HostEnv, ResolveContext, apply_profile};
 
 use super::*;
+use crate::overlays::tests::FakeOverlays;
 use crate::postexit::RunRecord;
 use crate::test_support::{Fixture, wait_until};
 use crate::{
@@ -168,7 +169,8 @@ async fn a_suspended_orphan_is_resumed_first() {
         heartbeat: Duration::from_millis(20),
     };
     let store = Arc::clone(&f.store);
-    let (launcher, _) = GameLauncher::open(store, runner.clone(), config, &f.lock)
+    let overlays = Arc::new(FakeOverlays);
+    let (launcher, _) = GameLauncher::open(store, runner.clone(), overlays, config, &f.lock)
         .await
         .unwrap();
     launcher.suspend(f.game).await.unwrap();

@@ -22,6 +22,14 @@ pub enum LaunchError {
     #[error(transparent)]
     Fs(#[from] FsError),
 
+    #[error("overlay {extension_id}: {message}")]
+    Overlay {
+        extension_id: String,
+        /// The applier's [`OverlayRefusal`](crate::OverlayRefusal) code.
+        code: &'static str,
+        message: String,
+    },
+
     #[error("could not start the process: {0}")]
     Io(#[from] io::Error),
 

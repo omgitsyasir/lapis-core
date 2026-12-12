@@ -30,6 +30,21 @@ impl Permission {
 pub struct OverlayRules {
     #[serde(default)]
     pub replace: Vec<ReplaceRule>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub add: Vec<AddRule>,
+}
+
+/// A file an overlay pack puts into a game whether or not one is there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddRule {
+    /// Relative, `/`-separated; below the game folder, or below each folder holding `beside`.
+    pub path: String,
+    /// The path, among the manifest's `files`, of what is written.
+    pub source: String,
+    /// A bare file name: `path` then goes in the folder of every game file of that name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beside: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

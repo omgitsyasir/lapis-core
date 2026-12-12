@@ -12,6 +12,8 @@ use lapis_transfers::ManagerError;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::fs_codes::fs_code;
+
 pub type Result<T, E = EngineError> = std::result::Result<T, E>;
 
 const INTERNAL: &str = "internal";
@@ -85,6 +87,9 @@ pub(crate) enum LibraryError {
     #[error("'{}' is not a supported image or video type", .0.display())]
     UnsupportedType(PathBuf),
 
+    #[error("the overlay binding can't be used: {0}")]
+    InvalidBinding(String),
+
     #[error("game {0} has an unfinished save restore")]
     RestorePending(Uuid),
 
@@ -96,6 +101,7 @@ fn library_code(error: &LibraryError) -> &'static str {
     match error {
         LibraryError::InvalidAction { .. } => "library.invalidAction",
         LibraryError::InvalidDlc(_) => "library.invalidDlc",
+        LibraryError::InvalidBinding(_) => "overlay.invalidBinding",
         LibraryError::InvalidSavePath(_) => "library.invalidSavePath",
         LibraryError::InvalidIdentity(_) => "saves.invalidIdentity",
         LibraryError::InvalidLabel => "saves.invalidLabel",
@@ -195,7 +201,9 @@ fn launch_code(error: &LaunchError) -> &'static str {
         LaunchError::InvalidPath { .. } => "launch.invalidPath",
         LaunchError::ScriptFailed { .. } => "launch.scriptFailed",
         LaunchError::ScriptTimedOut { .. } => "launch.scriptTimedOut",
-        LaunchError::Fs(_) | LaunchError::Join(_) | LaunchError::Interrupted => INTERNAL,
+        LaunchError::Overlay { code, .. } => code,
+        LaunchError::Fs(error) => fs_code(error),
+        LaunchError::Join(_) | LaunchError::Interrupted => INTERNAL,
     }
 }
 
@@ -263,7 +271,8 @@ impl From<ExtensionError> for EngineError {
             ExtensionError::InvalidPublisherKey => "extension.invalidPublisherKey",
             ExtensionError::NothingToReplace(_) => "extension.nothingToReplace",
             ExtensionError::SourceChanged(_) => "extension.sourceChanged",
-            ExtensionError::Fs(_) | ExtensionError::Io(_) => INTERNAL,
+            ExtensionError::Fs(error) => fs_code(error),
+            ExtensionError::Io(_) => INTERNAL,
         };
         Self::new(code, error)
     }

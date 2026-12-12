@@ -14,12 +14,14 @@ mod error;
 mod events;
 mod extensions;
 mod forward;
+mod fs_codes;
 mod import;
 mod launch;
 mod library;
 mod library_dto;
 mod media;
 mod open;
+mod overlays;
 mod playtime;
 mod redact;
 mod report;
@@ -54,9 +56,10 @@ pub use lapis_domain::{
     DiagnosticLevel, DiagnosticSource, DlcEntry, ExtensionKind, ExtensionLoadError,
     GameCapabilities, GameEntity, GameMetadata, GameScripts, GameSource, GameSourceKind, GameState,
     GameVersion, InstallOrigin, InstalledExtension, Language, LaunchAction, LogoPin, LogoPosition,
-    MultiplayerMode, Os, Permission, PlayInterval, PlaytimeDay, PrefixTarget, ProtectionInfo,
-    Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, StoreIdentity, StreamKind,
-    TransferJob, TransferKind, TransferState, TreeHash, TrustedPublisher,
+    MultiplayerMode, Os, OverlayBinding, OverlayTextFile, Permission, PlayInterval, PlaytimeDay,
+    PrefixTarget, ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule,
+    StoreIdentity, StreamKind, TransferJob, TransferKind, TransferState, TreeHash,
+    TrustedPublisher,
 };
 pub use lapis_extensions::{
     ExitFuture, OsRunner, SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError,
