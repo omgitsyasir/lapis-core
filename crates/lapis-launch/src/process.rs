@@ -66,3 +66,7 @@ impl RunningProcess for TokioProcess {
         Box::pin(self.0.kill())
     }
 }
+
+#[cfg(test)]
+#[path = "process_tests.rs"]
+mod tests;
