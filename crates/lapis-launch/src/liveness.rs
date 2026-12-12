@@ -1,25 +1,38 @@
 //! Whether a recorded process is still the one running.
 
-use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
+use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 
-/// When the live process `pid` started, in unix seconds. `None` when it isn't running.
-pub(crate) fn start_time(pid: u32) -> Option<u64> {
-    let pid = Pid::from_u32(pid);
+/// Tells the live process `pid` from any other that has had that PID. It is only good for
+/// comparing: what it counts differs between platforms. `None` when the process isn't running.
+pub(crate) fn start_mark(pid: u32) -> Option<u64> {
+    let id = Pid::from_u32(pid);
     let mut system = System::new();
     system.refresh_processes_specifics(
-        ProcessesToUpdate::Some(&[pid]),
+        ProcessesToUpdate::Some(&[id]),
         true,
         ProcessRefreshKind::nothing(),
     );
-    let process = system.process(pid)?;
+    let process = system.process(id)?;
     let gone = matches!(
         process.status(),
         ProcessStatus::Zombie | ProcessStatus::Dead
     );
-    (!gone).then(|| process.start_time())
+    if gone { None } else { mark_of(process) }
 }
 
-/// A different start time means the PID has been reused.
-pub(crate) fn is_alive(pid: u32, recorded_start: Option<u64>) -> bool {
-    start_time(pid).is_some_and(|actual| recorded_start.is_none_or(|recorded| recorded == actual))
+/// `sysinfo`'s start time moves with the wall clock here, see [`crate::proc_stat`].
+#[cfg(target_os = "linux")]
+fn mark_of(process: &Process) -> Option<u64> {
+    crate::proc_stat::start_mark(std::path::Path::new("/proc"), process.pid().as_u32())
+}
+
+/// Elsewhere the start time is fixed when the process is created.
+#[cfg(not(target_os = "linux"))]
+fn mark_of(process: &Process) -> Option<u64> {
+    Some(process.start_time())
+}
+
+/// A different mark means the PID has been reused.
+pub(crate) fn is_alive(pid: u32, recorded: Option<u64>) -> bool {
+    start_mark(pid).is_some_and(|actual| recorded.is_none_or(|recorded| recorded == actual))
 }

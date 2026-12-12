@@ -18,8 +18,8 @@ pub struct PlaySession {
     /// The game's process, while it is known.
     #[serde(default)]
     pub pid: Option<u32>,
-    /// When that process started (unix seconds), which tells it from a later one reusing
-    /// the PID.
+    /// Marks when that process started, which tells it from a later one reusing the PID.
+    /// Opaque: only compare for equality, as what it counts differs between platforms.
     #[serde(default)]
     pub process_started: Option<u64>,
 }

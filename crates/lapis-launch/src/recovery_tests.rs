@@ -30,7 +30,7 @@ fn interrupted(f: &Fixture, process: Option<(u32, Option<u64>)>) -> Option<Uuid>
 async fn recovery_leaves_a_live_game_untouched() {
     let f = Fixture::new();
     let pid = std::process::id();
-    let session = interrupted(&f, Some((pid, liveness::start_time(pid)))).unwrap();
+    let session = interrupted(&f, Some((pid, liveness::start_mark(pid)))).unwrap();
 
     let (_launcher, report) = f.open_on(Os::Windows).await;
 
@@ -50,7 +50,7 @@ async fn recovery_leaves_a_live_game_untouched() {
 #[tokio::test]
 async fn recovery_abandons_dead_sessions_and_restores_configs() {
     let pid = std::process::id();
-    let reused = liveness::start_time(pid).map(|s| s - 1000);
+    let reused = liveness::start_mark(pid).map(|s| s - 1000);
     for process in [Some((u32::MAX - 7, None)), Some((pid, reused)), None] {
         let f = Fixture::new();
         let session = interrupted(&f, process);

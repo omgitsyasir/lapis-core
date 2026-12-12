@@ -9,6 +9,8 @@ mod launcher;
 mod liveness;
 mod postexit;
 mod prelaunch;
+#[cfg(any(target_os = "linux", test))]
+mod proc_stat;
 mod process;
 mod recovery;
 mod request;

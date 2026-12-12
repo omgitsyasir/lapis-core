@@ -194,7 +194,7 @@ async fn spawn(
                 .store
                 .start_session(game_id, &e.config.device_id, started_at)?;
             let complete = pid.is_none_or(|pid| {
-                let start = liveness::start_time(pid);
+                let start = liveness::start_mark(pid);
                 e.store.set_session_process(session.id, pid, start).is_ok()
             });
             Ok((session.id, complete))
