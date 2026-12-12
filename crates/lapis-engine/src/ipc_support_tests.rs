@@ -270,7 +270,7 @@ impl Locked {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let none = std::fs::Permissions::from_mode(0);
+            let none = std::fs::Permissions::from_mode(0o000);
             std::fs::set_permissions(&path, none).unwrap();
             Self { path }
         }

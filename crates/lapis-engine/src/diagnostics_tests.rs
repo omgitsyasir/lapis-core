@@ -217,3 +217,39 @@ async fn history_is_by_session_and_by_day() {
     assert_eq!(refused.code, "playtime.invalidOffset");
     engine.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_short_name_from_a_game_is_not_hidden() {
+    let bed = Bed::new();
+    let id = bed.game(70);
+    let (engine, _) = bed.open().await;
+    let identity = |user: &str, name: &str| crate::StoreIdentity {
+        platform: "steam".to_owned(),
+        user_id: user.to_owned(),
+        account_id: None,
+        display_name: Some(name.to_owned()),
+    };
+    engine
+        .set_store_identity(identity("hq", "Al"))
+        .await
+        .unwrap();
+    let key = lapis_launch::game_identity_key("steam", id);
+    let inner = engine.inner();
+    inner
+        .store
+        .set_setting(&key, &identity("Zed9", "e"))
+        .unwrap();
+
+    let said = entry(
+        DiagnosticLevel::Info,
+        DiagnosticSource::Engine,
+        "test.names",
+        "the server: hq, Al, Zed9",
+        None,
+    );
+    inner.log.record(vec![said]).await;
+
+    let entries = logged(&engine, Default::default()).await;
+    assert_eq!(entries[0].message, "the server: <id>, <id>, <id>");
+    engine.shutdown().await;
+}

@@ -265,3 +265,7 @@ async fn note(inner: &Inner, game_id: Uuid, code: &str, message: String) {
     );
     inner.log.record(vec![noted]).await;
 }
+
+#[cfg(test)]
+#[path = "ipc_flush_tests.rs"]
+mod tests;

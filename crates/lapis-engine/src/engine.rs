@@ -48,7 +48,7 @@ pub(crate) struct Inner {
     /// True once shutdown has finished.
     closed: watch::Sender<bool>,
     forwarder: Mutex<Option<Forwarder>>,
-    ipc: Mutex<Option<Ipc>>,
+    pub(crate) ipc: Mutex<Option<Ipc>>,
     lock: Mutex<Option<EngineLock>>,
 }
 

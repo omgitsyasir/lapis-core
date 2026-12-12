@@ -206,3 +206,7 @@ async fn identify(
 #[cfg(test)]
 #[path = "ipc_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ipc_cap_tests.rs"]
+mod cap_tests;

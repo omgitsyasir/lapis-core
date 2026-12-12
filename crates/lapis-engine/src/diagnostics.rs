@@ -19,6 +19,9 @@ use crate::{EngineEvent, LapisEngine, Result, StartupReport};
 
 /// The most characters of a message.
 const MESSAGE_CHARS: usize = 2000;
+/// The fewest characters of a name a game gave that are hidden: a shorter one would garble
+/// what is said about every game.
+const REPORTED_ID_CHARS: usize = 4;
 
 #[derive(Debug)]
 pub(crate) struct Log {
@@ -100,13 +103,19 @@ impl Log {
             let Some(identity) = self.store.setting::<StoreIdentity>(&key)? else {
                 continue;
             };
+            // Only what a game reported has a game in its key.
+            let min = if key.contains('@') {
+                REPORTED_ID_CHARS
+            } else {
+                1
+            };
             let ids = [
                 Some(identity.user_id),
                 identity.account_id,
                 identity.display_name,
             ];
             for id in ids.iter().flatten() {
-                redactor.hide(id, "<id>", 1);
+                redactor.hide(id, "<id>", min);
             }
         }
         Ok(redactor)
