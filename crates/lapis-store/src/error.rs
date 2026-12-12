@@ -1,4 +1,7 @@
+use std::path::PathBuf;
+
 use lapis_domain::CoreError;
+use uuid::Uuid;
 
 pub type Result<T, E = StoreError> = std::result::Result<T, E>;
 
@@ -21,6 +24,24 @@ pub enum StoreError {
 
     #[error("unreadable value in {column}: '{value}'")]
     Corrupt { column: &'static str, value: String },
+
+    #[error("another engine is using this data folder: {}", .0.display())]
+    AlreadyLocked(PathBuf),
+
+    #[error("the folder '{0}' belongs to another game or transfer")]
+    DestinationTaken(String),
+
+    #[error("the game is already installed in '{}'", .0.display())]
+    InstallElsewhere(PathBuf),
+
+    #[error("transfer {0} can't be resumed")]
+    NotResumable(Uuid),
+
+    #[error("transfer {0} is active")]
+    TransferActive(Uuid),
+
+    #[error("file error: {0}")]
+    Io(#[from] std::io::Error),
 }
 
 impl StoreError {

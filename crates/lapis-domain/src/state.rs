@@ -50,7 +50,7 @@ impl GameState {
         let allowed: &[Self] = match self {
             Catalog => &[Available, Queued, Staged, Installed],
             Available => &[Catalog, Queued, Staged, Installed],
-            Queued => &[Transferring, Available, Catalog, Broken],
+            Queued => &[Transferring, Staged, Installed, Available, Catalog, Broken],
             Transferring => &[Queued, Staged, Installed, Available, Catalog, Broken],
             Staged => &[Installed, Broken, Queued, Available, Catalog],
             Installed => &[Running, Staged, Broken, Queued, Available, Catalog],
@@ -90,6 +90,12 @@ mod tests {
                 matches!(from, Installed | Running)
             );
         }
+    }
+
+    #[test]
+    fn a_queued_game_can_return_to_installed_or_staged() {
+        assert_eq!(Queued.transition(Installed), Ok(Installed));
+        assert_eq!(Queued.transition(Staged), Ok(Staged));
     }
 
     #[test]

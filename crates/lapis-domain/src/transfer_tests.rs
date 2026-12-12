@@ -73,3 +73,14 @@ fn round_trips_through_json() {
     assert_eq!(back, job);
     assert!(back.download_completed());
 }
+
+#[test]
+fn resuming_through_the_queue_from_pause_keeps_the_attempt() {
+    let mut job = job();
+    job.transition_to(TransferState::Running, at(1)).unwrap();
+    job.transition_to(TransferState::Paused, at(2)).unwrap();
+    job.transition_to(TransferState::Queued, at(3)).unwrap();
+    job.transition_to(TransferState::Running, at(4)).unwrap();
+
+    assert_eq!((job.attempt, job.started_at), (1, Some(at(1))));
+}

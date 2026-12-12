@@ -23,6 +23,7 @@ mod save_path;
 mod source;
 mod state;
 mod transfer;
+mod transfer_payload;
 mod transfer_state;
 mod tree;
 
@@ -48,5 +49,6 @@ pub use save_path::{SavePathKind, SavePathRule};
 pub use source::{GameSource, GameSourceKind};
 pub use state::GameState;
 pub use transfer::{TransferError, TransferJob, TransferKind, TransferStep};
+pub use transfer_payload::{DeliveredContent, PendingCommit};
 pub use transfer_state::TransferState;
 pub use tree::{TreeEntry, TreeHash, TreeManifest};

@@ -1,15 +1,16 @@
 //! The `transfer_jobs` table. The job is a JSON document; the queried fields are columns.
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{TransferJob, TransferKind, TransferState};
+use lapis_domain::{GameState, TransferJob, TransferKind, TransferState};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use uuid::Uuid;
 
 use crate::codec::{enum_from_text, enum_to_text, time_to_text, uuid_from_text};
+use crate::games::{game_in, upsert_game_in};
 use crate::{Result, Store};
 
-const SELECT: &str = "SELECT game_id, document FROM transfer_jobs";
-const ACTIVE: &str = "state IN ('Queued', 'Running', 'Paused')";
+pub(crate) const SELECT: &str = "SELECT game_id, document FROM transfer_jobs";
+pub(crate) const ACTIVE: &str = "state IN ('Queued', 'Running', 'Paused')";
 
 impl Store {
     /// Inserts or replaces the job. A change of state must be a legal transition from the
@@ -75,7 +76,8 @@ impl Store {
         })
     }
 
-    /// Call on startup: every job still marked active was cut off.
+    /// Call on startup: every job still marked active was cut off. Their games go back to
+    /// where they were, and no game is left waiting on a transfer that isn't there.
     pub fn mark_transfers_interrupted(&self, now: DateTime<Utc>) -> Result<usize> {
         self.write(|tx| {
             let jobs: Vec<TransferJob> = tx
@@ -87,13 +89,37 @@ impl Store {
             for mut job in jobs {
                 job.transition_to(TransferState::Interrupted, now)?;
                 write_job(tx, &job)?;
+                if let Some(id) = job.game_id {
+                    let previous = job.previous_game_state.unwrap_or(GameState::Catalog);
+                    revert_transferring(tx, id, previous)?;
+                }
+            }
+            let orphans: Vec<String> = tx
+                .prepare("SELECT id FROM games WHERE state IN ('Queued', 'Transferring')")?
+                .query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for id in orphans {
+                let id = uuid_from_text("games.id", &id)?;
+                revert_transferring(tx, id, GameState::Catalog)?;
             }
             Ok(count)
         })
     }
 }
 
-fn write_job(tx: &Transaction<'_>, job: &TransferJob) -> Result<()> {
+/// Moves a game that is queued or transferring to `to`; any other game is left alone.
+fn revert_transferring(tx: &Transaction<'_>, id: Uuid, to: GameState) -> Result<()> {
+    let Some(mut game) = game_in(tx, "WHERE id = ?1", &id.to_string())? else {
+        return Ok(());
+    };
+    if game.state.is_transferring() {
+        game.transition_to(to)?;
+        upsert_game_in(tx, &game)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn write_job(tx: &Transaction<'_>, job: &TransferJob) -> Result<()> {
     tx.execute(
         "INSERT INTO transfer_jobs (id, kind, state, game_id, document, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -113,7 +139,7 @@ fn write_job(tx: &Transaction<'_>, job: &TransferJob) -> Result<()> {
     Ok(())
 }
 
-fn read_job(row: &Row<'_>) -> Result<TransferJob> {
+pub(crate) fn read_job(row: &Row<'_>) -> Result<TransferJob> {
     let mut job: TransferJob = serde_json::from_str(&row.get::<_, String>("document")?)?;
     // The column is cleared when the game is deleted.
     job.game_id = row

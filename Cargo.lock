@@ -289,6 +289,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "lapis-transfers"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "lapis-domain",
+ "lapis-fs",
+ "lapis-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"

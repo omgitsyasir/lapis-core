@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1];
+const MIGRATIONS: &[&str] = &[V1, V2];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -85,6 +85,12 @@ CREATE TABLE settings (
     value      TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+";
+
+/// A game has at most one active transfer.
+const V2: &str = "
+CREATE UNIQUE INDEX transfer_jobs_one_active ON transfer_jobs(game_id)
+    WHERE game_id IS NOT NULL AND state IN ('Queued', 'Running', 'Paused');
 ";
 
 pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {

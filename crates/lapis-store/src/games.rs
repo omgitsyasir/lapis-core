@@ -19,60 +19,7 @@ impl Store {
     /// An existing record keeps its id, which is returned; playtime is merged, never lowered.
     /// The stored state must be allowed to move to the entity's.
     pub fn upsert_game(&self, game: &GameEntity) -> Result<Uuid> {
-        let state = enum_to_text("games.state", &game.state)?;
-        let size = game
-            .install_size_bytes
-            .map(|s| to_sql_int("games.install_size_bytes", s))
-            .transpose()?;
-        let install_dir = game
-            .install_dir
-            .as_ref()
-            .map(|d| d.to_string_lossy().into_owned());
-        let canonical_id = game.canonical_id.to_string();
-
-        self.write(|tx| {
-            let existing = find_record(tx, &canonical_id, game.id)?;
-            let id = match existing {
-                Some((id, from)) => {
-                    from.transition(game.state)?;
-                    id
-                }
-                None => game.id,
-            };
-            let document = serde_json::to_string(&GameEntity {
-                id,
-                playtime: PlaytimeLedger::default(),
-                capabilities: GameCapabilities::default(),
-                ..game.clone()
-            })?;
-
-            tx.execute(
-                "INSERT INTO games (id, canonical_id, title, state, state_detail, install_dir,
-                     install_size_bytes, tree_hash, document, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)
-                 ON CONFLICT(id) DO UPDATE SET
-                     canonical_id = excluded.canonical_id, title = excluded.title,
-                     state = excluded.state, state_detail = excluded.state_detail,
-                     install_dir = excluded.install_dir,
-                     install_size_bytes = excluded.install_size_bytes,
-                     tree_hash = excluded.tree_hash, document = excluded.document,
-                     updated_at = excluded.updated_at",
-                params![
-                    id.to_string(),
-                    canonical_id,
-                    game.title,
-                    state,
-                    game.state_detail,
-                    install_dir,
-                    size,
-                    game.tree_hash,
-                    document,
-                    time_to_text(Utc::now()),
-                ],
-            )?;
-            merge_ledger(tx, id, &game.playtime)?;
-            Ok(id)
-        })
+        self.write(|tx| upsert_game_in(tx, game))
     }
 
     pub fn game(&self, id: Uuid) -> Result<Option<GameEntity>> {
@@ -127,21 +74,84 @@ impl Store {
     }
 
     fn one_game(&self, filter: &str, value: &str) -> Result<Option<GameEntity>> {
-        self.read(|tx| {
-            let mut statement = tx.prepare(&format!("{SELECT} {filter}"))?;
-            let game = statement
-                .query_and_then([value], read_game)?
-                .next()
-                .transpose()?;
-            let Some(mut game) = game else {
-                return Ok(None);
-            };
-            game.playtime = load_ledgers(tx, Some(game.id))?
-                .remove(&game.id)
-                .unwrap_or_default();
-            Ok(Some(game))
-        })
+        self.read(|tx| game_in(tx, filter, value))
     }
+}
+
+/// [`Store::upsert_game`] inside a caller's write transaction.
+pub(crate) fn upsert_game_in(tx: &Transaction<'_>, game: &GameEntity) -> Result<Uuid> {
+    let state = enum_to_text("games.state", &game.state)?;
+    let size = game
+        .install_size_bytes
+        .map(|s| to_sql_int("games.install_size_bytes", s))
+        .transpose()?;
+    let install_dir = game
+        .install_dir
+        .as_ref()
+        .map(|d| d.to_string_lossy().into_owned());
+    let canonical_id = game.canonical_id.to_string();
+
+    let existing = find_record(tx, &canonical_id, game.id)?;
+    let id = match existing {
+        Some((id, from)) => {
+            from.transition(game.state)?;
+            id
+        }
+        None => game.id,
+    };
+    let document = serde_json::to_string(&GameEntity {
+        id,
+        playtime: PlaytimeLedger::default(),
+        capabilities: GameCapabilities::default(),
+        ..game.clone()
+    })?;
+
+    tx.execute(
+        "INSERT INTO games (id, canonical_id, title, state, state_detail, install_dir,
+             install_size_bytes, tree_hash, document, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)
+         ON CONFLICT(id) DO UPDATE SET
+             canonical_id = excluded.canonical_id, title = excluded.title,
+             state = excluded.state, state_detail = excluded.state_detail,
+             install_dir = excluded.install_dir,
+             install_size_bytes = excluded.install_size_bytes,
+             tree_hash = excluded.tree_hash, document = excluded.document,
+             updated_at = excluded.updated_at",
+        params![
+            id.to_string(),
+            canonical_id,
+            game.title,
+            state,
+            game.state_detail,
+            install_dir,
+            size,
+            game.tree_hash,
+            document,
+            time_to_text(Utc::now()),
+        ],
+    )?;
+    merge_ledger(tx, id, &game.playtime)?;
+    Ok(id)
+}
+
+/// The one game matching `filter`, with its playtime.
+pub(crate) fn game_in(
+    tx: &Transaction<'_>,
+    filter: &str,
+    value: &str,
+) -> Result<Option<GameEntity>> {
+    let mut statement = tx.prepare(&format!("{SELECT} {filter}"))?;
+    let game = statement
+        .query_and_then([value], read_game)?
+        .next()
+        .transpose()?;
+    let Some(mut game) = game else {
+        return Ok(None);
+    };
+    game.playtime = load_ledgers(tx, Some(game.id))?
+        .remove(&game.id)
+        .unwrap_or_default();
+    Ok(Some(game))
 }
 
 fn find_record(

@@ -6,10 +6,14 @@ mod db;
 mod error;
 mod extensions;
 mod games;
+mod lock;
 mod migrations;
 mod saves;
 mod sessions;
 mod settings;
+mod transfer_commit;
+mod transfer_queue;
+mod transfer_settle;
 mod transfers;
 
 #[cfg(test)]
@@ -17,3 +21,7 @@ mod test_support;
 
 pub use db::Store;
 pub use error::{Result, StoreError};
+pub use lock::EngineLock;
+pub use transfer_commit::InstallCommit;
+pub use transfer_queue::Enqueued;
+pub use transfer_settle::{GameSettle, TransferProgressUpdate};

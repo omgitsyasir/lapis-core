@@ -2,7 +2,10 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{CanonicalId, CoreError, GameSourceKind, GameState, TransferState};
+use crate::{
+    CanonicalId, CoreError, DeliveredContent, GameSourceKind, GameState, PendingCommit,
+    TransferState, TreeHash,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TransferKind {
@@ -61,6 +64,15 @@ pub struct TransferJob {
     pub error: Option<TransferError>,
     /// Driver-specific detail, opaque here.
     pub driver_state: Option<String>,
+    /// The tree hash the files must have, when a source says.
+    #[serde(default)]
+    pub expected_tree_hash: Option<TreeHash>,
+    /// What came with the files. Persisted because a resume can skip the provider.
+    #[serde(default)]
+    pub delivered: Option<DeliveredContent>,
+    /// Set while the new files are being swapped in.
+    #[serde(default)]
+    pub pending_commit: Option<PendingCommit>,
     /// The transfer made the game record, so discarding the job may remove it.
     pub record_created: bool,
     /// The game's resting state when queued, restored if the transfer doesn't finish.
@@ -98,6 +110,9 @@ impl TransferJob {
             log_tail: Vec::new(),
             error: None,
             driver_state: None,
+            expected_tree_hash: None,
+            delivered: None,
+            pending_commit: None,
             record_created: false,
             previous_game_state: None,
             attempt: 0,
@@ -118,7 +133,8 @@ impl TransferJob {
         if to == self.state {
             return Ok(());
         }
-        self.state = self.state.transition(to)?;
+        let from = self.state;
+        self.state = from.transition(to)?;
         self.updated_at = now;
         match to {
             Running => {
@@ -130,7 +146,10 @@ impl TransferJob {
                 self.ended_at = None;
             }
             Queued => {
-                self.started_at = None;
+                // Resuming from pause, through the queue, is still the same attempt.
+                if from != Paused {
+                    self.started_at = None;
+                }
                 self.ended_at = None;
                 self.error = None;
             }
