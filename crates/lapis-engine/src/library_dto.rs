@@ -1,4 +1,4 @@
-//! What a host passes to add a game or set its artwork and DLC.
+//! What a host passes to add a game, set its artwork, DLC and achievements, or report progress.
 
 use std::path::PathBuf;
 
@@ -76,4 +76,31 @@ pub struct DlcInput {
     pub released_on: Option<DateTime<Utc>>,
     /// Stored as a `Header` image, whatever `kind` it says.
     pub header: Option<ArtworkInput>,
+}
+
+/// One achievement: a [`lapis_domain::AchievementDefinition`] whose icons are still to be copied.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AchievementInput {
+    pub api_name: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub hidden: bool,
+    pub global_percent: Option<f32>,
+    /// Stored as an `Icon` image, whatever `kind` it says.
+    pub icon: Option<ArtworkInput>,
+    pub icon_locked: Option<ArtworkInput>,
+}
+
+/// What the player has done towards one achievement.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AchievementReport {
+    pub api_name: String,
+    #[serde(default)]
+    pub unlocked_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub current: Option<u32>,
+    #[serde(default)]
+    pub max: Option<u32>,
 }

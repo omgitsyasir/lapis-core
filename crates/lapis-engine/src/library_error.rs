@@ -16,6 +16,9 @@ pub(crate) enum LibraryError {
     #[error("the DLC list can't be used: {0}")]
     InvalidDlc(&'static str),
 
+    #[error("the achievement can't be used: {0}")]
+    InvalidAchievement(&'static str),
+
     #[error("save path '{0}' is empty, contains '..' or has a bad include or store")]
     InvalidSavePath(String),
 
@@ -66,6 +69,7 @@ pub(crate) fn library_code(error: &LibraryError) -> &'static str {
     match error {
         LibraryError::InvalidAction { .. } => "library.invalidAction",
         LibraryError::InvalidDlc(_) => "library.invalidDlc",
+        LibraryError::InvalidAchievement(_) => "library.invalidAchievement",
         LibraryError::InvalidBinding(_) => "overlay.invalidBinding",
         LibraryError::InvalidSavePath(_) => "library.invalidSavePath",
         LibraryError::InvalidCachePath(_) => "library.invalidCachePath",

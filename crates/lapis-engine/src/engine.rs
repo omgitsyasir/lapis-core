@@ -32,6 +32,8 @@ pub(crate) struct Inner {
     pub connectivity: watch::Sender<ConnectivityState>,
     pub data_dir: PathBuf,
     pub host: HostEnv,
+    /// Names this device in what it records.
+    pub device_id: String,
     pub log: Arc<Log>,
     /// Held while artwork files and the record naming them change.
     pub artwork: Mutex<()>,
@@ -79,6 +81,7 @@ impl LapisEngine {
             connectivity,
             data_dir,
             host,
+            device_id,
             edits,
             forwarder,
             log,
@@ -92,6 +95,7 @@ impl LapisEngine {
             connectivity,
             data_dir,
             host,
+            device_id,
             log,
             artwork: Mutex::new(()),
             edits,

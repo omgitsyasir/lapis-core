@@ -113,6 +113,18 @@ fn events_are_tagged_and_camel_case() {
         summary: ExitSummary::default(),
     });
     assert_eq!(exited["summary"]["playedSeconds"], 0);
+    let unlocked_at = chrono::DateTime::UNIX_EPOCH;
+    assert_eq!(
+        shape(EngineEvent::AchievementUnlocked {
+            game_id: id,
+            api_name: "A".into(),
+            unlocked_at,
+        }),
+        json!({
+            "type": "achievementUnlocked", "gameId": id, "apiName": "A",
+            "unlockedAt": "1970-01-01T00:00:00Z",
+        })
+    );
     assert_eq!(shape(EngineEvent::ShutDown), json!({ "type": "shutDown" }));
 }
 
@@ -240,6 +252,9 @@ fn futures_are_send(engine: &LapisEngine, transfer: TransferRequestDto, local: L
     send(engine.set_save_paths(id, Vec::new()));
     send(engine.set_artwork(id, Default::default()));
     send(engine.set_dlc(id, Vec::new()));
+    send(engine.set_achievements(id, Vec::new()));
+    send(engine.achievements(id));
+    send(engine.unlock_achievement(id, Default::default()));
     send(engine.set_version(id, None));
     send(engine.set_available_version(id, None));
     send(engine.set_config_profiles(id, Vec::new()));

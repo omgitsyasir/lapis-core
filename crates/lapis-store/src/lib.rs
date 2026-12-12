@@ -1,6 +1,7 @@
 //! `records.db`: the engine's local database. [`Store`] is `Send + Sync`; its calls block,
 //! so async callers should run them on a blocking thread.
 
+mod achievements;
 mod codec;
 mod db;
 mod diagnostics;
@@ -27,6 +28,7 @@ mod uninstall;
 #[cfg(test)]
 mod test_support;
 
+pub use achievements::Recorded;
 pub use db::Store;
 pub use error::{Result, StoreError};
 pub use history::Closed;

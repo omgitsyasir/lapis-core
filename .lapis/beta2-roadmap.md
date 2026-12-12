@@ -269,6 +269,11 @@ Crates: domain, store, engine.
 Acceptance: missing description and locked icon parse; 137 definitions round-trip; merging is
 order-independent; an unlock before its definition is kept.
 
+Re-checked against 6g (`plan.json` has the detail). Added: `lapis-launch` (one line) and store
+`uninstall.rs`, because uninstall with `media` deletes the icons and must forget their paths.
+Both tables cascade with the game record. A report with `current < max` and no time is progress
+only. Icons live in `media/<id>/achievements/`.
+
 ## 6i: `lapis-rpc` local IPC
 
 Crates: new `lapis-rpc`, launch, engine, protocol; one line in `CLAUDE.md`.

@@ -51,6 +51,8 @@ runs on its own task, so dropping the future does not leave the work half done.
 | `set_actions(id, actions)`, `set_save_paths(id, rules)` | `GameEntity` |
 | `set_artwork(id, ArtworkRequest)` | `GameEntity` |
 | `set_dlc(id, Vec<DlcInput>)` | `GameEntity` |
+| `set_achievements(game_id, Vec<AchievementInput>)`, `achievements(game_id)` | `Vec<Achievement>` |
+| `unlock_achievement(game_id, AchievementReport)` | `UnlockResult { first_unlock, unlocked_at, current, max }` |
 | `set_version(id, version)`, `set_available_version(id, version)` | `GameEntity` |
 | `uninstall_plan(game_id, options)`, `uninstall_game(game_id, options)` | `UninstallPlan`, `UninstallReport` |
 | `set_cache_paths(game_id, rules)`, `cache_paths(game_id)` | `()`, `Vec<SavePathRule>` |
@@ -132,6 +134,33 @@ removes files in its per-game `<game id>` folders.
 (its `kind` is ignored, as it is stored as `Header`, but must still be present). Headers follow the artwork file rules and are
 copied to `media_root()/<game id>/dlc/`. An empty name, a repeated `canonical_id` or more than
 4096 entries is refused (`library.invalidDlc`). If any entry is refused, nothing changes.
+
+## Achievements
+
+`set_achievements` replaces a game's whole list of definitions and keeps its order; an empty list
+removes them and their icon files. An `AchievementInput` has `api_name` (the game's own name for
+it, matched exactly) and `name`, and optionally `description`, `hidden`, `global_percent`, `icon`
+and `icon_locked`. The icons are `ArtworkInput`s (their `kind` is ignored, as they are stored as
+`Icon`, but must still be present) that follow the artwork file rules and are copied to
+`media_root()/<game id>/achievements/`. More than 10000 entries, an `api_name` that is repeated,
+empty or over 256 bytes, a blank `name` or a `global_percent` outside 0 to 100 is refused
+(`library.invalidAchievement`). If any entry is refused, nothing changes.
+
+`achievements` returns each definition with `rarity`, `unlockedAt`, `current` and `max`.
+**`hidden` is only a flag**: the name and description are returned as given, and either
+description may be missing, so what to show while locked is the host's choice. `rarity` comes
+from `global_percent`, and is `null` without it: `Common` from 40, `Uncommon` from 15, `Rare`
+above 5 and `UltraRare` at 5 or less.
+
+`unlock_achievement` takes an `AchievementReport`: `api_name`, and optionally `unlocked_at`,
+`current` and `max`. `current` and `max` come together and `max` is above 0
+(`library.invalidAchievement`). A report with `current` below `max` and no `unlocked_at` only
+records progress. Every other report unlocks, at `unlocked_at` or else now.
+
+Progress is kept per device and merged: the earliest `unlocked_at` and the highest `current` and
+`max`, so reports may arrive in any order and repeat. An unlock needs no definition. It waits for
+one with its `api_name`, and replacing the definitions never deletes it.
+[`AchievementUnlocked`](#events) is sent only for the first unlock of an achievement.
 
 ## Installing a game
 
@@ -244,7 +273,7 @@ On failure `job.error` has a stable `code`, a `message`, `retryable` and maybe a
 | `saves` | the save files outside shared folders |
 | `configProfiles`, `media`, `snapshots` | the engine's copies: config profiles, artwork, save history |
 | `caches`, `extraCacheDirs` | the game's cache paths, and these absolute folders (only with `caches`) |
-| `removeRecord` | the game's record, with its playtime |
+| `removeRecord` | the game's record, with its playtime, achievements and unlocks |
 | `allowAdopted` | deleting in the folder of a game that was added by hand |
 | `prefix` | where a Wine or Proton game's saves and caches are |
 
@@ -267,7 +296,7 @@ folders that no save rule names are removed with the install.**
 
 **The record.** Once `files` are gone the game is `Available` if a server, depot or peer source
 remains and `Catalog` otherwise; its local source for that folder goes, DLC is no longer
-`installed` and playtime is kept. `media` keeps the remote URLs. Before deleting `files` or
+`installed` and playtime is kept. `media` keeps the remote URLs, of achievement icons too, and unlocks stay. Before deleting `files` or
 `saves`, or the record, overlays are taken off and the config is restored where possible.
 
 **Refusals** delete nothing:
@@ -490,6 +519,7 @@ in camelCase, so a Tauri host can forward events unchanged.
 | `GameStateChanged` | `game_id`, `state` (`None`: record gone) |
 | `GameChanged` | `game_id`: a call added or edited it, so read it again |
 | `SaveConflict` | `game_id`, `reason` (`conflictCopy`, `changedOutside`, `diverged`), `save_id` |
+| `AchievementUnlocked` | `game_id`, `api_name`, `unlocked_at`: the [first unlock](#achievements) only |
 | `ExtensionsChanged`, `ConnectivityChanged` | none: read again |
 | `Diagnostic` | `diagnostic`: a new [log entry](#diagnostics-log) |
 | `Resync` | none: the engine missed events, so read everything again |
@@ -509,7 +539,7 @@ change. `notices` is present when a failed launch had noticed something.
 | `launch.` | `unknownAction`, `dlcRequired`, `noEmulator`, `runnerRequired`, `scriptFailed` |
 | `transfer.` | `unknownProvider`, `invalidDestination`, `adoptedInstall`, `halfApplied` |
 | `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse`, `restorePending`, `invalidIdentity`, `invalidLabel` |
-| `library.` | `invalidAction`, `invalidDlc`, `invalidSavePath`, `invalidCachePath` |
+| `library.` | `invalidAction`, `invalidDlc`, `invalidAchievement`, `invalidSavePath`, `invalidCachePath` |
 | `uninstall.` | `adoptedInstall`, `unsafePath`, `savesUnresolved`, `savesWouldBeLost`, `incomplete` |
 | `media.` | `invalidSource`, `tooLarge`, `unsupportedType` |
 | `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `notExecutable`, `notOverlay`, `nothingToReplace`, `invalidPublisherKey` |

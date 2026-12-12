@@ -8,6 +8,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use crate::achievements::forget_achievement_icons;
 use crate::codec::{time_to_text, uuid_from_text};
 use crate::editing::owning_jobs;
 use crate::folders::{folder_key, overlaps};
@@ -23,6 +24,8 @@ pub struct UninstallFinish {
     pub lineage_provider: Option<String>,
     /// Settings to remove.
     pub settings: Vec<String>,
+    /// Whether a kept record forgets its cached achievement icons.
+    pub forget_media: bool,
 }
 
 impl Store {
@@ -131,6 +134,9 @@ impl Store {
                 edit(&mut game);
                 upsert_game_in(tx, &game)?;
                 keep_record(tx, &key)?;
+                if finish.forget_media {
+                    forget_achievement_icons(tx, &key)?;
+                }
                 if let Some(provider) = &finish.lineage_provider {
                     tx.execute(
                         "DELETE FROM save_lineage WHERE game_id = ?1 AND provider = ?2",

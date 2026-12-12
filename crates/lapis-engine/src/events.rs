@@ -1,5 +1,6 @@
 //! What [`crate::LapisEngine::subscribe`] reports.
 
+use chrono::{DateTime, Utc};
 use lapis_domain::{Diagnostic, GameState, TransferJob};
 use lapis_launch::{ExitSummary, LaunchNotice};
 use serde::Serialize;
@@ -52,6 +53,12 @@ pub enum EngineEvent {
     /// A call added or edited this game, so read it again.
     GameChanged {
         game_id: Uuid,
+    },
+    /// Sent only the first time, whichever device reports it later.
+    AchievementUnlocked {
+        game_id: Uuid,
+        api_name: String,
+        unlocked_at: DateTime<Utc>,
     },
     ExtensionsChanged,
     ConnectivityChanged,

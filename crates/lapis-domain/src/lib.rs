@@ -1,6 +1,7 @@
 //! The Lapis domain model. Everything here is pure: no filesystem, network, clock or process access.
 //! Callers pass in "now", device ids and reachability.
 
+mod achievement;
 mod artwork;
 mod canonical_id;
 mod capabilities;
@@ -37,6 +38,7 @@ mod tree;
 mod uninstall;
 mod version;
 
+pub use achievement::{Achievement, AchievementDefinition, AchievementProgress, AchievementRarity};
 pub use artwork::{ArtworkImage, ArtworkKind, ArtworkSet, LogoPin, LogoPosition, StreamKind};
 pub use canonical_id::CanonicalId;
 pub use capabilities::{CapabilityContext, GameCapabilities};

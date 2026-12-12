@@ -154,6 +154,7 @@ fn finish(disk: &Disk<'_>, game_id: Uuid, options: &UninstallOptions) -> Result<
         remove_record: options.remove_record,
         lineage_provider: options.snapshots.then(|| LOCAL_PROVIDER.to_owned()),
         settings,
+        forget_media: options.media,
     };
     disk.store
         .finish_uninstall(game_id, &finish, |game| apply_changes(game, options))?;

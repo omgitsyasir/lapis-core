@@ -4,6 +4,7 @@
 //! Requests and results are serde types in camelCase, and every failure is an [`EngineError`]
 //! with a stable code. What a host needs from the crates underneath is re-exported here.
 
+mod achievements;
 mod config;
 mod diagnostics;
 mod dlc;
@@ -40,19 +41,22 @@ mod test_support;
 pub use config::EngineConfig;
 pub use dto::{
     CompatDto, EnqueueResult, LaunchRequestDto, LaunchResult, RestoreResult, SaveChange,
-    SnapshotResult, TransferRequestDto,
+    SnapshotResult, TransferRequestDto, UnlockResult,
 };
 pub use engine::LapisEngine;
 pub use error::{EngineError, Result};
 pub use events::{ConflictReason, EngineEvent};
-pub use library_dto::{ArtworkInput, ArtworkRequest, DlcInput, LocalGameDto};
+pub use library_dto::{
+    AchievementInput, AchievementReport, ArtworkInput, ArtworkRequest, DlcInput, LocalGameDto,
+};
 pub use report::{
     CapabilityDto, ConflictDto, ExtensionsOverview, FailedCommit, FailedRecovery, LaunchRecovery,
     RegistryDto, StartupReport, TransferRecovery,
 };
 
 pub use lapis_domain::{
-    ActionKind, AgeRating, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId, Compatibility,
+    Achievement, AchievementDefinition, AchievementProgress, AchievementRarity, ActionKind,
+    AgeRating, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId, Compatibility,
     CompatibilityLevel, ConfigFileSwap, ConfigProfile, ConfigTarget, ConnectivityMode,
     ConnectivityState, ControllerSupport, DeliveredContent, Diagnostic, DiagnosticFilter,
     DiagnosticLevel, DiagnosticSource, DlcEntry, ExtensionKind, ExtensionLoadError,

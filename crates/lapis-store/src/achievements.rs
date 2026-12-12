@@ -1,0 +1,172 @@
+//! Achievement definitions, and each device's progress with them. The two are kept apart:
+//! an unlock may arrive before its definition, and replacing the definitions loses none.
+
+use std::collections::HashMap;
+
+use lapis_domain::{Achievement, AchievementDefinition, AchievementProgress};
+use rusqlite::{Row, Transaction, params};
+use uuid::Uuid;
+
+use crate::codec::{opt_time_from_text, time_to_text};
+use crate::uninstall::not_busy;
+use crate::{Result, Store, StoreError};
+
+const PROGRESS: &str =
+    "SELECT api_name, device, unlocked_at, \"current\", \"max\" FROM achievement_unlocks";
+
+/// What [`Store::record_achievement`] found and wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Recorded {
+    /// Of all devices together.
+    pub progress: AchievementProgress,
+    /// No device had unlocked it until this report.
+    pub first_unlock: bool,
+}
+
+impl Store {
+    /// Replaces the game's definitions, keeping the given order. Unlocks stay as they are.
+    pub fn set_achievements(
+        &self,
+        game_id: Uuid,
+        definitions: &[AchievementDefinition],
+    ) -> Result<()> {
+        self.write(|tx| {
+            let key = game_id.to_string();
+            exists(tx, game_id)?;
+            not_busy(tx, game_id)?;
+            tx.execute("DELETE FROM achievements WHERE game_id = ?1", [&key])?;
+            let mut insert = tx.prepare(
+                "INSERT INTO achievements (game_id, api_name, position, document)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            for (position, definition) in (0_i64..).zip(definitions) {
+                let document = serde_json::to_string(definition)?;
+                insert.execute(params![key, definition.api_name, position, document])?;
+            }
+            Ok(())
+        })
+    }
+
+    /// The defined achievements in their order, each with every device's progress merged.
+    pub fn achievements(&self, game_id: Uuid) -> Result<Vec<Achievement>> {
+        self.read(|tx| {
+            exists(tx, game_id)?;
+            let key = game_id.to_string();
+            let mut progress: HashMap<String, AchievementProgress> = HashMap::new();
+            let mut statement = tx.prepare(&format!("{PROGRESS} WHERE game_id = ?1"))?;
+            for row in statement.query_and_then([&key], read_progress)? {
+                let (api_name, _, one) = row?;
+                progress.entry(api_name).or_default().merge(&one);
+            }
+            Ok(definitions_in(tx, &key)?
+                .into_iter()
+                .map(|definition| Achievement {
+                    rarity: definition.rarity(),
+                    progress: progress
+                        .get(&definition.api_name)
+                        .copied()
+                        .unwrap_or_default(),
+                    definition,
+                })
+                .collect())
+        })
+    }
+
+    /// Merges a report into this device's progress. Needs no definition of `api_name`.
+    pub fn record_achievement(
+        &self,
+        game_id: Uuid,
+        api_name: &str,
+        device: &str,
+        report: &AchievementProgress,
+    ) -> Result<Recorded> {
+        self.write(|tx| {
+            exists(tx, game_id)?;
+            let key = game_id.to_string();
+            let mut mine = *report;
+            let mut others = AchievementProgress::default();
+            let mut statement =
+                tx.prepare(&format!("{PROGRESS} WHERE game_id = ?1 AND api_name = ?2"))?;
+            let mut was_unlocked = false;
+            for row in statement.query_and_then([&key, api_name], read_progress)? {
+                let (_, from, one) = row?;
+                was_unlocked |= one.unlocked_at.is_some();
+                if from == device {
+                    mine.merge(&one);
+                } else {
+                    others.merge(&one);
+                }
+            }
+            tx.execute(
+                "INSERT INTO achievement_unlocks
+                     (game_id, api_name, device, unlocked_at, \"current\", \"max\")
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT(game_id, api_name, device) DO UPDATE SET
+                     unlocked_at = excluded.unlocked_at,
+                     \"current\" = excluded.\"current\",
+                     \"max\" = excluded.\"max\"",
+                params![
+                    key,
+                    api_name,
+                    device,
+                    mine.unlocked_at.map(time_to_text),
+                    mine.current,
+                    mine.max
+                ],
+            )?;
+            let mut progress = others;
+            progress.merge(&mine);
+            Ok(Recorded {
+                progress,
+                first_unlock: !was_unlocked && report.unlocked_at.is_some(),
+            })
+        })
+    }
+}
+
+/// Rewrites the game's definitions without their cached icons.
+pub(crate) fn forget_achievement_icons(tx: &Transaction<'_>, game: &str) -> Result<()> {
+    let mut update =
+        tx.prepare("UPDATE achievements SET document = ?3 WHERE game_id = ?1 AND api_name = ?2")?;
+    for mut definition in definitions_in(tx, game)? {
+        definition.forget_local_icons();
+        let document = serde_json::to_string(&definition)?;
+        update.execute(params![game, definition.api_name, document])?;
+    }
+    Ok(())
+}
+
+fn definitions_in(tx: &Transaction<'_>, game: &str) -> Result<Vec<AchievementDefinition>> {
+    tx.prepare("SELECT document FROM achievements WHERE game_id = ?1 ORDER BY position")?
+        .query_and_then([game], |row| {
+            Ok(serde_json::from_str(&row.get::<_, String>(0)?)?)
+        })?
+        .collect()
+}
+
+fn exists(tx: &Transaction<'_>, game_id: Uuid) -> Result<()> {
+    let found: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM games WHERE id = ?1)",
+        [game_id.to_string()],
+        |row| row.get(0),
+    )?;
+    if found {
+        Ok(())
+    } else {
+        Err(StoreError::not_found("game", game_id))
+    }
+}
+
+/// The api name, the device and what it reported.
+fn read_progress(row: &Row<'_>) -> Result<(String, String, AchievementProgress)> {
+    let progress = AchievementProgress {
+        unlocked_at: opt_time_from_text("achievement_unlocks.unlocked_at", row.get(2)?)?,
+        current: row.get(3)?,
+        max: row.get(4)?,
+    };
+    Ok((row.get(0)?, row.get(1)?, progress))
+}
+
+#[cfg(test)]
+#[path = "achievements_tests.rs"]
+mod tests;

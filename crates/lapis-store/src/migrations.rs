@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -175,6 +175,27 @@ CREATE TABLE uninstalls (
     game_id    TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
     document   TEXT NOT NULL,
     started_at TEXT NOT NULL
+);
+";
+
+/// Achievement definitions, and each device's progress. Unlocks have no key to the
+/// definitions: they may arrive first, and outlive a replaced list.
+const V9: &str = "
+CREATE TABLE achievements (
+    game_id  TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    api_name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    document TEXT NOT NULL,
+    PRIMARY KEY (game_id, api_name)
+);
+CREATE TABLE achievement_unlocks (
+    game_id     TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    api_name    TEXT NOT NULL,
+    device      TEXT NOT NULL,
+    unlocked_at TEXT,
+    \"current\"   INTEGER,
+    \"max\"       INTEGER,
+    PRIMARY KEY (game_id, api_name, device)
 );
 ";
 

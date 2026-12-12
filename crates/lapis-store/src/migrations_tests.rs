@@ -26,6 +26,8 @@ fn creates_the_schema_once() {
     assert_eq!(
         tables(&conn),
         [
+            "achievement_unlocks",
+            "achievements",
             "diagnostics",
             "extension_approvals",
             "extension_errors",
@@ -162,6 +164,32 @@ fn upgrading_a_beta_1_database_adds_the_uninstall_journal() {
     let count = |sql: &str| -> i64 { conn.query_row(sql, [], |row| row.get(0)).unwrap() };
     assert_eq!(count("SELECT count(*) FROM games"), 1);
     assert_eq!(count("SELECT count(*) FROM uninstalls"), 0);
+}
+
+#[test]
+fn upgrading_from_version_8_adds_achievements() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    apply(&mut conn, &MIGRATIONS[..8]).unwrap();
+    conn.execute_batch(
+        "INSERT INTO games VALUES ('g', 'c', 't', 's', NULL, NULL, NULL, NULL, '{}', 't', 't');",
+    )
+    .unwrap();
+
+    migrate(&mut conn).unwrap();
+
+    assert_eq!(version(&conn), MIGRATIONS.len() as i64);
+    let count = |sql: &str| -> i64 { conn.query_row(sql, [], |row| row.get(0)).unwrap() };
+    assert_eq!(count("SELECT count(*) FROM games"), 1);
+    assert_eq!(count("SELECT count(*) FROM achievements"), 0);
+    // Definitions may arrive after unlocks, so only the game is referred to.
+    let parents: Vec<String> = conn
+        .prepare("SELECT \"table\" FROM pragma_foreign_key_list('achievement_unlocks')")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(parents, ["games"]);
 }
 
 #[test]

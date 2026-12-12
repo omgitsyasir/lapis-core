@@ -36,6 +36,7 @@ pub(crate) struct Parts {
     pub connectivity: watch::Sender<ConnectivityState>,
     pub data_dir: PathBuf,
     pub host: HostEnv,
+    pub device_id: String,
     pub edits: mpsc::UnboundedSender<Uuid>,
     pub forwarder: Forwarder,
     pub log: Arc<Log>,
@@ -149,7 +150,7 @@ pub(crate) async fn open(
     .await;
 
     let report = StartupReport {
-        device_id,
+        device_id: device_id.clone(),
         run_id: log.run_id,
         transfers: transfer_report.into(),
         launches: launch_report.into(),
@@ -169,6 +170,7 @@ pub(crate) async fn open(
         connectivity,
         data_dir: lock.data_dir().to_path_buf(),
         host,
+        device_id,
         edits,
         forwarder,
         log,

@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use lapis_domain::{
-    CanonicalId, GameMetadata, GameSource, PrefixTarget, TransferJob, TransferKind, TreeHash,
+    AchievementProgress, CanonicalId, GameMetadata, GameSource, PrefixTarget, TransferJob,
+    TransferKind, TreeHash,
 };
 use lapis_launch::{Compat, LaunchNotice, LaunchRequest};
 use lapis_saves::{LaunchChange, PreLaunch, RestoreReport};
@@ -182,4 +183,15 @@ impl From<RestoreReport> for RestoreResult {
             preserved: report.preserved,
         }
     }
+}
+
+/// What an achievement report came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnlockResult {
+    /// No device had unlocked it until this report.
+    pub first_unlock: bool,
+    /// Of all devices together.
+    #[serde(flatten)]
+    pub progress: AchievementProgress,
 }
