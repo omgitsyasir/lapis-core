@@ -10,7 +10,9 @@ use uuid::Uuid;
 
 use crate::control::Live;
 use crate::forget::ForgetSender;
-use crate::{LaunchEvent, LauncherConfig, OverlayApplier, ProcessRunner, Result, overlays};
+use crate::{
+    IpcToken, LaunchEvent, LauncherConfig, OverlayApplier, ProcessRunner, Result, overlays,
+};
 
 #[derive(Debug)]
 pub(crate) struct Engine {
@@ -31,6 +33,11 @@ pub(crate) struct Engine {
     pub closing: watch::Sender<bool>,
     /// Held while a game is frozen or thawed, and while a run is recorded or ended.
     pub suspension: Arc<Mutex<()>>,
+    /// Held while saves are snapshotted during or after a run, so a flush and the exit
+    /// don't record over each other.
+    pub saving: Mutex<()>,
+    /// The IPC token of each run this launcher knows; `None` once it is refused.
+    pub tokens: std::sync::Mutex<BTreeMap<Uuid, Option<IpcToken>>>,
 }
 
 impl Engine {
@@ -66,6 +73,11 @@ impl Engine {
 
     pub(crate) fn snapshot_dir(&self) -> PathBuf {
         self.data_dir.join("save-snapshots")
+    }
+
+    pub(crate) fn tokens(&self) -> MutexGuard<'_, BTreeMap<Uuid, Option<IpcToken>>> {
+        // Every change is a single insert or remove, so a poisoned map is still sound.
+        self.tokens.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn watchers(&self) -> MutexGuard<'_, BTreeMap<Uuid, ForgetSender>> {

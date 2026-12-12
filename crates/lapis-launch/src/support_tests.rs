@@ -177,6 +177,8 @@ pub(crate) struct Fixture {
     pub runner: Arc<FakeRunner>,
     pub game: Uuid,
     pub lock: EngineLock,
+    /// Given to the launcher; `None` unless a test sets it.
+    pub ipc_endpoint: Option<String>,
 }
 
 impl Fixture {
@@ -204,6 +206,7 @@ impl Fixture {
             runner: Arc::new(FakeRunner::new()),
             game: id,
             lock,
+            ipc_endpoint: None,
         };
         f.put("game/game.exe", "MZ");
         f.put("game/save/slot", "before");
@@ -263,6 +266,7 @@ impl Fixture {
             hook_timeout: Duration::from_millis(100),
             orphan_poll: Duration::from_millis(20),
             heartbeat: Duration::from_millis(20),
+            ipc_endpoint: self.ipc_endpoint.clone(),
         };
         let runner: Arc<dyn ProcessRunner> = self.runner.clone();
         let store = Arc::clone(&self.store);

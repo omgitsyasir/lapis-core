@@ -48,6 +48,7 @@ fn orphaned(f: &Fixture, pid: u32, record: bool) {
             prefix: None,
             fingerprint: None,
             users: Default::default(),
+            ipc_token: None,
         };
         f.store.set_setting(&run_record_key(f.game), &run).unwrap();
     }

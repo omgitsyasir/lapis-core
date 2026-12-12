@@ -1,0 +1,70 @@
+//! Tells connected games what happened to their run, and lets go of runs that are over.
+
+use std::sync::{Arc, Weak};
+
+use chrono::SecondsFormat;
+use lapis_rpc::{IpcServer, Notification, Token};
+use tokio::sync::broadcast::{self, error::RecvError};
+use uuid::Uuid;
+
+use crate::EngineEvent;
+use crate::engine::Inner;
+use crate::ipc_flush::Runs;
+
+/// Reads its own subscription, so that it never holds up a publisher.
+pub(crate) async fn pump(
+    mut events: broadcast::Receiver<EngineEvent>,
+    inner: Weak<Inner>,
+    server: Arc<IpcServer>,
+    runs: Arc<Runs>,
+) {
+    loop {
+        let event = match events.recv().await {
+            Ok(event) => event,
+            // Each message checks its run again, so a missed end costs nothing.
+            Err(RecvError::Lagged(_)) => continue,
+            Err(RecvError::Closed) => return,
+        };
+        match event {
+            EngineEvent::AchievementUnlocked {
+                game_id,
+                api_name,
+                unlocked_at,
+            } => {
+                let unlocked_at = unlocked_at.to_rfc3339_opts(SecondsFormat::AutoSi, true);
+                let told = Notification::AchievementUnlocked {
+                    api_name,
+                    unlocked_at,
+                };
+                tell(&inner, &server, game_id, told).await;
+            }
+            EngineEvent::GameSuspended { game_id } => {
+                tell(&inner, &server, game_id, Notification::Suspended).await;
+            }
+            EngineEvent::GameResumed { game_id } => {
+                tell(&inner, &server, game_id, Notification::Resumed).await;
+            }
+            EngineEvent::GameExited { game_id, .. }
+            | EngineEvent::GameStateChanged { game_id, .. } => {
+                if let Some(current) = current_token(&inner, game_id).await {
+                    server.retain(game_id, current.as_ref());
+                    runs.retain(game_id, current.as_ref());
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `None` when it can't be known now; `Some(None)` when the game has no run.
+async fn current_token(inner: &Weak<Inner>, game_id: Uuid) -> Option<Option<Token>> {
+    let inner = inner.upgrade()?;
+    let token = inner.launcher.ipc_token(game_id).await.ok()?;
+    Some(token.map(|token| Token::new(token.expose())))
+}
+
+async fn tell(inner: &Weak<Inner>, server: &IpcServer, game_id: Uuid, told: Notification) {
+    if let Some(Some(token)) = current_token(inner, game_id).await {
+        server.notify(&token, &told);
+    }
+}

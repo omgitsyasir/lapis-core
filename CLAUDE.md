@@ -21,7 +21,7 @@ Headless Rust engine for Lapis (games, native saves/configs, transfers, overlays
 | Suspend/resume one process (the only `unsafe` code) | `crates/lapis-proc` |
 | `lapis-extension.json` v1, GitHub Releases, BLAKE3/ed25519 trust | `crates/lapis-extensions` |
 | `LapisEngine` facade: open/shutdown, async API, DTOs, events | `crates/lapis-engine` |
-| JSON-RPC 2.0 / HTTP+WS server (`lapis-cored`) & Tauri facade | `crates/lapis-rpc` |
+| Local IPC for running games: JSON-RPC 2.0 over named pipe / Unix socket | `crates/lapis-rpc` |
 | External JSON schemas (`v1`) for launcher, server, addons | `protocol/v1` |
 
 ## Workflow (`.lapis/`)

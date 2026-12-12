@@ -25,6 +25,10 @@ pub struct EngineConfig {
     pub hook_timeout: Duration,
     /// How often games an earlier engine started are checked on.
     pub orphan_poll: Duration,
+    /// Whether running games can reach the engine over the local IPC.
+    pub ipc: bool,
+    /// How long after a game asks for its saves to be recorded they are.
+    pub flush_delay: Duration,
     pub sidecar: SidecarConfig,
     /// Built-in providers; they keep their keys over extensions.
     pub providers: Vec<Arc<dyn AcquisitionProvider>>,
@@ -42,6 +46,8 @@ impl EngineConfig {
             transfer: TransferConfig::default(),
             hook_timeout: Duration::from_secs(60),
             orphan_poll: Duration::from_secs(2),
+            ipc: true,
+            flush_delay: Duration::from_secs(2),
             sidecar: SidecarConfig::default(),
             providers: Vec::new(),
             process_runner: Arc::new(TokioRunner),

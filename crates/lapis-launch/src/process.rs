@@ -11,13 +11,39 @@ use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+use crate::ipc::TOKEN_VARIABLE;
+
+/// Its `Debug` shows everything but the run's IPC token.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct ProcessSpec {
     pub program: String,
     pub args: Vec<String>,
     pub working_dir: PathBuf,
     /// Added to the inherited environment.
     pub env: BTreeMap<String, String>,
+}
+
+impl fmt::Debug for ProcessSpec {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Named one by one, so that a new field can't be left out unnoticed.
+        let Self {
+            program,
+            args,
+            working_dir,
+            env,
+        } = self;
+        let shown = env.iter().map(|(name, value)| {
+            let secret = name.eq_ignore_ascii_case(TOKEN_VARIABLE);
+            let value = if secret { "<redacted>" } else { value };
+            (name.as_str(), value)
+        });
+        f.debug_struct("ProcessSpec")
+            .field("program", program)
+            .field("args", args)
+            .field("working_dir", working_dir)
+            .field("env", &shown.collect::<BTreeMap<_, _>>())
+            .finish()
+    }
 }
 
 /// A process named so that a later holder of its PID is never taken for it.

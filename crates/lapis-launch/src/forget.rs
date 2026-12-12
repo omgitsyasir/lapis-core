@@ -53,6 +53,9 @@ async fn route(engine: &Arc<Engine>, game_id: Uuid) -> Result<()> {
 /// Forgets the run of `game_id`. Without a watcher there must be an open session: a save
 /// operation holds a game `Running` with none.
 pub(crate) async fn forget(engine: &Arc<Engine>, game_id: Uuid, watched: bool) -> Result<()> {
+    // Held until the game is released, so that no next run's config goes in under a flush
+    // still reading this one's saves. Nothing may take it while holding `suspension`.
+    let _saving = engine.saving.lock().await;
     let _suspension = engine.suspension.lock().await;
     let running = engine.blocking(move |e| close(e, game_id, watched)).await?;
     // A failed strip keeps its marker and a failed restore its journal, for the next launch

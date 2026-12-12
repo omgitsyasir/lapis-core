@@ -88,6 +88,7 @@ async fn a_run_that_cannot_be_counted_is_not_forgotten() {
         prefix: None,
         fingerprint: None,
         users: Default::default(),
+        ipc_token: None,
     };
     let key = run_record_key(f.game);
     f.store.set_setting(&key, &record).unwrap();
@@ -167,6 +168,7 @@ async fn a_suspended_orphan_is_resumed_first() {
         hook_timeout: Duration::from_millis(100),
         orphan_poll: Duration::from_millis(20),
         heartbeat: Duration::from_millis(20),
+        ipc_endpoint: None,
     };
     let store = Arc::clone(&f.store);
     let overlays = Arc::new(FakeOverlays);
@@ -186,4 +188,31 @@ async fn a_suspended_orphan_is_resumed_first() {
     assert_eq!(runner.resumed.load(Ordering::SeqCst), 1);
     assert_eq!(f.state(), GameState::Installed);
     wait_until(|| f.store.list_open_sessions().unwrap().is_empty()).await;
+}
+
+#[tokio::test]
+async fn forgetting_waits_for_a_flush_in_progress() {
+    // With a watcher, which an orphan found at the start has, and without one.
+    for watched in [true, false] {
+        let f = Fixture::new();
+        if watched {
+            orphaned(&f);
+        }
+        let launcher = f.launcher().await;
+        if !watched {
+            orphaned(&f);
+        }
+        let flushing = launcher.engine.saving.lock().await;
+        let (other, game_id) = (launcher.clone(), f.game);
+        let forgetting = tokio::spawn(async move { other.forget_run(game_id).await });
+
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!forgetting.is_finished(), "watched: {watched}");
+        assert_eq!(f.state(), GameState::Running);
+
+        drop(flushing);
+        forgetting.await.unwrap().unwrap();
+        assert_eq!(f.state(), GameState::Installed);
+        launcher.shutdown().await;
+    }
 }

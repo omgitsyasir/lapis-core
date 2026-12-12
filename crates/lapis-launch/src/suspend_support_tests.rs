@@ -113,6 +113,7 @@ pub(crate) async fn open(f: &Fixture, runner: &Arc<Freezer>) -> (GameLauncher, R
         hook_timeout: Duration::from_millis(100),
         orphan_poll: Duration::from_millis(20),
         heartbeat: Duration::from_millis(20),
+        ipc_endpoint: None,
     };
     let runner: Arc<dyn ProcessRunner> = runner.clone();
     let store = Arc::clone(&f.store);

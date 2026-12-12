@@ -1,8 +1,6 @@
 //! Swapping a config profile in for a session and back out, without losing either side.
 
-use std::path::Path;
-#[cfg(test)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use lapis_domain::ConfigProfile;
 use lapis_fs::copy_atomic;
@@ -86,6 +84,14 @@ pub fn restore_profile(data_dir: &Path, game_id: Uuid) -> Result<bool> {
     }
     restore_host(&session, &journal)?;
     Ok(true)
+}
+
+/// The live files a profile is swapped over right now, so that their content isn't taken for
+/// the player's own.
+pub fn swapped_files(data_dir: &Path, game_id: Uuid) -> Result<Vec<PathBuf>> {
+    let journal = load(&session_dir(data_dir, game_id))?;
+    let files = journal.into_iter().flat_map(|journal| journal.files);
+    Ok(files.map(|file| file.live).collect())
 }
 
 /// Restores every session left behind by a crash and returns their games. One that fails

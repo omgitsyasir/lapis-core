@@ -10,6 +10,7 @@ members = [
     "crates/lapis-launch",
     "crates/lapis-extensions",
     "crates/lapis-engine",
+    "crates/lapis-rpc",
 ]
 
 [workspace.package]
@@ -25,6 +26,7 @@ lapis-extensions = { path = "crates/lapis-extensions" }
 lapis-fs = { path = "crates/lapis-fs" }
 lapis-launch = { path = "crates/lapis-launch" }
 lapis-proc = { path = "crates/lapis-proc" }
+lapis-rpc = { path = "crates/lapis-rpc" }
 lapis-saves = { path = "crates/lapis-saves" }
 lapis-store = { path = "crates/lapis-store" }
 lapis-transfers = { path = "crates/lapis-transfers" }

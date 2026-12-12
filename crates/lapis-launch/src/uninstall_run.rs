@@ -7,8 +7,8 @@ use std::path::Path;
 
 use lapis_domain::{
     ArtworkImage, GameEntity, GameSourceKind, GameState, InstallOrigin, KeptItem, KeptReason,
-    OverlayState, UninstallCategory, UninstallItem, UninstallOptions, cache_paths_key,
-    overlay_bindings_key,
+    OverlayState, STORE_IDENTITY_PREFIX, UninstallCategory, UninstallItem, UninstallOptions,
+    cache_paths_key, overlay_bindings_key,
 };
 use lapis_fs::{hash_file, remove_file_if_exists};
 use lapis_saves::LOCAL_PROVIDER;
@@ -149,6 +149,10 @@ fn finish(disk: &Disk<'_>, game_id: Uuid, options: &UninstallOptions) -> Result<
             run_record_key(game_id),
             format!("launch.suspended.{game_id}"),
         ]);
+        // What the game reported about the player.
+        let reported = format!("@{game_id}");
+        let identities = disk.store.setting_keys(STORE_IDENTITY_PREFIX)?;
+        settings.extend(identities.into_iter().filter(|k| k.ends_with(&reported)));
     }
     let finish = UninstallFinish {
         remove_record: options.remove_record,

@@ -212,3 +212,17 @@ fn recovery_leaves_kept_games_alone() {
     assert_eq!(recover_profiles(&f.data(), &[]).unwrap(), [f.game]);
     f.assert_host_restored();
 }
+
+#[test]
+fn the_swapped_files_are_known_while_the_profile_is_on() {
+    let f = Fixture::new();
+    let data = f.dir.path().join("data");
+    assert!(swapped_files(&data, f.game).unwrap().is_empty());
+
+    f.swap().unwrap();
+    let swapped = swapped_files(&data, f.game).unwrap();
+    assert!(!swapped.is_empty() && swapped.iter().all(|p| p.is_file()));
+
+    restore_profile(&data, f.game).unwrap();
+    assert!(swapped_files(&data, f.game).unwrap().is_empty());
+}

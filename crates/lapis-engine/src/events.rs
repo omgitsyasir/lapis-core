@@ -1,5 +1,7 @@
 //! What [`crate::LapisEngine::subscribe`] reports.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
 use lapis_domain::{Diagnostic, GameState, TransferJob};
 use lapis_launch::{ExitSummary, LaunchNotice};
@@ -59,6 +61,13 @@ pub enum EngineEvent {
         game_id: Uuid,
         api_name: String,
         unlocked_at: DateTime<Utc>,
+    },
+    /// What a game says its player is doing; at most one a second for each, and not kept.
+    RichPresence {
+        game_id: Uuid,
+        platform: String,
+        status: Option<String>,
+        fields: BTreeMap<String, String>,
     },
     ExtensionsChanged,
     ConnectivityChanged,

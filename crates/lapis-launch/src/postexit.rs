@@ -14,10 +14,10 @@ use crate::launcher::Engine;
 use crate::prelaunch::resolve_saves;
 use crate::scripts::run_hook;
 use crate::suspend::thaw;
-use crate::{ExitSummary, Hook, LaunchNotice};
+use crate::{ExitSummary, Hook, IpcToken, LaunchNotice};
 
 /// What a later engine needs to snapshot the saves of a run it didn't start.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RunRecord {
     pub session_id: Uuid,
@@ -29,6 +29,9 @@ pub(crate) struct RunRecord {
     /// even if the setting has changed since.
     #[serde(default)]
     pub users: StoreUsers,
+    /// What the run proves itself with on the IPC, so a later engine knows it again.
+    #[serde(default)]
+    pub ipc_token: Option<IpcToken>,
 }
 
 pub(crate) fn run_record_key(game_id: Uuid) -> String {
@@ -64,6 +67,8 @@ pub(crate) async fn post_exit(
     // For a run with no session; a session knows how long it was suspended.
     let elapsed = (ended_at - started_at).num_seconds();
     summary.played_seconds = u64::try_from(elapsed).unwrap_or(0);
+    // From here on the run's token is refused, whatever its record still says.
+    engine.tokens().insert(game_id, None);
 
     {
         let _suspension = engine.suspension.lock().await;
@@ -126,6 +131,7 @@ pub(crate) async fn post_exit(
 
     match saves {
         Some((context, fingerprint)) => {
+            let _saving = engine.saving.lock().await;
             let saved = engine
                 .blocking(move |e| {
                     let Some(resolution) = resolve_saves(&context, &game)? else {
@@ -138,7 +144,14 @@ pub(crate) async fn post_exit(
                         &e.config.device_id,
                         resolution.locations,
                     );
-                    Ok(Some(session.post_exit(fingerprint.as_deref(), Utc::now())?))
+                    // A flush during the run moved what the saves are compared with.
+                    let record: Option<RunRecord> =
+                        e.store.setting(&run_record_key(game_id)).ok().flatten();
+                    let before = match record {
+                        Some(record) if Some(record.session_id) == session_id => record.fingerprint,
+                        _ => fingerprint,
+                    };
+                    Ok(Some(session.post_exit(before.as_deref(), Utc::now())?))
                 })
                 .await;
             match saved {
@@ -158,6 +171,7 @@ pub(crate) async fn post_exit(
             e.live().remove(&game_id);
             // Left behind, it matches no later session.
             let _ = e.store.remove_setting(&run_record_key(game_id));
+            e.tokens().remove(&game_id);
             Ok(e.store.release_running(game_id)?)
         })
         .await;

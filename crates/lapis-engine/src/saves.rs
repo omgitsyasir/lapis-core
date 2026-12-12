@@ -104,13 +104,15 @@ impl LapisEngine {
         .await
     }
 
-    /// Forgets who the player is on a store.
+    /// Forgets who the player is on a store, what games reported included.
     pub async fn clear_store_identity(&self, store: &str) -> Result<()> {
         let store = store.to_owned();
         self.blocking(move |inner| {
-            inner
-                .store
-                .remove_setting(&store_identity_key(&platform(&store)?))?;
+            let key = store_identity_key(&platform(&store)?);
+            inner.store.remove_setting(&key)?;
+            for reported in inner.store.setting_keys(&format!("{key}@"))? {
+                inner.store.remove_setting(&reported)?;
+            }
             Ok(())
         })
         .await

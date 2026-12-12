@@ -8,8 +8,10 @@ mod control;
 mod emulator;
 mod error;
 mod estimate;
+mod flush;
 mod forget;
 mod identity;
+mod ipc;
 mod kill_tree;
 mod launcher;
 mod liveness;
@@ -39,7 +41,9 @@ mod test_support;
 
 pub use emulator::{EmulatorTemplate, emulator_setting_key};
 pub use error::{LaunchError, LaunchFailure, Result};
-pub use identity::store_identity_key;
+pub use flush::{FlushOutcome, FlushSkip};
+pub use identity::{game_identity_key, store_identity_key};
+pub use ipc::IpcToken;
 pub use launcher::{GameLauncher, LaunchHandle, LauncherConfig};
 pub use overlays::{OverlayApplier, OverlayRefusal};
 pub use process::{

@@ -129,6 +129,34 @@ impl<'a> SaveSession<'a> {
         Ok(Some(fingerprint))
     }
 
+    /// Records the saves as they are while the game runs, unless the head already selects
+    /// the same. Returns the new save id. No interrupted restore is finished: that would
+    /// change files under a running game.
+    pub fn flush(&self, now: DateTime<Utc>) -> Result<Option<String>> {
+        let Some((fingerprint, saved_at)) = self.snapshot_now(now)?.saved else {
+            return Ok(None);
+        };
+        let parent = match self.head()? {
+            Some(head) if self.selects_the_same(&head.save_id, &fingerprint) => return Ok(None),
+            head => head.map(|head| head.save_id),
+        };
+        self.record(&fingerprint, parent, saved_at, now, Some("mid-run"))?;
+        Ok(Some(fingerprint))
+    }
+
+    /// Whether the file at `path` is, or would be, one of the saves.
+    pub fn selects(&self, path: &Path) -> bool {
+        self.locations.iter().any(|location| {
+            let Some(relative) = below(&location.path, path, location.ignore_case) else {
+                return false;
+            };
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            location
+                .filter
+                .selects(&relative, &name, location.ignore_case)
+        })
+    }
+
     fn selects_the_same(&self, save_id: &str, fingerprint: &str) -> bool {
         self.selected_fingerprint(save_id).as_deref() == Some(fingerprint)
     }
@@ -140,11 +168,11 @@ impl<'a> SaveSession<'a> {
         let Ok(mut snapshot) = self.snapshots.load(save_id) else {
             return Some(save_id.to_owned());
         };
-        snapshot.files.retain(|file| self.selects(file));
+        snapshot.files.retain(|file| self.selects_file(file));
         (!snapshot.files.is_empty()).then(|| snapshot.fingerprint())
     }
 
-    fn selects(&self, file: &SnapshotFile) -> bool {
+    fn selects_file(&self, file: &SnapshotFile) -> bool {
         self.locations.iter().any(|location| {
             let name = match file.relative.rsplit('/').next() {
                 Some(name) if !name.is_empty() => name.to_owned(),
@@ -200,6 +228,31 @@ impl<'a> SaveSession<'a> {
         })?;
         Ok(())
     }
+}
+
+/// The `/`-separated path of `path` below `base`, empty when they are the same; `None` when
+/// it isn't under it or a save walk would never reach it.
+fn below(base: &Path, path: &Path, ignore_case: bool) -> Option<String> {
+    let fold = |part: std::path::Component<'_>| {
+        let text = part.as_os_str().to_string_lossy();
+        if ignore_case {
+            text.to_lowercase()
+        } else {
+            text.into_owned()
+        }
+    };
+    let mut parts = path.components();
+    for wanted in base.components() {
+        if parts.next().map(fold) != Some(fold(wanted)) {
+            return None;
+        }
+    }
+    let parts: Vec<_> = parts.map(|p| p.as_os_str().to_string_lossy()).collect();
+    let skipped = |name: &str| name == ".lapis-vanilla" || name.ends_with(".lapis-tmp");
+    if parts.iter().any(|name| skipped(name)) {
+        return None;
+    }
+    Some(parts.join("/"))
 }
 
 #[cfg(test)]

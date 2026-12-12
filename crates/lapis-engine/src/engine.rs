@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::diagnostics::Log;
 use crate::forward::Forwarder;
+use crate::ipc::Ipc;
 use crate::open::{Parts, open};
 use crate::{EngineConfig, EngineError, EngineEvent, Result, StartupReport};
 
@@ -47,6 +48,7 @@ pub(crate) struct Inner {
     /// True once shutdown has finished.
     closed: watch::Sender<bool>,
     forwarder: Mutex<Option<Forwarder>>,
+    ipc: Mutex<Option<Ipc>>,
     lock: Mutex<Option<EngineLock>>,
 }
 
@@ -85,6 +87,8 @@ impl LapisEngine {
             edits,
             forwarder,
             log,
+            ipc,
+            flush_delay,
             lock,
         } = parts;
         let inner = Arc::new(Inner {
@@ -104,8 +108,13 @@ impl LapisEngine {
             closing: AtomicBool::new(false),
             closed: watch::Sender::new(false),
             forwarder: Mutex::new(Some(forwarder)),
+            ipc: Mutex::default(),
             lock: Mutex::new(Some(lock)),
         });
+        if let Some(bound) = ipc {
+            let serving = Ipc::start(bound, &inner, flush_delay);
+            *inner.ipc.lock().unwrap_or_else(PoisonError::into_inner) = Some(serving);
+        }
         Ok(Opened {
             engine: Self { inner },
             report,
@@ -131,6 +140,11 @@ impl LapisEngine {
         }
         // The sender lives as long as `self`, so this can't fail.
         let _ = closed.wait_for(|closed| *closed).await;
+    }
+
+    /// The engine around parts that a task of its own kept hold of.
+    pub(crate) fn of(inner: Arc<Inner>) -> Self {
+        Self { inner }
     }
 
     pub(crate) fn inner(&self) -> &Inner {
@@ -213,6 +227,15 @@ impl Inner {
 }
 
 async fn close(inner: Arc<Inner>) {
+    // First, so that no game asks for anything more.
+    let ipc = inner
+        .ipc
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    if let Some(ipc) = ipc {
+        ipc.stop().await;
+    }
     let _all_done = inner.gate.write().await;
     tokio::join!(inner.transfers.shutdown(), inner.launcher.shutdown());
     let forwarder = inner

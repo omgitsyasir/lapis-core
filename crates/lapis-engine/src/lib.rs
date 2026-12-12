@@ -17,6 +17,9 @@ mod extensions;
 mod forward;
 mod fs_codes;
 mod import;
+mod ipc;
+mod ipc_flush;
+mod ipc_pump;
 mod launch;
 mod library;
 mod library_dto;
@@ -31,6 +34,9 @@ mod saves;
 mod transfers;
 mod uninstall;
 
+#[cfg(test)]
+#[path = "ipc_support_tests.rs"]
+mod test_ipc;
 #[cfg(test)]
 #[path = "sidecar_support_tests.rs"]
 mod test_sidecar;

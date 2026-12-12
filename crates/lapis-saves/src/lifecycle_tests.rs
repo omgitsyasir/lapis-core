@@ -292,3 +292,42 @@ fn history_records_sizes_and_conflict_copies() {
 
 #[path = "lifecycle_narrowed_tests.rs"]
 mod narrowed;
+
+#[test]
+fn a_flush_records_mid_run_and_only_what_changed() {
+    let f = fixture();
+    let saves = f.session(&["{InstallDir}/save"]);
+    assert_eq!(saves.flush(at(0)).unwrap(), None);
+
+    f.put("game/save/slot", "a");
+    let a = saves.flush(at(1)).unwrap().unwrap();
+    assert_eq!(saves.flush(at(2)).unwrap(), None);
+    f.put("game/save/slot", "b");
+    let b = saves.flush(at(3)).unwrap().unwrap();
+
+    let history = f.history();
+    assert_eq!(history.len(), 2);
+    assert_eq!(history[1].save_id, b);
+    assert_eq!(history[1].parent_save_id.as_deref(), Some(a.as_str()));
+    assert_eq!(history[1].note.as_deref(), Some("mid-run"));
+}
+
+#[test]
+fn selects_says_which_paths_are_saves() {
+    let f = fixture();
+    let saves = f.session(&["{InstallDir}/save", "{InstallDir}/one.ini"]);
+    let game = f.dir.path().join("game");
+
+    for yes in ["save/slot", "SAVE/deep/er", "one.ini", "One.INI"] {
+        assert!(saves.selects(&game.join(yes)), "{yes}");
+    }
+    for no in [
+        "saved",
+        "other",
+        "save/.lapis-vanilla/x",
+        "save/a.lapis-tmp",
+    ] {
+        assert!(!saves.selects(&game.join(no)), "{no}");
+    }
+    assert!(!saves.selects(f.dir.path()));
+}

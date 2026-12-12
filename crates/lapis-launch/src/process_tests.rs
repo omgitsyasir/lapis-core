@@ -163,3 +163,32 @@ async fn a_zombie_has_no_start_mark() {
     assert_eq!(start_mark(pid), None);
     bounded(process.wait()).await.unwrap();
 }
+
+#[test]
+fn debug_shows_a_spec_without_its_token() {
+    let env = [
+        ("LAPIS_IPC_ENDPOINT", "the-endpoint"),
+        ("LAPIS_IPC_TOKEN", "very-secret"),
+    ];
+    let spec = ProcessSpec {
+        program: "game.exe".to_owned(),
+        args: vec!["-windowed".to_owned()],
+        working_dir: "games".into(),
+        env: env.map(|(k, v)| (k.to_owned(), v.to_owned())).into(),
+    };
+
+    let shown = format!("{spec:?} {spec:#?}");
+
+    assert!(!shown.contains("very-secret"), "{shown}");
+    let kept = [
+        "game.exe",
+        "-windowed",
+        "games",
+        "the-endpoint",
+        "LAPIS_IPC_TOKEN",
+        "<redacted>",
+    ];
+    for part in kept {
+        assert!(shown.contains(part), "{part}: {shown}");
+    }
+}

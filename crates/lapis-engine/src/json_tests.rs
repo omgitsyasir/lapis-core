@@ -125,6 +125,18 @@ fn events_are_tagged_and_camel_case() {
             "unlockedAt": "1970-01-01T00:00:00Z",
         })
     );
+    assert_eq!(
+        shape(EngineEvent::RichPresence {
+            game_id: id,
+            platform: "steam".into(),
+            status: None,
+            fields: [("level".to_owned(), "3".to_owned())].into(),
+        }),
+        json!({
+            "type": "richPresence", "gameId": id, "platform": "steam", "status": null,
+            "fields": { "level": "3" },
+        })
+    );
     assert_eq!(shape(EngineEvent::ShutDown), json!({ "type": "shutDown" }));
 }
 

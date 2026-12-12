@@ -24,7 +24,9 @@ pub use error::{Result, SavesError};
 pub use filter::{FileFilter, Pattern};
 pub use identity::StoreUsers;
 pub use lifecycle::{LOCAL_PROVIDER, LaunchChange, PreLaunch, SaveSession};
-pub use profile::{SkippedSession, apply_profile, recover_profiles, restore_profile};
+pub use profile::{
+    SkippedSession, apply_profile, recover_profiles, restore_profile, swapped_files,
+};
 pub use resolve::{
     Resolution, ResolveContext, SaveLocation, SkipReason, SkippedRule, resolve_rules,
 };

@@ -49,6 +49,7 @@ impl Run {
             prefix: None,
             fingerprint: None,
             users: Default::default(),
+            ipc_token: None,
         }
     }
 

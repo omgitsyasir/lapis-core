@@ -6,22 +6,24 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
-use lapis_domain::{ConnectivityState, ExtensionLoadError};
+use lapis_domain::{ConnectivityState, DiagnosticLevel, DiagnosticSource, ExtensionLoadError};
 use lapis_extensions::{ExtensionManager, ExtensionProviders, SidecarHost};
 use lapis_launch::{GameLauncher, LauncherConfig};
+use lapis_rpc::Bound;
 use lapis_saves::HostEnv;
 use lapis_store::{EngineLock, Store, StoreError};
 use lapis_transfers::{LayeredProviders, StaticProviders, TransferManager};
 use tokio::sync::{broadcast, mpsc, watch};
 use uuid::Uuid;
 
-use crate::diagnostics::{Log, startup_entries};
+use crate::diagnostics::{Log, entry, startup_entries};
 use crate::forward::Forwarder;
 use crate::overlays::ManagerOverlays;
 use crate::{EngineConfig, EngineEvent, Result, StartupReport};
 
 const DATABASE: &str = "records.db";
 const DEVICE_ID_KEY: &str = "engine.deviceId";
+const ENDPOINT_KEY: &str = "engine.ipcEndpoint";
 const EXTENSIONS_FOLDER: &str = "extensions";
 /// How often a running game is noted as seen.
 const HEARTBEAT: Duration = Duration::from_secs(60);
@@ -40,6 +42,9 @@ pub(crate) struct Parts {
     pub edits: mpsc::UnboundedSender<Uuid>,
     pub forwarder: Forwarder,
     pub log: Arc<Log>,
+    /// The IPC endpoint, not yet served.
+    pub ipc: Option<Bound>,
+    pub flush_delay: Duration,
     pub lock: EngineLock,
 }
 
@@ -52,6 +57,7 @@ struct Prepared {
     host: HostEnv,
     manager: Arc<ExtensionManager>,
     extension_errors: Vec<ExtensionLoadError>,
+    endpoint_name: String,
 }
 
 fn prepare(config: EngineConfig) -> Result<Prepared> {
@@ -71,6 +77,7 @@ fn prepare(config: EngineConfig) -> Result<Prepared> {
     let manager = Arc::new(ExtensionManager::new(Arc::clone(&store), roots, host.os));
     manager.reload(Utc::now())?;
     let extension_errors = manager.errors()?;
+    let endpoint_name = endpoint_name(&store)?;
     Ok(Prepared {
         config,
         lock,
@@ -79,6 +86,7 @@ fn prepare(config: EngineConfig) -> Result<Prepared> {
         host,
         manager,
         extension_errors,
+        endpoint_name,
     })
 }
 
@@ -94,6 +102,16 @@ fn device_id(store: &Store, configured: Option<&str>) -> Result<String> {
     Ok(id)
 }
 
+/// Kept, so that a running game finds the next engine of this data folder.
+fn endpoint_name(store: &Store) -> Result<String> {
+    if let Some(name) = store.setting(ENDPOINT_KEY)? {
+        return Ok(name);
+    }
+    let name = Uuid::new_v4().simple().to_string();
+    store.set_setting(ENDPOINT_KEY, &name)?;
+    Ok(name)
+}
+
 pub(crate) async fn open(
     config: EngineConfig,
     events: broadcast::Sender<EngineEvent>,
@@ -106,6 +124,7 @@ pub(crate) async fn open(
         host,
         manager,
         extension_errors,
+        endpoint_name,
     } = tokio::task::spawn_blocking(move || prepare(config)).await??;
 
     let connectivity = watch::Sender::new(ConnectivityState::default());
@@ -122,12 +141,22 @@ pub(crate) async fn open(
     ]));
     let (transfers, transfer_report) =
         TransferManager::open(Arc::clone(&store), providers, config.transfer, &lock).await?;
+    // Before the launcher, which tells games the endpoint. Without it the engine works as
+    // it would with `ipc` off.
+    let (ipc, unavailable) = match config.ipc {
+        false => (None, None),
+        true => match lapis_rpc::bind(&endpoint_name).await {
+            Ok(bound) => (Some(bound), None),
+            Err(error) => (None, Some(error)),
+        },
+    };
     let launcher_config = LauncherConfig {
         device_id: device_id.clone(),
         host: host.clone(),
         hook_timeout: config.hook_timeout,
         orphan_poll: config.orphan_poll,
         heartbeat: HEARTBEAT,
+        ipc_endpoint: ipc.as_ref().map(|bound| bound.endpoint().to_owned()),
     };
     let (launcher, launch_report) = GameLauncher::open(
         Arc::clone(&store),
@@ -159,7 +188,19 @@ pub(crate) async fn open(
     let (noted, records, writer) = (report.clone(), Arc::clone(&store), Arc::clone(&log));
     // The log is no reason not to open.
     let _ = tokio::task::spawn_blocking(move || {
-        writer.write(startup_entries(&noted, &records));
+        let mut entries = startup_entries(&noted, &records);
+        entries.extend(unavailable.map(|error| {
+            let level = DiagnosticLevel::Warning;
+            let message = format!("running games can't reach the engine: {error}");
+            entry(
+                level,
+                DiagnosticSource::Engine,
+                "ipc.unavailable",
+                message,
+                None,
+            )
+        }));
+        writer.write(entries);
     })
     .await;
     let parts = Parts {
@@ -174,6 +215,8 @@ pub(crate) async fn open(
         edits,
         forwarder,
         log,
+        ipc,
+        flush_delay: config.flush_delay,
         lock,
     };
     Ok((parts, report))

@@ -5,19 +5,21 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{CoreError, GameEntity};
+use lapis_domain::{CoreError, GameEntity, Runtime};
 use lapis_saves::{HostEnv, ResolveContext};
 use lapis_store::{EngineLock, Store, StoreError};
 use tokio::sync::{Mutex, OwnedMutexGuard, broadcast, mpsc, oneshot, watch};
 use uuid::Uuid;
 
+use crate::command::Command;
 use crate::control::{LiveProcess, Permit};
+use crate::ipc::{ENDPOINT_VARIABLE, TOKEN_VARIABLE};
 use crate::postexit::{RunRecord, run_record_key};
 use crate::prelaunch::pre_launch;
 pub(crate) use crate::state::Engine;
 use crate::supervise::supervise;
 use crate::{
-    ExitSummary, LaunchError, LaunchEvent, LaunchFailure, LaunchNotice, LaunchRequest,
+    ExitSummary, IpcToken, LaunchError, LaunchEvent, LaunchFailure, LaunchNotice, LaunchRequest,
     OverlayApplier, ProcessRunner, RecoveryReport, Result, RunningProcess, liveness, orphans,
     recovery,
 };
@@ -36,6 +38,9 @@ pub struct LauncherConfig {
     /// How often a running game is noted as seen, which bounds what a later engine can get
     /// wrong about one that ended meanwhile; 60 s is sensible.
     pub heartbeat: Duration,
+    /// Where games reach the host's IPC. When set, a native run is told it, along with a
+    /// token of its own.
+    pub ipc_endpoint: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -99,6 +104,8 @@ impl GameLauncher {
             gate: Arc::default(),
             closing: watch::Sender::new(false),
             suspension: Arc::default(),
+            saving: Mutex::default(),
+            tokens: std::sync::Mutex::default(),
         });
         let report = engine
             .blocking(|e| {
@@ -185,6 +192,7 @@ async fn start(
         // A failed strip keeps its marker and a failed restore its journal, for the next
         // launch or recovery to retry.
         engine.undo_swaps(game_id).await;
+        engine.tokens().remove(&game_id);
         let _ = engine
             .blocking(move |e| {
                 e.live().remove(&game_id);
@@ -201,7 +209,8 @@ async fn spawn(
     request: LaunchRequest,
     notices: &mut Vec<LaunchNotice>,
 ) -> Result<(Run, Recording)> {
-    let prepared = pre_launch(engine, &game, request, notices).await?;
+    let mut prepared = pre_launch(engine, &game, request, notices).await?;
+    let ipc_token = hand_out_token(engine, game.id, &mut prepared.command);
     let process = engine.runner.spawn(&prepared.command.spec)?;
     let started_at = Utc::now();
     let (game_id, pid) = (game.id, process.id());
@@ -213,6 +222,7 @@ async fn spawn(
         prefix: context.prefix.clone(),
         fingerprint: prepared.fingerprint.clone(),
         users: context.users.clone(),
+        ipc_token,
     };
 
     // Until `Started` is out, so the game can't be suspended before it.
@@ -251,6 +261,28 @@ async fn spawn(
         started_at,
     };
     Ok((run, recording))
+}
+
+/// Tells a native run where the IPC is and gives it a token. Wine and Proton runs are told
+/// nothing. The token counts from here on: the game may connect before its run is recorded.
+fn hand_out_token(engine: &Engine, game_id: Uuid, command: &mut Command) -> Option<IpcToken> {
+    let endpoint = engine.config.ipc_endpoint.as_ref()?;
+    if command.runtime != Runtime::Native {
+        return None;
+    }
+    let token = IpcToken::new();
+    let env = &mut command.spec.env;
+    let ours = [
+        (ENDPOINT_VARIABLE, endpoint.as_str()),
+        (TOKEN_VARIABLE, token.expose()),
+    ];
+    for (name, value) in ours {
+        // The action's own, in any case Windows would take for the same, don't stand.
+        env.retain(|key, _| !key.eq_ignore_ascii_case(name));
+        env.insert(name.to_owned(), value.to_owned());
+    }
+    engine.tokens().insert(game_id, Some(token.clone()));
+    Some(token)
 }
 
 pub(crate) fn claim_error(game_id: Uuid, error: StoreError) -> LaunchError {
