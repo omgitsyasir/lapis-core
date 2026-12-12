@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/lapis-domain",
+    "crates/lapis-proc",
     "crates/lapis-store",
     "crates/lapis-fs",
     "crates/lapis-saves",
@@ -23,6 +24,7 @@ lapis-domain = { path = "crates/lapis-domain" }
 lapis-extensions = { path = "crates/lapis-extensions" }
 lapis-fs = { path = "crates/lapis-fs" }
 lapis-launch = { path = "crates/lapis-launch" }
+lapis-proc = { path = "crates/lapis-proc" }
 lapis-saves = { path = "crates/lapis-saves" }
 lapis-store = { path = "crates/lapis-store" }
 lapis-transfers = { path = "crates/lapis-transfers" }
@@ -37,6 +39,9 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The system calls of `lapis-proc`. Both versions were already in the lock and build on our MSRV.
+rustix = { version = "1.1", default-features = false, features = ["process", "std"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
 # 0.40 needs a newer rustc than the workspace rust-version.
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 tempfile = "3"

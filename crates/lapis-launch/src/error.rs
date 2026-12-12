@@ -43,6 +43,12 @@ pub enum LaunchError {
     #[error("could not stop game {game_id}: {reason}")]
     StopFailed { game_id: Uuid, reason: String },
 
+    #[error("game {game_id} can't be suspended: {reason}")]
+    SuspendUnsupported { game_id: Uuid, reason: String },
+
+    #[error("could not suspend or resume game {game_id}: {reason}")]
+    SuspendFailed { game_id: Uuid, reason: String },
+
     #[error("the launcher is shutting down")]
     ShuttingDown,
 

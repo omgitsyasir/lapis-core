@@ -115,4 +115,8 @@ pub enum LaunchEvent {
     },
     /// The game ended and the clean-up after it is done.
     Exited { game_id: Uuid, summary: ExitSummary },
+    /// The game's processes are frozen.
+    Suspended { game_id: Uuid },
+    /// A suspended game runs again.
+    Resumed { game_id: Uuid },
 }

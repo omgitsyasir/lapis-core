@@ -1,10 +1,10 @@
 //! Killing a process and its descendants. Found through parent links, not a job object or
 //! process group: either would tie the game's life to the engine's.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io;
 
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use crate::liveness;
 
@@ -18,23 +18,7 @@ pub(crate) fn kill_tree(pid: u32) -> io::Result<()> {
         return Ok(());
     };
 
-    // Breadth first, so every process comes after its parent.
-    let mut tree = vec![root];
-    let mut seen = HashSet::from([root.pid()]);
-    let mut next = 0;
-    while let Some(&parent) = tree.get(next) {
-        next += 1;
-        for process in processes.values() {
-            // A child older than its parent names an earlier process that had that PID.
-            if process.thread_kind().is_none()
-                && process.parent() == Some(parent.pid())
-                && process.start_time() >= parent.start_time()
-                && seen.insert(process.pid())
-            {
-                tree.push(process);
-            }
-        }
-    }
+    let tree = descendants(processes, vec![root], |_| true);
 
     for process in tree.iter().skip(1).rev() {
         process.kill();
@@ -45,6 +29,34 @@ pub(crate) fn kill_tree(pid: u32) -> io::Result<()> {
         )));
     }
     Ok(())
+}
+
+/// `roots` followed by their descendants, breadth first, so every process comes after its
+/// parent. A descendant that `keep` turns down is left out, with all it started.
+pub(crate) fn descendants<'a>(
+    processes: &'a HashMap<Pid, Process>,
+    roots: Vec<&'a Process>,
+    keep: impl Fn(&Process) -> bool,
+) -> Vec<&'a Process> {
+    let mut seen: HashSet<Pid> = roots.iter().map(|p| p.pid()).collect();
+    let mut tree = roots;
+    let mut next = 0;
+    while let Some(&parent) = tree.get(next) {
+        next += 1;
+        for process in processes.values() {
+            // A child older than its parent names an earlier process that had that PID.
+            if process.thread_kind().is_none()
+                && process.parent() == Some(parent.pid())
+                && process.start_time() >= parent.start_time()
+                && !seen.contains(&process.pid())
+                && keep(process)
+            {
+                seen.insert(process.pid());
+                tree.push(process);
+            }
+        }
+    }
+    tree
 }
 
 #[cfg(test)]

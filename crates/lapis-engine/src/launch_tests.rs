@@ -1,7 +1,7 @@
 use lapis_domain::{CanonicalId, DlcEntry, GameState, ScriptHook};
 
 use super::*;
-use crate::test_support::{Bed, request, until};
+use crate::test_support::{Bed, Builtin, request, until};
 use crate::{ConflictReason, EngineEvent, LapisEngine};
 
 fn moved_to(state: GameState) -> impl Fn(&EngineEvent) -> bool {
@@ -85,6 +85,98 @@ async fn stop_kills_the_games_process_tree() {
     assert_eq!(bed.runner.killed_trees(), [std::process::id()]);
     bed.runner.exit(1);
     engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_suspended_game_is_reported_and_held() {
+    let bed = Bed::new();
+    let id = bed.game(70);
+    let mut config = bed.config();
+    config.process_runner = std::sync::Arc::new(Freezes(bed.runner.clone()));
+    config.providers = vec![Builtin::new("built", false)];
+    let (engine, _) = LapisEngine::open(config).await.unwrap();
+    let mut events = engine.subscribe();
+    let idle = engine.suspend_game(id).await.unwrap_err();
+    assert_eq!(idle.code, "game.notRunning");
+    engine.launch(request(id)).await.unwrap();
+    until(&mut events, moved_to(GameState::Running)).await;
+
+    engine.suspend_game(id).await.unwrap();
+    engine.suspend_game(id).await.unwrap();
+
+    let seen = until(&mut events, moved_to(GameState::Suspended)).await;
+    assert!(seen.contains(&EngineEvent::GameSuspended { game_id: id }));
+    let game = engine.game(id).await.unwrap().unwrap();
+    assert_eq!(game.state, GameState::Suspended);
+    assert!(!game.capabilities.can_play && !game.capabilities.can_uninstall);
+    let held = [
+        engine.launch(request(id)).await.map(drop),
+        engine.snapshot_saves(request(id)).await.map(drop),
+        engine.restore_saves(request(id), "x").await.map(drop),
+        engine.set_save_paths(id, Vec::new()).await.map(drop),
+        engine.enqueue(bed.transfer(70, "built")).await.map(drop),
+    ];
+    for result in held {
+        assert_eq!(result.unwrap_err().code, "game.running");
+    }
+
+    engine.resume_game(id).await.unwrap();
+    engine.resume_game(id).await.unwrap();
+
+    let seen = until(&mut events, moved_to(GameState::Running)).await;
+    assert_eq!(
+        seen.iter()
+            .filter(|e| matches!(e, EngineEvent::GameResumed { .. }))
+            .count(),
+        1
+    );
+    bed.runner.exit(0);
+    until(&mut events, moved_to(GameState::Installed)).await;
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_runner_that_cannot_freeze_refuses_to_suspend() {
+    let bed = Bed::new();
+    let id = bed.game(70);
+    let (engine, _) = bed.open().await;
+    engine.launch(request(id)).await.unwrap();
+
+    let refused = engine.suspend_game(id).await.unwrap_err();
+
+    assert_eq!(refused.code, "game.suspendUnsupported");
+    bed.runner.exit(0);
+    engine.shutdown().await;
+}
+
+/// The fake runner, able to freeze.
+#[derive(Debug)]
+struct Freezes(std::sync::Arc<crate::test_support::FakeRunner>);
+
+impl lapis_launch::ProcessRunner for Freezes {
+    fn spawn(
+        &self,
+        spec: &lapis_launch::ProcessSpec,
+    ) -> std::io::Result<Box<dyn lapis_launch::RunningProcess>> {
+        self.0.spawn(spec)
+    }
+
+    fn kill_tree(&self, pid: u32) -> std::io::Result<()> {
+        self.0.kill_tree(pid)
+    }
+
+    fn suspend_tree(
+        &self,
+        pid: u32,
+        mark: u64,
+        journal: &mut lapis_launch::SuspendJournal<'_>,
+    ) -> std::io::Result<()> {
+        journal(&[lapis_launch::ProcessMark { pid, mark }])
+    }
+
+    fn resume_tree(&self, _processes: &[lapis_launch::ProcessMark]) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 #[tokio::test]

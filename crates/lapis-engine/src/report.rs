@@ -55,6 +55,8 @@ pub struct LaunchRecovery {
     pub abandoned_sessions: Vec<Uuid>,
     pub released_games: Vec<Uuid>,
     pub restored_profiles: Vec<Uuid>,
+    /// Games whose processes were left suspended and have been resumed.
+    pub resumed: Vec<Uuid>,
     pub failed: Vec<FailedRecovery>,
 }
 
@@ -73,6 +75,7 @@ impl From<lapis_launch::RecoveryReport> for LaunchRecovery {
             abandoned_sessions: report.abandoned_sessions,
             released_games: report.released_games,
             restored_profiles: report.restored_profiles,
+            resumed: report.resumed,
             failed: report
                 .failed
                 .into_iter()

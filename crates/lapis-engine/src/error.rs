@@ -110,7 +110,7 @@ fn library_code(error: &LibraryError) -> &'static str {
 fn domain_code(error: &CoreError) -> &'static str {
     match error {
         CoreError::InvalidStateTransition {
-            from: GameState::Running,
+            from: GameState::Running | GameState::Suspended,
             ..
         } => "game.running",
         CoreError::InvalidStateTransition { .. } => "game.invalidState",
@@ -177,6 +177,8 @@ fn launch_code(error: &LaunchError) -> &'static str {
         LaunchError::NotRunning(_) => "game.notRunning",
         LaunchError::StillStarting(_) => "game.stillStarting",
         LaunchError::StopFailed { .. } => "game.stopFailed",
+        LaunchError::SuspendUnsupported { .. } => "game.suspendUnsupported",
+        LaunchError::SuspendFailed { .. } => "game.suspendFailed",
         LaunchError::ShuttingDown => SHUTTING_DOWN,
         LaunchError::NotInstalled(_) => "game.notInstalled",
         LaunchError::UnknownAction(_) => "launch.unknownAction",

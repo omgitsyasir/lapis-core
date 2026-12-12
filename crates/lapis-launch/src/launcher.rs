@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use lapis_domain::{CoreError, GameEntity};
 use lapis_saves::{HostEnv, ResolveContext};
 use lapis_store::{EngineLock, Store, StoreError};
-use tokio::sync::{Mutex, RwLock, broadcast, oneshot, watch};
+use tokio::sync::{Mutex, OwnedMutexGuard, RwLock, broadcast, oneshot, watch};
 use uuid::Uuid;
 
 use crate::control::{Live, LiveProcess, Permit};
@@ -48,6 +48,8 @@ pub(crate) struct Engine {
     pub gate: Arc<RwLock<()>>,
     /// True once shutdown has begun.
     pub closing: watch::Sender<bool>,
+    /// Held while a game is frozen or thawed, and while a run is recorded or ended.
+    pub suspension: Arc<Mutex<()>>,
 }
 
 impl Engine {
@@ -97,6 +99,7 @@ impl LaunchHandle {
 }
 
 type Started = std::result::Result<LaunchHandle, LaunchFailure>;
+type Recording = OwnedMutexGuard<()>;
 
 /// A game that has been started.
 pub(crate) struct Run {
@@ -127,9 +130,10 @@ impl GameLauncher {
             events: broadcast::Sender::new(EVENT_BACKLOG),
             gate: Arc::default(),
             closing: watch::Sender::new(false),
+            suspension: Arc::default(),
         });
         let report = engine
-            .blocking(|e| recovery::recover(&e.store, &e.data_dir))
+            .blocking(|e| recovery::recover(&e.store, e.runner.as_ref(), &e.data_dir))
             .await?;
         for &game_id in &report.still_running {
             let permit = engine.enter()?;
@@ -166,12 +170,13 @@ async fn lifecycle(
             // The caller may be gone; there is nothing left to undo.
             let _ = started.send(Err(LaunchFailure { error, notices }));
         }
-        Ok(run) => {
+        Ok((run, recording)) => {
             engine.emit(LaunchEvent::Started {
                 game_id: run.game.id,
                 session_id: run.session_id,
                 pid: run.process.id(),
             });
+            drop(recording);
             let (done, wait) = oneshot::channel();
             let _ = started.send(Ok(LaunchHandle {
                 session_id: run.session_id,
@@ -189,7 +194,7 @@ async fn start(
     engine: &Arc<Engine>,
     request: LaunchRequest,
     notices: &mut Vec<LaunchNotice>,
-) -> Result<Run> {
+) -> Result<(Run, Recording)> {
     let game_id = request.game_id;
     // A refused claim returns at once: whatever holds the game must not be touched.
     let game = engine
@@ -221,7 +226,7 @@ async fn spawn(
     game: Arc<GameEntity>,
     request: LaunchRequest,
     notices: &mut Vec<LaunchNotice>,
-) -> Result<Run> {
+) -> Result<(Run, Recording)> {
     let prepared = pre_launch(engine, &game, request, notices).await?;
     let process = engine.runner.spawn(&prepared.command.spec)?;
     let started_at = Utc::now();
@@ -236,6 +241,8 @@ async fn spawn(
         users: context.users.clone(),
     };
 
+    // Until `Started` is out, so the game can't be suspended before it.
+    let recording = Arc::clone(&engine.suspension).lock_owned().await;
     let recorded = engine
         .blocking(move |e| {
             let mark = pid.and_then(liveness::start_mark);
@@ -261,14 +268,15 @@ async fn spawn(
     if !complete {
         notices.push(LaunchNotice::SessionNotRecorded);
     }
-    Ok(Run {
+    let run = Run {
         game,
         context,
         fingerprint: prepared.fingerprint,
         process,
         session_id,
         started_at,
-    })
+    };
+    Ok((run, recording))
 }
 
 pub(crate) fn claim_error(game_id: Uuid, error: StoreError) -> LaunchError {

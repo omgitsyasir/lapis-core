@@ -30,9 +30,23 @@ impl LapisEngine {
         .await
     }
 
-    /// Kills a running game and what it started.
+    /// Kills a running or suspended game and what it started.
     pub async fn stop(&self, game_id: Uuid) -> Result<()> {
         self.run(|inner| async move { Ok(inner.launcher.stop(game_id).await?) })
+            .await
+    }
+
+    /// Freezes a running game and what it started; the time it stays frozen is not played
+    /// time. Does nothing if it is suspended already. A multiplayer-only game and one with
+    /// kernel anti-cheat are refused. The engine grabs no hotkey: that is the host's.
+    pub async fn suspend_game(&self, game_id: Uuid) -> Result<()> {
+        self.run(|inner| async move { Ok(inner.launcher.suspend(game_id).await?) })
+            .await
+    }
+
+    /// Lets a suspended game run again. Does nothing if it is running already.
+    pub async fn resume_game(&self, game_id: Uuid) -> Result<()> {
+        self.run(|inner| async move { Ok(inner.launcher.resume(game_id).await?) })
             .await
     }
 }

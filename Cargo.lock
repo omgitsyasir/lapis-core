@@ -546,6 +546,7 @@ dependencies = [
  "chrono",
  "lapis-domain",
  "lapis-fs",
+ "lapis-proc",
  "lapis-saves",
  "lapis-store",
  "serde",
@@ -555,6 +556,17 @@ dependencies = [
  "thiserror",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "lapis-proc"
+version = "0.1.0-beta.1"
+dependencies = [
+ "rustix",
+ "sysinfo",
+ "tempfile",
+ "thiserror",
+ "windows-sys",
 ]
 
 [[package]]

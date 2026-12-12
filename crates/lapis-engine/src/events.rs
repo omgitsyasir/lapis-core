@@ -30,6 +30,14 @@ pub enum EngineEvent {
         game_id: Uuid,
         summary: ExitSummary,
     },
+    /// The game's processes are frozen.
+    GameSuspended {
+        game_id: Uuid,
+    },
+    /// A suspended game runs again.
+    GameResumed {
+        game_id: Uuid,
+    },
     GameStateChanged {
         game_id: Uuid,
         /// `None` once the record is gone.

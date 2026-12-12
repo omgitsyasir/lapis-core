@@ -81,8 +81,8 @@ impl LapisEngine {
         .await
     }
 
-    /// Replaces where the game keeps its saves. Refused while it runs or while a restore of
-    /// its saves is unfinished.
+    /// Replaces where the game keeps its saves. Refused while it runs, suspended or not, or
+    /// while a restore of its saves is unfinished.
     pub async fn set_save_paths(&self, id: Uuid, rules: Vec<SavePathRule>) -> Result<GameEntity> {
         self.blocking(move |inner| {
             check_save_paths(&rules)?;
@@ -92,7 +92,7 @@ impl LapisEngine {
                 .join(id.to_string())
                 .join("restore.json");
             let (pending, game) = inner.store.edit_game(id, move |game| {
-                if game.state == GameState::Running {
+                if game.state.is_running() {
                     return Err(StoreError::AlreadyRunning(id));
                 }
                 // New rules would strand the restore, whose targets came from the old ones.

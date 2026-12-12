@@ -32,7 +32,8 @@ extensions. A second engine on the same folder fails with `engine.alreadyRunning
 | `process_runner`, `sidecar_runner` | `TokioRunner`, `OsRunner` (replaceable in tests) |
 
 `shutdown` refuses new calls (`engine.shuttingDown`), waits for those in progress, stops
-transfers and their sidecars, **leaves games running**, and releases the folder.
+transfers and their sidecars, **leaves games running**, resumes
+[suspended](#suspending-a-game) ones, and releases the folder.
 
 ## Calls
 
@@ -59,6 +60,7 @@ runs on its own task, so dropping the future does not leave the work half done.
 | `job(id)`, `jobs(limit)` | `Option<TransferJob>`, `Vec<TransferJob>` |
 | `launch(LaunchRequestDto)` | `LaunchResult { session_id, pid, notices }` |
 | `stop(game_id)` | `()` |
+| `suspend_game(game_id)`, `resume_game(game_id)` | `()` |
 | `snapshot_saves(request)` | `SnapshotResult { fingerprint, change, skipped_links, conflict_copy }` |
 | `restore_saves(request, save_id)` | `RestoreResult { diverged, preserved }` |
 | `save_history(game_id, limit)` | `Vec<SaveLineageEntry>` |
@@ -248,6 +250,42 @@ and `conflict`, set on the copy a restore put aside. `set_save_label` names ever
 save: the text is trimmed, a blank one or `None` removes the name, more than 200 characters is
 `saves.invalidLabel` and an unknown save `saves.snapshotMissing`. A restore keeps the name.
 
+## Suspending a game
+
+`suspend_game` freezes a running game and everything it started; `resume_game` lets it go on.
+The state is `Suspended` in between. Both do nothing if there is nothing to change, and each
+real change sends `GameSuspended` or `GameResumed` and then `GameStateChanged`. The engine grabs
+no keys: **the hotkey is the host's.** Time spent suspended is not playtime.
+
+A `Suspended` game is still running: it can't be launched, have its saves snapshotted or
+restored, have its save paths replaced or be queued for a transfer (`game.running`). `stop`
+kills it without resuming it first.
+
+`game.suspendUnsupported` refuses, without touching any process:
+
+- a game with kernel anti-cheat, in its metadata or found in its install folder, since it may
+  ban the player;
+- a multiplayer-only game (`multiplayer_modes` without `singleplayer`). Single-player, hybrid
+  and unknown games are allowed;
+- macOS, and a `process_runner` that doesn't implement `suspend_tree`.
+
+`game.suspendFailed` means the install folder couldn't be checked or a process couldn't be
+frozen or resumed. A failed `suspend_game` resumes whatever it had frozen.
+
+**Nothing stays frozen.** The processes are stored before they are frozen. `shutdown` resumes
+them; if the engine died instead, the next `open` does, and lists the games in
+`StartupReport.launches.resumed`. A game that exits while suspended has its remaining processes
+resumed and is cleaned up as usual, with no `GameResumed`.
+
+On Windows, resume with the same rights the game was suspended with. An engine restarted with
+fewer (say, no longer as administrator) that may not even read a process cannot resume it: it
+takes the PID for another program's and drops the entry, so the process stays frozen. One it
+can read but not resume is kept and reported, and retried on the next `open`.
+
+Limits: a process whose parent had already exited is not found, and keeps running. If another
+tool suspends the same processes, that is not tracked: on Windows each suspension is counted,
+while on Linux resuming here resumes them for everyone.
+
 ## Save rules
 
 A `SavePathRule` is `{path, kind, os, workingDir, isRegex, include, recursive, store}`.
@@ -290,6 +328,7 @@ in camelCase, so a Tauri host can forward events unchanged.
 | `TransferChanged`, `TransferRemoved` | `job`; `id` |
 | `GameStarted` | `game_id`, `session_id`, `pid` |
 | `GameExited` | `game_id`, `summary` (exit code, seconds, save id, notices, errors) |
+| `GameSuspended`, `GameResumed` | `game_id` |
 | `GameStateChanged` | `game_id`, `state` (`None`: record gone) |
 | `GameChanged` | `game_id`: a call added or edited it, so read it again |
 | `SaveConflict` | `game_id`, `reason` (`conflictCopy`, `changedOutside`, `diverged`), `save_id` |
@@ -307,7 +346,7 @@ change. `notices` is present when a failed launch had noticed something.
 | Prefix | Examples |
 | :--- | :--- |
 | `engine.` | `alreadyRunning`, `shuttingDown` |
-| `game.` | `notFound`, `running`, `notInstalled`, `exists`, `invalidInstallDir`, `installDirTaken` |
+| `game.` | `notFound`, `running`, `notInstalled`, `exists`, `invalidInstallDir`, `installDirTaken`, `suspendUnsupported`, `suspendFailed` |
 | `launch.` | `unknownAction`, `dlcRequired`, `noEmulator`, `runnerRequired`, `scriptFailed` |
 | `transfer.` | `unknownProvider`, `invalidDestination`, `adoptedInstall`, `halfApplied` |
 | `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse`, `restorePending`, `invalidIdentity`, `invalidLabel` |

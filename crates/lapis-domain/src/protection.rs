@@ -52,10 +52,7 @@ impl ProtectionInfo {
         let anti_cheat = self
             .anti_cheat
             .iter()
-            .filter(|a| {
-                contains_any(a, KERNEL_ANTI_CHEAT)
-                    || SHORT_ANTI_CHEAT.contains(&normalize(a).as_str())
-            })
+            .filter(|a| is_kernel_anti_cheat(a))
             .map(|a| format!("kernel anti-cheat: {a}"));
         let notice = self
             .notice
@@ -63,6 +60,21 @@ impl ProtectionInfo {
             .filter(|n| contains_any(n, INVASIVE_DRM) || contains_any(n, KERNEL_ANTI_CHEAT))
             .map(|n| format!("store notice: {n}"));
         drm.chain(anti_cheat).chain(notice).collect()
+    }
+
+    /// The kernel anti-cheat among what is known, in player-readable form. DRM never counts.
+    pub fn kernel_anti_cheat(&self) -> Vec<String> {
+        let named = self
+            .anti_cheat
+            .iter()
+            .filter(|a| is_kernel_anti_cheat(a))
+            .map(|a| format!("kernel anti-cheat: {a}"));
+        let notice = self
+            .notice
+            .iter()
+            .filter(|n| contains_any(n, KERNEL_ANTI_CHEAT))
+            .map(|n| format!("store notice: {n}"));
+        named.chain(notice).collect()
     }
 
     /// Everything either side knows. Names are compared without case; both notices are
@@ -90,6 +102,10 @@ fn union(first: &[String], second: &[String]) -> Vec<String> {
         }
     }
     all
+}
+
+fn is_kernel_anti_cheat(name: &str) -> bool {
+    contains_any(name, KERNEL_ANTI_CHEAT) || SHORT_ANTI_CHEAT.contains(&normalize(name).as_str())
 }
 
 fn contains_any(value: &str, markers: &[&str]) -> bool {
@@ -138,6 +154,17 @@ mod tests {
         assert!(merged.requires_third_party_account);
         assert_eq!(merged.blocking_reasons().len(), 2);
         assert!(metadata.blocking_reasons().is_empty());
+    }
+
+    #[test]
+    fn only_kernel_anti_cheat_counts_as_such() {
+        let mut found = with(&["Denuvo"], &["EAC", "Peacemaker"]);
+        assert_eq!(found.kernel_anti_cheat(), ["kernel anti-cheat: EAC"]);
+        found.notice = Some("Uses BattlEye".into());
+        assert_eq!(found.kernel_anti_cheat().len(), 2);
+        found.anti_cheat.clear();
+        found.notice = Some("Uses Denuvo".into());
+        assert!(found.kernel_anti_cheat().is_empty());
     }
 
     #[test]

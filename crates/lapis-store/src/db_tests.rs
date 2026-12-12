@@ -78,7 +78,7 @@ fn play_concurrently(stores: Vec<Arc<Store>>) {
                 for _ in 0..SESSIONS {
                     let session = store.start_session(id, "pc", at(0)).unwrap();
                     let ended = at(0) + TimeDelta::seconds(10);
-                    assert!(store.end_session(session.id, ended).unwrap());
+                    assert!(store.end_session(session.id, ended).unwrap().is_some());
                 }
             })
         })

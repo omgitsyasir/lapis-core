@@ -157,6 +157,11 @@ Acceptance: real child and grandchild stop making progress and resume, on both C
 wrong mark suspends nothing; shutdown and crash recovery leave nothing frozen; suspended time
 is not counted; the Windows mark conversion equals `sysinfo`'s for the same process.
 
+Re-checked against 6c (`plan.json` has the detail). Added: `proc_stat.rs` moves to `lapis-proc`
+so there is one Linux mark; kernel anti-cheat is also looked for in the install folder; the V6
+backfill includes open sessions; `abandon_session` deletes intervals (6e's estimate must add
+them back); a child whose parent already exited is not found.
+
 ## 6e: playtime, recovery, diagnostics
 
 Crates: store, launch, engine.

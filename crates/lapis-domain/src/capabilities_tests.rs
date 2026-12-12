@@ -101,3 +101,13 @@ fn save_sync_needs_backups_or_a_server() {
     let installed = game(GameState::Installed, true);
     assert!(!GameCapabilities::compute(&installed, &context).can_sync_saves);
 }
+
+#[test]
+fn a_suspended_game_can_only_be_verified_and_synced() {
+    let caps = GameCapabilities::compute(
+        &game(GameState::Suspended, true),
+        &CapabilityContext::default(),
+    );
+    assert!(!caps.can_play && !caps.can_uninstall && !caps.can_configure_overlay);
+    assert!(caps.can_verify_tree_hash && caps.can_sync_saves);
+}

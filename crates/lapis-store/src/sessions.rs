@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use lapis_domain::{DevicePlaytime, PlaySession, PlaytimeLedger};
 use rusqlite::{Row, Transaction, params};
 use uuid::Uuid;
@@ -39,14 +39,19 @@ impl Store {
                     time_to_text(started_at)
                 ],
             )?;
+            tx.execute(
+                "INSERT INTO play_intervals (session_id, started_at) VALUES (?1, ?2)",
+                params![session.id.to_string(), time_to_text(started_at)],
+            )?;
             Ok(())
         })?;
         Ok(session)
     }
 
-    /// Ends a session and adds it to its device's total. False if it had already ended, so
-    /// it is never counted twice.
-    pub fn end_session(&self, id: Uuid, ended_at: DateTime<Utc>) -> Result<bool> {
+    /// Ends a session and adds the time it wasn't suspended to its device's total,
+    /// returning that time in seconds. `None` if it had already ended, so it is never
+    /// counted twice.
+    pub fn end_session(&self, id: Uuid, ended_at: DateTime<Utc>) -> Result<Option<u64>> {
         self.write(|tx| {
             let session = tx
                 .prepare("SELECT * FROM play_sessions WHERE id = ?1")?
@@ -55,23 +60,23 @@ impl Store {
                 .transpose()?
                 .ok_or_else(|| StoreError::not_found("play session", id))?;
             if session.ended_at.is_some() {
-                return Ok(false);
+                return Ok(None);
             }
 
             tx.execute(
                 "UPDATE play_sessions SET ended_at = ?2 WHERE id = ?1",
                 params![id.to_string(), time_to_text(ended_at)],
             )?;
-            // A clock that went backwards counts as zero.
-            let seconds = (ended_at - session.started_at).num_seconds();
+            tx.execute(
+                "UPDATE play_intervals SET ended_at = ?2
+                 WHERE session_id = ?1 AND ended_at IS NULL",
+                params![id.to_string(), time_to_text(ended_at)],
+            )?;
+            let seconds = played_seconds(tx, id)?;
             let mut total = load_total(tx, session.game_id, &session.device_id)?;
-            total.record_session(
-                &session.device_id,
-                session.started_at,
-                u64::try_from(seconds).unwrap_or(0),
-            );
+            total.record_session(&session.device_id, session.started_at, seconds);
             merge_ledger(tx, session.game_id, &total)?;
-            Ok(true)
+            Ok(Some(seconds))
         })
     }
 
@@ -115,6 +120,12 @@ impl Store {
                  WHERE id = ?1 AND ended_at IS NULL",
                 [id.to_string()],
             )?;
+            if changed > 0 {
+                tx.execute(
+                    "DELETE FROM play_intervals WHERE session_id = ?1",
+                    [id.to_string()],
+                )?;
+            }
             Ok(changed > 0)
         })
     }
@@ -127,6 +138,27 @@ impl Store {
                 .collect()
         })
     }
+}
+
+/// The closed intervals of a session added up, then cut to whole seconds. A clock that
+/// went backwards counts as zero.
+fn played_seconds(tx: &Transaction<'_>, session_id: Uuid) -> Result<u64> {
+    let mut statement = tx.prepare(
+        "SELECT started_at, ended_at FROM play_intervals
+         WHERE session_id = ?1 AND ended_at IS NOT NULL",
+    )?;
+    let intervals = statement.query_and_then([session_id.to_string()], |row| {
+        let started: String = row.get("started_at")?;
+        let ended: String = row.get("ended_at")?;
+        let started = time_from_text("play_intervals.started_at", &started)?;
+        let ended = time_from_text("play_intervals.ended_at", &ended)?;
+        Ok::<_, StoreError>((ended - started).max(TimeDelta::zero()))
+    })?;
+    let mut total = TimeDelta::zero();
+    for interval in intervals {
+        total += interval?;
+    }
+    Ok(u64::try_from(total.num_seconds()).unwrap_or(0))
 }
 
 /// Writes each device's total, keeping whichever side is higher.

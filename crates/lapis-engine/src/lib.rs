@@ -59,8 +59,8 @@ pub use lapis_extensions::{
     SpawnSpec,
 };
 pub use lapis_launch::{
-    EmulatorTemplate, ExitSummary, Hook, LaunchNotice, ProcessFuture, ProcessRunner, ProcessSpec,
-    RunningProcess, TokioRunner,
+    EmulatorTemplate, ExitSummary, Hook, LaunchNotice, ProcessFuture, ProcessMark, ProcessRunner,
+    ProcessSpec, RunningProcess, SuspendJournal, TokioRunner,
 };
 pub use lapis_saves::HostEnv;
 pub use lapis_transfers::{

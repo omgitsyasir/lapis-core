@@ -187,12 +187,20 @@ impl Tracker {
                 self.publish(EngineEvent::GameExited { game_id, summary });
                 self.check(game_id).await;
             }
+            LaunchEvent::Suspended { game_id } => {
+                self.publish(EngineEvent::GameSuspended { game_id });
+                self.moved(game_id, Some(GameState::Suspended));
+            }
+            LaunchEvent::Resumed { game_id } => {
+                self.publish(EngineEvent::GameResumed { game_id });
+                self.moved(game_id, Some(GameState::Running));
+            }
         }
     }
 
     /// Neither a transfer nor an edit moves a game that is running; its exit reads it again.
     async fn check_unless_running(&mut self, game_id: Uuid) {
-        if self.games.get(&game_id) != Some(&GameState::Running) {
+        if !self.games.get(&game_id).is_some_and(|s| s.is_running()) {
             self.check(game_id).await;
         }
     }

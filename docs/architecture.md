@@ -7,11 +7,11 @@ Dependencies point downwards; only `lapis-engine` sees everything.
 ```text
 lapis-engine
 ├── lapis-extensions ── lapis-transfers, lapis-fs, lapis-store
-├── lapis-launch ────── lapis-saves, lapis-fs, lapis-store
+├── lapis-launch ────── lapis-proc, lapis-saves, lapis-fs, lapis-store
 ├── lapis-transfers ─── lapis-fs, lapis-store
 ├── lapis-saves ─────── lapis-fs, lapis-store
 └── lapis-store
-every crate ─────────── lapis-domain
+every crate but proc ── lapis-domain
 ```
 
 | Crate | Boundary |
@@ -22,10 +22,12 @@ every crate ─────────── lapis-domain
 | `lapis-saves` | Where saves are, snapshots, config swapping. Calls block |
 | `lapis-transfers` | Job lifecycle. Knows providers only through a trait |
 | `lapis-launch` | Game processes. Processes are started through a trait |
+| `lapis-proc` | Suspends and resumes one process, checked by PID and start mark |
 | `lapis-extensions` | Package loading and trust, and the sidecar host |
 | `lapis-engine` | Wires the above, serde DTOs, events. Moves blocking work off async threads |
 
-The workspace forbids `unsafe`, and library code may not `unwrap` or `expect`.
+The workspace forbids `unsafe`, and library code may not `unwrap` or `expect`. The one
+exception is the Windows module of `lapis-proc`, which calls the system to suspend a process.
 
 ## Data folder
 
@@ -79,12 +81,24 @@ boot id, which a clock change does not move.
 | Tree kill | Walks parent links from the PID | Job object (Windows), process group (Unix) |
 | Escapes a kill | A process re-parented out of the tree | A Unix child that leaves the group |
 
+## Suspending
+
+A suspension freezes the root first and then, search by search, the descendants of what is
+already frozen, which can start nothing new. Windows uses `NtSuspendProcess`, Linux `SIGSTOP`
+through a pidfd; either way the start mark is checked on the very handle that is acted on.
+
+The `(pid, mark)` set is stored as the setting `launch.suspended.<game>` **before** any process
+in it is frozen. Resuming (on request, at exit, at shutdown or at the next `open`) reads that
+journal and removes it only once every entry is resumed or gone. Playtime is counted in
+`play_intervals`, which are closed while a game is `Suspended`.
+
 Scripts ending `.ps1` run with `pwsh`, `.sh` with `sh`; anything else runs directly.
 
 ## Recovery
 
 Every `open` puts right what a crash or exit left:
 
+- **Suspended games:** every journaled process is resumed first.
 - **Transfers:** a swap that was under way is finished. Other active jobs become
   `Interrupted`; no provider is started.
 - **Dead games:** the session is closed without counting playtime, the game is released and
@@ -95,4 +109,5 @@ Every `open` puts right what a crash or exit left:
   restore of that game, keeping anything changed since as a conflict copy.
 - **Overlays:** interrupted changes are journalled and recovered before the next one.
 
-Shutting down cleanly leaves running games exactly as an orphan expects them.
+Shutting down cleanly resumes suspended games and leaves running ones exactly as an orphan
+expects them.

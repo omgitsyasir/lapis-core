@@ -12,7 +12,11 @@ pub(crate) fn start_mark(pid: u32) -> Option<u64> {
         true,
         ProcessRefreshKind::nothing(),
     );
-    let process = system.process(id)?;
+    live_mark(system.process(id)?)
+}
+
+/// [`start_mark`] of a process already looked up.
+pub(crate) fn live_mark(process: &Process) -> Option<u64> {
     let gone = matches!(
         process.status(),
         ProcessStatus::Zombie | ProcessStatus::Dead
@@ -20,10 +24,10 @@ pub(crate) fn start_mark(pid: u32) -> Option<u64> {
     if gone { None } else { mark_of(process) }
 }
 
-/// `sysinfo`'s start time moves with the wall clock here, see [`crate::proc_stat`].
+/// `sysinfo`'s start time moves with the wall clock here, see [`lapis_proc`].
 #[cfg(target_os = "linux")]
 fn mark_of(process: &Process) -> Option<u64> {
-    crate::proc_stat::start_mark(std::path::Path::new("/proc"), process.pid().as_u32())
+    lapis_proc::linux_start_mark(process.pid().as_u32())
 }
 
 /// Elsewhere the start time is fixed when the process is created.

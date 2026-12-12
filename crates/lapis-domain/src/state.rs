@@ -18,12 +18,14 @@ pub enum GameState {
     Staged,
     Installed,
     Running,
+    /// Running, with its processes frozen until it is resumed.
+    Suspended,
     /// Its folder is gone, its files don't match their hash, or setup failed.
     Broken,
 }
 
 impl GameState {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Catalog,
         Self::Available,
         Self::Queued,
@@ -31,12 +33,18 @@ impl GameState {
         Self::Staged,
         Self::Installed,
         Self::Running,
+        Self::Suspended,
         Self::Broken,
     ];
 
     /// Whether the game's files are on this computer.
     pub fn has_files(self) -> bool {
-        matches!(self, Self::Staged | Self::Installed | Self::Running)
+        matches!(self, Self::Staged | Self::Installed) || self.is_running()
+    }
+
+    /// Whether the game has been started and not yet exited, frozen or not.
+    pub fn is_running(self) -> bool {
+        matches!(self, Self::Running | Self::Suspended)
     }
 
     pub fn is_transferring(self) -> bool {
@@ -54,7 +62,8 @@ impl GameState {
             Transferring => &[Queued, Staged, Installed, Available, Catalog, Broken],
             Staged => &[Installed, Broken, Queued, Available, Catalog],
             Installed => &[Running, Staged, Broken, Queued, Available, Catalog],
-            Running => &[Installed, Broken],
+            Running => &[Installed, Broken, Suspended],
+            Suspended => &[Running, Installed, Broken],
             Broken => &[Staged, Installed, Queued, Available, Catalog],
         };
 
@@ -87,9 +96,25 @@ mod tests {
             assert!(from.can_become(from));
             assert_eq!(
                 from.can_become(Running),
-                matches!(from, Installed | Running)
+                matches!(from, Installed | Running | Suspended)
             );
         }
+    }
+
+    #[test]
+    fn only_a_running_game_can_be_suspended() {
+        for state in GameState::ALL {
+            assert_eq!(
+                state.can_become(Suspended),
+                matches!(state, Running | Suspended)
+            );
+            assert_eq!(
+                Suspended.can_become(state),
+                matches!(state, Running | Suspended | Installed | Broken)
+            );
+            assert_eq!(state.is_running(), matches!(state, Running | Suspended));
+        }
+        assert!(Suspended.has_files());
     }
 
     #[test]

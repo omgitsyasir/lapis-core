@@ -14,6 +14,7 @@ mod running;
 mod saves;
 mod sessions;
 mod settings;
+mod suspend;
 mod transfer_commit;
 mod transfer_queue;
 mod transfer_settle;

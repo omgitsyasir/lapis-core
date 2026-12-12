@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::launcher::Engine;
 use crate::prelaunch::resolve_saves;
 use crate::scripts::run_hook;
+use crate::suspend::thaw;
 use crate::{ExitSummary, Hook, LaunchNotice};
 
 /// What a later engine needs to snapshot the saves of a run it didn't start.
@@ -43,7 +44,7 @@ pub(crate) struct Ended {
     pub saves: Option<(ResolveContext, Option<String>)>,
 }
 
-/// Playtime, the post-exit script, the host's config, the save snapshot, then `Installed`.
+/// Playtime, the processes still frozen, the post-exit script, the host's config, the save snapshot, then `Installed`.
 pub(crate) async fn post_exit(
     engine: &Arc<Engine>,
     run: Ended,
@@ -58,15 +59,27 @@ pub(crate) async fn post_exit(
         saves,
     } = run;
     let game_id = game.id;
-    let played = (ended_at - started_at).num_seconds();
-    summary.played_seconds = u64::try_from(played).unwrap_or(0);
+    // For a run with no session; a session knows how long it was suspended.
+    let elapsed = (ended_at - started_at).num_seconds();
+    summary.played_seconds = u64::try_from(elapsed).unwrap_or(0);
 
-    if let Some(session_id) = session_id {
-        let ended = engine
-            .blocking(move |e| Ok(e.store.end_session(session_id, ended_at)?))
+    {
+        let _suspension = engine.suspension.lock().await;
+        if let Some(session_id) = session_id {
+            let ended = engine
+                .blocking(move |e| Ok(e.store.end_session(session_id, ended_at)?))
+                .await;
+            match ended {
+                Ok(played) => summary.played_seconds = played.unwrap_or(0),
+                Err(error) => summary.errors.push(format!("playtime: {error}")),
+            }
+        }
+        // After the session ended, so that resuming what the game left behind counts none.
+        let thawed = engine
+            .blocking(move |e| thaw(&e.store, e.runner.as_ref(), game_id))
             .await;
-        if let Err(error) = ended {
-            summary.errors.push(format!("playtime: {error}"));
+        if let Err(error) = thawed {
+            summary.errors.push(format!("suspended processes: {error}"));
         }
     }
 

@@ -1,6 +1,6 @@
 //! The shapes a client sees, and that the engine can cross threads.
 
-use lapis_domain::GameState;
+use lapis_domain::{CoreError, GameState};
 use serde_json::{json, to_value};
 use uuid::Uuid;
 
@@ -29,6 +29,25 @@ fn errors_carry_a_code_a_message_and_any_notices() {
     let value = to_value(EngineError::from(failure)).unwrap();
     assert_eq!(value["code"], "game.notInstalled");
     assert_eq!(value["notices"], json!([{ "type": "changedOutside" }]));
+
+    let refused = LaunchError::SuspendUnsupported {
+        game_id: Uuid::nil(),
+        reason: "it is multiplayer only".into(),
+    };
+    assert_eq!(EngineError::from(refused).code, "game.suspendUnsupported");
+    let failed = LaunchError::SuspendFailed {
+        game_id: Uuid::nil(),
+        reason: "x".into(),
+    };
+    assert_eq!(EngineError::from(failed).code, "game.suspendFailed");
+    let frozen = CoreError::InvalidStateTransition {
+        from: GameState::Suspended,
+        to: GameState::Queued,
+    };
+    assert_eq!(
+        EngineError::from(StoreError::Domain(frozen)).code,
+        "game.running"
+    );
 
     let code = |error: ManagerError| EngineError::from(error).code;
     assert_eq!(code(ManagerError::ShuttingDown), "engine.shuttingDown");
@@ -60,6 +79,14 @@ fn events_are_tagged_and_camel_case() {
     assert_eq!(
         shape(EngineEvent::GameChanged { game_id: id }),
         json!({ "type": "gameChanged", "gameId": id })
+    );
+    assert_eq!(
+        shape(EngineEvent::GameSuspended { game_id: id }),
+        json!({ "type": "gameSuspended", "gameId": id })
+    );
+    assert_eq!(
+        shape(EngineEvent::GameResumed { game_id: id }),
+        json!({ "type": "gameResumed", "gameId": id })
     );
     let exited = shape(EngineEvent::GameExited {
         game_id: id,
@@ -161,6 +188,7 @@ async fn reports_and_the_registry_serialize() {
     let value = to_value(&report).unwrap();
     assert_eq!(value["transfers"]["interrupted"], json!([]));
     assert_eq!(value["launches"]["stillRunning"], json!([]));
+    assert_eq!(value["launches"]["resumed"], json!([]));
     assert_eq!(value["extensionErrors"], json!([]));
     let registry = to_value(engine.registry().await.unwrap()).unwrap();
     assert_eq!(registry["manifestSource"], json!([]));
@@ -201,6 +229,8 @@ fn futures_are_send(engine: &LapisEngine, transfer: TransferRequestDto, local: L
     send(engine.jobs(1));
     send(engine.launch(request(id)));
     send(engine.stop(id));
+    send(engine.suspend_game(id));
+    send(engine.resume_game(id));
     send(engine.snapshot_saves(request(id)));
     send(engine.restore_saves(request(id), "x"));
     send(engine.save_history(id, 1));

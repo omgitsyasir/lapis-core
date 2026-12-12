@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::{
     ArtworkSet, CanonicalId, CapabilityContext, ConfigProfile, CoreError, DlcEntry,
     GameCapabilities, GameMetadata, GameScripts, GameSource, GameState, GameVersion, LaunchAction,
-    OverlayState, PlaytimeLedger, RomEntry, SavePathRule,
+    OverlayState, PlaytimeLedger, ProtectionInfo, RomEntry, SavePathRule,
 };
 
 /// How the files of an install got there.
@@ -116,6 +116,19 @@ impl GameEntity {
             self.state_detail = None;
         }
         Ok(())
+    }
+
+    /// Why the game must not be suspended, given what was `found` in its install; `None`
+    /// when it may be. Kernel anti-cheat and a multiplayer-only game are refused: the one
+    /// may ban the player, the other drops the connection.
+    pub fn suspend_refusal(&self, found: &ProtectionInfo) -> Option<String> {
+        let anti_cheat = self.metadata.protection.merge(found).kernel_anti_cheat();
+        if !anti_cheat.is_empty() {
+            return Some(anti_cheat.join(", "));
+        }
+        let online_only =
+            !self.metadata.singleplayer && !self.metadata.multiplayer_modes.is_empty();
+        online_only.then(|| "it is multiplayer only".to_owned())
     }
 
     pub fn refresh_capabilities(&mut self, context: &CapabilityContext) {

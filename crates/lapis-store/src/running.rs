@@ -20,7 +20,9 @@ impl Store {
             match game.state {
                 GameState::Installed => {}
                 // `can_become` allows staying put, which here would be a second launch.
-                GameState::Running => return Err(StoreError::AlreadyRunning(game_id)),
+                GameState::Running | GameState::Suspended => {
+                    return Err(StoreError::AlreadyRunning(game_id));
+                }
                 from => {
                     let to = GameState::Running;
                     return Err(CoreError::InvalidStateTransition { from, to }.into());
@@ -40,19 +42,21 @@ impl Store {
         })
     }
 
-    /// Moves a `Running` game back to `Installed`. False, changing nothing, in any other
-    /// state: a game found `Broken` stays so.
+    /// Moves a `Running` or `Suspended` game back to `Installed`. False, changing nothing,
+    /// in any other state: a game found `Broken` stays so.
     pub fn release_running(&self, game_id: Uuid) -> Result<bool> {
         let running = enum_to_text("games.state", &GameState::Running)?;
+        let suspended = enum_to_text("games.state", &GameState::Suspended)?;
         let installed = enum_to_text("games.state", &GameState::Installed)?;
 
         self.write(|tx| {
             let changed = tx.execute(
-                "UPDATE games SET state = ?3, state_detail = NULL, updated_at = ?4
-                 WHERE id = ?1 AND state = ?2",
+                "UPDATE games SET state = ?4, state_detail = NULL, updated_at = ?5
+                 WHERE id = ?1 AND state IN (?2, ?3)",
                 rusqlite::params![
                     game_id.to_string(),
                     running,
+                    suspended,
                     installed,
                     time_to_text(chrono::Utc::now())
                 ],
@@ -126,7 +130,7 @@ mod tests {
                         Err(StoreError::AlreadyRunning(game)) if game == id
                     ));
                 }
-                GameState::Running => {
+                GameState::Running | GameState::Suspended => {
                     assert!(matches!(claimed, Err(StoreError::AlreadyRunning(_))));
                 }
                 _ => {

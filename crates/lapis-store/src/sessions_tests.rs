@@ -10,8 +10,8 @@ fn ending_a_session_counts_it_once() {
     let session = store.start_session(id, "pc", at(0)).unwrap();
     let end = at(0) + Duration::seconds(90);
 
-    assert!(store.end_session(session.id, end).unwrap());
-    assert!(!store.end_session(session.id, end).unwrap());
+    assert_eq!(store.end_session(session.id, end).unwrap(), Some(90));
+    assert_eq!(store.end_session(session.id, end).unwrap(), None);
 
     let ledger = store.game(id).unwrap().unwrap().playtime;
     assert_eq!((ledger.total_seconds(), ledger.session_count()), (90, 1));
@@ -57,7 +57,7 @@ fn abandoned_sessions_are_never_counted() {
 
     assert!(store.abandon_session(session.id).unwrap());
     assert!(!store.abandon_session(session.id).unwrap());
-    assert!(!store.end_session(session.id, at(30)).unwrap());
+    assert_eq!(store.end_session(session.id, at(30)).unwrap(), None);
 
     assert!(store.list_open_sessions().unwrap().is_empty());
     assert_eq!(store.sessions(id).unwrap()[0].ended_at, Some(at(1)));

@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -135,6 +135,22 @@ ALTER TABLE save_lineage ADD COLUMN conflict INTEGER NOT NULL DEFAULT 0;
 UPDATE save_lineage SET conflict = 1 WHERE note = 'conflict copy';
 ";
 
+/// The stretches of a session in which the game ran; suspended time is in none of them.
+/// Sessions already counted get one, and so do open ones, which would otherwise count
+/// nothing; abandoned ones stay uncounted.
+const V6: &str = "
+CREATE TABLE play_intervals (
+    session_id TEXT NOT NULL REFERENCES play_sessions(id) ON DELETE CASCADE,
+    started_at TEXT NOT NULL,
+    ended_at   TEXT
+);
+CREATE INDEX play_intervals_session ON play_intervals(session_id);
+CREATE UNIQUE INDEX play_intervals_open ON play_intervals(session_id) WHERE ended_at IS NULL;
+INSERT INTO play_intervals (session_id, started_at, ended_at)
+    SELECT id, started_at, ended_at FROM play_sessions
+    WHERE ended_at IS NULL OR ended_at <> started_at;
+";
+
 pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {
     apply(conn, MIGRATIONS)
 }
@@ -196,6 +212,7 @@ mod tests {
                 "extension_errors",
                 "extensions",
                 "games",
+                "play_intervals",
                 "play_sessions",
                 "playtime_totals",
                 "save_lineage",
@@ -226,7 +243,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(row, ("a".into(), "[]".into(), "[]".into()));
-        assert_eq!(version(&conn), 5);
+        assert_eq!(version(&conn), 6);
     }
 
     #[test]
@@ -254,6 +271,36 @@ mod tests {
         assert_eq!(
             flags,
             [(true, None, None), (false, None, None), (false, None, None)]
+        );
+    }
+
+    #[test]
+    fn upgrading_from_version_5_keeps_what_sessions_counted() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..5]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO games VALUES ('g', 'c', 't', 's', NULL, NULL, NULL, NULL, '{}', 't', 't');
+             INSERT INTO play_sessions (id, game_id, device_id, started_at, ended_at)
+             VALUES ('counted', 'g', 'pc', 'a', 'b'), ('abandoned', 'g', 'pc', 'c', 'c'),
+                    ('open', 'g', 'pc', 'd', NULL);",
+        )
+        .unwrap();
+
+        migrate(&mut conn).unwrap();
+
+        let intervals: Vec<(String, String, Option<String>)> = conn
+            .prepare("SELECT * FROM play_intervals ORDER BY started_at")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            intervals,
+            [
+                ("counted".into(), "a".into(), Some("b".into())),
+                ("open".into(), "d".into(), None)
+            ]
         );
     }
 

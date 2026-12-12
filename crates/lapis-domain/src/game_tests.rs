@@ -107,3 +107,35 @@ fn transitions_clear_the_detail_and_reject_illegal_moves() {
     assert!(game.transition_to(GameState::Queued).is_err());
     assert_eq!(game.state, GameState::Running);
 }
+
+#[test]
+fn suspending_is_refused_for_anti_cheat_and_online_only_games() {
+    let coop = MultiplayerMode {
+        mode: "Online".into(),
+        protocol: None,
+        min_players: 2,
+        max_players: 4,
+        spectators: 0,
+        description: None,
+    };
+    let nothing = ProtectionInfo::default();
+    let mut game = full_game();
+    // Unknown, then single-player, then hybrid.
+    game.metadata = GameMetadata::default();
+    assert_eq!(game.suspend_refusal(&nothing), None);
+    game.metadata.singleplayer = true;
+    assert_eq!(game.suspend_refusal(&nothing), None);
+    game.metadata.multiplayer_modes = vec![coop];
+    assert_eq!(game.suspend_refusal(&nothing), None);
+    game.metadata.singleplayer = false;
+    assert!(game.suspend_refusal(&nothing).is_some());
+
+    game.metadata = GameMetadata::default();
+    let found = ProtectionInfo {
+        anti_cheat: vec!["BattlEye".into()],
+        ..Default::default()
+    };
+    assert!(game.suspend_refusal(&found).is_some());
+    game.metadata.protection = found;
+    assert!(game.suspend_refusal(&nothing).is_some());
+}

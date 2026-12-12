@@ -90,6 +90,38 @@ async fn states_are_read_again_after_events_are_lost() {
 }
 
 #[tokio::test]
+async fn a_suspended_game_is_reported_and_left_alone_until_it_resumes() {
+    let mut fed = Fed::new().await;
+    let game_id = fed.game;
+    fed.store.claim_running(game_id).unwrap();
+    fed.started();
+    fed.next().await;
+    fed.next().await;
+
+    fed.store.suspend_running(game_id, Utc::now()).unwrap();
+    fed.launches
+        .send(LaunchEvent::Suspended { game_id })
+        .unwrap();
+    assert_eq!(fed.next().await, EngineEvent::GameSuspended { game_id });
+    assert_eq!(fed.next().await, fed.moved_to(GameState::Suspended));
+
+    // It has no session here, yet a finished transfer must not read it as `Installed`.
+    let mut job = TransferJob::new(TransferKind::Depot, GameSourceKind::Depot, "T", Utc::now());
+    job.game_id = Some(game_id);
+    job.state = TransferState::Completed;
+    fed.transfers.send(TransferEvent::Changed(job)).unwrap();
+    assert!(matches!(
+        fed.next().await,
+        EngineEvent::TransferChanged { .. }
+    ));
+
+    fed.launches.send(LaunchEvent::Resumed { game_id }).unwrap();
+    assert_eq!(fed.next().await, EngineEvent::GameResumed { game_id });
+    assert_eq!(fed.next().await, fed.moved_to(GameState::Running));
+    fed.forwarder.finish().await;
+}
+
+#[tokio::test]
 async fn a_game_only_held_for_a_launch_or_its_saves_is_not_reported_running() {
     let mut fed = Fed::new().await;
     fed.store.claim_running(fed.game).unwrap();

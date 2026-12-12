@@ -50,9 +50,10 @@ impl Engine {
         let _ = self.events.send(event);
     }
 
-    fn stop(&self, game_id: Uuid) -> Result<()> {
+    /// The process of a running game and its start mark.
+    pub(crate) fn process_of(&self, game_id: Uuid) -> Result<(Option<u32>, Option<u64>)> {
         let run = self.live().get(&game_id).copied();
-        let (pid, mark) = match run {
+        Ok(match run {
             Some(None) => return Err(LaunchError::StillStarting(game_id)),
             // No mark means it was already gone when looked at; its PID may be reused.
             Some(Some(LiveProcess {
@@ -75,7 +76,11 @@ impl Engine {
                     .ok_or(LaunchError::NotRunning(game_id))?;
                 (session.pid, session.process_started)
             }
-        };
+        })
+    }
+
+    fn stop(&self, game_id: Uuid) -> Result<()> {
+        let (pid, mark) = self.process_of(game_id)?;
         let failed = |reason: String| LaunchError::StopFailed { game_id, reason };
         let pid = pid.ok_or_else(|| failed("its process id is unknown".to_owned()))?;
         // Right before the kill, so a reused PID is never hit.
@@ -94,7 +99,7 @@ impl GameLauncher {
         self.engine.events.subscribe()
     }
 
-    /// Kills a running game and what it started. Returns once the kill is issued; the game
+    /// Kills a running or suspended game and what it started. Returns once the kill is issued; the game
     /// is cleaned up after as if it had exited by itself.
     pub async fn stop(&self, game_id: Uuid) -> Result<()> {
         let permit = self.engine.enter()?;
@@ -106,12 +111,21 @@ impl GameLauncher {
             .await
     }
 
-    /// Lets go of running games without touching them; the next engine picks them up. Waits
-    /// for launches, save operations and the clean-up of games already seen to exit. Once
-    /// it returns, this launcher and its clones no longer use the store or the data folder.
+    /// Lets go of running games, leaving them to run; the next engine picks them up. Waits
+    /// for launches, save operations and the clean-up of games already seen to exit, then
+    /// resumes suspended games. Once it returns, this launcher and its clones no longer use
+    /// the store or the data folder.
     pub async fn shutdown(&self) {
         self.engine.closing.send_replace(true);
         let _all_done = self.engine.gate.write().await;
+        // Nothing stays frozen with no engine to resume it. It can only fail by panicking.
+        let _ = self
+            .engine
+            .blocking(|e| {
+                e.thaw_all();
+                Ok(())
+            })
+            .await;
     }
 }
 

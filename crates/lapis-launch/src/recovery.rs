@@ -1,23 +1,25 @@
 //! What an engine that stopped left behind. A game whose process is still alive keeps its
-//! state, session and swapped config exactly as they are.
+//! state, session and swapped config exactly as they are, once any suspension is lifted.
 
 use std::path::Path;
 
-use lapis_domain::GameState;
 use lapis_saves::{SavesError, recover_profiles};
 use lapis_store::Store;
 use uuid::Uuid;
 
-use crate::{Result, liveness};
+use crate::suspend::{journaled, thaw};
+use crate::{ProcessRunner, Result, liveness};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecoveryReport {
     pub still_running: Vec<Uuid>,
     /// Session ids, closed without being counted.
     pub abandoned_sessions: Vec<Uuid>,
-    /// Games moved from `Running` back to `Installed`.
+    /// Games moved from `Running` or `Suspended` back to `Installed`.
     pub released_games: Vec<Uuid>,
     pub restored_profiles: Vec<Uuid>,
+    /// Games whose processes were left suspended and have been resumed.
+    pub resumed: Vec<Uuid>,
     pub failed: Vec<RecoveryFailure>,
 }
 
@@ -39,8 +41,24 @@ impl RecoveryReport {
 
 /// Fails only when the open sessions can't be listed: without them nothing is known to be
 /// safe to touch.
-pub(crate) fn recover(store: &Store, data_dir: &Path) -> Result<RecoveryReport> {
+pub(crate) fn recover(
+    store: &Store,
+    runner: &dyn ProcessRunner,
+    data_dir: &Path,
+) -> Result<RecoveryReport> {
     let mut report = RecoveryReport::default();
+    // Whatever the game's state: its processes may be frozen still.
+    match journaled(store) {
+        Ok(games) => {
+            for game_id in games {
+                match thaw(store, runner, game_id) {
+                    Ok(_) => report.resumed.push(game_id),
+                    Err(error) => report.fail(Some(game_id), error),
+                }
+            }
+        }
+        Err(error) => report.fail(None, error),
+    }
     let open = store.list_open_sessions()?;
     let live = &mut report.still_running;
     for session in &open {
@@ -64,7 +82,7 @@ pub(crate) fn recover(store: &Store, data_dir: &Path) -> Result<RecoveryReport> 
         Ok(games) => {
             let stuck = games
                 .iter()
-                .filter(|g| g.state == GameState::Running && !live.contains(&g.id));
+                .filter(|g| g.state.is_running() && !live.contains(&g.id));
             for game in stuck {
                 match store.release_running(game.id) {
                     Ok(true) => report.released_games.push(game.id),
