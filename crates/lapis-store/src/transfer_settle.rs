@@ -103,7 +103,8 @@ impl Store {
                 tx.execute(
                     "DELETE FROM games WHERE id = ?1
                          AND COALESCE(install_dir, '') = ''
-                         AND NOT EXISTS (SELECT 1 FROM transfer_jobs WHERE game_id = ?1)",
+                         AND NOT EXISTS (SELECT 1 FROM transfer_jobs WHERE game_id = ?1)
+                         AND NOT EXISTS (SELECT 1 FROM uninstalls WHERE game_id = ?1)",
                     [game_id.to_string()],
                 )?;
             }

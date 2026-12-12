@@ -34,6 +34,7 @@ mod transfer;
 mod transfer_payload;
 mod transfer_state;
 mod tree;
+mod uninstall;
 mod version;
 
 pub use artwork::{ArtworkImage, ArtworkKind, ArtworkSet, LogoPin, LogoPosition, StreamKind};
@@ -75,4 +76,8 @@ pub use transfer::{TransferError, TransferJob, TransferKind, TransferStep};
 pub use transfer_payload::{DeliveredContent, PendingCommit};
 pub use transfer_state::TransferState;
 pub use tree::{TreeEntry, TreeHash, TreeManifest};
+pub use uninstall::{
+    KeptItem, KeptReason, UninstallCategory, UninstallItem, UninstallOptions, UninstallPlan,
+    UninstallReport, cache_paths_key,
+};
 pub use version::GameVersion;

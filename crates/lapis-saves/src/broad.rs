@@ -1,24 +1,54 @@
 //! Which folders are shared, so that nothing in them is deleted.
 
+use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+use lapis_domain::{PrefixTarget, Runtime};
+
 use crate::resolve::Resolver;
+use crate::{HostEnv, ResolveContext, Result, StoreUsers};
 
 impl Resolver<'_> {
     /// Whether `path` is a shared folder or contains one.
     pub(crate) fn is_broad(&self, path: &Path) -> bool {
-        let mut shared = vec![self.ctx.install_dir.clone()];
+        let mut shared = self.shared_folders();
+        shared.push(self.ctx.install_dir.clone());
+        holds_any(path, &shared)
+    }
+
+    /// The shared folders of this host, or of the prefix.
+    fn shared_folders(&self) -> Vec<PathBuf> {
+        let env = &self.ctx.env;
+        let mut shared = Vec::new();
         if let Some((drive_c, target)) = &self.guest {
             shared.extend([drive_c.clone(), target.prefix.clone()]);
         } else {
-            let home = &self.ctx.env.home;
+            let home = &env.home;
             shared.extend([home.clone(), home.join("Documents")]);
         }
+        // Where the player keeps files of their own, games among them.
+        let own = ["Desktop", "Downloads"];
+        shared.extend(own.iter().map(|folder| env.home.join(folder)));
+        if let Ok(profile) = self.windows_folder("USERPROFILE") {
+            shared.extend(own.iter().map(|folder| profile.join(folder)));
+        }
+        // A moved one is given like a moved Documents.
+        let moved = [
+            "DESKTOP",
+            "DOWNLOADS",
+            "XDG_DESKTOP_DIR",
+            "XDG_DOWNLOAD_DIR",
+        ];
+        shared.extend(moved.iter().filter_map(|v| env.var(v)).map(PathBuf::from));
         // Documents is shared wherever it is, whether or not it was moved.
         if let Ok(profile) = self.windows_folder("USERPROFILE") {
             shared.push(profile.join("Documents"));
         }
-        shared.extend(self.ctx.env.var("XDG_DOCUMENTS_DIR").map(PathBuf::from));
+        shared.extend(env.var("XDG_DOCUMENTS_DIR").map(PathBuf::from));
+        let cache = env.var("XDG_CACHE_HOME").map(PathBuf::from);
+        shared.push(cache.unwrap_or_else(|| env.home.join(".cache")));
+        let system = ["TEMP", "WINDIR", "PROGRAMFILES", "PROGRAMFILES(X86)"];
+        shared.extend(system.iter().filter_map(|v| env.var(v)).map(PathBuf::from));
         let folders = [
             "USERPROFILE",
             "APPDATA",
@@ -36,17 +66,64 @@ impl Resolver<'_> {
         }
         let linux = ["~", "$XDG_DATA_HOME", "$XDG_CONFIG_HOME", "$XDG_STATE_HOME"];
         shared.extend(linux.iter().filter_map(|f| self.variable(f).ok()));
-
-        let path = folded(path);
-        let is_root = !path.iter().any(|c| !c.ends_with([':', '/', '\\']));
-        is_root || shared.iter().any(|s| folded(s).starts_with(&path))
+        shared
     }
 }
 
-/// Lowercased components, so that a doubt errs towards "broad".
+/// Whether `path` is a filesystem root, is or holds a shared folder of the host (or of
+/// `prefix`, when given), or lies in the Windows directory. Fails when `prefix` has no
+/// `drive_c`.
+pub fn is_shared_folder(env: &HostEnv, prefix: Option<&PrefixTarget>, path: &Path) -> Result<bool> {
+    let context = |runtime| ResolveContext {
+        env: env.clone(),
+        runtime,
+        install_dir: PathBuf::new(),
+        prefix: prefix.cloned(),
+        users: StoreUsers::default(),
+    };
+    let native = context(Runtime::Native);
+    let mut shared = Resolver::new(&native)?.shared_folders();
+    let mut windows: Vec<PathBuf> = env.var("WINDIR").map(PathBuf::from).into_iter().collect();
+    if prefix.is_some() {
+        let guest = context(Runtime::Wine);
+        let resolver = Resolver::new(&guest)?;
+        shared.extend(resolver.shared_folders());
+        windows.extend(resolver.guest.as_ref().map(|(c, _)| c.join("windows")));
+    }
+    // A shared folder that is a link is shared where it leads too.
+    let real: Vec<PathBuf> = shared
+        .iter()
+        .filter_map(|s| fs::canonicalize(s).ok())
+        .collect();
+    shared.extend(real);
+
+    let is_root = !path.components().any(|c| matches!(c, Component::Normal(_)));
+    let folded_path = folded(path);
+    let in_windows = windows.iter().any(|w| folded_path.starts_with(&folded(w)));
+    Ok(is_root || in_windows || holds_any(path, &shared))
+}
+
+/// Whether `path` is a root, or is or contains one of `shared`.
+fn holds_any(path: &Path, shared: &[PathBuf]) -> bool {
+    let path = folded(path);
+    let is_root = !path.iter().any(|c| !c.ends_with([':', '/', '\\']));
+    is_root || shared.iter().any(|s| folded(s).starts_with(&path))
+}
+
+/// Lowercased components, so that a doubt errs towards "broad". A canonical Windows path
+/// compares like one that was written.
 fn folded(path: &Path) -> Vec<String> {
     path.components()
         .filter(|c| !matches!(c, Component::CurDir))
-        .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
+        .map(|c| {
+            let text = c.as_os_str().to_string_lossy().to_lowercase();
+            if let Some(share) = text.strip_prefix(r"\\?\unc\") {
+                format!(r"\\{share}")
+            } else if let Some(drive) = text.strip_prefix(r"\\?\") {
+                drive.to_owned()
+            } else {
+                text
+            }
+        })
         .collect()
 }

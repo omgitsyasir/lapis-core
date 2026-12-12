@@ -38,6 +38,7 @@ fn creates_the_schema_once() {
             "settings",
             "transfer_jobs",
             "trusted_publishers",
+            "uninstalls",
         ]
     );
 }
@@ -144,6 +145,23 @@ fn upgrading_from_version_6_keeps_play_history() {
     assert_eq!(count("SELECT seconds FROM playtime_totals"), 90);
     let unseen = "SELECT count(*) FROM play_sessions WHERE last_seen IS NULL AND estimated = 0";
     assert_eq!(count(unseen), 2);
+}
+
+#[test]
+fn upgrading_a_beta_1_database_adds_the_uninstall_journal() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    apply(&mut conn, &MIGRATIONS[..4]).unwrap();
+    conn.execute_batch(
+        "INSERT INTO games VALUES ('g', 'c', 't', 's', NULL, NULL, NULL, NULL, '{}', 't', 't');",
+    )
+    .unwrap();
+
+    migrate(&mut conn).unwrap();
+
+    assert_eq!(version(&conn), MIGRATIONS.len() as i64);
+    let count = |sql: &str| -> i64 { conn.query_row(sql, [], |row| row.get(0)).unwrap() };
+    assert_eq!(count("SELECT count(*) FROM games"), 1);
+    assert_eq!(count("SELECT count(*) FROM uninstalls"), 0);
 }
 
 #[test]

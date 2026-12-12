@@ -26,7 +26,7 @@ pub enum ExtensionError {
     #[error("extension '{0}' only carries data and needs no approval")]
     NotExecutable(String),
 
-    #[error("extension '{0}' is not an overlay pack with files to replace")]
+    #[error("extension '{0}' is not an overlay pack")]
     NotAnOverlay(String),
 
     #[error("extension '{0}' has no program that can be run")]

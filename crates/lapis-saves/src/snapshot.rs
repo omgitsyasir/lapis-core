@@ -81,6 +81,13 @@ pub fn capture(locations: &[SaveLocation]) -> Result<Captured> {
     Ok(captured)
 }
 
+/// The location's save files and the links among them, without reading any file.
+pub fn list_files(location: &SaveLocation) -> Result<(Vec<PathBuf>, Vec<PathBuf>)> {
+    let mut links = Vec::new();
+    let files = walk(location, &mut links)?;
+    Ok((files.into_iter().map(|(_, path)| path).collect(), links))
+}
+
 /// When the newest save file no later than `not_after` was written, without reading any
 /// file. Later writes are left out altogether.
 pub fn newest_write(

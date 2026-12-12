@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::{Result, SaveLocation, Snapshot, SnapshotFile, SnapshotStore, capture};
 
 /// Who holds the states recorded here.
-const PROVIDER: &str = "local";
+pub const LOCAL_PROVIDER: &str = "local";
 /// The note on a state set aside because a restore was about to replace it.
 pub(crate) const CONFLICT_COPY: &str = "conflict copy";
 
@@ -187,7 +187,7 @@ impl<'a> SaveSession<'a> {
         let size = |s: Snapshot| s.files.iter().fold(0, |t, f| f.size.saturating_add(t));
         self.store.append_save(&SaveLineageEntry {
             game_id: self.game_id,
-            provider: PROVIDER.to_owned(),
+            provider: LOCAL_PROVIDER.to_owned(),
             save_id: save_id.to_owned(),
             parent_save_id: parent,
             device_id: Some(self.device_id.clone()),

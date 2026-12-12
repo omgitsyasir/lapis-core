@@ -131,3 +131,47 @@ async fn forgetting_with_a_strip_that_fails_keeps_the_config_swapped() {
     assert_deferred(&f);
     repair_and_reopen(&f, launcher, &before).await;
 }
+
+#[tokio::test]
+async fn a_game_whose_overlay_cannot_be_stripped_can_still_be_uninstalled() {
+    let f = Fixture::new();
+    bind(&f, &[binding("pack")]);
+    let launcher = f.launcher().await;
+    let handle = launcher.launch(f.request()).await.unwrap();
+    f.put(BACKUP, "damaged");
+    f.runner.exit(0);
+    handle.wait().await;
+    assert!(marked(&f));
+    let options = lapis_domain::UninstallOptions {
+        files: true,
+        ..Default::default()
+    };
+
+    launcher.uninstall(f.game, options).await.unwrap();
+
+    assert!(!f.path("game").exists());
+    assert!(!marked(&f));
+    assert!(
+        f.store
+            .setting_keys(&overlay_bindings_key(f.game))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_game_renamed_while_overlaid_is_stripped_where_it_is_now() {
+    let f = Fixture::new();
+    interrupted(&f, u32::MAX - 7);
+    fs::rename(f.path("game"), f.path("renamed")).unwrap();
+    f.edit(|g| g.install_dir = Some(f.path("renamed")));
+
+    let (_launcher, report) = f.open_on(Os::Windows).await;
+
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(report.stripped_overlays, [f.game]);
+    assert_eq!(f.read("renamed/video.ini"), "host video");
+    assert_eq!(f.read("renamed/save/slot"), "before");
+    assert!(!f.path("renamed/added/new.txt").exists());
+    assert!(!marked(&f));
+}

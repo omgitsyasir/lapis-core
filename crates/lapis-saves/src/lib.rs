@@ -18,14 +18,17 @@ mod snapshot;
 #[path = "rules_tests.rs"]
 mod rules_tests;
 
+pub use broad::is_shared_folder;
 pub use env::HostEnv;
 pub use error::{Result, SavesError};
 pub use filter::{FileFilter, Pattern};
 pub use identity::StoreUsers;
-pub use lifecycle::{LaunchChange, PreLaunch, SaveSession};
+pub use lifecycle::{LOCAL_PROVIDER, LaunchChange, PreLaunch, SaveSession};
 pub use profile::{SkippedSession, apply_profile, recover_profiles, restore_profile};
 pub use resolve::{
     Resolution, ResolveContext, SaveLocation, SkipReason, SkippedRule, resolve_rules,
 };
 pub use restore::RestoreReport;
-pub use snapshot::{Captured, Snapshot, SnapshotFile, SnapshotStore, capture, newest_write};
+pub use snapshot::{
+    Captured, Snapshot, SnapshotFile, SnapshotStore, capture, list_files, newest_write,
+};

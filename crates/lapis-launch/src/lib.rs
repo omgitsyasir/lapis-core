@@ -27,6 +27,11 @@ mod state;
 mod supervise;
 mod suspend;
 mod suspend_tree;
+mod uninstall;
+mod uninstall_guard;
+mod uninstall_items;
+mod uninstall_plan;
+mod uninstall_run;
 
 #[cfg(test)]
 #[path = "support_tests.rs"]

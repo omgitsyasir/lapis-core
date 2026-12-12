@@ -84,6 +84,10 @@ pub enum LaunchError {
     #[error("no emulator is set up for '{0}'")]
     NoEmulator(String),
 
+    /// An uninstall that was refused or could not be completed.
+    #[error("{message}")]
+    Uninstall { code: &'static str, message: String },
+
     #[error("a Windows game needs Wine or Proton here")]
     RunnerRequired,
 

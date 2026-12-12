@@ -173,6 +173,16 @@ pub(crate) fn startup_entries(report: &StartupReport, store: &Store) -> Vec<NewD
             "overlay removed",
         ),
         (&launches.still_running, "stillRunning", "still running"),
+        (
+            &launches.finished_uninstalls,
+            "finishedUninstall",
+            "uninstalled",
+        ),
+        (
+            &launches.cancelled_uninstalls,
+            "cancelledUninstall",
+            "not uninstalled",
+        ),
     ];
     for (ids, code, message) in games {
         for &id in ids {

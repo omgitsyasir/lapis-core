@@ -52,6 +52,12 @@ pub enum StoreError {
     #[error("game {0} is already running")]
     AlreadyRunning(Uuid),
 
+    #[error("game {0} is being uninstalled")]
+    Busy(Uuid),
+
+    #[error("transfer {0} stopped while swapping files in: resume or discard it first")]
+    HalfApplied(Uuid),
+
     #[error("file error: {0}")]
     Io(#[from] std::io::Error),
 }

@@ -13,6 +13,8 @@ use uuid::Uuid;
 use crate::estimate::{Closing, close_runs};
 use crate::overlays::{self, MARKER_PREFIX};
 use crate::suspend::{journaled, thaw};
+use crate::uninstall_guard::Disk;
+use crate::uninstall_run;
 use crate::{ProcessRunner, Result, liveness};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -29,6 +31,10 @@ pub struct RecoveryReport {
     pub resumed: Vec<Uuid>,
     /// Games an earlier engine's overlays have been taken off.
     pub stripped_overlays: Vec<Uuid>,
+    /// Games whose interrupted uninstall has been completed.
+    pub finished_uninstalls: Vec<Uuid>,
+    /// Games whose uninstall was dropped before it had deleted anything.
+    pub cancelled_uninstalls: Vec<Uuid>,
     pub failed: Vec<RecoveryFailure>,
 }
 
@@ -40,7 +46,7 @@ pub struct RecoveryFailure {
 }
 
 impl RecoveryReport {
-    fn fail(&mut self, game_id: Option<Uuid>, error: impl ToString) {
+    pub(crate) fn fail(&mut self, game_id: Option<Uuid>, error: impl ToString) {
         self.failed.push(RecoveryFailure {
             game_id,
             reason: error.to_string(),
@@ -107,6 +113,13 @@ pub(crate) fn recover(
         }
         Err(error) => report.fail(None, error),
     }
+    // Before the overlays and configs, which an uninstall may be deleting.
+    let disk = Disk {
+        store,
+        host,
+        data_dir,
+    };
+    uninstall_run::recover(&disk, &mut report);
     // Before the config profiles, as the overlays went on after them.
     match strip_leftovers(store, &live, &mut report) {
         Ok(overlaid) => restore_configs(data_dir, &[live, overlaid].concat(), &mut report),

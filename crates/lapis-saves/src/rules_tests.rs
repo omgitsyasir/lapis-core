@@ -315,3 +315,66 @@ fn finishing_a_restore_keeps_an_unselected_file_it_overwrites() {
 
     assert_eq!(config(&f).as_deref(), Some("mine"));
 }
+
+#[test]
+fn shared_folders_are_told_apart_from_a_games_own() {
+    let f = Fixture::new();
+    f.put("home/Documents/note", "x");
+    f.put("prefix/drive_c/windows/system32/a", "x");
+    let env = HostEnv::new(Os::Windows, f.path("home"))
+        .with_var("WINDIR", f.path("win").to_string_lossy())
+        .with_var("TEMP", f.path("tmp").to_string_lossy())
+        .with_var("USERPROFILE", f.path("profile").to_string_lossy())
+        .with_var("DESKTOP", f.path("moved/desk").to_string_lossy())
+        .with_var("DOWNLOADS", f.path("moved/down").to_string_lossy())
+        .with_var("XDG_DESKTOP_DIR", f.path("xdg/desk").to_string_lossy())
+        .with_var("XDG_DOWNLOAD_DIR", f.path("xdg/down").to_string_lossy());
+    let target = lapis_domain::PrefixTarget::new(f.path("prefix"), "me");
+    let shared = |prefix, path: &str| crate::is_shared_folder(&env, prefix, &f.path(path)).unwrap();
+
+    for path in [
+        "home",
+        "home/Documents",
+        "home/.cache",
+        "home/Desktop",
+        "home/Downloads",
+        "profile/Desktop",
+        "profile/Downloads",
+        "moved/desk",
+        "moved/down",
+        "moved",
+        "xdg/desk",
+        "xdg/down",
+        "tmp",
+        "win",
+        "win/system32",
+    ] {
+        assert!(shared(None, path), "{path}");
+    }
+    for path in [
+        "home/Documents/Game",
+        "home/.cache/game",
+        "home/Desktop/game",
+        "home/Downloads/game",
+        "tmp/game",
+        "games/a",
+    ] {
+        assert!(!shared(None, path), "{path}");
+    }
+    for path in [
+        "prefix",
+        "prefix/drive_c",
+        "prefix/drive_c/users/me/Documents",
+        "prefix/drive_c/windows/system32",
+        "prefix/drive_c/users/me/Desktop",
+        "prefix/drive_c/users/me/Downloads",
+    ] {
+        assert!(shared(Some(&target), path), "{path}");
+    }
+    assert!(!shared(
+        Some(&target),
+        "prefix/drive_c/users/me/Documents/Game"
+    ));
+    let root = f.dir.path().ancestors().last().unwrap();
+    assert!(crate::is_shared_folder(&env, None, root).unwrap());
+}

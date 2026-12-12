@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -166,6 +166,15 @@ CREATE TABLE diagnostics (
     code    TEXT NOT NULL,
     message TEXT NOT NULL,
     game    TEXT
+);
+";
+
+/// Uninstalls under way. A game with a row is left alone by everything else.
+const V8: &str = "
+CREATE TABLE uninstalls (
+    game_id    TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+    document   TEXT NOT NULL,
+    started_at TEXT NOT NULL
 );
 ";
 

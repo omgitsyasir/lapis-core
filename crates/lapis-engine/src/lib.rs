@@ -19,6 +19,7 @@ mod import;
 mod launch;
 mod library;
 mod library_dto;
+mod library_error;
 mod media;
 mod open;
 mod overlays;
@@ -27,6 +28,7 @@ mod redact;
 mod report;
 mod saves;
 mod transfers;
+mod uninstall;
 
 #[cfg(test)]
 #[path = "sidecar_support_tests.rs"]
@@ -55,11 +57,12 @@ pub use lapis_domain::{
     ConnectivityState, ControllerSupport, DeliveredContent, Diagnostic, DiagnosticFilter,
     DiagnosticLevel, DiagnosticSource, DlcEntry, ExtensionKind, ExtensionLoadError,
     GameCapabilities, GameEntity, GameMetadata, GameScripts, GameSource, GameSourceKind, GameState,
-    GameVersion, InstallOrigin, InstalledExtension, Language, LaunchAction, LogoPin, LogoPosition,
-    MultiplayerMode, Os, OverlayBinding, OverlayTextFile, Permission, PlayInterval, PlaytimeDay,
-    PrefixTarget, ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule,
-    StoreIdentity, StreamKind, TransferJob, TransferKind, TransferState, TreeHash,
-    TrustedPublisher,
+    GameVersion, InstallOrigin, InstalledExtension, KeptItem, KeptReason, Language, LaunchAction,
+    LogoPin, LogoPosition, MultiplayerMode, Os, OverlayBinding, OverlayTextFile, Permission,
+    PlayInterval, PlaytimeDay, PrefixTarget, ProtectionInfo, Rating, RomEntry, SaveLineageEntry,
+    SavePathKind, SavePathRule, StoreIdentity, StreamKind, TransferJob, TransferKind,
+    TransferState, TreeHash, TrustedPublisher, UninstallCategory, UninstallItem, UninstallOptions,
+    UninstallPlan, UninstallReport,
 };
 pub use lapis_extensions::{
     ExitFuture, OsRunner, SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError,

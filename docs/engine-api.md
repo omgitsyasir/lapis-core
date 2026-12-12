@@ -52,6 +52,8 @@ runs on its own task, so dropping the future does not leave the work half done.
 | `set_artwork(id, ArtworkRequest)` | `GameEntity` |
 | `set_dlc(id, Vec<DlcInput>)` | `GameEntity` |
 | `set_version(id, version)`, `set_available_version(id, version)` | `GameEntity` |
+| `uninstall_plan(game_id, options)`, `uninstall_game(game_id, options)` | `UninstallPlan`, `UninstallReport` |
+| `set_cache_paths(game_id, rules)`, `cache_paths(game_id)` | `()`, `Vec<SavePathRule>` |
 | `media_root()` (not `async`) | `PathBuf` |
 | `set_config_profiles(game_id, profiles)` | `()` |
 | `set_game_overlays(id, Vec<OverlayBinding>)`, `game_overlays(id)` | `()`, `Vec<OverlayBinding>` |
@@ -229,6 +231,67 @@ while !matches!(
 
 On failure `job.error` has a stable `code`, a `message`, `retryable` and maybe an `action`.
 
+## Uninstalling
+
+`uninstall_plan(game_id, options)` says what would be deleted and kept now, and changes nothing.
+`uninstall_game` plans again and does it, so what happens can differ from an earlier plan.
+
+`UninstallOptions` (camelCase in JSON, everything off or empty by default):
+
+| Field | Deletes or allows |
+| :--- | :--- |
+| `files` | the install folder |
+| `saves` | the save files outside shared folders |
+| `configProfiles`, `media`, `snapshots` | the engine's copies: config profiles, artwork, save history |
+| `caches`, `extraCacheDirs` | the game's cache paths, and these absolute folders (only with `caches`) |
+| `removeRecord` | the game's record, with its playtime |
+| `allowAdopted` | deleting in the folder of a game that was added by hand |
+| `prefix` | where a Wine or Proton game's saves and caches are |
+
+`set_cache_paths` names a game's caches as [save rules](#save-rules); an empty list removes them.
+Each is deleted whole, so it must be a `file` rule without a regex or wildcards, name a folder of
+the game's own and, for a native install, not be a shared folder (`library.invalidCachePath`).
+
+The **plan** is `{gameId, items, kept, safetySnapshot, removeRecord, stateAfter}`. An item is
+`{category, path, folder, bytes}`; `folder` means the whole tree goes. `kept` lists what was
+asked for and stays, as `{category, path, reason}`: `SharedFolder` (saves among other things,
+such as loose in Documents), `Link` (links are never followed, so what a path reaches through a
+link in a folder that goes stays), `UnresolvedRule` (`path` is then
+the rule), `Missing` or `Changed` (a save written after it was planned). `stateAfter` is `null`
+with `removeRecord`. The **report** is `{gameId, removed, kept, safetySaveId, recordRemoved}`.
+
+**Saves.** Unless `snapshots` is set, saves that are about to go, by `saves` or along with a
+folder, are first recorded in the save history (`safetySnapshot`, `safetySaveId`). With
+`removeRecord` that snapshot stays on disk but no longer appears in any history. **Saves in
+folders that no save rule names are removed with the install.**
+
+**The record.** Once `files` are gone the game is `Available` if a server, depot or peer source
+remains and `Catalog` otherwise; its local source for that folder goes, DLC is no longer
+`installed` and playtime is kept. `media` keeps the remote URLs. Before deleting `files` or
+`saves`, or the record, overlays are taken off and the config is restored where possible.
+
+**Refusals** delete nothing:
+
+| Code | When |
+| :--- | :--- |
+| `game.notFound`, `game.running`, `game.busy` | unknown, running or suspended, or already being uninstalled |
+| `transfer.active`, `transfer.halfApplied` | a transfer must be finished, cancelled or resolved first |
+| `uninstall.adoptedInstall` | something in a hand-added game's folder would go, without `allowAdopted` |
+| `uninstall.unsafePath` | a folder to delete is a link, shared (home, Documents, Desktop, Downloads, a drive...), part of the data folder or of another game, or a cache holding the install folder or saves that stay |
+| `uninstall.savesUnresolved` | `files` without `saves`, and saves that may be in the install folder can't be found |
+| `uninstall.savesWouldBeLost` | saves would go with a folder, and `snapshots` would take their history |
+| `saves.restorePending` | `snapshots` with an unfinished save restore |
+| `launch.runnerRequired` | a Wine or Proton game whose paths are needed, without `prefix` |
+
+A failed deletion is `uninstall.incomplete`: the game is released, `Broken` with
+`uninstall incomplete: <path>: ...` if its install folder may be half gone, and a new call plans
+afresh. While an uninstall runs, the game can't be launched, edited or queued (`game.busy`).
+
+**Stops and crashes.** The plan is stored before anything is deleted. The next `open` releases an
+uninstall that had deleted nothing (`StartupReport.launches.cancelledUninstalls`) and finishes
+one that had begun (`finishedUninstalls`). A stopped transfer keeps its staging folder until it
+is discarded.
+
 ## Launching and saves
 
 `LaunchRequestDto` needs only `game_id`. Optional: `action` (by id, else name), `rom` (by path),
@@ -278,7 +341,8 @@ the exit: post-exit hook, overlays off, config restored, saves recorded. `GameEn
 lists the layers while they are on.
 
 **A pack that can't be applied stops the launch**, and whatever went on is taken off:
-`extension.disabled`, `extension.notUsable`, `extension.nothingToReplace`,
+`extension.notFound`, `extension.sourceChanged`, `extension.disabled`, `extension.notUsable`,
+`extension.nothingToReplace`,
 `overlay.protectedTitle` (Denuvo or kernel anti-cheat: unbind to launch),
 `overlay.needsConfirmation` (other protection, with `confirmed` false), `overlay.pathConflict`
 or `overlay.blocked`. An overlay that can't be taken off after the exit is in the summary's
@@ -404,7 +468,7 @@ can't be used here: a launch says so with the `skippedSaveRules` notice.
 
 **What a restore deletes.** Every file of the snapshot is written, whatever the rules say now.
 Files are deleted only where all of these hold: the folder is not a shared one (home, AppData,
-`LocalLow`, Documents, the install folder...), the rule selects the file, and the snapshot holds
+`LocalLow`, Documents, Desktop, Downloads, the install folder...), the rule selects the file, and the snapshot holds
 at least one file of that rule.
 
 **Nothing is overwritten without a copy.** The state kept before a restore (`preserved`, or
@@ -441,13 +505,14 @@ change. `notices` is present when a failed launch had noticed something.
 | Prefix | Examples |
 | :--- | :--- |
 | `engine.` | `alreadyRunning`, `shuttingDown` |
-| `game.` | `notFound`, `running`, `notInstalled`, `exists`, `invalidInstallDir`, `installDirTaken`, `suspendUnsupported`, `suspendFailed`, `forgetFailed` |
+| `game.` | `notFound`, `running`, `busy`, `notInstalled`, `exists`, `invalidInstallDir`, `installDirTaken`, `suspendUnsupported`, `suspendFailed`, `forgetFailed` |
 | `launch.` | `unknownAction`, `dlcRequired`, `noEmulator`, `runnerRequired`, `scriptFailed` |
 | `transfer.` | `unknownProvider`, `invalidDestination`, `adoptedInstall`, `halfApplied` |
 | `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse`, `restorePending`, `invalidIdentity`, `invalidLabel` |
-| `library.` | `invalidAction`, `invalidDlc`, `invalidSavePath` |
+| `library.` | `invalidAction`, `invalidDlc`, `invalidSavePath`, `invalidCachePath` |
+| `uninstall.` | `adoptedInstall`, `unsafePath`, `savesUnresolved`, `savesWouldBeLost`, `incomplete` |
 | `media.` | `invalidSource`, `tooLarge`, `unsupportedType` |
-| `extension.` | `notFound`, `notUsable`, `notExecutable`, `notOverlay`, `nothingToReplace`, `invalidPublisherKey` |
+| `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `notExecutable`, `notOverlay`, `nothingToReplace`, `invalidPublisherKey` |
 | `overlay.` | `invalidBinding`, `protectedTitle`, `needsConfirmation`, `pathConflict`, `blocked`, `stripIncomplete` |
 | `playtime.` | `invalidOffset` |
 | other | `store.unsupportedSchema`, `internal` |
@@ -463,7 +528,6 @@ change. `notices` is present when a failed launch had noticed something.
   [estimate](#playtime-nobody-saw). Its save changes are picked up at the next launch or
   snapshot.
 - The ROMs and scripts of an existing game can't be edited.
-- **Not exposed yet:** uninstalling games.
 - Disabling an extension does not stop an operation it is already running.
 - A failed `set_enabled(id, true)` can change `extensions().errors` without an event.
 - A leftover run whose process start time was never recorded shows as `Running` while a process

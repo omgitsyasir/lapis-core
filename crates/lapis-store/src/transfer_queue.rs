@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::folders::{RealPaths, folder_key, overlaps};
 use crate::games::{game_in, upsert_game_in};
 use crate::transfers::{ACTIVE, SELECT, read_job, write_job};
+use crate::uninstall::not_busy;
 use crate::{Result, Store, StoreError};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -34,6 +35,7 @@ impl Store {
                     GameEntity { id, ..game.clone() }
                 }
             };
+            not_busy(tx, record.id)?;
             if let Some(active) = active_job(tx, record.id, job.id)? {
                 return Ok(Enqueued::AlreadyActive(active));
             }
@@ -64,6 +66,7 @@ impl Store {
                 .ok_or_else(|| StoreError::not_found("game of transfer", id))?;
             let mut game = game_in(tx, "WHERE id = ?1", &game_id.to_string())?
                 .ok_or_else(|| StoreError::not_found("game", game_id))?;
+            not_busy(tx, game_id)?;
             if let Some(active) = active_job(tx, game_id, id)? {
                 return Err(StoreError::TransferActive(active.id));
             }

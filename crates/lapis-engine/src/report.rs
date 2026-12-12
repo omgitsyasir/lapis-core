@@ -63,6 +63,10 @@ pub struct LaunchRecovery {
     pub resumed: Vec<Uuid>,
     /// Games an earlier engine's overlays have been taken off.
     pub stripped_overlays: Vec<Uuid>,
+    /// Games whose interrupted uninstall has been completed.
+    pub finished_uninstalls: Vec<Uuid>,
+    /// Games whose uninstall was dropped before it had deleted anything.
+    pub cancelled_uninstalls: Vec<Uuid>,
     pub failed: Vec<FailedRecovery>,
 }
 
@@ -84,6 +88,8 @@ impl From<lapis_launch::RecoveryReport> for LaunchRecovery {
             restored_profiles: report.restored_profiles,
             resumed: report.resumed,
             stripped_overlays: report.stripped_overlays,
+            finished_uninstalls: report.finished_uninstalls,
+            cancelled_uninstalls: report.cancelled_uninstalls,
             failed: report
                 .failed
                 .into_iter()

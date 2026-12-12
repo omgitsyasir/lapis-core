@@ -1,22 +1,23 @@
 //! One error type with stable codes, whatever failed underneath.
 
-use std::path::PathBuf;
-
 use lapis_domain::{CoreError, GameState};
 use lapis_extensions::ExtensionError;
+#[cfg(test)]
 use lapis_fs::FsError;
 use lapis_launch::{LaunchError, LaunchFailure, LaunchNotice};
 use lapis_saves::SavesError;
 use lapis_store::StoreError;
 use lapis_transfers::ManagerError;
 use serde::Serialize;
-use uuid::Uuid;
 
 use crate::fs_codes::fs_code;
+use crate::library_error::library_code;
+
+pub(crate) use crate::library_error::LibraryError;
 
 pub type Result<T, E = EngineError> = std::result::Result<T, E>;
 
-const INTERNAL: &str = "internal";
+pub(crate) const INTERNAL: &str = "internal";
 const SHUTTING_DOWN: &str = "engine.shuttingDown";
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize)]
@@ -42,78 +43,6 @@ impl EngineError {
 
     pub(crate) fn shutting_down() -> Self {
         Self::new(SHUTTING_DOWN, "the engine is shutting down")
-    }
-}
-
-/// What a library call refuses.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum LibraryError {
-    #[error("launch action '{name}' can't be used: {reason}")]
-    InvalidAction { name: String, reason: &'static str },
-
-    #[error("the DLC list can't be used: {0}")]
-    InvalidDlc(&'static str),
-
-    #[error("save path '{0}' is empty, contains '..' or has a bad include or store")]
-    InvalidSavePath(String),
-
-    #[error("the store identity can't be used: {0}")]
-    InvalidIdentity(&'static str),
-
-    #[error("a UTC offset of {0} minutes is a day or more")]
-    InvalidOffset(i32),
-
-    #[error("a save label has at most 200 characters")]
-    InvalidLabel,
-
-    #[error("'{}' can't be a game's folder: {reason}", path.display())]
-    InvalidInstallDir { path: PathBuf, reason: &'static str },
-
-    #[error("artwork {} can't be used: {reason}", path.as_ref().map_or_else(
-        || "entry".to_owned(),
-        |p| format!("file '{}'", p.display()),
-    ))]
-    InvalidSource {
-        path: Option<PathBuf>,
-        reason: &'static str,
-    },
-
-    #[error("the logo position needs percentages above 0 and at most 100")]
-    InvalidLogoPosition,
-
-    #[error("too much artwork: {0}")]
-    TooLarge(String),
-
-    #[error("'{}' is not a supported image or video type", .0.display())]
-    UnsupportedType(PathBuf),
-
-    #[error("the overlay binding can't be used: {0}")]
-    InvalidBinding(String),
-
-    #[error("game {0} has an unfinished save restore")]
-    RestorePending(Uuid),
-
-    #[error(transparent)]
-    Fs(#[from] FsError),
-}
-
-fn library_code(error: &LibraryError) -> &'static str {
-    match error {
-        LibraryError::InvalidAction { .. } => "library.invalidAction",
-        LibraryError::InvalidDlc(_) => "library.invalidDlc",
-        LibraryError::InvalidBinding(_) => "overlay.invalidBinding",
-        LibraryError::InvalidSavePath(_) => "library.invalidSavePath",
-        LibraryError::InvalidIdentity(_) => "saves.invalidIdentity",
-        LibraryError::InvalidLabel => "saves.invalidLabel",
-        LibraryError::InvalidOffset(_) => "playtime.invalidOffset",
-        LibraryError::InvalidInstallDir { .. } => "game.invalidInstallDir",
-        LibraryError::InvalidSource { .. } | LibraryError::InvalidLogoPosition => {
-            "media.invalidSource"
-        }
-        LibraryError::TooLarge(_) => "media.tooLarge",
-        LibraryError::UnsupportedType(_) => "media.unsupportedType",
-        LibraryError::RestorePending(_) => "saves.restorePending",
-        LibraryError::Fs(_) => INTERNAL,
     }
 }
 
@@ -149,6 +78,8 @@ fn store_code(error: &StoreError) -> &'static str {
         StoreError::GameExists(_) => "game.exists",
         StoreError::InstallDirTaken(_) => "game.installDirTaken",
         StoreError::InstallAdopted(_) => "transfer.adoptedInstall",
+        StoreError::Busy(_) => "game.busy",
+        StoreError::HalfApplied(_) => "transfer.halfApplied",
         StoreError::Sqlite(_)
         | StoreError::Json(_)
         | StoreError::Corrupt { .. }
@@ -201,7 +132,7 @@ fn launch_code(error: &LaunchError) -> &'static str {
         LaunchError::InvalidPath { .. } => "launch.invalidPath",
         LaunchError::ScriptFailed { .. } => "launch.scriptFailed",
         LaunchError::ScriptTimedOut { .. } => "launch.scriptTimedOut",
-        LaunchError::Overlay { code, .. } => code,
+        LaunchError::Overlay { code, .. } | LaunchError::Uninstall { code, .. } => code,
         LaunchError::Fs(error) => fs_code(error),
         LaunchError::Join(_) | LaunchError::Interrupted => INTERNAL,
     }

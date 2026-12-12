@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::codec::{enum_to_text, time_to_text};
 use crate::games::game_in;
+use crate::uninstall::not_busy;
 use crate::{Result, Store, StoreError};
 
 impl Store {
@@ -17,6 +18,7 @@ impl Store {
         self.write(|tx| {
             let mut game = game_in(tx, "WHERE id = ?1", &game_id.to_string())?
                 .ok_or_else(|| StoreError::not_found("game", game_id))?;
+            not_busy(tx, game_id)?;
             match game.state {
                 GameState::Installed => {}
                 // `can_become` allows staying put, which here would be a second launch.
@@ -93,6 +95,7 @@ impl Store {
         let json = serde_json::to_string(profiles)?;
 
         self.write(|tx| {
+            not_busy(tx, game_id)?;
             let changed = tx.execute(
                 "UPDATE games SET document = json_set(document, '$.configProfiles', json(?2)),
                      updated_at = ?3

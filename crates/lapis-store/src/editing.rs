@@ -8,6 +8,7 @@ use crate::folders::RealPaths;
 use crate::games::{game_in, upsert_game_in};
 use crate::transfer_queue::add_sources;
 use crate::transfers::{SELECT, read_job};
+use crate::uninstall::not_busy;
 use crate::{NEEDS_ACTION, Result, Store, StoreError};
 
 impl Store {
@@ -22,6 +23,7 @@ impl Store {
         self.write(|tx| {
             let mut game = game_in(tx, "WHERE id = ?1", &id.to_string())?
                 .ok_or_else(|| StoreError::not_found("game", id))?;
+            not_busy(tx, id)?;
             let canonical_id = game.canonical_id.clone();
             let value = edit(&mut game)?;
             game.id = id;
@@ -43,6 +45,7 @@ impl Store {
             let record = match found {
                 Some(record) => {
                     let id = record.id;
+                    not_busy(tx, id)?;
                     let has_job = owning_jobs(tx)?.iter().any(|j| j.game_id == Some(id));
                     if record.is_installed_here() || has_job {
                         return Err(StoreError::GameExists(id));
@@ -96,7 +99,7 @@ fn bind(mut record: GameEntity, new: &GameEntity) -> Result<GameEntity> {
 
 /// Jobs whose destination is not free: the active ones, and stopped ones with a half-applied
 /// commit, because discarding those can delete the folder.
-fn owning_jobs(tx: &Transaction<'_>) -> Result<Vec<TransferJob>> {
+pub(crate) fn owning_jobs(tx: &Transaction<'_>) -> Result<Vec<TransferJob>> {
     let mut jobs: Vec<TransferJob> = tx
         .prepare(SELECT)?
         .query_and_then([], read_job)?

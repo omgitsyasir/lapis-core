@@ -54,8 +54,9 @@ pub(crate) fn marker_key(game_id: Uuid) -> String {
     format!("{MARKER_PREFIX}{game_id}")
 }
 
-/// Takes every overlay off the folder the game's marker names, then drops the marker.
-/// Returns whether there was one. A failure keeps it, for the next attempt.
+/// Takes every overlay off the folder the game's marker names, and off the folder the game is
+/// in now if it has moved, then drops the marker. Returns whether there was one. A failure
+/// keeps it, for the next attempt.
 pub(crate) fn strip(store: &Store, game_id: Uuid) -> Result<bool> {
     let key = marker_key(game_id);
     let Some(marker) = store.setting::<Marker>(&key)? else {
@@ -68,6 +69,10 @@ pub(crate) fn strip(store: &Store, game_id: Uuid) -> Result<bool> {
         // A folder the game has left can't be cleaned, and mustn't block it for good.
         Err(FsError::MissingRoot(_)) if current != Some(marker.install_dir.as_path()) => {}
         Err(error) => return Err(error.into()),
+    }
+    // A folder that was renamed while overlaid took the overlay with it.
+    if let Some(dir) = current.filter(|dir| *dir != marker.install_dir && dir.is_dir()) {
+        lapis_fs::strip_all(dir)?;
     }
     if game.is_some() {
         store.clear_overlay(game_id)?;
