@@ -1,4 +1,5 @@
 use super::*;
+use crate::{OverlayRules, Permission, ReplaceRule};
 
 const JSON: &str = r#"{
   "id": "lapis.presets",
@@ -56,6 +57,86 @@ fn refuses_unsafe_or_malformed_manifests() {
 
     for (index, breaker) in breakers.iter().enumerate() {
         let mut broken = manifest();
+        breaker(&mut broken);
+        assert!(broken.validate().is_err(), "case {index} should be refused");
+    }
+}
+
+fn overlay_manifest() -> ExtensionManifest {
+    let mut overlay = manifest();
+    overlay.kind = ExtensionKind::Overlay;
+    overlay.provides = vec!["overlay:steam".into()];
+    overlay.permissions = vec![Permission::GameFiles];
+    overlay.overlay = Some(OverlayRules {
+        replace: vec![ReplaceRule {
+            target: "steam_api64.dll".into(),
+            source: "data/saves.json".into(),
+        }],
+    });
+    overlay
+}
+
+fn rules(manifest: &mut ExtensionManifest) -> &mut Vec<ReplaceRule> {
+    &mut manifest.overlay.as_mut().unwrap().replace
+}
+
+#[test]
+fn the_newer_fields_stay_out_of_older_manifests() {
+    let json = serde_json::to_string(&manifest()).unwrap();
+    for key in ["provides", "permissions", "overlay"] {
+        assert!(!json.contains(key), "{key} in {json}");
+    }
+
+    let overlay = overlay_manifest();
+    overlay.validate().unwrap();
+    let json = serde_json::to_string(&overlay).unwrap();
+    assert!(json.contains("\"permissions\":[\"gameFiles\"]"));
+    assert_eq!(
+        serde_json::from_str::<ExtensionManifest>(&json).unwrap(),
+        overlay
+    );
+}
+
+#[test]
+fn an_unknown_permission_does_not_parse() {
+    let json = serde_json::to_string(&overlay_manifest())
+        .unwrap()
+        .replace("gameFiles", "everything");
+    assert!(serde_json::from_str::<ExtensionManifest>(&json).is_err());
+}
+
+#[test]
+fn refuses_bad_capabilities_rules_and_line_breaks() {
+    let breakers: [fn(&mut ExtensionManifest); 17] = [
+        |m| m.provides = vec!["preset:steam".into()],
+        |m| m.provides = vec!["overlay".into()],
+        |m| m.provides = vec!["overlay:Steam".into()],
+        |m| m.provides = vec!["overlay:".into()],
+        |m| m.provides.push("overlay:steam".into()),
+        |m| m.permissions.push(Permission::GameFiles),
+        |m| m.permissions.clear(),
+        |m| m.kind = ExtensionKind::Preset,
+        |m| rules(m)[0].source = "data/other.dll".into(),
+        |m| rules(m)[0].target = "bin/steam_api64.dll".into(),
+        |m| rules(m)[0].target = "..".into(),
+        |m| {
+            let mut again = rules(m)[0].clone();
+            again.target = "STEAM_API64.dll".into();
+            rules(m).push(again);
+        },
+        |m| m.display_name = "a\nfile".into(),
+        |m| m.display_name = "a\tfile".into(),
+        |m| m.platforms = vec!["linux\n".into()],
+        |m| m.publisher_key = Some("a\nb".into()),
+        |m| m.signature = Some("a\rb".into()),
+    ];
+
+    for (index, breaker) in breakers.iter().enumerate() {
+        let mut broken = overlay_manifest();
+        if index == 0 {
+            // A wrong prefix is refused on its own, without the rules in the way.
+            broken.overlay = None;
+        }
         breaker(&mut broken);
         assert!(broken.validate().is_err(), "case {index} should be refused");
     }

@@ -8,6 +8,8 @@ mod config_profile;
 mod connectivity;
 mod error;
 mod extension;
+mod extension_capability;
+mod extension_trust;
 mod game;
 mod launch;
 mod metadata;
@@ -34,6 +36,8 @@ pub use config_profile::{ConfigFileSwap, ConfigProfile, ConfigTarget, select_pro
 pub use connectivity::{ConnectivityMode, ConnectivityState};
 pub use error::CoreError;
 pub use extension::{ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension};
+pub use extension_capability::{OverlayRules, Permission, ReplaceRule};
+pub use extension_trust::{ExtensionApproval, ExtensionLoadError, TrustedPublisher};
 pub use game::GameEntity;
 pub use launch::{GameScripts, LaunchAction, ScriptHook};
 pub use metadata::{GameMetadata, MultiplayerMode};

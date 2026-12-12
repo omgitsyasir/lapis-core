@@ -4,6 +4,7 @@
 mod codec;
 mod db;
 mod error;
+mod extension_trust;
 mod extensions;
 mod games;
 mod lock;

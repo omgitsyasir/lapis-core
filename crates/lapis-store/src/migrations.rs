@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1, V2, V3];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -99,6 +99,34 @@ ALTER TABLE play_sessions ADD COLUMN pid INTEGER;
 ALTER TABLE play_sessions ADD COLUMN process_started INTEGER;
 ";
 
+/// What extensions provide, why packages didn't load, and what the player trusts.
+const V4: &str = "
+ALTER TABLE extensions ADD COLUMN provides TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE extensions ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]';
+
+CREATE TABLE extension_errors (
+    folder       TEXT PRIMARY KEY,
+    extension_id TEXT,
+    message      TEXT NOT NULL,
+    recorded_at  TEXT NOT NULL
+);
+
+CREATE TABLE extension_approvals (
+    id            TEXT NOT NULL,
+    version       TEXT NOT NULL,
+    digest        TEXT NOT NULL,
+    publisher_key TEXT NOT NULL,
+    approved_at   TEXT NOT NULL,
+    PRIMARY KEY (id, version)
+);
+
+CREATE TABLE trusted_publishers (
+    key      TEXT PRIMARY KEY,
+    name     TEXT NOT NULL,
+    added_at TEXT NOT NULL
+);
+";
+
 pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {
     apply(conn, MIGRATIONS)
 }
@@ -156,6 +184,8 @@ mod tests {
         assert_eq!(
             tables(&conn),
             [
+                "extension_approvals",
+                "extension_errors",
                 "extensions",
                 "games",
                 "play_sessions",
@@ -163,8 +193,32 @@ mod tests {
                 "save_lineage",
                 "settings",
                 "transfer_jobs",
+                "trusted_publishers",
             ]
         );
+    }
+
+    #[test]
+    fn upgrading_from_version_3_keeps_extensions() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &MIGRATIONS[..3]).unwrap();
+        conn.execute(
+            "INSERT INTO extensions VALUES ('a', '1', 'Preset', 'A', 1, 0, 'f', 's', NULL, 't')",
+            [],
+        )
+        .unwrap();
+
+        migrate(&mut conn).unwrap();
+
+        let row: (String, String, String) = conn
+            .query_row(
+                "SELECT id, provides, permissions FROM extensions",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(row, ("a".into(), "[]".into(), "[]".into()));
+        assert_eq!(version(&conn), 4);
     }
 
     #[test]

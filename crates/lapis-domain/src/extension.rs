@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::CoreError;
+use crate::{CoreError, OverlayRules, Permission};
 
 const SCHEMA_VERSION: u32 = 1;
 const EXECUTABLE_SUFFIXES: &[&str] = &[
@@ -54,6 +54,13 @@ pub struct ExtensionManifest {
     /// Base64 signature over the manifest's canonical form.
     #[serde(default)]
     pub signature: Option<String>,
+    /// Capability keys, `<kind prefix>:<key>`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub provides: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub permissions: Vec<Permission>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlay: Option<OverlayRules>,
 }
 
 fn schema_version() -> u32 {
@@ -105,14 +112,92 @@ impl ExtensionManifest {
             }
         }
 
-        match self
+        if let Some(entry) = self
             .entry_points
             .iter()
             .find(|e| !self.files.iter().any(|f| &f.path == *e))
         {
-            Some(entry) => fail(format!("entry point '{entry}' isn't one of its files")),
+            return fail(format!("entry point '{entry}' isn't one of its files"));
+        }
+
+        self.check_single_lines()?;
+        self.check_provides()?;
+        self.check_overlay()
+    }
+
+    /// The signed form is one field per line, so a line break could forge one.
+    fn check_single_lines(&self) -> Result<(), CoreError> {
+        let fields = [("displayName", Some(&self.display_name))]
+            .into_iter()
+            .chain(self.platforms.iter().map(|p| ("platforms", Some(p))))
+            .chain(self.entry_points.iter().map(|e| ("entryPoints", Some(e))))
+            .chain([
+                ("publisherKey", self.publisher_key.as_ref()),
+                ("signature", self.signature.as_ref()),
+            ]);
+
+        for (field, value) in fields {
+            if value.is_some_and(|v| v.chars().any(char::is_control)) {
+                return Err(CoreError::InvalidManifest(format!(
+                    "control character in {field}"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    fn check_provides(&self) -> Result<(), CoreError> {
+        let fail = |reason: String| Err(CoreError::InvalidManifest(reason));
+        let prefix = self.kind.capability_prefix();
+
+        let mut seen = HashSet::new();
+        for entry in &self.provides {
+            let valid = entry
+                .split_once(':')
+                .is_some_and(|(found, key)| found == prefix && is_capability_key(key));
+            if !valid {
+                return fail(format!("'{entry}' isn't a {prefix}:<key> capability"));
+            }
+            if !seen.insert(entry) {
+                return fail(format!("'{entry}' is provided twice"));
+            }
+        }
+
+        let mut seen = HashSet::new();
+        match self.permissions.iter().find(|p| !seen.insert(**p)) {
+            Some(repeated) => fail(format!("permission '{}' is listed twice", repeated.name())),
             None => Ok(()),
         }
+    }
+
+    fn check_overlay(&self) -> Result<(), CoreError> {
+        let fail = |reason: String| Err(CoreError::InvalidManifest(reason));
+        let Some(rules) = &self.overlay else {
+            return Ok(());
+        };
+        if self.kind != ExtensionKind::Overlay {
+            return fail("overlay rules need kind Overlay".into());
+        }
+        if !self.permissions.contains(&Permission::GameFiles) {
+            return fail("overlay rules need the gameFiles permission".into());
+        }
+
+        let mut targets = HashSet::new();
+        for rule in &rules.replace {
+            if !is_bare_file_name(&rule.target) {
+                return fail(format!("unsafe overlay target '{}'", rule.target));
+            }
+            if !targets.insert(rule.target.to_lowercase()) {
+                return fail(format!("overlay target '{}' is listed twice", rule.target));
+            }
+            if !self.files.iter().any(|f| f.path == rule.source) {
+                return fail(format!(
+                    "overlay source '{}' isn't one of its files",
+                    rule.source
+                ));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -140,6 +225,18 @@ fn is_safe_relative_path(path: &str) -> bool {
         })
 }
 
+fn is_capability_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= 64
+        && key
+            .bytes()
+            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_' | b'-'))
+}
+
+fn is_bare_file_name(name: &str) -> bool {
+    !name.contains('/') && is_safe_relative_path(name)
+}
+
 /// An installed extension (one version per id).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -155,6 +252,10 @@ pub struct InstalledExtension {
     pub source_key: String,
     pub publisher_key: Option<String>,
     pub installed_at: DateTime<Utc>,
+    #[serde(default)]
+    pub provides: Vec<String>,
+    #[serde(default)]
+    pub permissions: Vec<Permission>,
 }
 
 #[cfg(test)]

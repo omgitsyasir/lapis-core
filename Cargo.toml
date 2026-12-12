@@ -7,6 +7,7 @@ members = [
     "crates/lapis-saves",
     "crates/lapis-transfers",
     "crates/lapis-launch",
+    "crates/lapis-extensions",
 ]
 
 [workspace.package]
@@ -17,6 +18,7 @@ publish = false
 
 [workspace.dependencies]
 lapis-domain = { path = "crates/lapis-domain" }
+lapis-extensions = { path = "crates/lapis-extensions" }
 lapis-fs = { path = "crates/lapis-fs" }
 lapis-launch = { path = "crates/lapis-launch" }
 lapis-saves = { path = "crates/lapis-saves" }
@@ -24,8 +26,11 @@ lapis-store = { path = "crates/lapis-store" }
 lapis-transfers = { path = "crates/lapis-transfers" }
 
 blake3 = "1"
+base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
+ed25519-dalek = "2"
 rusqlite = { version = "0.44", features = ["bundled"] }
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # 0.40 needs a newer rustc than the workspace rust-version.
