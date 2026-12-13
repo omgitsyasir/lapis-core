@@ -45,7 +45,7 @@ pub struct SidecarHost {
     runner: Arc<dyn SidecarRunner>,
     data_root: PathBuf,
     connectivity: watch::Receiver<ConnectivityState>,
-    config: SidecarConfig,
+    pub(crate) config: SidecarConfig,
 }
 
 impl SidecarHost {
@@ -136,7 +136,7 @@ impl SidecarHost {
         .await
     }
 
-    fn spawn(
+    pub(crate) fn spawn(
         &self,
         target: SidecarTarget,
         data_dir: PathBuf,
@@ -155,7 +155,7 @@ impl SidecarHost {
     }
 
     /// The checks that must pass before a spawn, and the folder it runs in.
-    async fn prepare(
+    pub(crate) async fn prepare(
         &self,
         capability_key: &str,
     ) -> Result<(SidecarTarget, PathBuf), ProviderError> {
@@ -196,7 +196,7 @@ pub(crate) fn data_folder(
     Ok(data_dir)
 }
 
-fn not_cancelled(cancel: &CancelSignal) -> Result<(), ProviderError> {
+pub(crate) fn not_cancelled(cancel: &CancelSignal) -> Result<(), ProviderError> {
     if cancel.is_cancelled() {
         let message = "cancelled before it started";
         return Err(failed("sidecar.cancelled", message, true));
@@ -204,7 +204,7 @@ fn not_cancelled(cancel: &CancelSignal) -> Result<(), ProviderError> {
     Ok(())
 }
 
-fn failed(code: &str, message: impl ToString, retryable: bool) -> ProviderError {
+pub(crate) fn failed(code: &str, message: impl ToString, retryable: bool) -> ProviderError {
     ProviderError {
         code: code.to_owned(),
         message: message.to_string(),

@@ -65,6 +65,8 @@ pub(crate) struct Describers {
     pub spawns: AtomicUsize,
     /// The `params` of the requests read.
     pub requests: Arc<Mutex<Vec<Value>>>,
+    /// The method of each request read, in step with `requests`.
+    pub methods: Arc<Mutex<Vec<String>>>,
     pub killed: Arc<AtomicBool>,
 }
 
@@ -81,6 +83,13 @@ impl Describers {
         });
     }
 
+    fn log(&self) -> Log {
+        Log {
+            requests: Arc::clone(&self.requests),
+            methods: Arc::clone(&self.methods),
+        }
+    }
+
     pub(crate) fn asked(&self) -> usize {
         self.requests.lock().unwrap().len()
     }
@@ -91,12 +100,18 @@ impl SidecarRunner for Describers {
         self.spawns.fetch_add(1, Ordering::SeqCst);
         let (process, remote) = fake_process(Arc::clone(&self.killed));
         let script = self.script.lock().unwrap().clone();
-        tokio::spawn(serve(remote, script, Arc::clone(&self.requests)));
+        tokio::spawn(serve(remote, script, self.log()));
         Ok(process)
     }
 }
 
-async fn serve(remote: Remote, script: Script, requests: Arc<Mutex<Vec<Value>>>) {
+/// Where a served request is written down.
+struct Log {
+    requests: Arc<Mutex<Vec<Value>>>,
+    methods: Arc<Mutex<Vec<String>>>,
+}
+
+async fn serve(remote: Remote, script: Script, log: Log) {
     let Remote {
         stdin,
         mut stdout,
@@ -106,18 +121,21 @@ async fn serve(remote: Remote, script: Script, requests: Arc<Mutex<Vec<Value>>>)
     let mut lines = BufReader::new(stdin).lines();
     let line = lines.next_line().await.unwrap().unwrap();
     let request: Value = serde_json::from_str(&line).unwrap();
-    assert_eq!(request["method"], "describe");
-    let staging = PathBuf::from(request["params"]["stagingDir"].as_str().unwrap());
-    for file in &script.files {
-        let path = staging.join(file);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, file).unwrap();
+    // Only a `describe` has a folder to put files in.
+    if let Some(staging) = request["params"]["stagingDir"].as_str().map(PathBuf::from) {
+        for file in &script.files {
+            let path = staging.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, file).unwrap();
+        }
+        #[cfg(unix)]
+        if let Some((name, target)) = &script.link {
+            std::os::unix::fs::symlink(target, staging.join(name)).unwrap();
+        }
     }
-    #[cfg(unix)]
-    if let Some((name, target)) = &script.link {
-        std::os::unix::fs::symlink(target, staging.join(name)).unwrap();
-    }
-    requests.lock().unwrap().push(request["params"].clone());
+    let method = request["method"].as_str().unwrap().to_owned();
+    log.methods.lock().unwrap().push(method);
+    log.requests.lock().unwrap().push(request["params"].clone());
 
     if script.hangs {
         // A kill ends this too.

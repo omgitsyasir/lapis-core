@@ -19,6 +19,7 @@ mod describe;
 mod error;
 mod github;
 mod host;
+mod host_search;
 mod http;
 mod install;
 mod install_file;
@@ -31,6 +32,8 @@ mod publish;
 mod reconcile;
 mod registry;
 mod release;
+mod search;
+mod search_check;
 mod select;
 mod session;
 mod target;
@@ -61,5 +64,10 @@ pub use process::{
 pub use publish::{check_archive, publisher_fingerprint};
 pub use registry::{CapabilityConflict, CapabilityDescriptor, Registry};
 pub use release::{Release, ReleaseAsset, ReleaseSource, ReleaseToken, RepoRef};
+pub use search::{
+    CandidateArtwork, DiscoverMode, DiscoverRequest, DiscoveredTag, Discovery, MAX_SEARCH_LIMIT,
+    SearchCandidate, SearchRequest, TagGroup, TagKind,
+};
+pub use search_check::is_tag_id;
 pub use target::SidecarTarget;
 pub use updates::{LatestRelease, UpdateCheck, UpdateTarget};

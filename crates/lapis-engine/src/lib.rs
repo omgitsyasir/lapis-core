@@ -38,6 +38,8 @@ mod refresh_merge;
 mod refresh_wide;
 mod report;
 mod saves;
+mod search;
+mod search_dto;
 mod transfers;
 mod uninstall;
 
@@ -70,6 +72,7 @@ pub use report::{
     CapabilityDto, ConflictDto, ExtensionsOverview, FailedCommit, FailedRecovery, LaunchRecovery,
     RegistryDto, StartupReport, TransferRecovery,
 };
+pub use search_dto::{LibraryCandidate, SearchResult, TagCatalog};
 
 pub use lapis_domain::{
     Achievement, AchievementDefinition, AchievementProgress, AchievementRarity, ActionKind,
@@ -86,9 +89,9 @@ pub use lapis_domain::{
     UninstallOptions, UninstallPlan, UninstallReport,
 };
 pub use lapis_extensions::{
-    ExitFuture, ExtensionError, GitHubReleases, OsRunner, Release, ReleaseAsset, ReleaseSource,
-    ReleaseToken, RepoRef, SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError,
-    SpawnSpec,
+    CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases, OsRunner, Release,
+    ReleaseAsset, ReleaseSource, ReleaseToken, RepoRef, SearchCandidate, SidecarConfig,
+    SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec, TagGroup, TagKind,
 };
 pub use lapis_launch::{
     EmulatorTemplate, ExitSummary, Hook, LaunchNotice, ProcessFuture, ProcessMark, ProcessRunner,

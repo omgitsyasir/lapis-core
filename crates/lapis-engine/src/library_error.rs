@@ -79,6 +79,12 @@ pub(crate) enum LibraryError {
     #[error("{0}")]
     MetadataFailed(String),
 
+    #[error("the metadata provider for '{0}' games can't search or discover")]
+    MetadataUnsupported(String),
+
+    #[error("the search can't be used: {0}")]
+    InvalidQuery(&'static str),
+
     #[error(transparent)]
     Fs(#[from] FsError),
 }
@@ -106,6 +112,8 @@ pub(crate) fn library_code(error: &LibraryError) -> &'static str {
         LibraryError::MetadataCancelled => "metadata.cancelled",
         LibraryError::MetadataInvalid(_) => "metadata.invalid",
         LibraryError::MetadataFailed(_) => "metadata.failed",
+        LibraryError::MetadataUnsupported(_) => "metadata.unsupported",
+        LibraryError::InvalidQuery(_) => "metadata.invalidQuery",
         LibraryError::Fs(_) => INTERNAL,
     }
 }
@@ -119,6 +127,7 @@ pub(crate) fn game_not_found(id: Uuid) -> StoreError {
 pub(crate) fn provider_failure(error: ProviderError, provider: &str) -> EngineError {
     match error.code.as_str() {
         "sidecar.cancelled" => LibraryError::MetadataCancelled.into(),
+        "sidecar.unsupported" => LibraryError::MetadataUnsupported(provider.to_owned()).into(),
         "sidecar.protocol" => LibraryError::MetadataInvalid(error.message).into(),
         "extension.unusable" => ExtensionError::NotUsable {
             id: provider.to_owned(),

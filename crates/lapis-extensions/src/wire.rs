@@ -21,6 +21,9 @@ pub(crate) const CANCEL_LINE: &[u8] = b"{\"jsonrpc\":\"2.0\",\"method\":\"cancel
 
 pub(crate) const REQUEST_ID: u64 = 1;
 const DEFAULT_CODE: &str = "sidecar.error";
+/// What a sidecar that does not know a method (JSON-RPC `-32601`) is reported as.
+pub(crate) const UNSUPPORTED: &str = "sidecar.unsupported";
+const METHOD_NOT_FOUND: i64 = -32601;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,9 +111,8 @@ struct Content {
 
 #[derive(Deserialize)]
 struct Failure {
-    /// Required by JSON-RPC; `data.code` is what the engine goes by.
-    #[serde(rename = "code")]
-    _code: i64,
+    /// Required by JSON-RPC; `data.code` is what the engine goes by, except for `-32601`.
+    code: i64,
     message: String,
     #[serde(default)]
     data: Value,
@@ -183,7 +185,11 @@ fn failure(error: Failure) -> ProviderError {
     let code = data("code")
         .and_then(Value::as_str)
         .filter(|code| is_code(code))
-        .unwrap_or(DEFAULT_CODE)
+        .unwrap_or(if error.code == METHOD_NOT_FOUND {
+            UNSUPPORTED
+        } else {
+            DEFAULT_CODE
+        })
         .to_owned();
     let retryable = data("retryable").and_then(Value::as_bool).unwrap_or(false);
     let action = data("action")

@@ -3,8 +3,10 @@
 How the engine runs an extension's program and talks to it. Packaging, signing and trust are
 in [lapis-extension-signing.md](lapis-extension-signing.md).
 
-Version 1 covers two methods: `acquire`, served by `acquisition:<key>` capabilities, and
-[`describe`](#describe-host-to-sidecar), served by `metadata:<namespace>` capabilities.
+Version 1 covers four methods: `acquire`, served by `acquisition:<key>` capabilities, and
+[`describe`](#describe-host-to-sidecar), [`search`](#search-host-to-sidecar) and
+[`discover`](#discover-host-to-sidecar), all three served by `metadata:<namespace>` capabilities.
+A provider that does not know `search` or `discover` answers JSON-RPC error `-32601`.
 
 An `acquisition:depot` capability serves the driver key `depot` and any `depot.<variant>` that no
 other extension claims exactly. A built-in provider for the key, or for its family (`depot`),
@@ -32,7 +34,7 @@ Long-lived daemons are out of scope for v1.
 
 ## Process model
 
-- One process per operation. It is started for one `acquire` or `describe` and ends with it.
+- One process per operation. It is started for one `acquire`, `describe`, `search` or `discover` and ends with it.
 - Working directory: the extension's data folder, `<data root>/extension-data/<id in lower
   case>/`. It persists between operations. The sidecar must not write into its package folder:
   an added or changed file makes the package fail verification.
@@ -60,7 +62,7 @@ JSON-RPC 2.0, one UTF-8 JSON object per line, each ended by `\n` (`\r\n` is acce
 | Stream | Carries | Limit |
 | :--- | :--- | :--- |
 | stdin | messages from the host | none |
-| stdout | messages from the sidecar, and nothing else | per line, without the newline: 1 MiB for `acquire`, 8 MiB for `describe` |
+| stdout | messages from the sidecar, and nothing else | per line, without the newline: 1 MiB for `acquire`, 8 MiB for `describe`, `search` and `discover` |
 | stderr | free-form log lines | lines are cut to 8 KiB |
 
 Every stdout line must be a message. A blank line, other text, a batch array, a request from
@@ -171,7 +173,7 @@ responded.
 
 | Field | Meaning |
 | :--- | :--- |
-| `code` | required by JSON-RPC; any integer; not otherwise used |
+| `code` | required by JSON-RPC; any integer; only `-32601` is read, see below |
 | `message` | shown to the player; cut to 8 KiB |
 | `data.code` | stable, machine-readable; must match `^[a-z0-9][a-z0-9._-]{0,63}$`, else it becomes `sidecar.error` |
 | `data.retryable` | whether trying again can help; default `false` |
@@ -255,6 +257,103 @@ too, since it can stand for any folder.
 `cancel` is sent when the player cancels the refresh or the engine shuts down. Whatever the
 sidecar answers then, nothing is written; it may simply exit.
 
+## `search` (host to sidecar)
+
+Asks a metadata provider for games matching a text. It is the only line the host sends, apart
+from `cancel`, and has id `1`.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"search","params":{ ... }}
+```
+
+| Param | Type | Meaning |
+| :--- | :--- | :--- |
+| `protocolVersion` | integer | `1` |
+| `capability` | string | e.g. `metadata:steam` |
+| `query` | string | what to look for; not empty, at most 200 characters |
+| `limit` | integer | 1 to 50: the most candidates wanted |
+| `language` | string | BCP 47, the language wanted for texts, e.g. `en` |
+| `dataDir` | string | absolute; the data folder |
+
+The `result` is one object, on one line:
+
+```json
+{"candidates":[{"canonicalId":"steam:70","title":"Half-Life","releaseYear":1998,"tags":["FPS"],
+ "artwork":{"capsuleUrl":"https://...","coverUrl":"...","headerUrl":"...","heroUrl":"..."},
+ "shortDescription":"..."}]}
+```
+
+| Member | Contents |
+| :--- | :--- |
+| `canonicalId` | required; the game's canonical id, in the namespace of the capability |
+| `title` | required; plain text |
+| `releaseYear` | optional integer |
+| `tags` | optional array of strings |
+| `artwork` | optional; each of `capsuleUrl`, `coverUrl`, `headerUrl` and `heroUrl` is optional and an address, never a file |
+| `shortDescription` | optional plain text |
+
+Unknown members are ignored. `progress`, `log` and `driverState` are accepted and thrown away,
+and an error response is the same as for `acquire`.
+
+### Rules
+
+The answer is not trusted. Unlike `describe`, a bad item is dropped and the rest kept:
+
+- **Refused.** Only a result of the wrong shape: not an object, `candidates` (or, for `discover`,
+  `groups`) not an array, or an item that is not an object. It fails with `sidecar.protocol`.
+- **Candidates.** One is dropped when its `canonicalId` is missing, does not parse or has another
+  namespace than the capability's, or when its `title` is empty after trimming. A repeated
+  `canonicalId` keeps the first. At most `min(limit, 100)` are kept.
+- **Texts.** `title` is trimmed and cut to 256 characters, `shortDescription` to 1024 (empty means
+  absent). At most 32 `tags`, each trimmed, not empty, cut to 64 characters. A `releaseYear`
+  outside 1900 to 2200 is ignored.
+- **Addresses.** Every address starts with `http://` or `https://` (any case), holds no control
+  character and has at most 2048 bytes. One that does not is removed on its own; the item stays.
+  The engine downloads nothing.
+
+### Cancel
+
+`cancel` is sent when the player cancels or the engine shuts down. Whatever the sidecar answers
+then, nothing is used; it may simply exit.
+
+## `discover` (host to sidecar)
+
+Asks for the provider's tags, or for the games of one tag. Sent and answered like `search`, with
+id `1`.
+
+| Param | Type | Meaning |
+| :--- | :--- | :--- |
+| `protocolVersion` | integer | `1` |
+| `capability` | string | e.g. `metadata:steam` |
+| `mode` | string | `tags` or `byTag` |
+| `tagId` | string | only for `byTag`: an `id` from an earlier `tags` result |
+| `limit` | integer | only for `byTag`: 1 to 50 |
+| `language` | string | BCP 47 |
+| `dataDir` | string | absolute; the data folder |
+
+The result of `byTag` is the same as the result of `search`, with the same rules. The result of
+`tags` is:
+
+```json
+{"groups":[{"id":"moods","title":"Moods","kind":"mood",
+ "tags":[{"id":"cozy","name":"Cozy","gameCount":120,"artUrls":["https://..."]}]}]}
+```
+
+| Member | Contents |
+| :--- | :--- |
+| group `id`, `title` | required |
+| group `kind` | `mood`, `genre` or `other`; anything else reads as `other` |
+| group `tags` | required array |
+| tag `id`, `name` | required |
+| tag `gameCount` | optional integer |
+| tag `artUrls` | optional array of addresses |
+
+Rules, as for `search`: a group or tag whose `id` does not match `^[A-Za-z0-9._:-]{1,128}$`, or
+whose title or name is empty after trimming, is dropped; so is a group left with no tags. Titles
+and names are cut to 128 characters. At most 64 groups and, in all of them, 500 tags are kept (the
+later ones are dropped). Of `artUrls`, the addresses that fail the rule above are removed and at
+most 4 are kept. Cancel is as for `search`.
+
 ## Codes the host produces
 
 | Code | `retryable` | When |
@@ -265,10 +364,14 @@ sidecar answers then, nothing is written; it may simply exit.
 | `sidecar.timeout` | yes | it wrote no stdout or stderr line for 5 minutes (default) |
 | `sidecar.protocol` | no | it broke the framing or message rules above |
 | `sidecar.cancelled` | yes | it was cancelled and did not respond |
+| `sidecar.unsupported` | no | the sidecar answered JSON-RPC error `-32601` without a usable `data.code`; the engine reports it as `metadata.unsupported` |
 | `sidecar.error` | from `data`, default no | an error response without a usable `data.code` |
 
 \* Not retryable when a path cannot be sent as UTF-8, or the data folder would be inside the
 package.
+
+A valid `data.code` always wins over `-32601`. A v0.1 provider that does not know `search` or
+`discover` should answer `-32601`; the host then knows the provider can't do it.
 
 A long quiet stretch of work must still report: send `progress` (an unchanged one counts).
 

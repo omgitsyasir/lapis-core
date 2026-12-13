@@ -101,6 +101,21 @@ fn a_bad_or_missing_code_becomes_the_default() {
 }
 
 #[test]
+fn method_not_found_is_unsupported_unless_the_sidecar_names_a_code() {
+    let with = |code: i64, data: &str| {
+        error_of(&format!(
+            r#"{{"jsonrpc":"2.0","id":1,"error":{{"code":{code},"message":"m","data":{data}}}}}"#
+        ))
+    };
+    assert_eq!(with(-32601, "null").code, "sidecar.unsupported");
+    assert_eq!(with(-32601, r#"{"code":"Bad Code"}"#).code, UNSUPPORTED);
+    assert!(!with(-32601, "null").retryable);
+    assert_eq!(with(-32601, r#"{"code":"x.mine"}"#).code, "x.mine");
+    assert_eq!(with(-32000, "null").code, "sidecar.error");
+    assert_eq!(with(-32602, "null").code, "sidecar.error");
+}
+
+#[test]
 fn long_texts_are_clipped_on_a_character_boundary() {
     let long = "é".repeat(MAX_TEXT);
     let line = format!(r#"{{"jsonrpc":"2.0","method":"log","params":{{"line":"a{long}"}}}}"#);
