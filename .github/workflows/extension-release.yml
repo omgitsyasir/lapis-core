@@ -34,6 +34,11 @@ on:
         description: Tag or commit of lapis-core that lapis-extpack is built from.
         type: string
         required: true
+      tag-prefix:
+        description: Per-extension tag prefix (for example lapis-p2p-); prerelease is read from the version after it.
+        type: string
+        required: false
+        default: ''
       core-repository:
         description: Repository that lapis-extpack is built from.
         type: string
@@ -135,16 +140,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          TAG_PREFIX: ${{ inputs.tag-prefix }}
         run: |
           set -euo pipefail
           if [[ ! "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._+/-]*$ ]]; then
             echo "::error::unsafe tag"; exit 1
           fi
+          if [[ -n "$TAG_PREFIX" && "$TAG" != "$TAG_PREFIX"* ]]; then
+            echo "::error::tag does not start with tag-prefix"; exit 1
+          fi
+          # Prerelease only when the semver after the prefix and an optional v has a
+          # pre-release part; build metadata after + does not count.
+          ver="${TAG#"$TAG_PREFIX"}"
+          ver="${ver#v}"
+          ver="${ver%%+*}"
           cd dist
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" lapis-extension-*.zip SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
           else
             flags=(--verify-tag --title "$TAG" --generate-notes)
-            [[ "$TAG" != *-* ]] || flags+=(--prerelease)
+            [[ "$ver" != *-* ]] || flags+=(--prerelease)
             gh release create "$TAG" lapis-extension-*.zip SHA256SUMS "${flags[@]}" --repo "$GITHUB_REPOSITORY"
           fi

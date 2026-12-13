@@ -8,15 +8,20 @@ re-checks it against the code as it landed. Planned against `v0.1.0-beta.1` (5e0
 | :--- | :--- | :--- |
 | **6a** library editing and media (shipped, ebb1aae) | 4, 5 | - |
 | **6b** domain enrichment and launch gating (shipped, b614afc) | 5 | 6a |
-| **6c** save rules and save metadata (in `plan.json`) | 5 | - |
-| **6d** suspend and resume | 1 | - |
-| **6e** playtime, recovery, diagnostics | 1, 6 | 6d |
-| **6f** overlays on launch | 2 | 6a |
-| **6g** uninstall | 2 | 6c, 6f |
-| **6h** achievements | 3 | 6a |
-| **6i** `lapis-rpc` local IPC | 3 | 6c, 6d, 6h |
-| **6j** metadata provider extensions | 4 | 6a, 6b, 6h |
-| **6k** approval status and GitHub installs | 4 | - |
+| **6c** save rules and save metadata (shipped) | 5 | - |
+| **6d** suspend and resume (shipped) | 1 | - |
+| **6e** playtime, recovery, diagnostics (shipped) | 1, 6 | 6d |
+| **6f** overlays on launch (shipped) | 2 | 6a |
+| **6g** uninstall (shipped) | 2 | 6c, 6f |
+| **6h** achievements (shipped) | 3 | 6a |
+| **6i** `lapis-rpc` local IPC (shipped) | 3 | 6c, 6d, 6h |
+| **6j** metadata provider extensions (shipped) | 4 | 6a, 6b, 6h |
+| **6k** approval status and GitHub installs (shipped) | 4 | - |
+
+All of 6a-6k shipped in `v0.1.0-beta.2` (f2c77a6). Status after beta.2: `v0.1.0-beta.3` adds
+`lapis-extpack`, the reusable extension release workflow, the `.lapis-vanilla` cleanup fix,
+`set_p2p_available`, `install_extension_file` and acquire action checks (see
+`F:\Projects\v0.1.0-ship-roadmap.md`).
 
 Then a Fast Track docs pass (README, `docs/`, `protocol/v1`, roadmap caveats) and
 `just release beta 0.1.0-beta.2`.

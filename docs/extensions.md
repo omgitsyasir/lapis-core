@@ -102,10 +102,13 @@ Extension repositories can call the reusable workflow
 `.github/workflows/extension-release.yml`. It builds `lapis-extpack` from `core-ref`, packs
 and verifies one zip per platform from the staging artifacts your build job uploaded, and
 creates or updates the GitHub Release for `tag` with the zips and a `SHA256SUMS` file (a
-prerelease when the tag contains `-`). Inputs: `tag`, `platforms` (space-separated),
+prerelease when the version part of the tag has a pre-release, such as `v0.2.0-rc.1`). Inputs: `tag`, `platforms` (space-separated),
 `manifest` (a path with `{platform}`), `artifact` (an artifact name with `{platform}`),
 `core-ref` (a lapis-core tag or commit; required, so the tool you sign with is pinned), and
-optionally `version`, `publisher-key` (recommended) and `core-repository`. Artifacts lose Unix
+optionally `version`, `publisher-key` (recommended), `tag-prefix` and `core-repository`. Give
+`tag-prefix` (for example `lapis-p2p-`) when the repository uses per-extension tags: the
+version is read after the prefix and an optional `v`, ignoring `+build` metadata, so
+`lapis-p2p-v0.1.0` is a full release that installs find without naming the tag. Artifacts lose Unix
 execute bits in transit; only entry points are packed as executable.
 
 The job runs in the `environment: release` of the calling repository, so put the base64 seed
