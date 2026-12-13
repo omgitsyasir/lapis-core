@@ -64,6 +64,7 @@ runs on its own task, so dropping the future does not leave the work half done.
 | `set_game_overlays(id, Vec<OverlayBinding>)`, `game_overlays(id)` | `()`, `Vec<OverlayBinding>` |
 | `emulator_template(system)`, `set_emulator_template(system, template)` | `Option<EmulatorTemplate>`, `()` |
 | `set_connectivity(state)` | `()` |
+| `set_p2p_available(available)` | `()` |
 | `enqueue(TransferRequestDto)` | `EnqueueResult { job, already_active }` |
 | `pause(id)`, `resume(id)`, `cancel(id)` | `TransferJob` |
 | `discard(id)` | `()` |
@@ -86,6 +87,7 @@ runs on its own task, so dropping the future does not leave the work half done.
 | `revoke_approval(id, version)` | `bool` |
 | `trust_publisher(key, name)`, `untrust_publisher(key)` | `()`, `bool` |
 | `install_extension(repo, InstallOptions)` | `InstalledExtension` |
+| `install_extension_file(path)` | `InstalledExtension` |
 | `check_extension_updates(UpdateOptions)` | `Vec<ExtensionUpdate>` |
 | `update_extension(id, UpdateOptions)` | `Option<InstalledExtension>` |
 
@@ -214,6 +216,13 @@ there was one to stop; it then ends with `metadata.cancelled` and writes nothing
 `metadata.noProvider`, `metadata.failed` (the provider's error, as `<code>: <message>`),
 `extension.notUsable` and `game.notFound`.
 
+`set_p2p_available(bool)` is for the host to call when the lapis-p2p daemon becomes reachable or
+unreachable. It is not kept across runs. While it is `true`, `canShareP2P` holds for a game that
+is `Installed` here with a tree hash; a call that changes the value publishes
+`ConnectivityChanged`, a repeated value publishes nothing. `install_extension_file(path)` installs
+a local signed `lapis-extension-<platform>.zip`, see
+[installing a local file](extensions.md#installing-a-local-file).
+
 ## Installing a game
 
 Transfers create records too. Something must fetch the files: an extension, or an
@@ -311,6 +320,9 @@ while !matches!(
 ```
 
 On failure `job.error` has a stable `code`, a `message`, `retryable` and maybe an `action`.
+A delivery whose actions lead outside the install folder, set `env`, or name an executable that is
+not a regular, non-link file among the delivered files fails with `delivery.invalidAction`, not
+retryable, before anything is hashed or written to the game record.
 
 ## Uninstalling
 
@@ -581,7 +593,7 @@ in camelCase, so a Tauri host can forward events unchanged.
 | `GameChanged` | `game_id`: a call added or edited it, so read it again |
 | `SaveConflict` | `game_id`, `reason` (`conflictCopy`, `changedOutside`, `diverged`), `save_id` |
 | `AchievementUnlocked` | `game_id`, `api_name`, `unlocked_at`: the [first unlock](#achievements) only |
-| `ExtensionsChanged`, `ConnectivityChanged` | none: read again |
+| `ExtensionsChanged`, `ConnectivityChanged` | none: read again (`ConnectivityChanged` also follows a real change of `set_p2p_available`) |
 | `Diagnostic` | `diagnostic`: a new [log entry](#diagnostics-log) |
 | `Resync` | none: the engine missed events, so read everything again |
 | `ShutDown` | none: always last |

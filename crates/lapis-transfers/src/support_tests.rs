@@ -51,6 +51,12 @@ impl Plan {
         self
     }
 
+    /// Reports `actions` instead of the default one.
+    pub fn with_actions(mut self, actions: Vec<LaunchAction>) -> Self {
+        self.content.actions = actions;
+        self
+    }
+
     pub fn saves_in(mut self, path: &str) -> Self {
         self.content.save_paths = vec![SavePathRule::file(path, Vec::new())];
         self

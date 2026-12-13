@@ -164,7 +164,11 @@ fn five_redirects_are_followed_and_no_more() {
 
 #[test]
 fn the_size_must_be_the_releases() {
-    for (body, size) in [(&b"four"[..], 5), (b"four", 3), (b"", MAX_ASSET_BYTES + 1)] {
+    for (body, size) in [
+        (&b"four"[..], 5),
+        (b"four", 3),
+        (b"", MAX_ARCHIVE_BYTES + 1),
+    ] {
         let fake = Fake::default();
         fake.answer(200, &[], body);
         assert!(download(&fake, size, None).is_err(), "{size}");

@@ -61,6 +61,12 @@ repository's contents. Without one GitHub answers `404` for a private repository
 - With a token, assets come through the API; without one, through the public download address,
   which spends none of the API's rate limit.
 
+## Local files
+
+`install_extension_file` takes the same zip from disk, whatever its name. The asset rules above
+apply unchanged; the result has source `folder`, is disabled and unapproved, and is never
+updated from a release.
+
 ## Limits
 
 | What | Most |

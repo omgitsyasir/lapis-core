@@ -305,3 +305,6 @@ async fn shutdown_does_not_wait_for_a_download() {
     engine.shutdown().await;
     source.hold(false);
 }
+
+#[path = "installs_file_tests.rs"]
+mod file;

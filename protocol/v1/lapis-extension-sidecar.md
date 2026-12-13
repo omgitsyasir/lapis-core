@@ -132,6 +132,9 @@ responded.
     isPrimary?, os?: ["windows"|"linux"|"macos"], runtime?: "native"|"wine"|"proton",
     env?: {name: value}, id?, kind?, arch?, branch?, requiresDlc?}`. `executable` is relative to
     the install folder.
+    - `executable` and `workingDir` must be relative paths inside the install, as for `describe`,
+      and `env` must be empty. The executable must be a regular file, not a link, among the
+      delivered files. Otherwise the transfer fails with `delivery.invalidAction`, not retryable.
     - `id`: unique among the actions; one is made from the name if missing or repeated.
     - `kind`: `"game"` (default), `"tool"`, `"config"`, `"server"`, `"editor"` or `"other"`. Only
       `game` actions are started without the player picking one.

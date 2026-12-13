@@ -39,6 +39,45 @@ async fn capabilities_follow_the_connectivity() {
 }
 
 #[tokio::test]
+async fn p2p_sharing_follows_the_daemon_being_reachable() {
+    let bed = Bed::new();
+    let id = bed.seed(70, |game| game.tree_hash = Some("abc".to_owned()));
+    let catalog = bed.seed(71, |game| {
+        game.state = lapis_domain::GameState::Catalog;
+        game.install_dir = None;
+        game.tree_hash = Some("abc".to_owned());
+    });
+    let (engine, _) = bed.open().await;
+    let mut events = engine.subscribe();
+    let shares = |engine: &LapisEngine, id| {
+        let engine = engine.clone();
+        async move {
+            engine
+                .game(id)
+                .await
+                .unwrap()
+                .unwrap()
+                .capabilities
+                .can_share_p2p
+        }
+    };
+    assert!(!shares(&engine, id).await);
+
+    engine.set_p2p_available(true).await.unwrap();
+    assert!(shares(&engine, id).await);
+    engine.set_p2p_available(true).await.unwrap();
+    assert!(!shares(&engine, catalog).await);
+    engine.set_p2p_available(false).await.unwrap();
+    assert!(!shares(&engine, id).await);
+
+    let seen = until(&mut events, |e| *e == EngineEvent::ConnectivityChanged).await;
+    assert_eq!(seen.len(), 1);
+    assert!(events.try_recv().is_ok());
+    assert!(events.try_recv().is_err());
+    engine.shutdown().await;
+}
+
+#[tokio::test]
 async fn config_profiles_are_replaced_and_nothing_else() {
     let bed = Bed::new();
     let id = bed.game(70);

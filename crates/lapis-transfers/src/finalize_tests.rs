@@ -1,4 +1,4 @@
-use lapis_domain::{GameState, TransferState};
+use lapis_domain::{GameState, LaunchAction, TransferState};
 
 use crate::test_support::{Harness, Plan, V1, hash_of};
 
@@ -49,4 +49,22 @@ async fn an_empty_delivery_is_fetched_again() {
     h.manager.resume(job.id).await.unwrap();
     let job = h.manager.wait(job.id).await.unwrap();
     assert_eq!(job.state, TransferState::Completed);
+}
+
+#[tokio::test]
+async fn an_action_that_is_not_a_delivered_file_fails_the_transfer() {
+    for executable in ["../game.exe", "/abs/game.exe", "missing.exe"] {
+        let plan = Plan::deliver(V1).with_actions(vec![LaunchAction::primary("Play", executable)]);
+        let h = Harness::new(vec![plan]).await;
+        let job = h.install(70).await;
+
+        assert_eq!(job.state, TransferState::Failed, "{executable}");
+        let error = job.error.clone().unwrap();
+        assert_eq!(error.code, "delivery.invalidAction");
+        assert!(!error.retryable);
+        assert_eq!(h.state(70), GameState::Catalog);
+        assert!(h.game(70).unwrap().actions.is_empty());
+        assert!(!h.destination(70).exists());
+        assert!(h.manager.resume(job.id).await.is_err());
+    }
 }

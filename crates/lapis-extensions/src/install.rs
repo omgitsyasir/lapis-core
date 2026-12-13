@@ -32,10 +32,11 @@ pub struct InstallRequest {
 /// A downloaded and checked package, not yet installed. Dropping it removes it.
 #[derive(Debug)]
 pub struct Fetched {
-    folder: PathBuf,
+    pub(crate) folder: PathBuf,
     pub(crate) manifest: ExtensionManifest,
-    origin: ReleaseOrigin,
-    _staging: Staging,
+    /// None for a file on disk.
+    pub(crate) origin: Option<ReleaseOrigin>,
+    pub(crate) _staging: Staging,
 }
 
 impl ExtensionManager {
@@ -89,7 +90,7 @@ impl ExtensionManager {
         Ok(Fetched {
             folder,
             manifest,
-            origin,
+            origin: Some(origin),
             _staging: staging,
         })
     }
@@ -107,7 +108,7 @@ impl ExtensionManager {
             .into_iter()
             .find(|r| same_id(&r.id, &id));
         let old_origin = self.store.extension_origin(&id)?;
-        self.check_source(&id, &fetched.origin, old_origin.as_ref())?;
+        self.check_source(&id, fetched.origin.as_ref(), old_origin.as_ref())?;
 
         let executable = manifest.is_executable();
         let dest = root.join(&id).join(&manifest.version);
@@ -119,7 +120,7 @@ impl ExtensionManager {
             enabled: !executable && old.as_ref().is_some_and(|o| !o.is_executable && o.enabled),
             is_executable: executable,
             folder: dest.to_string_lossy().into_owned(),
-            source_key: source_key(Some(&fetched.origin)),
+            source_key: source_key(fetched.origin.as_ref()),
             publisher_key: manifest.publisher_key.clone(),
             installed_at: old.as_ref().map_or(now, |o| o.installed_at),
             provides: manifest.provides.clone(),
@@ -133,7 +134,7 @@ impl ExtensionManager {
         };
         // Recorded first, so that a crash after the move can't leave it enabled.
         self.store
-            .set_installed(&id, Some(&record), Some(&fetched.origin))?;
+            .set_installed(&id, Some(&record), fetched.origin.as_ref())?;
 
         if swap(root, &id, &fetched.folder, &dest).is_err() {
             self.store
@@ -149,21 +150,25 @@ impl ExtensionManager {
         Ok(Staging::clear(self.install_root()?)?)
     }
 
-    fn install_root(&self) -> Result<&Path> {
+    pub(crate) fn install_root(&self) -> Result<&Path> {
         match self.roots.first() {
             Some(root) => Ok(root),
             None => Err(io::Error::other("there is no extension folder").into()),
         }
     }
 
-    /// An id already on disk may only be replaced from the repository it came from.
+    /// An id already on disk may only be replaced from the repository (or the file) it came from.
     fn check_source(
         &self,
         id: &str,
-        new: &ReleaseOrigin,
+        new: Option<&ReleaseOrigin>,
         old: Option<&ReleaseOrigin>,
     ) -> Result<()> {
-        let same_repo = old.is_some_and(|o| o.repo.eq_ignore_ascii_case(&new.repo));
+        let same_source = match (new, old) {
+            (Some(n), Some(o)) => o.repo.eq_ignore_ascii_case(&n.repo),
+            (None, None) => true,
+            _ => false,
+        };
         for (index, root) in self.roots.iter().enumerate() {
             let entries = match fs::read_dir(root) {
                 Ok(entries) => entries,
@@ -175,7 +180,8 @@ impl ExtensionManager {
                 let Some(name) = name.to_str().filter(|n| same_id(n, id)) else {
                     continue;
                 };
-                if !same_repo {
+                // A file may only replace what is in the first folder, where it would go.
+                if !same_source || (new.is_none() && index != 0) {
                     return Err(ExtensionError::SourceConflict(id.to_owned()));
                 }
                 // The folder would keep its spelling, and the package would not load.

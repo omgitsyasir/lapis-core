@@ -21,6 +21,7 @@ mod github;
 mod host;
 mod http;
 mod install;
+mod install_file;
 mod lines;
 mod load;
 mod manager;

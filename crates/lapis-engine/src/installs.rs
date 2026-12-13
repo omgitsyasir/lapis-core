@@ -4,6 +4,7 @@
 //! A token is used for the call it came with and kept nowhere.
 
 use std::fmt;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -117,6 +118,20 @@ impl LapisEngine {
             let fetched = inner
                 .network(move |cancel| Ok(manager.fetch(source.as_ref(), &request, cancel)?))
                 .await?;
+            commit(inner, fetched).await
+        })
+        .await
+    }
+
+    /// Installs a signed `lapis-extension-<platform>.zip` that is on disk, such as one a
+    /// friend sent. It is never trusted, approved or enabled by this, and an id that came
+    /// from a GitHub release is refused (`extension.sourceConflict`).
+    pub async fn install_extension_file(&self, archive: &Path) -> Result<InstalledExtension> {
+        let archive = archive.to_path_buf();
+        self.run(|inner| async move {
+            let manager = Arc::clone(&inner.manager);
+            let fetched =
+                tokio::task::spawn_blocking(move || manager.fetch_file(&archive)).await??;
             commit(inner, fetched).await
         })
         .await

@@ -4,6 +4,7 @@
 
 mod carry_over;
 mod commit;
+mod delivery_check;
 mod discard;
 mod download;
 mod error;

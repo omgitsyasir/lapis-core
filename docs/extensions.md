@@ -199,6 +199,22 @@ reload, and install and update publish `ExtensionsChanged`.
 | `inUse` | files of the installed version are open; nothing changed |
 | `notFromRelease` | `update_extension` on an extension that was put there by hand |
 
+### Installing a local file
+
+`engine.install_extension_file(path)` installs a signed `lapis-extension-<platform>.zip` that is
+on disk, such as one a friend sent. The file goes through the same checks as a release asset
+(layout, manifest, hashes, signature, platform, the 2 GiB limit; a link or folder is refused) and
+the same commit, and publishes `ExtensionsChanged` once.
+
+- The record has source `folder`, and the extension is **disabled** and unapproved. Being
+  installed this way trusts neither the file nor its publisher.
+- Installing the same id again from a file replaces it as an update does: the old version goes to
+  `.replaced/{id}/`, and an executable one must be approved and enabled again.
+- It is not updatable: `update_extension` answers `extension.notFromRelease`.
+- An id installed from a GitHub release is refused with `extension.sourceConflict`, and so is a
+  release install over an id installed from a file. A file only replaces an id in the first
+  extension folder.
+
 ## Where an extension stands
 
 Each record in `extensions()` says so as data:
@@ -259,6 +275,9 @@ stderr is free-form log.
   optional) and an optional `expectedTreeHash`; or `error` with `data.code`, `data.retryable`
   and `data.action`.
 - Deliver `actions` or `roms`, or a new game ends up `Staged` rather than `Installed`.
+- The engine checks the delivered `actions` before it writes them: a relative `executable` and
+  `workingDir` that stay inside the install, no `env`, and the executable a regular file (not a
+  link) among the delivered files. Otherwise the transfer fails with `delivery.invalidAction`.
 
 ## Minimal sidecar
 

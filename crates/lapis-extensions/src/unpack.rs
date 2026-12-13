@@ -15,6 +15,8 @@ use crate::load::{self, MANIFEST_NAME, MAX_FILES, MAX_MANIFEST_BYTES, MAX_TOTAL_
 use crate::verify::{check_files, check_signed};
 use crate::{ExtensionError, Result};
 
+/// The most an archive may hold, as a release asset or a local file.
+pub(crate) const MAX_ARCHIVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const STAGING: &str = ".incoming";
 /// Room for every file, the manifest and as many folder entries.
 const MAX_ENTRIES: usize = 2 * MAX_FILES + 1;

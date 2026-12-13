@@ -10,6 +10,7 @@ use lapis_domain::{
 use lapis_fs::{FsError, hash_tree, inspect_protection, restore_exec_bits, safe_relative_path};
 use tokio::sync::watch;
 
+use crate::delivery_check::check_actions;
 use crate::registry::{Handle, Signal};
 use crate::worker::{Engine, fail, failure, stop};
 use crate::{Result, paths};
@@ -45,8 +46,17 @@ pub(crate) async fn run(
     engine.save(job, None).await?;
 
     let folder = staging.clone();
-    let checked =
-        tokio::task::spawn_blocking(move || check_staging(&folder, checked_before)).await?;
+    let delivered: Vec<LaunchAction> = job
+        .delivered
+        .iter()
+        .flat_map(|d| d.actions.clone())
+        .collect();
+    let checked = tokio::task::spawn_blocking(move || {
+        check_staging(&folder, checked_before)?;
+        check_actions(&folder, &delivered)
+            .map_err(|message| rejected("delivery.invalidAction", message, false))
+    })
+    .await?;
     if let Err(rejected) = checked {
         return reject(engine, handle, job, rejected).await;
     }

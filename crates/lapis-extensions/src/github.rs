@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::http::Ureq;
+use crate::unpack::MAX_ARCHIVE_BYTES;
 use crate::{ExtensionError, Release, ReleaseAsset, ReleaseSource, ReleaseToken, RepoRef, Result};
 
 const API: &str = "https://api.github.com";
@@ -21,7 +22,6 @@ const MAX_REDIRECTS: usize = 5;
 const MAX_PAGE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_PAGES: usize = 10;
 const PER_PAGE: usize = 100;
-const MAX_ASSET_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 /// One `GET`, with everything it sends.
 #[derive(Clone)]
@@ -167,7 +167,7 @@ impl ReleaseSource for GitHubReleases {
         writer: &mut dyn Write,
         cancel: &AtomicBool,
     ) -> Result<()> {
-        if asset.size > MAX_ASSET_BYTES {
+        if asset.size > MAX_ARCHIVE_BYTES {
             return Err(failed("the asset is larger than 2 GiB"));
         }
         // The browser address costs no API quota, but takes no token.
