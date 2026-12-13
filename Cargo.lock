@@ -630,6 +630,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "thiserror",
+ "tokio",
  "windows-sys 0.61.2",
 ]
 
@@ -637,6 +638,7 @@ dependencies = [
 name = "lapis-rpc"
 version = "0.1.0-beta.1"
 dependencies = [
+ "lapis-proc",
  "rustix",
  "serde_json",
  "tempfile",

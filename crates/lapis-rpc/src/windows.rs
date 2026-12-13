@@ -1,4 +1,4 @@
-//! The named pipe. It keeps Windows' default access list, and no remote client gets in.
+//! The named pipe. Only this user and SYSTEM can open it, and no remote client gets in.
 
 use std::io;
 use std::mem;
@@ -27,11 +27,12 @@ pub(crate) struct Listener {
 pub(crate) struct Stream(NamedPipeServer);
 
 fn create(path: &str, first: bool) -> io::Result<NamedPipeServer> {
-    ServerOptions::new()
+    let mut options = ServerOptions::new();
+    options
         .first_pipe_instance(first)
         .reject_remote_clients(true)
-        .pipe_mode(PipeMode::Byte)
-        .create(path)
+        .pipe_mode(PipeMode::Byte);
+    lapis_proc::create_user_pipe(&options, path)
 }
 
 impl Listener {

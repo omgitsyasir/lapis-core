@@ -22,12 +22,13 @@ every crate but proc ── lapis-domain
 | `lapis-saves` | Where saves are, snapshots, config swapping. Calls block |
 | `lapis-transfers` | Job lifecycle. Knows providers only through a trait |
 | `lapis-launch` | Game processes. Processes are started through a trait |
-| `lapis-proc` | Suspends and resumes one process, checked by PID and start mark |
+| `lapis-proc` | Suspends and resumes one process, checked by PID and start mark; makes the user-only pipe |
 | `lapis-extensions` | Package loading and trust, and the sidecar host |
 | `lapis-engine` | Wires the above, serde DTOs, events. Moves blocking work off async threads |
 
 The workspace forbids `unsafe`, and library code may not `unwrap` or `expect`. The one
-exception is the Windows module of `lapis-proc`, which calls the system to suspend a process.
+exception is the Windows modules of `lapis-proc`, which call the system to suspend a process
+and to make a named pipe that only the current user can open.
 
 ## Data folder
 

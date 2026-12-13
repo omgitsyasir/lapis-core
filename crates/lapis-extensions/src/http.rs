@@ -1,7 +1,7 @@
 //! The one real [`Transport`]: ureq over rustls with ring. It only performs a request; what
 //! may be requested is decided in `github.rs`.
 
-use std::io;
+use std::io::{self, Read};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,12 +12,19 @@ use crate::github::{Request, Response, Transport};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long a download may stay silent. Every byte received starts it over, so it puts no
+/// limit on how long a large download takes.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug)]
 pub(crate) struct Ureq(Agent);
 
 impl Ureq {
     pub fn new() -> Self {
+        Self::with_idle_timeout(IDLE_TIMEOUT)
+    }
+
+    fn with_idle_timeout(idle: Duration) -> Self {
         // Built with no provider of its own, ureq panics without one. rustls prefers aws-lc-rs
         // for its post-quantum exchange, which needs a C toolchain to build.
         #[allow(deprecated)]
@@ -31,6 +38,7 @@ impl Ureq {
             .http_status_as_error(false)
             .timeout_connect(Some(CONNECT_TIMEOUT))
             .timeout_recv_response(Some(RESPONSE_TIMEOUT))
+            .timeout_per_read(Some(idle))
             .user_agent("lapis-engine")
             .build();
         Self(config.new_agent())
@@ -60,7 +68,24 @@ impl Transport for Ureq {
         Ok(Response {
             status,
             headers,
-            body: Box::new(response.into_body().into_reader()),
+            body: Box::new(Body(response.into_body().into_reader())),
+        })
+    }
+}
+
+/// A body whose errors say only their kind. ureq hands a timeout on as `Other`.
+struct Body<R>(R);
+
+impl<R: Read> Read for Body<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf).map_err(|error| {
+            let cause = error
+                .get_ref()
+                .and_then(|e| e.downcast_ref::<ureq::Error>());
+            io::Error::from(match cause {
+                Some(ureq::Error::Timeout(_)) => io::ErrorKind::TimedOut,
+                _ => error.kind(),
+            })
         })
     }
 }

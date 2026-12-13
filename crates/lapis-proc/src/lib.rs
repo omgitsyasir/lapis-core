@@ -1,4 +1,5 @@
-//! Suspending and resuming one process, on Windows and Linux.
+//! What needs `unsafe`: suspending and resuming one process, on Windows and Linux, and on
+//! Windows making a named pipe that only the current user can open.
 //!
 //! A process is named by its PID and start mark, and the mark is checked on a handle to the
 //! very process that is then acted on, so a reused PID is never touched. The mark is the one
@@ -13,6 +14,12 @@ mod proc_stat;
 mod linux;
 #[cfg(target_os = "linux")]
 use linux as platform;
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod pipe;
+#[cfg(windows)]
+pub use pipe::{create_user_pipe, pipe_trustees};
 
 #[cfg(windows)]
 #[allow(unsafe_code)]

@@ -1,6 +1,6 @@
 [package]
 name = "lapis-proc"
-description = "Suspends and resumes one process: the only crate with unsafe code."
+description = "Suspends a process and makes a user-only pipe: the only crate with unsafe code."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,8 @@ license.workspace = true
 thiserror.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows-sys.workspace = true
+tokio = { workspace = true, features = ["net"] }
+windows-sys = { workspace = true, features = ["Win32_Security", "Win32_Security_Authorization"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix.workspace = true

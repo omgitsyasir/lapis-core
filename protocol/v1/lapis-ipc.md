@@ -24,9 +24,11 @@ beside a Wine or Proton game.
 
 The endpoint stays the same for a data folder. The token is new for every run.
 
-- **Windows:** a byte-mode pipe that refuses remote clients. It keeps Windows' default
-  access list: the creating user, administrators and `SYSTEM` have full access, and
-  everyone else may only read, which gives them nothing without the token.
+- **Windows:** a byte-mode pipe that refuses remote clients. Its access list lets in the
+  creating user and `SYSTEM` only; no other user can open it. Other local users can still list
+  the name, and take it while the engine is closed, so a client should open the pipe with
+  identification-level impersonation (`SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION`) and
+  may check that the pipe's owner is who it expects.
 - **Elsewhere:** `$XDG_RUNTIME_DIR/lapis/<name>.sock` when that path is at most 103 bytes,
   else `/tmp/lapis-<euid>/<name>.sock`. The folder is mode `0700`, the socket `0600`.
 

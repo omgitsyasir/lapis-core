@@ -95,3 +95,23 @@ fn a_short_name_is_too_wide_wherever_it_stands() {
         assert!(!too_wide(&rule(path, None)), "{path}");
     }
 }
+
+#[test]
+fn a_media_or_cloud_folder_is_too_wide_and_a_game_folder_in_it_is_not() {
+    for path in [
+        "%USERPROFILE%/Pictures",
+        "%USERPROFILE%/Videos",
+        "~/Music",
+        "~/Movies",
+        "%USERPROFILE%/OneDrive",
+        "%USERPROFILE%/OneDrive/Documents",
+        "%USERPROFILE%\\OneDrive - Contoso\\Pictures",
+    ] {
+        let folder = SavePathRule::file(path, vec![]);
+        assert!(too_wide(&folder), "{path}");
+        let game = SavePathRule::file(format!("{path}/Game"), vec![]);
+        assert!(!too_wide(&game), "{path}");
+    }
+    // Inside the install folder the name means nothing.
+    assert!(!too_wide(&SavePathRule::file("OneDrive", vec![])));
+}

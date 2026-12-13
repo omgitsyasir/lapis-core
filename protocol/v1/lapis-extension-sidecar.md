@@ -237,8 +237,10 @@ A save path that would take in far more than one game keeps is dropped without r
 rest, and the player is told: one whose part below `{InstallDir}`, `%NAME%`, `$NAME` or `~` (or
 the whole of a relative path) is empty, `AppData`, `AppData/Roaming`, `AppData/Local`,
 `AppData/LocalLow`, `Documents`, `Documents/My Games`, `Saved Games`, `Desktop`, `Downloads`,
-`.config`, `.local` or `.local/share`, ignoring case. The install folder itself is allowed with
-an `include`.
+`Pictures`, `Videos`, `Music`, `Movies`, `.config`, `.local` or `.local/share`, ignoring case.
+Outside the install folder a leading `OneDrive` or `OneDrive - <name>` is set aside first, so
+`OneDrive/Documents` is as wide as `Documents`. The install folder itself is allowed with an
+`include`.
 `workingDir` counts: a `path` that starts with none of those is judged joined to it.
 A rule with a Windows short name (`DOCUME~1`) anywhere in `path` or `workingDir` is dropped
 too, since it can stand for any folder.

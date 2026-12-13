@@ -333,6 +333,13 @@ On failure `job.error` has a stable `code`, a `message`, `retryable` and maybe a
 Each is deleted whole, so it must be a `file` rule without a regex or wildcards, name a folder of
 the game's own and, for a native install, not be a shared folder (`library.invalidCachePath`).
 
+**Shared folders** hold more than one game's files, so nothing in them is deleted: drive roots,
+home, the install folder, Documents, Desktop, Downloads, Pictures, Videos, Music and Movies
+(moved ones too, as named by their variables), each OneDrive folder with those inside it, AppData,
+the XDG folders and the system's. On Windows a network path that may be this computer
+(`localhost`, a loopback address, its own name), an admin share (`C$`, `ADMIN$`) or a whole share
+counts as one; other folders on a NAS don't.
+
 The **plan** is `{gameId, items, kept, safetySnapshot, removeRecord, stateAfter}`. An item is
 `{category, path, folder, bytes}`; `folder` means the whole tree goes. `kept` lists what was
 asked for and stays, as `{category, path, reason}`: `SharedFolder` (saves among other things,
@@ -358,7 +365,7 @@ remains and `Catalog` otherwise; its local source for that folder goes, DLC is n
 | `game.notFound`, `game.running`, `game.busy` | unknown, running or suspended, or already being uninstalled |
 | `transfer.active`, `transfer.halfApplied` | a transfer must be finished, cancelled or resolved first |
 | `uninstall.adoptedInstall` | something in a hand-added game's folder would go, without `allowAdopted` |
-| `uninstall.unsafePath` | a folder to delete is a link, shared (home, Documents, Desktop, Downloads, a drive...), part of the data folder or of another game, or a cache holding the install folder or saves that stay |
+| `uninstall.unsafePath` | a folder to delete is a link, shared (home, Documents, Pictures, OneDrive, a drive...), part of the data folder or of another game, or a cache holding the install folder or saves that stay |
 | `uninstall.savesUnresolved` | `files` without `saves`, and saves that may be in the install folder can't be found |
 | `uninstall.savesWouldBeLost` | saves would go with a folder, and `snapshots` would take their history |
 | `saves.restorePending` | `snapshots` with an unfinished save restore |
@@ -551,7 +558,7 @@ can't be used here: a launch says so with the `skippedSaveRules` notice.
 
 **What a restore deletes.** Every file of the snapshot is written, whatever the rules say now.
 Files are deleted only where all of these hold: the folder is not a shared one (home, AppData,
-`LocalLow`, Documents, Desktop, Downloads, the install folder...), the rule selects the file, and the snapshot holds
+`LocalLow`, Documents, Pictures, OneDrive, the install folder...), the rule selects the file, and the snapshot holds
 at least one file of that rule.
 
 **Nothing is overwritten without a copy.** The state kept before a restore (`preserved`, or

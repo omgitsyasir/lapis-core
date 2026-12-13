@@ -103,3 +103,27 @@ mod unix {
         assert!(!stale.exists());
     }
 }
+
+#[cfg(windows)]
+#[tokio::test]
+async fn only_this_user_and_system_get_at_the_pipe() {
+    use std::os::windows::io::AsHandle;
+
+    use tokio::net::windows::named_pipe::ClientOptions;
+
+    let mut bound = bind(&name()).await.unwrap();
+    let endpoint = bound.endpoint().to_owned();
+    // The second client gets a later instance, made after the first was accepted.
+    for instance in 0..2 {
+        let client = ClientOptions::new().open(&endpoint).unwrap();
+        let _accepted = bound.listener.accept().await.unwrap();
+
+        let trustees = lapis_proc::pipe_trustees(client.as_handle()).unwrap();
+
+        assert_eq!(trustees.len(), 2, "{instance}: {trustees:?}");
+        assert!(trustees.iter().any(|t| t == "S-1-5-18"), "{trustees:?}");
+        for open in ["S-1-1-0", "S-1-5-7"] {
+            assert!(!trustees.iter().any(|t| t == open), "{trustees:?}");
+        }
+    }
+}

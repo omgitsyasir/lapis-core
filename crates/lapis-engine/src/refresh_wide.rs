@@ -16,6 +16,10 @@ const TOO_WIDE: &[&str] = &[
     "saved games",
     "desktop",
     "downloads",
+    "pictures",
+    "videos",
+    "music",
+    "movies",
     ".config",
     ".local",
     ".local/share",
@@ -30,11 +34,16 @@ pub(crate) fn too_wide(rule: &SavePathRule) -> bool {
     }
     let (below, install) = below_anchor(&placed);
     // Windows drops trailing dots and spaces, so `Documents.` is `Documents`.
-    let segments: Vec<String> = below
+    let mut segments: Vec<String> = below
         .split(['/', '\\'])
         .map(|s| s.trim_end_matches(['.', ' ']).to_lowercase())
         .filter(|s| !s.is_empty())
         .collect();
+    // OneDrive holds the profile's folders over again.
+    let cloud = |s: &String| s == "onedrive" || s.starts_with("onedrive - ");
+    if !install && segments.first().is_some_and(cloud) {
+        segments.remove(0);
+    }
     let below = segments.join("/");
     if install && below.is_empty() {
         return rule.include.is_empty();

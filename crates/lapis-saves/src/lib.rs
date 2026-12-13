@@ -7,6 +7,7 @@ mod error;
 mod filter;
 mod identity;
 mod lifecycle;
+mod network;
 mod prefix;
 mod profile;
 mod profile_journal;

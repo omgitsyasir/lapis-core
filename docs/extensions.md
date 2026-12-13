@@ -97,6 +97,8 @@ reload, and install and update publish `ExtensionsChanged`.
 - Packages go into the first extension folder, as `{id}/{version}`. The versions they replace are
   moved to `.replaced/{id}/` there, which keeps the previous copy only.
 - An id that is on disk from a folder or from another repository is not replaced.
+- A download that stays silent for 60 s fails with `extension.downloadFailed`. A slow one that
+  keeps coming is not cut off.
 - `check_extension_updates` returns one `ExtensionUpdate` for each extension that came from a
   release: `{extensionId, installedVersion, installedTag, latestTag, available, error}`.
   `update_extension` returns nothing when there is no newer release.

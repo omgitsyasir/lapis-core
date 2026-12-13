@@ -73,3 +73,77 @@ fn a_shared_folder_is_broad_by_any_name() {
         );
     }
 }
+
+#[test]
+fn media_and_cloud_folders_are_shared_and_a_game_folder_in_them_is_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let moved = dir.path().join("moved");
+    let env = [
+        "PICTURES",
+        "VIDEOS",
+        "MUSIC",
+        "XDG_PICTURES_DIR",
+        "XDG_VIDEOS_DIR",
+        "XDG_MUSIC_DIR",
+        "OneDrive",
+        "OneDriveConsumer",
+        "OneDriveCommercial",
+    ]
+    .iter()
+    .fold(HostEnv::new(Os::Windows, home.clone()), |env, name| {
+        env.with_var(name, moved.join(name).to_string_lossy())
+    });
+    let mut shared: Vec<PathBuf> = [
+        "Pictures",
+        "Videos",
+        "Music",
+        "Movies",
+        "OneDrive",
+        "OneDrive/Documents",
+        "OneDrive/Desktop",
+        "OneDrive/Downloads",
+        "OneDrive/Pictures",
+        "OneDrive/Videos",
+        "OneDrive/Music",
+    ]
+    .iter()
+    .map(|p| home.join(p))
+    .collect();
+    shared.extend(["PICTURES", "XDG_MUSIC_DIR", "OneDriveCommercial"].map(|v| moved.join(v)));
+    shared.push(moved.join("OneDriveCommercial").join("Documents"));
+
+    for folder in &shared {
+        let game = folder.join("Game");
+        assert!(is_shared_folder(&env, None, folder).unwrap(), "{folder:?}");
+        assert!(!is_shared_folder(&env, None, &game).unwrap(), "{game:?}");
+    }
+    let context = ResolveContext {
+        env,
+        runtime: Runtime::Native,
+        install_dir: dir.path().join("install"),
+        prefix: None,
+        users: StoreUsers::default(),
+    };
+    let rules = [
+        SavePathRule::file("%USERPROFILE%/Pictures", vec![]),
+        SavePathRule::file("%USERPROFILE%/OneDrive/Documents", vec![]),
+        SavePathRule::file("%USERPROFILE%/Pictures/Game", vec![]),
+    ];
+    let found = resolve_rules(&context, &rules).unwrap();
+    let broad: Vec<bool> = found.locations.iter().map(|l| l.broad).collect();
+    assert_eq!(broad, [true, true, false], "{found:?}");
+}
+
+#[test]
+fn a_link_to_a_media_folder_is_shared() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    fs::create_dir_all(home.join("Pictures/Game")).unwrap();
+    let alias = dir.path().join("alias");
+    link(&home.join("Pictures"), &alias);
+    let env = HostEnv::new(Os::Windows, home);
+
+    assert!(is_shared_folder(&env, None, &alias).unwrap());
+    assert!(!is_shared_folder(&env, None, &alias.join("Game")).unwrap());
+}
