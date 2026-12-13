@@ -1,0 +1,150 @@
+# Reusable: packs, verifies and publishes signed extension zips. See docs/extensions.md.
+name: Extension release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to create or update; it must already exist.
+        type: string
+        required: true
+      platforms:
+        description: Space-separated subset of windows, linux and macos.
+        type: string
+        required: true
+      manifest:
+        description: Manifest template in the caller repo, with {platform} in its path.
+        type: string
+        required: true
+      artifact:
+        description: Name of the artifact holding the staging tree, with {platform} in it.
+        type: string
+        required: true
+      version:
+        description: Overrides the template's version.
+        type: string
+        required: false
+        default: ''
+      publisher-key:
+        description: Base64 public key every zip must be signed with.
+        type: string
+        required: false
+        default: ''
+      core-ref:
+        description: Tag or commit of lapis-core that lapis-extpack is built from.
+        type: string
+        required: true
+      core-repository:
+        description: Repository that lapis-extpack is built from.
+        type: string
+        default: omgitsyasir/lapis-core
+    secrets:
+      # Optional because the `release` environment's own secret of the caller repo takes
+      # precedence over what the caller passes.
+      LAPIS_SIGNING_KEY:
+        description: Base64 of the 32-byte signing seed.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the extension repository
+        uses: actions/checkout@v7
+        with:
+          path: src
+          persist-credentials: false
+
+      - name: Check out lapis-core
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.core-repository }}
+          ref: ${{ inputs.core-ref }}
+          path: lapis-core
+          persist-credentials: false
+
+      - name: Build lapis-extpack
+        env:
+          RUSTUP_TOOLCHAIN: '1.90'
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.90 --profile minimal
+          cargo build --release --locked -p lapis-extpack --manifest-path lapis-core/Cargo.toml
+
+      - name: Download the staging trees
+        uses: actions/download-artifact@v8
+        with:
+          path: staging
+
+      - name: Pack and verify
+        env:
+          LAPIS_SIGNING_KEY: ${{ secrets.LAPIS_SIGNING_KEY }}
+          PLATFORMS: ${{ inputs.platforms }}
+          MANIFEST: ${{ inputs.manifest }}
+          ARTIFACT: ${{ inputs.artifact }}
+          VERSION: ${{ inputs.version }}
+          PUBLISHER_KEY: ${{ inputs.publisher-key }}
+        run: |
+          set -euo pipefail
+          tool="$PWD/lapis-core/target/release/lapis-extpack"
+          safe='^[A-Za-z0-9._{}+-]+(/[A-Za-z0-9._{}+-]+)*$'
+          for value in "$MANIFEST" "$ARTIFACT"; do
+            if [[ ! "$value" =~ $safe || "$value" == *..* || "$value" == -* ]]; then
+              echo "::error::unsafe manifest or artifact name"; exit 1
+            fi
+            if [[ "$value" != *'{platform}'* ]]; then
+              echo "::error::manifest and artifact must contain {platform}"; exit 1
+            fi
+          done
+          if [[ -z "${LAPIS_SIGNING_KEY:-}" ]]; then
+            echo "::error::LAPIS_SIGNING_KEY is not set (add it to the release environment)"; exit 1
+          fi
+          if [[ -z "${PLATFORMS// /}" ]]; then
+            echo "::error::no platforms given"; exit 1
+          fi
+          mkdir -p dist
+          read -r -a platform_list <<< "$PLATFORMS"
+          for p in "${platform_list[@]}"; do
+            case "$p" in
+              windows|linux|macos) ;;
+              *) echo "::error::unknown platform '$p'"; exit 1 ;;
+            esac
+            manifest="src/${MANIFEST//\{platform\}/$p}"
+            root="staging/${ARTIFACT//\{platform\}/$p}"
+            [[ -f "$manifest" ]] || { echo "::error::missing $manifest"; exit 1; }
+            [[ -d "$root" ]] || { echo "::error::missing staging artifact $root"; exit 1; }
+
+            pack=("$tool" pack --manifest "$manifest" --platform "$p" --root "$root" --out dist)
+            [[ -z "$VERSION" ]] || pack+=(--version "$VERSION")
+            "${pack[@]}"
+
+            verify=("$tool" verify --zip "dist/lapis-extension-$p.zip" --platform "$p")
+            [[ -z "$PUBLISHER_KEY" ]] || verify+=(--publisher-key "$PUBLISHER_KEY")
+            "${verify[@]}"
+          done
+          (cd dist && sha256sum lapis-extension-*.zip > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._+/-]*$ ]]; then
+            echo "::error::unsafe tag"; exit 1
+          fi
+          cd dist
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" lapis-extension-*.zip SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            flags=(--verify-tag --title "$TAG" --generate-notes)
+            [[ "$TAG" != *-* ]] || flags+=(--prerelease)
+            gh release create "$TAG" lapis-extension-*.zip SHA256SUMS "${flags[@]}" --repo "$GITHUB_REPOSITORY"
+          fi

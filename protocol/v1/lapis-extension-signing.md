@@ -48,6 +48,14 @@ bytes, checked strictly (RFC 8032 without the permissive cases).
 A `beta.1` engine doesn't know `overlay.add`: it leaves the lines out of the bytes it checks, so
 it refuses the signature of a pack that uses it.
 
+## Publisher fingerprint
+
+A short name for a publisher key, for people to compare. It is the first 16 bytes of the
+BLAKE3 hash of the key's 32 raw bytes (the decoded `publisherKey`), written as 32 lowercase
+hex digits in 8 groups of 4 joined by `:`, e.g. `1a2b:3c4d:5e6f:7081:92a3:b4c5:d6e7:f809`. It
+is not a secret and not part of the signed bytes. `lapis_extensions::publisher_fingerprint`
+computes it, and gives nothing for a key that is not a valid base64 ed25519 public key.
+
 ## What can run
 
 A package is executable when it has entry points, is of kind `Overlay`, `Acquisition`,

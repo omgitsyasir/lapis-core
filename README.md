@@ -32,6 +32,7 @@ Embed `lapis-engine`; the others are its parts.
 | [`lapis-transfers`](crates/lapis-transfers) | The transfer queue and provider trait |
 | [`lapis-launch`](crates/lapis-launch) | Launching, supervision, recovery |
 | [`lapis-extensions`](crates/lapis-extensions) | Packages, trust and the sidecar host |
+| [`lapis-extpack`](crates/lapis-extpack) | Publisher tool: keygen, pack, verify, fingerprint |
 
 ## Quick start
 
@@ -102,7 +103,7 @@ cargo test --workspace
 
 - [Embedding guide](docs/engine-api.md): calls, events, errors and `beta.1` caveats
 - [Architecture](docs/architecture.md): crates, data folder, processes and recovery
-- [Writing extensions](docs/extensions.md): manifest, signing and the sidecar protocol
+- [Writing extensions](docs/extensions.md): manifest, signing, packaging and the sidecar protocol
 - [Roadmap](docs/roadmap.md): what `beta.1` has and what may come next
 - [`protocol/v1`](protocol/v1): the exact wire, signing and hashing rules
 

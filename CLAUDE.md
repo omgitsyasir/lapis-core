@@ -20,6 +20,7 @@ Headless Rust engine for Lapis (games, native saves/configs, transfers, overlays
 | `GameLauncher`, pre/post/exit scripts, playtime ledger | `crates/lapis-launch` |
 | Suspend/resume one process, user-only pipe (the only `unsafe` code) | `crates/lapis-proc` |
 | `lapis-extension.json` v1, GitHub Releases, BLAKE3/ed25519 trust | `crates/lapis-extensions` |
+| `lapis-extension.json` publisher tool: keygen, pack, verify, fingerprint | `crates/lapis-extpack` |
 | `LapisEngine` facade: open/shutdown, async API, DTOs, events | `crates/lapis-engine` |
 | Local IPC for running games: JSON-RPC 2.0 over named pipe / Unix socket | `crates/lapis-rpc` |
 | External JSON schemas (`v1`) for launcher, server, addons | `protocol/v1` |

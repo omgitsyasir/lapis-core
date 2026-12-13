@@ -758,6 +758,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "lapis-extpack"
+version = "0.1.0-beta.2"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "ed25519-dalek",
+ "getrandom 0.2.17",
+ "lapis-domain",
+ "lapis-extensions",
+ "lapis-fs",
+ "lapis-store",
+ "semver",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "zip",
+]
+
+[[package]]
 name = "lapis-fs"
 version = "0.1.0-beta.2"
 dependencies = [

@@ -20,6 +20,9 @@ bin/sidecar.exe
 - A package whose `platforms` leaves out the player's is refused.
 - On Unix, entry points and entries with an execute bit are made executable.
 
+`lapis-extpack` produces this layout deterministically, and the reusable `extension-release.yml`
+workflow publishes the zips with a `SHA256SUMS` file beside them.
+
 ## Which release and asset
 
 The asset is named `lapis-extension-{platform}.zip`, where `{platform}` is `windows`, `linux` or

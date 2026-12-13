@@ -26,6 +26,7 @@ mod load;
 mod manager;
 mod overlay;
 mod process;
+mod publish;
 mod reconcile;
 mod registry;
 mod release;
@@ -56,6 +57,7 @@ pub use manager::ExtensionManager;
 pub use process::{
     ExitFuture, OsRunner, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec,
 };
+pub use publish::{check_archive, publisher_fingerprint};
 pub use registry::{CapabilityConflict, CapabilityDescriptor, Registry};
 pub use release::{Release, ReleaseAsset, ReleaseSource, ReleaseToken, RepoRef};
 pub use target::SidecarTarget;

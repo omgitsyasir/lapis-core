@@ -59,7 +59,92 @@ fn sign(manifest: &mut ExtensionManifest, key: &SigningKey) {
 `ExtensionManifest` is `lapis_domain::ExtensionManifest`; call `validate()` on it before
 shipping. In other languages, follow
 [canonical bytes](../protocol/v1/lapis-extension-signing.md#canonical-bytes). Keep the private
-key out of the package. No packaging tool ships yet.
+key out of the package. [`lapis-extpack`](#packaging-and-publishing) does all of this for you.
+
+## Packaging and publishing
+
+`lapis-extpack` (crate `crates/lapis-extpack`) makes the signed zip an install expects and
+checks it with the same unpack code `install_extension` runs. Build it with
+`cargo build --release -p lapis-extpack`.
+
+```text
+lapis-extpack keygen --out publisher.key
+lapis-extpack pack --manifest packaging/lapis-extension.linux.json --platform linux \
+                   --root staging/linux --out dist [--version 1.2.3]
+lapis-extpack verify --zip dist/lapis-extension-linux.zip [--platform linux] [--publisher-key <b64>]
+lapis-extpack fingerprint (--publisher-key <b64> | --manifest <file>)
+```
+
+- `keygen` writes a random 32-byte seed (base64, one line) to `--out`, refusing to overwrite
+  an existing file, and prints the `publisherKey` and its `fingerprint`. On Unix the file is
+  readable by its owner only; on Windows it keeps the folder's permissions, so put it in a
+  private folder. **Keep the seed file out of the repository.** The seed is never printed.
+- `pack` reads the seed from the `LAPIS_SIGNING_KEY` environment variable. The `--manifest`
+  template holds `id`, `version`, `kind`, `displayName`, `entryPoints`, `provides` and so on;
+  `files`, `platforms`, `publisherKey` and `signature` are filled in. `--root` is the staging
+  tree: every file below it is listed, and links, a root-level `lapis-extension.json` and
+  unsafe names are refused. Each entry point must be one of those files. A template whose
+  `platforms` is not empty must list `--platform`. The zip is
+  `<out>/lapis-extension-<platform>.zip`, byte-identical for the same inputs (manifest first,
+  files sorted, fixed timestamps), and is verified before it is put in place. It prints `zip`,
+  `sha256`, `blake3`, `publisherKey` and `fingerprint`.
+- `verify` unpacks the zip into a scratch folder exactly like an install, requires a valid
+  signature, and with `--publisher-key` requires that key. `--platform` may be left out only
+  when the package lists exactly one platform.
+- `fingerprint` prints the
+  [publisher fingerprint](../protocol/v1/lapis-extension-signing.md#publisher-fingerprint).
+
+Exit codes: 0 on success, 1 on a failure, 2 on a usage error.
+
+### Release workflow
+
+Extension repositories can call the reusable workflow
+`.github/workflows/extension-release.yml`. It builds `lapis-extpack` from `core-ref`, packs
+and verifies one zip per platform from the staging artifacts your build job uploaded, and
+creates or updates the GitHub Release for `tag` with the zips and a `SHA256SUMS` file (a
+prerelease when the tag contains `-`). Inputs: `tag`, `platforms` (space-separated),
+`manifest` (a path with `{platform}`), `artifact` (an artifact name with `{platform}`),
+`core-ref` (a lapis-core tag or commit; required, so the tool you sign with is pinned), and
+optionally `version`, `publisher-key` (recommended) and `core-repository`. Artifacts lose Unix
+execute bits in transit; only entry points are packed as executable.
+
+The job runs in the `environment: release` of the calling repository, so put the base64 seed
+in that environment's `LAPIS_SIGNING_KEY` secret. An environment secret takes precedence over
+the `secrets:` value passed by the caller, which is therefore optional.
+
+```yaml
+name: release
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        platform: [windows, linux]
+    runs-on: ${{ matrix.platform == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./scripts/stage.sh staging   # your build: the files the zip should hold
+      - uses: actions/upload-artifact@v7
+        with:
+          name: staging-${{ matrix.platform }}
+          path: staging
+
+  publish:
+    needs: build
+    permissions:
+      contents: write
+    uses: omgitsyasir/lapis-core/.github/workflows/extension-release.yml@<tag>
+    with:
+      tag: ${{ github.ref_name }}
+      platforms: windows linux
+      manifest: packaging/lapis-extension.{platform}.json
+      artifact: staging-{platform}
+      core-ref: <tag of lapis-core>
+      publisher-key: <your base64 publisher key>
+```
 
 ## Trust and approval
 
