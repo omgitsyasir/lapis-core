@@ -11,6 +11,7 @@ mod diagnostics;
 mod dlc;
 mod dto;
 mod editing;
+mod emulator_saves;
 mod engine;
 mod error;
 mod events;
@@ -19,6 +20,7 @@ mod forward;
 mod fs_codes;
 mod identity;
 mod import;
+mod install_dir;
 mod installs;
 mod ipc;
 mod ipc_achievement;
@@ -29,6 +31,7 @@ mod library;
 mod library_dto;
 mod library_error;
 mod media;
+mod notices;
 mod open;
 mod overlays;
 mod playtime;
@@ -39,6 +42,7 @@ mod refresh_merge;
 mod refresh_wide;
 mod report;
 mod saves;
+mod scripts;
 mod search;
 mod search_dto;
 mod transfers;
@@ -67,6 +71,7 @@ pub use dto::{
     CompatDto, EnqueueResult, LaunchRequestDto, LaunchResult, RefreshOptions, RefreshResult,
     RestoreResult, SaveChange, SnapshotResult, TransferRequestDto, UnlockResult,
 };
+pub use emulator_saves::EmulatorSaveDir;
 pub use engine::LapisEngine;
 pub use error::{EngineError, Result};
 pub use events::{ConflictReason, EngineEvent};
@@ -87,14 +92,14 @@ pub use lapis_domain::{
     Compatibility, CompatibilityLevel, CompletionStatus, ConfigFileSwap, ConfigProfile,
     ConfigTarget, ConnectivityMode, ConnectivityState, ControllerSupport, DeliveredContent,
     Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource, DlcEntry, EffectiveDetails,
-    ExtensionKind, ExtensionLoadError, GameCapabilities, GameEntity, GameLink, GameMetadata,
-    GameScripts, GameSource, GameSourceKind, GameState, GameVersion, InstallOrigin,
+    EmulatorSaves, ExtensionKind, ExtensionLoadError, GameCapabilities, GameEntity, GameLink,
+    GameMetadata, GameScripts, GameSource, GameSourceKind, GameState, GameVersion, InstallOrigin,
     InstalledExtension, KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition,
     MediaOverride, MultiplayerMode, Os, OverlayBinding, OverlayTextFile, Permission, PlayInterval,
     PlaytimeDay, PrefixTarget, ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind,
-    SavePathRule, StoreIdentity, StreamKind, TransferJob, TransferKind, TransferState, TreeHash,
-    TrustedPublisher, UninstallCategory, UninstallItem, UninstallOptions, UninstallPlan,
-    UninstallReport, UserDetails, UserDetailsError,
+    SavePathRule, ScriptHook, ScriptShell, ScriptsSettings, StoreIdentity, StreamKind, TransferJob,
+    TransferKind, TransferState, TreeHash, TrustedPublisher, UninstallCategory, UninstallItem,
+    UninstallOptions, UninstallPlan, UninstallReport, UserDetails, UserDetailsError,
 };
 pub use lapis_extensions::{
     CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases, OsRunner, Release,
@@ -103,7 +108,7 @@ pub use lapis_extensions::{
 };
 pub use lapis_launch::{
     EmulatorTemplate, ExitSummary, Hook, LaunchNotice, ProcessFuture, ProcessMark, ProcessRunner,
-    ProcessSpec, RunningProcess, SuspendJournal, TokioRunner,
+    ProcessSpec, RunningProcess, ScriptReport, ScriptScope, SuspendJournal, TokioRunner,
 };
 pub use lapis_saves::HostEnv;
 pub use lapis_transfers::{

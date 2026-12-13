@@ -203,6 +203,7 @@ pub(crate) fn spec(
         args: Vec::new(),
         working_dir: program.data_dir.clone(),
         env,
+        capture: None,
     })
 }
 

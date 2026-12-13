@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::fs::File;
 use std::future::Future;
 use std::io;
 use std::path::PathBuf;
@@ -21,6 +22,15 @@ pub struct ProcessSpec {
     pub working_dir: PathBuf,
     /// Added to the inherited environment.
     pub env: BTreeMap<String, String>,
+    /// Where `spawn` writes the process's output; `None` discards it.
+    pub capture: Option<OutputCapture>,
+}
+
+/// Files that take a process's standard output and error, created (emptied) when it starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputCapture {
+    pub stdout: PathBuf,
+    pub stderr: PathBuf,
 }
 
 impl fmt::Debug for ProcessSpec {
@@ -31,6 +41,7 @@ impl fmt::Debug for ProcessSpec {
             args,
             working_dir,
             env,
+            capture,
         } = self;
         let shown = env.iter().map(|(name, value)| {
             let secret = name.eq_ignore_ascii_case(TOKEN_VARIABLE);
@@ -42,6 +53,7 @@ impl fmt::Debug for ProcessSpec {
             .field("args", args)
             .field("working_dir", working_dir)
             .field("env", &shown.collect::<BTreeMap<_, _>>())
+            .field("capture", capture)
             .finish()
     }
 }
@@ -103,21 +115,35 @@ pub trait RunningProcess: Send {
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// Real processes. Games and hooks outlive the engine, and nothing reads their output.
+/// Real processes. Games outlive the engine and their output is discarded; a script's is
+/// captured when its spec asks.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct TokioRunner;
 
 impl ProcessRunner for TokioRunner {
     fn spawn(&self, spec: &ProcessSpec) -> io::Result<Box<dyn RunningProcess>> {
-        let child = tokio::process::Command::new(&spec.program)
+        let (stdout, stderr) = match &spec.capture {
+            Some(capture) => (
+                Stdio::from(File::create(&capture.stdout)?),
+                Stdio::from(File::create(&capture.stderr)?),
+            ),
+            None => (Stdio::null(), Stdio::null()),
+        };
+        let mut command = tokio::process::Command::new(&spec.program);
+        command
             .args(&spec.args)
             .current_dir(&spec.working_dir)
             .envs(&spec.env)
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .kill_on_drop(false)
-            .spawn()?;
+            .stdout(stdout)
+            .stderr(stderr)
+            .kill_on_drop(false);
+        // A script is a console program: without this it opens a window under a GUI host.
+        #[cfg(windows)]
+        if spec.capture.is_some() {
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let child = command.spawn()?;
         Ok(Box::new(TokioProcess(child)))
     }
 

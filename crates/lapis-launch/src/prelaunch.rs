@@ -11,13 +11,14 @@ use lapis_saves::{
 };
 
 use crate::command::{Command, action_command, rom_command};
+use crate::emulator_saves;
 use crate::identity::store_users;
 use crate::launcher::Engine;
 use crate::overlays;
-use crate::scripts::run_hook;
+use crate::script_plan::{ScriptPlan, plan, run_pre_launch};
 use crate::select::{Choice, choose};
 use crate::{
-    EmulatorTemplate, Hook, LaunchError, LaunchNotice, LaunchRequest, Result, emulator_setting_key,
+    EmulatorTemplate, LaunchError, LaunchNotice, LaunchRequest, Result, emulator_setting_key,
 };
 
 pub(crate) struct Prepared {
@@ -26,6 +27,8 @@ pub(crate) struct Prepared {
     pub context: ResolveContext,
     /// Of the saves before the run.
     pub fingerprint: Option<String>,
+    /// The scripts of the run, fixed now.
+    pub scripts: ScriptPlan,
 }
 
 pub(crate) async fn pre_launch(
@@ -43,7 +46,7 @@ pub(crate) async fn pre_launch(
 
     let client_id = request.client_id.clone();
     let (record, folder) = (Arc::clone(game), install_dir.clone());
-    let command = engine
+    let mut command = engine
         .blocking(move |e| build(e, &record, &request, &folder))
         .await?;
 
@@ -61,10 +64,18 @@ pub(crate) async fn pre_launch(
             .await?;
     }
     // Before the profile is restored: overlays went on after it.
-    let folder = install_dir.clone();
-    let bindings = engine
-        .blocking(move |e| overlays::prepare(&e.store, game_id, &folder))
+    let (record, folder) = (Arc::clone(game), install_dir.clone());
+    let (bindings, command, scripts) = engine
+        .blocking(move |e| {
+            let bindings = overlays::prepare(&e.store, game_id, &folder)?;
+            let emulated = bindings.iter().any(|b| e.overlays.is_emulator(b));
+            emulator_saves::apply(&e.store, &e.data_dir, game_id, emulated, &mut command)?;
+            Ok((bindings, command, plan(&e.store, &record)?))
+        })
         .await?;
+    if scripts.skipped {
+        notices.push(LaunchNotice::ScriptsSkipped);
+    }
     if let Some(executable) = command.executable.clone() {
         let folder = install_dir.clone();
         engine
@@ -94,27 +105,12 @@ pub(crate) async fn pre_launch(
     let protection = game.metadata.protection.clone();
     overlays::apply(engine, game_id, install_dir.clone(), protection, bindings).await?;
 
-    if let Some(script) = &game.scripts.pre_launch {
-        let ran = run_hook(
-            engine.runner.as_ref(),
-            Hook::PreLaunch,
-            script,
-            &install_dir,
-            engine.config.hook_timeout,
-        )
-        .await;
-        match ran {
-            Err(error) if script.continue_on_error => notices.push(LaunchNotice::ScriptFailed {
-                hook: Hook::PreLaunch,
-                reason: error.to_string(),
-            }),
-            other => other?,
-        }
-    }
+    run_pre_launch(engine, &scripts, game, &install_dir, notices).await?;
     Ok(Prepared {
         command,
         context,
         fingerprint,
+        scripts,
     })
 }
 

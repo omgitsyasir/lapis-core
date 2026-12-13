@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use lapis_domain::{
-    ExtensionKind, OverlayBinding, OverlayManifest, ProtectionInfo, overlay_bindings_key,
+    ExtensionKind, InstalledExtension, OverlayBinding, OverlayManifest, ProtectionInfo,
+    overlay_bindings_key,
 };
 use lapis_extensions::{ExtensionError, ExtensionManager};
 use lapis_launch::{OverlayApplier, OverlayRefusal};
@@ -39,6 +40,29 @@ impl OverlayApplier for ManagerOverlays {
                 OverlayRefusal { code, message }
             })
     }
+
+    /// The D5 detection: no dedicated emulator kind exists, so an emulator is an overlay
+    /// extension named `lapis-emu-*` or providing `overlay:emu-*`.
+    fn is_emulator(&self, binding: &OverlayBinding) -> bool {
+        let Ok(installed) = self.0.list() else {
+            return false;
+        };
+        let named = installed
+            .iter()
+            .find(|e| e.id.eq_ignore_ascii_case(&binding.extension_id));
+        named.is_some_and(is_emulator)
+    }
+}
+
+/// Whether an installed extension is a storefront emulator.
+pub(crate) fn is_emulator(extension: &InstalledExtension) -> bool {
+    let starts = |text: &str, prefix: &str| {
+        text.get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+    };
+    extension.kind == ExtensionKind::Overlay
+        && (starts(&extension.id, "lapis-emu-")
+            || extension.provides.iter().any(|p| starts(p, "overlay:emu-")))
 }
 
 impl LapisEngine {

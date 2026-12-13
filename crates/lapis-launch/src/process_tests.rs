@@ -4,14 +4,15 @@
 use std::fs;
 use std::future::Future;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
-use lapis_domain::ScriptHook;
+use lapis_domain::{Os, ScriptHook};
 
 use super::{ProcessRunner, ProcessSpec, RunningProcess, TokioRunner};
 use crate::companion::{CompanionProgram, PASSED, spec};
 use crate::liveness::{is_alive, start_mark};
-use crate::scripts::run_hook;
+use crate::scripts::{ScriptRun, run_hook};
 use crate::{Hook, IpcToken, LaunchError, Result};
 
 const LIMIT: Duration = Duration::from_secs(60);
@@ -36,7 +37,23 @@ fn script(dir: &Path, sh: &str, ps1: &str) -> ScriptHook {
 }
 
 async fn run(dir: &Path, hook: &ScriptHook) -> Result<()> {
-    bounded(run_hook(&TokioRunner, Hook::PreLaunch, hook, dir, LIMIT)).await
+    let runner: Arc<dyn ProcessRunner> = Arc::new(TokioRunner);
+    let data = dir.join(".data");
+    let run = ScriptRun {
+        runner: &runner,
+        data_dir: &data,
+        os: if cfg!(windows) {
+            Os::Windows
+        } else {
+            Os::Linux
+        },
+        hook: Hook::PreLaunch,
+        script: hook,
+        working_dir: dir,
+        env: Default::default(),
+        default_timeout: LIMIT,
+    };
+    bounded(run_hook(run)).await.map(|_| ())
 }
 
 fn sleeper(dir: &Path) -> Box<dyn RunningProcess> {
@@ -176,6 +193,7 @@ fn debug_shows_a_spec_without_its_token() {
         args: vec!["-windowed".to_owned()],
         working_dir: "games".into(),
         env: env.map(|(k, v)| (k.to_owned(), v.to_owned())).into(),
+        capture: None,
     };
 
     let shown = format!("{spec:?} {spec:#?}");
@@ -213,6 +231,7 @@ async fn a_companion_inherits_nothing_of_the_hosts() {
         args: args.iter().map(|a| (*a).to_owned()).collect(),
         working_dir: dir.path().to_path_buf(),
         env: [("GIVEN".to_owned(), "this".to_owned())].into(),
+        capture: None,
     };
 
     let mut process = TokioRunner.spawn_companion(&spec).unwrap();

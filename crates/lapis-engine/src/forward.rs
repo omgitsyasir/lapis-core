@@ -16,7 +16,8 @@ use uuid::Uuid;
 
 use crate::EngineEvent;
 use crate::companion::failure as failure_of;
-use crate::diagnostics::{Log, entry, exit_entries};
+use crate::diagnostics::{Log, entry};
+use crate::notices::exit_entries;
 
 #[derive(Debug)]
 pub(crate) struct Forwarder {

@@ -34,6 +34,12 @@ pub trait OverlayApplier: fmt::Debug + Send + Sync {
         protection: &ProtectionInfo,
         now: DateTime<Utc>,
     ) -> std::result::Result<OverlayManifest, OverlayRefusal>;
+
+    /// Whether the binding's extension is a storefront emulator, which gets a save folder
+    /// of its own per game.
+    fn is_emulator(&self, _binding: &OverlayBinding) -> bool {
+        false
+    }
 }
 
 /// Why a pack wasn't applied.

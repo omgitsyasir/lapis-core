@@ -189,6 +189,11 @@ async fn a_launch_reports_saves_changed_outside_even_when_it_fails() {
     let mut config = bed.config();
     config.process_runner = std::sync::Arc::new(FailingHooks(bed.runner.clone()));
     let (engine, _) = LapisEngine::open(config).await.unwrap();
+    let on = lapis_domain::ScriptsSettings {
+        enabled: true,
+        ..Default::default()
+    };
+    engine.set_scripts_settings(on).await.unwrap();
     engine.snapshot_saves(request(id)).await.unwrap();
     bed.put("games/70/save/slot", "elsewhere");
     let mut events = engine.subscribe();

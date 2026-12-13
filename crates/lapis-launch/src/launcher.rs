@@ -16,6 +16,8 @@ use crate::control::{LiveProcess, Permit};
 use crate::ipc::hand_out_token;
 use crate::postexit::{RunRecord, run_record_key};
 use crate::prelaunch::pre_launch;
+use crate::script_file::clear_stale;
+use crate::script_plan::ScriptPlan;
 pub(crate) use crate::state::Engine;
 use crate::supervise::supervise;
 use crate::{
@@ -83,6 +85,7 @@ pub(crate) struct Run {
     pub process: Box<dyn RunningProcess>,
     pub session_id: Option<Uuid>,
     pub started_at: DateTime<Utc>,
+    pub scripts: ScriptPlan,
 }
 
 impl GameLauncher {
@@ -111,6 +114,7 @@ impl GameLauncher {
             saving: Mutex::default(),
             tokens: std::sync::Mutex::default(),
         });
+        clear_stale(&engine.data_dir);
         let report = engine
             .blocking(|e| {
                 recovery::recover(&e.store, e.runner.as_ref(), &e.data_dir, &e.config.host)
@@ -268,6 +272,7 @@ async fn spawn(
         process,
         session_id,
         started_at,
+        scripts: prepared.scripts,
     };
     Ok((run, recording))
 }

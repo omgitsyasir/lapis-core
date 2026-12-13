@@ -55,6 +55,12 @@ pub(crate) enum LibraryError {
     #[error("'{}' is not a supported image or video type", .0.display())]
     UnsupportedType(PathBuf),
 
+    #[error("the {hook} script can't be used: {reason}")]
+    InvalidScript { hook: &'static str, reason: String },
+
+    #[error("game {0} is not installed here")]
+    NotInstalledHere(Uuid),
+
     #[error("the overlay binding can't be used: {0}")]
     InvalidBinding(String),
 
@@ -99,6 +105,8 @@ pub(crate) fn library_code(error: &LibraryError) -> &'static str {
         LibraryError::InvalidAchievement(_) => "library.invalidAchievement",
         LibraryError::InvalidBinding(_) => "overlay.invalidBinding",
         LibraryError::InvalidSavePath(_) => "library.invalidSavePath",
+        LibraryError::InvalidScript { .. } => "script.invalid",
+        LibraryError::NotInstalledHere(_) => "game.notInstalled",
         LibraryError::InvalidCachePath(_) => "library.invalidCachePath",
         LibraryError::InvalidIdentity(_) => "saves.invalidIdentity",
         LibraryError::InvalidLabel => "saves.invalidLabel",

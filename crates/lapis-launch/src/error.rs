@@ -7,7 +7,7 @@ use lapis_saves::SavesError;
 use lapis_store::StoreError;
 use uuid::Uuid;
 
-use crate::{Hook, LaunchNotice};
+use crate::{Hook, LaunchNotice, ScriptReport};
 
 pub type Result<T, E = LaunchError> = std::result::Result<T, E>;
 
@@ -95,10 +95,18 @@ pub enum LaunchError {
     InvalidPath { path: PathBuf, reason: String },
 
     #[error("the {hook} script failed: {reason}")]
-    ScriptFailed { hook: Hook, reason: String },
+    ScriptFailed {
+        hook: Hook,
+        reason: String,
+        report: Box<ScriptReport>,
+    },
 
     #[error("the {hook} script ran longer than {seconds} s")]
-    ScriptTimedOut { hook: Hook, seconds: u64 },
+    ScriptTimedOut {
+        hook: Hook,
+        seconds: u64,
+        report: Box<ScriptReport>,
+    },
 }
 
 /// Why a launch didn't happen, with what had been noticed up to then.

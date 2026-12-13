@@ -4,8 +4,9 @@ use lapis_domain::{DiagnosticLevel, DiagnosticSource};
 use lapis_launch::{LaunchNotice, LaunchRequest};
 use uuid::Uuid;
 
-use crate::diagnostics::{entry, notice_entries};
+use crate::diagnostics::entry;
 use crate::engine::Inner;
+use crate::notices::{notice_entries, script_failure};
 use crate::{EngineError, EngineEvent, LapisEngine, LaunchRequestDto, LaunchResult, Result};
 
 impl LapisEngine {
@@ -30,14 +31,17 @@ impl LapisEngine {
                 Err(failure) => {
                     report_conflicts(&inner, game_id, &failure.notices);
                     let mut noticed = notice_entries(game_id, &failure.notices);
+                    let scripted = script_failure(game_id, &failure.error);
                     let error = EngineError::from(failure);
-                    noticed.push(entry(
-                        DiagnosticLevel::Error,
-                        DiagnosticSource::Launch,
-                        error.code,
-                        &error.message,
-                        Some(game_id),
-                    ));
+                    noticed.push(scripted.unwrap_or_else(|| {
+                        entry(
+                            DiagnosticLevel::Error,
+                            DiagnosticSource::Launch,
+                            error.code,
+                            &error.message,
+                            Some(game_id),
+                        )
+                    }));
                     inner.log.record(noticed).await;
                     Err(error)
                 }

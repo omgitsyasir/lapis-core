@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::editing::{check_actions, check_save_paths};
 use crate::engine::Inner;
 use crate::error::LibraryError;
+use crate::install_dir::folder_size;
 use crate::{LapisEngine, LocalGameDto, Result};
 
 /// The driver of a source that is a folder the user picked.
@@ -75,7 +76,11 @@ fn entity(inner: &Inner, game: LocalGameDto) -> Result<GameEntity> {
 }
 
 /// `path` as it will be recorded, if a game may live there.
-fn install_dir(data_dir: &Path, home: &Path, path: &Path) -> Result<PathBuf, LibraryError> {
+pub(crate) fn install_dir(
+    data_dir: &Path,
+    home: &Path,
+    path: &Path,
+) -> Result<PathBuf, LibraryError> {
     let invalid = |reason| LibraryError::InvalidInstallDir {
         path: path.to_path_buf(),
         reason,
@@ -116,25 +121,6 @@ fn install_dir(data_dir: &Path, home: &Path, path: &Path) -> Result<PathBuf, Lib
         return Err(invalid("it overlaps the engine's data folder"));
     }
     Ok(dir)
-}
-
-/// The bytes of the files under `root`, links not followed. What can't be read is left out.
-fn folder_size(root: &Path) -> u64 {
-    let mut total = 0;
-    let mut pending = vec![root.to_path_buf()];
-    while let Some(dir) = pending.pop() {
-        let Ok(entries) = fs::read_dir(dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            match entry.metadata() {
-                Ok(metadata) if metadata.is_dir() => pending.push(entry.path()),
-                Ok(metadata) if metadata.is_file() => total += metadata.len(),
-                _ => {}
-            }
-        }
-    }
-    total
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 //! What happens once the game has exited. Every step runs, whatever the others did, except
 //! that the config isn't restored under an overlay that can't be taken off.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
@@ -12,9 +12,9 @@ use uuid::Uuid;
 
 use crate::launcher::Engine;
 use crate::prelaunch::resolve_saves;
-use crate::scripts::run_hook;
+use crate::script_plan::{ScriptPlan, notice, plan, run_steps};
 use crate::suspend::thaw;
-use crate::{ExitSummary, Hook, IpcToken, LaunchNotice};
+use crate::{ExitSummary, Hook, IpcToken, LaunchError, LaunchNotice};
 
 /// What a later engine needs to snapshot the saves of a run it didn't start.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,6 +46,8 @@ pub(crate) struct Ended {
     pub install_dir: Option<PathBuf>,
     /// How to find the saves and what they were; `None` when the run wasn't recorded.
     pub saves: Option<(ResolveContext, Option<String>)>,
+    /// The scripts the run was started with; `None` plans them from today's settings.
+    pub scripts: Option<ScriptPlan>,
 }
 
 /// Playtime, the processes still frozen, the post-exit script, the overlays, the host's config,
@@ -62,6 +64,7 @@ pub(crate) async fn post_exit(
         started_at,
         install_dir,
         saves,
+        scripts,
     } = run;
     let game_id = game.id;
     // For a run with no session; a session knows how long it was suspended.
@@ -90,29 +93,7 @@ pub(crate) async fn post_exit(
         }
     }
 
-    if let Some(script) = &game.scripts.post_exit {
-        let ran = match &install_dir {
-            Some(dir) => run_hook(
-                engine.runner.as_ref(),
-                Hook::PostExit,
-                script,
-                dir,
-                engine.config.hook_timeout,
-            )
-            .await
-            .map_err(|error| error.to_string()),
-            None => Err("the game has no install folder".to_owned()),
-        };
-        if let Err(reason) = ran {
-            if !script.continue_on_error {
-                summary.errors.push(reason.clone());
-            }
-            summary.notices.push(LaunchNotice::ScriptFailed {
-                hook: Hook::PostExit,
-                reason,
-            });
-        }
-    }
+    run_post_exit(engine, &game, install_dir.as_deref(), scripts, summary).await;
 
     // Before the profile: an overlay may have gone over a file the profile swapped, and a
     // restore would then keep the overlay's content as the profile's.
@@ -177,5 +158,44 @@ pub(crate) async fn post_exit(
         .await;
     if let Err(error) = released {
         summary.errors.push(format!("game state: {error}"));
+    }
+}
+
+/// The post-exit scripts. Each failure is a notice, and an error unless it may be ignored.
+async fn run_post_exit(
+    engine: &Arc<Engine>,
+    game: &Arc<GameEntity>,
+    install_dir: Option<&Path>,
+    scripts: Option<ScriptPlan>,
+    summary: &mut ExitSummary,
+) {
+    let plan = match scripts {
+        Some(plan) => plan,
+        None => {
+            let record = Arc::clone(game);
+            match engine.blocking(move |e| plan(&e.store, &record)).await {
+                Ok(plan) => plan,
+                Err(error) => {
+                    summary.errors.push(format!("scripts: {error}"));
+                    return;
+                }
+            }
+        }
+    };
+    let Some(dir) = install_dir else {
+        if let Some((scope, script)) = plan.steps(Hook::PostExit).first() {
+            let error = LaunchError::NotInstalled(game.id);
+            if !script.continue_on_error {
+                summary.errors.push(error.to_string());
+            }
+            summary.notices.push(notice(Hook::PostExit, *scope, &error));
+        }
+        return;
+    };
+    for failure in run_steps(engine, &plan, Hook::PostExit, game, dir, false).await {
+        if !failure.continue_on_error {
+            summary.errors.push(failure.error.to_string());
+        }
+        summary.notices.push(failure.notice(Hook::PostExit));
     }
 }

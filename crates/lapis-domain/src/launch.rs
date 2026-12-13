@@ -90,34 +90,6 @@ fn slug(name: &str) -> String {
     }
 }
 
-/// A script run around a launch.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct ScriptHook {
-    pub path: String,
-    pub arguments: Vec<String>,
-    pub timeout_seconds: Option<u32>,
-    /// Whether a failure is logged rather than stopping the launch.
-    pub continue_on_error: bool,
-}
-
-impl ScriptHook {
-    pub fn new(path: impl Into<String>) -> Self {
-        Self {
-            path: path.into(),
-            ..Default::default()
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct GameScripts {
-    pub pre_launch: Option<ScriptHook>,
-    pub post_launch: Option<ScriptHook>,
-    pub post_exit: Option<ScriptHook>,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

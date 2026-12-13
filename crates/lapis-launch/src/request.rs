@@ -4,7 +4,10 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use lapis_domain::PrefixTarget;
-use serde::Serialize;
+use lapis_domain::ScriptHookKind;
+use serde::{Deserialize, Serialize};
+
+use crate::script_plan::ScriptScope;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Default)]
@@ -31,12 +34,33 @@ pub struct Compat {
     pub prefix: PrefixTarget,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Hook {
     PreLaunch,
     PostLaunch,
     PostExit,
+}
+
+impl Hook {
+    /// The name scripts see in `LAPIS_HOOK`, and the one in file names.
+    pub fn env_name(self) -> &'static str {
+        match self {
+            Self::PreLaunch => "preLaunch",
+            Self::PostLaunch => "postLaunch",
+            Self::PostExit => "postExit",
+        }
+    }
+}
+
+impl From<Hook> for ScriptHookKind {
+    fn from(hook: Hook) -> Self {
+        match hook {
+            Hook::PreLaunch => Self::PreLaunch,
+            Hook::PostLaunch => Self::PostLaunch,
+            Hook::PostExit => Self::PostExit,
+        }
+    }
 }
 
 impl fmt::Display for Hook {
@@ -58,9 +82,7 @@ impl fmt::Display for Hook {
 )]
 pub enum LaunchNotice {
     /// An interrupted restore was finished; the changes it overwrote are kept as `save_id`.
-    ConflictCopy {
-        save_id: String,
-    },
+    ConflictCopy { save_id: String },
     /// The saves changed while Lapis wasn't watching.
     ChangedOutside,
     /// Links among the saves are not backed up.
@@ -68,20 +90,27 @@ pub enum LaunchNotice {
     /// Some save paths can't be used on this device.
     SkippedSaveRules,
     /// Another game's config session is unreadable.
-    SkippedConfigSession {
-        game_id: Uuid,
-        reason: String,
-    },
+    SkippedConfigSession { game_id: Uuid, reason: String },
     /// The game is protected, so its overlay was removed.
     OverlayRemoved,
     /// The first run creates the prefix; saves and profile wait until then.
     PrefixNotInitialised,
     /// Playtime may be lost, and a restart won't know the game is running.
     SessionNotRecorded,
+    /// A script failed or ran too long.
     ScriptFailed {
         hook: Hook,
+        scope: ScriptScope,
+        /// `script.failed` or `script.timedOut`.
+        code: String,
+        exit_code: Option<i32>,
+        timed_out: bool,
         reason: String,
+        /// The last bytes the script wrote to standard error.
+        stderr_tail: String,
     },
+    /// Scripts are set up but switched off: scripts skipped: disabled.
+    ScriptsSkipped,
 }
 
 /// How a run ended and what was done after it.

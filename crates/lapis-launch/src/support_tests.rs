@@ -19,8 +19,8 @@ use uuid::Uuid;
 
 use crate::overlays::tests::FakeOverlays;
 use crate::{
-    GameLauncher, LaunchRequest, LauncherConfig, ProcessFuture, ProcessRunner, ProcessSpec,
-    RecoveryReport, RunningProcess,
+    GameLauncher, LaunchRequest, LauncherConfig, OverlayApplier, ProcessFuture, ProcessRunner,
+    ProcessSpec, RecoveryReport, RunningProcess,
 };
 
 /// What a program does, by its file name. Unlisted programs exit with 0 at once.
@@ -247,8 +247,10 @@ impl Fixture {
         self.store.upsert_game(&game).unwrap();
     }
 
-    /// A hook run directly, so the fake knows it by its file name.
+    /// A hook run directly, so the fake knows it by its file name. Asking for one switches
+    /// scripts on, as a player who sets one up has.
     pub(crate) fn hook(&self, file: &str) -> Option<ScriptHook> {
+        self.scripts_enabled(true);
         Some(ScriptHook::new(format!("hooks/{file}")))
     }
 
@@ -260,6 +262,14 @@ impl Fixture {
     }
 
     pub(crate) async fn open_on(&self, host: Os) -> (GameLauncher, RecoveryReport) {
+        self.open_with(host, Arc::new(FakeOverlays)).await
+    }
+
+    pub(crate) async fn open_with(
+        &self,
+        host: Os,
+        overlays: Arc<dyn OverlayApplier>,
+    ) -> (GameLauncher, RecoveryReport) {
         let config = LauncherConfig {
             device_id: "pc".to_owned(),
             host: HostEnv::new(host, self.path("home")),
@@ -272,7 +282,7 @@ impl Fixture {
         };
         let runner: Arc<dyn ProcessRunner> = self.runner.clone();
         let store = Arc::clone(&self.store);
-        GameLauncher::open(store, runner, Arc::new(FakeOverlays), config, &self.lock)
+        GameLauncher::open(store, runner, overlays, config, &self.lock)
             .await
             .unwrap()
     }

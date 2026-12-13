@@ -12,8 +12,8 @@ use uuid::Uuid;
 use crate::companion::Companion;
 use crate::launcher::{Engine, Run};
 use crate::postexit::{Ended, post_exit};
-use crate::scripts::run_hook;
-use crate::{ExitSummary, Hook, LaunchEvent, LaunchNotice};
+use crate::script_plan::run_steps;
+use crate::{ExitSummary, Hook, LaunchEvent};
 
 pub(crate) async fn supervise(
     engine: &Arc<Engine>,
@@ -24,27 +24,20 @@ pub(crate) async fn supervise(
     let game = Arc::clone(&run.game);
     let install_dir: PathBuf = run.context.install_dir.clone();
 
-    let (exited, hook_error) = {
+    let (exited, hook_notices) = {
         let exit = async {
             let exit = run.process.wait().await;
             (exit, Utc::now())
         };
         let hook = async {
-            match &game.scripts.post_launch {
-                Some(script) => run_hook(
-                    engine.runner.as_ref(),
-                    Hook::PostLaunch,
-                    script,
-                    &install_dir,
-                    engine.config.hook_timeout,
-                )
-                .await
-                .err(),
-                None => None,
-            }
+            let plan = &run.scripts;
+            let failures =
+                run_steps(engine, plan, Hook::PostLaunch, &game, &install_dir, false).await;
+            let notices = failures.iter().map(|f| f.notice(Hook::PostLaunch));
+            notices.collect::<Vec<_>>()
         };
         let (mut exit, mut hook, mut closed) = (pin!(exit), pin!(hook), pin!(engine.closed()));
-        let (mut exited, mut hook_error) = (None, None);
+        let (mut exited, mut hook_notices) = (None, Vec::new());
         let (mut hooked, mut detaching) = (false, false);
         let mut heartbeat = heartbeat(engine);
         // Exit is looked at first: a game seen to exit gets its clean-up even while
@@ -56,23 +49,18 @@ pub(crate) async fn supervise(
                     exited = Some(result);
                     stop(companion);
                 }
-                error = &mut hook, if !hooked => (hooked, hook_error) = (true, error),
+                found = &mut hook, if !hooked => (hooked, hook_notices) = (true, found),
                 () = &mut closed, if !detaching => detaching = true,
                 _ = heartbeat.tick(), if exited.is_none() => beat(engine, run.session_id).await,
             }
         }
-        (exited, hook_error)
+        (exited, hook_notices)
     };
 
     // A detach gets here without an exit.
     stop(companion);
 
-    if let Some(error) = hook_error {
-        summary.notices.push(LaunchNotice::ScriptFailed {
-            hook: Hook::PostLaunch,
-            reason: error.to_string(),
-        });
-    }
+    summary.notices.extend(hook_notices);
     let Some((exit, ended_at)) = exited else {
         beat(engine, run.session_id).await;
         summary.detached = true;
@@ -91,6 +79,7 @@ pub(crate) async fn supervise(
         started_at: run.started_at,
         install_dir: Some(install_dir),
         saves: Some((run.context, run.fingerprint)),
+        scripts: Some(run.scripts),
     };
     post_exit(engine, ended, ended_at, &mut summary).await;
     engine.emit(LaunchEvent::Exited {

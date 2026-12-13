@@ -87,6 +87,13 @@ fn bind(mut record: GameEntity, new: &GameEntity) -> Result<GameEntity> {
         record.artwork.clone_from(&new.artwork);
     }
 
+    settle_installed(&mut record)?;
+    Ok(record)
+}
+
+/// Moves a record whose files are on disk to `Installed` when it can run something, else to
+/// `Staged` with [`NEEDS_ACTION`].
+pub(crate) fn settle_installed(record: &mut GameEntity) -> Result<()> {
     let state = if record.actions.is_empty() && record.roms.is_empty() {
         GameState::Staged
     } else {
@@ -94,7 +101,7 @@ fn bind(mut record: GameEntity, new: &GameEntity) -> Result<GameEntity> {
     };
     record.transition_to(state)?;
     record.state_detail = (state == GameState::Staged).then(|| NEEDS_ACTION.to_owned());
-    Ok(record)
+    Ok(())
 }
 
 /// Jobs whose destination is not free: the active ones, and stopped ones with a half-applied
@@ -109,7 +116,11 @@ pub(crate) fn owning_jobs(tx: &Transaction<'_>) -> Result<Vec<TransferJob>> {
 }
 
 /// Refuses an install folder that is, holds or lies in another game's or an owning job's.
-fn check_install_dir(tx: &Transaction<'_>, game: &GameEntity, paths: &mut RealPaths) -> Result<()> {
+pub(crate) fn check_install_dir(
+    tx: &Transaction<'_>,
+    game: &GameEntity,
+    paths: &mut RealPaths,
+) -> Result<()> {
     let Some(dir) = &game.install_dir else {
         return Ok(());
     };

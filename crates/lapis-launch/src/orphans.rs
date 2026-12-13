@@ -112,6 +112,7 @@ fn gone(engine: &Engine, game_id: Uuid) -> Result<Option<Ended>> {
         game: Arc::new(game),
         install_dir,
         saves,
+        scripts: None,
     }))
 }
 

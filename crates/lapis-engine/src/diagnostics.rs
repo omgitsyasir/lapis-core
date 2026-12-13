@@ -8,7 +8,6 @@ use lapis_domain::{
     Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource, ExtensionLoadError,
     NewDiagnostic, STORE_IDENTITY_PREFIX, StoreIdentity,
 };
-use lapis_launch::{ExitSummary, LaunchNotice};
 use lapis_saves::HostEnv;
 use lapis_store::Store;
 use tokio::sync::broadcast;
@@ -245,64 +244,6 @@ pub(crate) fn extension_entries(errors: &[ExtensionLoadError]) -> Vec<NewDiagnos
         )
     });
     described.collect()
-}
-
-pub(crate) fn notice_entries(game_id: Uuid, notices: &[LaunchNotice]) -> Vec<NewDiagnostic> {
-    let described = notices.iter().map(|notice| {
-        let (name, message) = describe(notice);
-        entry(
-            DiagnosticLevel::Warning,
-            DiagnosticSource::Launch,
-            format!("launch.notice.{name}"),
-            message,
-            Some(game_id),
-        )
-    });
-    described.collect()
-}
-
-/// What a finished run noticed and what failed after it.
-pub(crate) fn exit_entries(game_id: Uuid, summary: &ExitSummary) -> Vec<NewDiagnostic> {
-    let mut entries = notice_entries(game_id, &summary.notices);
-    entries.extend(summary.errors.iter().map(|error| {
-        entry(
-            DiagnosticLevel::Error,
-            DiagnosticSource::Launch,
-            "launch.exitFailed",
-            error,
-            Some(game_id),
-        )
-    }));
-    entries
-}
-
-/// A notice's serialized `type`, and what it means.
-fn describe(notice: &LaunchNotice) -> (&'static str, String) {
-    let (name, message) = match notice {
-        LaunchNotice::ConflictCopy { save_id } => {
-            let message = format!("an interrupted restore kept the changes as {save_id}");
-            return ("conflictCopy", message);
-        }
-        LaunchNotice::SkippedConfigSession { game_id, reason } => {
-            let message = format!("the config session of {game_id} was skipped: {reason}");
-            return ("skippedConfigSession", message);
-        }
-        LaunchNotice::ScriptFailed { hook, reason } => {
-            let message = format!("the {hook} script failed: {reason}");
-            return ("scriptFailed", message);
-        }
-        LaunchNotice::ChangedOutside => ("changedOutside", "the saves changed outside Lapis"),
-        LaunchNotice::SkippedLinks => ("skippedLinks", "links among the saves are not backed up"),
-        LaunchNotice::SkippedSaveRules => {
-            ("skippedSaveRules", "some save paths can't be used here")
-        }
-        LaunchNotice::OverlayRemoved => ("overlayRemoved", "the overlay of a protected game"),
-        LaunchNotice::PrefixNotInitialised => {
-            ("prefixNotInitialised", "the prefix doesn't exist yet")
-        }
-        LaunchNotice::SessionNotRecorded => ("sessionNotRecorded", "playtime may be lost"),
-    };
-    (name, message.to_owned())
 }
 
 #[cfg(test)]

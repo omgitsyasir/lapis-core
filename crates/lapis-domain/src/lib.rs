@@ -30,6 +30,7 @@ mod protection;
 mod rom;
 mod save_lineage;
 mod save_path;
+mod script;
 mod setup;
 mod source;
 mod state;
@@ -62,7 +63,7 @@ pub use extension_trust::{
 };
 pub use game::{GameEntity, InstallOrigin};
 pub use glob::glob_matches;
-pub use launch::{ActionKind, GameScripts, LaunchAction, ScriptHook, assign_action_ids};
+pub use launch::{ActionKind, LaunchAction, assign_action_ids};
 pub use metadata::{
     AgeRating, Compatibility, CompatibilityLevel, ControllerSupport, GameMetadata, Language,
     MultiplayerMode, Rating,
@@ -80,6 +81,11 @@ pub use protection::ProtectionInfo;
 pub use rom::RomEntry;
 pub use save_lineage::SaveLineageEntry;
 pub use save_path::{SavePathKind, SavePathRule};
+pub use script::{
+    DEFAULT_TIMEOUT_SECONDS, EMULATOR_SAVES_KEY, EmulatorSaves, GameScripts, MAX_SCRIPT_BYTES,
+    MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS, SCRIPTS_SETTINGS_KEY, ScriptError, ScriptHook,
+    ScriptHookKind, ScriptShell, ScriptsSettings,
+};
 pub use setup::SetupStatus;
 pub use source::{GameSource, GameSourceKind};
 pub use state::GameState;

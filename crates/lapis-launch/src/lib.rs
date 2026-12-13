@@ -7,6 +7,7 @@ mod command;
 mod companion;
 mod control;
 mod emulator;
+mod emulator_saves;
 mod error;
 mod estimate;
 mod flush;
@@ -24,6 +25,9 @@ mod process;
 mod recovery;
 mod request;
 mod save_ops;
+mod script_file;
+mod script_plan;
+mod script_test;
 mod scripts;
 mod select;
 mod state;
@@ -42,6 +46,7 @@ mod test_support;
 
 pub use companion::{CompanionProgram, CompanionSource};
 pub use emulator::{EmulatorTemplate, emulator_setting_key};
+pub use emulator_saves::emulator_save_dir;
 pub use error::{LaunchError, LaunchFailure, Result};
 pub use flush::{FlushOutcome, FlushSkip};
 pub use identity::{game_identity_key, store_identity_key};
@@ -49,8 +54,10 @@ pub use ipc::IpcToken;
 pub use launcher::{GameLauncher, LaunchHandle, LauncherConfig};
 pub use overlays::{OverlayApplier, OverlayRefusal};
 pub use process::{
-    ProcessFuture, ProcessMark, ProcessRunner, ProcessSpec, RunningProcess, SuspendJournal,
-    TokioRunner,
+    OutputCapture, ProcessFuture, ProcessMark, ProcessRunner, ProcessSpec, RunningProcess,
+    SuspendJournal, TokioRunner,
 };
 pub use recovery::{RecoveryFailure, RecoveryReport};
 pub use request::{Compat, ExitSummary, Hook, LaunchEvent, LaunchNotice, LaunchRequest};
+pub use script_plan::ScriptScope;
+pub use scripts::ScriptReport;
