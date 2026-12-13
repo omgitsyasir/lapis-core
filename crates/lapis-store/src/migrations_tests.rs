@@ -31,6 +31,7 @@ fn creates_the_schema_once() {
             "diagnostics",
             "extension_approvals",
             "extension_errors",
+            "extension_origins",
             "extensions",
             "games",
             "play_intervals",
@@ -190,6 +191,35 @@ fn upgrading_from_version_8_adds_achievements() {
         .collect::<rusqlite::Result<_>>()
         .unwrap();
     assert_eq!(parents, ["games"]);
+}
+
+#[test]
+fn upgrading_a_beta_1_database_records_where_extensions_stand() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    apply(&mut conn, &MIGRATIONS[..4]).unwrap();
+    conn.execute_batch(
+        "INSERT INTO extensions VALUES
+             ('data', '1', 'Preset', 'D', 1, 0, 'f', 's', NULL, 't', '[]', '[]'),
+             ('program', '1', 'Overlay', 'P', 1, 1, 'g', 's', 'k', 't', '[]', '[]');",
+    )
+    .unwrap();
+
+    migrate(&mut conn).unwrap();
+
+    let rows: Vec<(String, String, Option<String>)> = conn
+        .prepare("SELECT id, approval, problem FROM extensions ORDER BY id")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        rows,
+        [
+            ("data".into(), "notRequired".into(), None),
+            ("program".into(), "needed".into(), None)
+        ]
+    );
 }
 
 #[test]

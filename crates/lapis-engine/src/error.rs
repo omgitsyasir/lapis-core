@@ -44,6 +44,11 @@ impl EngineError {
     pub(crate) fn shutting_down() -> Self {
         Self::new(SHUTTING_DOWN, "the engine is shutting down")
     }
+
+    /// For a failure that is reported inside a result.
+    pub(crate) fn of_extension(error: &ExtensionError) -> Self {
+        Self::new(extension_code(error), error)
+    }
 }
 
 fn domain_code(error: &CoreError) -> &'static str {
@@ -189,23 +194,39 @@ impl From<ManagerError> for EngineError {
     }
 }
 
+fn extension_code(error: &ExtensionError) -> &'static str {
+    match error {
+        ExtensionError::Store(error) => store_code(error),
+        ExtensionError::NotFound(_) => "extension.notFound",
+        ExtensionError::NotUsable { .. } => "extension.notUsable",
+        ExtensionError::Disabled(_) => "extension.disabled",
+        ExtensionError::NotExecutable(_) => "extension.notExecutable",
+        ExtensionError::NotAnOverlay(_) => "extension.notOverlay",
+        ExtensionError::NotRunnable(_) => "extension.notRunnable",
+        ExtensionError::InvalidPublisherKey => "extension.invalidPublisherKey",
+        ExtensionError::NothingToReplace(_) => "extension.nothingToReplace",
+        ExtensionError::SourceChanged(_) => "extension.sourceChanged",
+        ExtensionError::InvalidManifest(_) => "extension.invalidManifest",
+        ExtensionError::InvalidRepo => "extension.invalidRepo",
+        ExtensionError::ReleaseNotFound => "extension.releaseNotFound",
+        ExtensionError::AssetNotFound(_) => "extension.assetNotFound",
+        ExtensionError::AssetAmbiguous(_) => "extension.assetAmbiguous",
+        ExtensionError::InvalidToken | ExtensionError::Unauthorized => "extension.unauthorized",
+        ExtensionError::RateLimited => "extension.rateLimited",
+        ExtensionError::DownloadFailed(_) => "extension.downloadFailed",
+        ExtensionError::BadArchive(_) => "extension.badArchive",
+        ExtensionError::SourceConflict(_) => "extension.sourceConflict",
+        ExtensionError::IdMismatch { .. } => "extension.idMismatch",
+        ExtensionError::InUse(_) => "extension.inUse",
+        ExtensionError::NotFromRelease(_) => "extension.notFromRelease",
+        ExtensionError::Fs(error) => fs_code(error),
+        ExtensionError::Io(_) => INTERNAL,
+    }
+}
+
 impl From<ExtensionError> for EngineError {
     fn from(error: ExtensionError) -> Self {
-        let code = match &error {
-            ExtensionError::Store(error) => store_code(error),
-            ExtensionError::NotFound(_) => "extension.notFound",
-            ExtensionError::NotUsable { .. } => "extension.notUsable",
-            ExtensionError::Disabled(_) => "extension.disabled",
-            ExtensionError::NotExecutable(_) => "extension.notExecutable",
-            ExtensionError::NotAnOverlay(_) => "extension.notOverlay",
-            ExtensionError::NotRunnable(_) => "extension.notRunnable",
-            ExtensionError::InvalidPublisherKey => "extension.invalidPublisherKey",
-            ExtensionError::NothingToReplace(_) => "extension.nothingToReplace",
-            ExtensionError::SourceChanged(_) => "extension.sourceChanged",
-            ExtensionError::Fs(error) => fs_code(error),
-            ExtensionError::Io(_) => INTERNAL,
-        };
-        Self::new(code, error)
+        Self::new(extension_code(&error), error)
     }
 }
 

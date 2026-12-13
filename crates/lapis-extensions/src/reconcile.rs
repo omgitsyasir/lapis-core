@@ -4,12 +4,20 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{ExtensionLoadError, InstalledExtension};
+use lapis_domain::{ApprovalState, ExtensionLoadError, InstalledExtension, ReleaseOrigin};
 
 use crate::load::Package;
 use crate::verify::Verification;
 
-const SOURCE_KEY: &str = "folder";
+const FOLDER_SOURCE: &str = "folder";
+
+/// Where a record says its package came from.
+pub(crate) fn source_key(origin: Option<&ReleaseOrigin>) -> String {
+    origin.map_or_else(
+        || FOLDER_SOURCE.to_owned(),
+        |o| format!("github:{}", o.repo),
+    )
+}
 
 #[derive(Debug)]
 pub(crate) struct Scanned {
@@ -45,6 +53,7 @@ pub(crate) fn same_id(a: &str, b: &str) -> bool {
 pub(crate) fn reconcile(
     scan: &Scan,
     existing: &[InstalledExtension],
+    origins: &[(String, ReleaseOrigin)],
 ) -> (Vec<InstalledExtension>, Vec<ExtensionLoadError>) {
     let mut errors = Errors::default();
     for error in &scan.load_errors {
@@ -87,28 +96,47 @@ pub(crate) fn reconcile(
             enabled,
             is_executable: executable,
             folder,
-            source_key: SOURCE_KEY.into(),
+            source_key: source_key(
+                origins
+                    .iter()
+                    .find(|(id, _)| same_id(id, &manifest.id))
+                    .map(|(_, origin)| origin),
+            ),
             publisher_key: manifest.publisher_key.clone(),
             installed_at: old.map_or(scan.at, |r| r.installed_at),
             provides: manifest.provides.clone(),
             permissions: manifest.permissions.clone(),
+            approval: scanned.verification.state(executable),
+            problem: scanned.verification.problem().map(str::to_owned),
         });
     }
 
+    // What the scan didn't load can't be used, whatever was decided about it.
     for record in existing {
-        if scan.find(&record.id).is_some() || errors.0.contains_key(&record.folder) {
+        if scan.find(&record.id).is_some() {
             continue;
         }
-        let message = if Path::new(&record.folder).is_dir() {
-            "the package is not in any extension folder"
-        } else {
-            "the package folder is missing"
+        let message = match errors.0.get(&record.folder) {
+            Some(error) => error.message.clone(),
+            None => {
+                let message = if Path::new(&record.folder).is_dir() {
+                    "the package is not in any extension folder"
+                } else {
+                    "the package folder is missing"
+                };
+                errors.add(ExtensionLoadError {
+                    folder: record.folder.clone(),
+                    extension_id: Some(record.id.clone()),
+                    message: message.into(),
+                    recorded_at: scan.at,
+                });
+                message.to_owned()
+            }
         };
-        errors.add(ExtensionLoadError {
-            folder: record.folder.clone(),
-            extension_id: Some(record.id.clone()),
-            message: message.into(),
-            recorded_at: scan.at,
+        records.push(InstalledExtension {
+            approval: ApprovalState::Refused,
+            problem: Some(message),
+            ..record.clone()
         });
     }
 

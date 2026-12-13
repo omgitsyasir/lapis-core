@@ -21,8 +21,12 @@ impl Store {
         })
     }
 
+    /// Also forgets the release it came from.
     pub fn remove_extension(&self, id: &str) -> Result<bool> {
-        self.write(|tx| Ok(tx.execute("DELETE FROM extensions WHERE id = ?1", [id])? > 0))
+        self.write(|tx| {
+            tx.execute("DELETE FROM extension_origins WHERE id = ?1", [id])?;
+            Ok(tx.execute("DELETE FROM extensions WHERE id = ?1", [id])? > 0)
+        })
     }
 }
 
@@ -30,8 +34,8 @@ pub(crate) fn upsert_extension(tx: &Transaction<'_>, extension: &InstalledExtens
     tx.execute(
         "INSERT OR REPLACE INTO extensions (id, version, kind, display_name, enabled,
              is_executable, folder, source_key, publisher_key, installed_at, provides,
-             permissions)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+             permissions, approval, problem)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         params![
             extension.id,
             extension.version,
@@ -45,6 +49,8 @@ pub(crate) fn upsert_extension(tx: &Transaction<'_>, extension: &InstalledExtens
             time_to_text(extension.installed_at),
             serde_json::to_string(&extension.provides)?,
             serde_json::to_string(&extension.permissions)?,
+            enum_to_text("extensions.approval", &extension.approval)?,
+            extension.problem,
         ],
     )?;
     Ok(())
@@ -67,6 +73,8 @@ fn read_extension(row: &Row<'_>) -> Result<InstalledExtension> {
         )?,
         provides: serde_json::from_str(&row.get::<_, String>("provides")?)?,
         permissions: serde_json::from_str(&row.get::<_, String>("permissions")?)?,
+        approval: enum_from_text("extensions.approval", &row.get::<_, String>("approval")?)?,
+        problem: row.get("problem")?,
     })
 }
 

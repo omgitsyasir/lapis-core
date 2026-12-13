@@ -14,6 +14,7 @@ mod extension;
 mod extension_capability;
 mod extension_trust;
 mod game;
+mod glob;
 mod launch;
 mod metadata;
 mod overlay;
@@ -51,8 +52,11 @@ pub use dlc::DlcEntry;
 pub use error::CoreError;
 pub use extension::{ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension};
 pub use extension_capability::{AddRule, OverlayRules, Permission, ReplaceRule};
-pub use extension_trust::{ExtensionApproval, ExtensionLoadError, TrustedPublisher};
+pub use extension_trust::{
+    ApprovalState, ExtensionApproval, ExtensionLoadError, ReleaseOrigin, TrustedPublisher,
+};
 pub use game::{GameEntity, InstallOrigin};
+pub use glob::glob_matches;
 pub use launch::{ActionKind, GameScripts, LaunchAction, ScriptHook, assign_action_ids};
 pub use metadata::{
     AgeRating, Compatibility, CompatibilityLevel, ControllerSupport, GameMetadata, Language,

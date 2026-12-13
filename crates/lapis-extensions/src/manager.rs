@@ -16,9 +16,9 @@ use crate::{ExtensionError, Result};
 
 #[derive(Debug)]
 pub struct ExtensionManager {
-    store: Arc<Store>,
-    roots: Vec<PathBuf>,
-    os: Os,
+    pub(crate) store: Arc<Store>,
+    pub(crate) roots: Vec<PathBuf>,
+    pub(crate) os: Os,
     /// `None` until the first reload. Holding it serialises every change.
     scan: Mutex<Option<Scan>>,
 }
@@ -36,7 +36,11 @@ impl ExtensionManager {
 
     /// Scans the folders, verifies every package and records the result.
     pub fn reload(&self, now: DateTime<Utc>) -> Result<()> {
-        let mut state = self.lock();
+        self.reload_locked(&mut self.lock(), now)
+    }
+
+    /// [`reload`](Self::reload) for a caller that already holds the scan lock.
+    pub(crate) fn reload_locked(&self, state: &mut Option<Scan>, now: DateTime<Utc>) -> Result<()> {
         let found = load::discover(&self.roots, self.os, now);
         let mut packages = Vec::new();
         for package in found.packages {
@@ -195,7 +199,9 @@ impl ExtensionManager {
     }
 
     fn persist(&self, scan: &Scan) -> Result<()> {
-        let (records, errors) = reconcile(scan, &self.store.extensions()?);
+        let records = self.store.extensions()?;
+        let origins = self.store.extension_origins()?;
+        let (records, errors) = reconcile(scan, &records, &origins);
         Ok(self.store.apply_extension_scan(&records, &errors)?)
     }
 }

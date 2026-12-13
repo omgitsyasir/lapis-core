@@ -12,9 +12,9 @@ use lapis_domain::{ExtensionLoadError, ExtensionManifest, Os};
 /// The manifest's file name, at the root of a package folder.
 pub const MANIFEST_NAME: &str = "lapis-extension.json";
 
-const MAX_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
-const MAX_FILES: usize = 5000;
-const MAX_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+pub(crate) const MAX_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
+pub(crate) const MAX_FILES: usize = 5000;
+pub(crate) const MAX_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Package {
@@ -32,7 +32,7 @@ pub(crate) struct Discovery {
 }
 
 /// Why a folder isn't a package, and the id if it got that far.
-type Rejected = (Option<String>, String);
+pub(crate) type Rejected = (Option<String>, String);
 
 /// `roots` are in priority order; a missing one yields nothing.
 pub(crate) fn discover(roots: &[PathBuf], os: Os, now: DateTime<Utc>) -> Discovery {
@@ -122,7 +122,7 @@ impl Discovery {
     }
 }
 
-fn load(folder: &Path, os: Os) -> Result<Package, Rejected> {
+pub(crate) fn load(folder: &Path, os: Os) -> Result<Package, Rejected> {
     let unknown = |message: String| (None, message);
     if folder.to_str().is_none() {
         return Err(unknown("the folder name is not UTF-8".into()));

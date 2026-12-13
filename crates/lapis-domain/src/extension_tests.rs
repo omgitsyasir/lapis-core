@@ -202,3 +202,18 @@ fn add_rules_are_checked_and_stay_out_when_there_are_none() {
         assert!(broken.validate().is_err(), "{rule:?}");
     }
 }
+
+#[test]
+fn approval_states_are_camel_case_and_default_to_needed() {
+    let states = [
+        (ApprovalState::NotRequired, "\"notRequired\""),
+        (ApprovalState::Approved, "\"approved\""),
+        (ApprovalState::Needed, "\"needed\""),
+        (ApprovalState::Changed, "\"changed\""),
+        (ApprovalState::Refused, "\"refused\""),
+    ];
+    for (state, text) in states {
+        assert_eq!(serde_json::to_string(&state).unwrap(), text);
+    }
+    assert_eq!(ApprovalState::default(), ApprovalState::Needed);
+}

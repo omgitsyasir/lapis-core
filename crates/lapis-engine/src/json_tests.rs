@@ -71,6 +71,23 @@ fn errors_carry_a_code_a_message_and_any_notices() {
     };
     assert_eq!(EngineError::from(refused).code, "extension.disabled");
 
+    let releases = [
+        (ExtensionError::InvalidRepo, "invalidRepo"),
+        (ExtensionError::InvalidToken, "unauthorized"),
+        (ExtensionError::ReleaseNotFound, "releaseNotFound"),
+        (ExtensionError::AssetNotFound("a".into()), "assetNotFound"),
+        (ExtensionError::AssetAmbiguous("a".into()), "assetAmbiguous"),
+        (ExtensionError::RateLimited, "rateLimited"),
+        (ExtensionError::DownloadFailed("a".into()), "downloadFailed"),
+        (ExtensionError::BadArchive("a".into()), "badArchive"),
+        (ExtensionError::SourceConflict("a".into()), "sourceConflict"),
+        (ExtensionError::InUse("a".into()), "inUse"),
+        (ExtensionError::NotFromRelease("a".into()), "notFromRelease"),
+    ];
+    for (error, code) in releases {
+        assert_eq!(EngineError::from(error).code, format!("extension.{code}"));
+    }
+
     let other = ExtensionError::Io(std::io::Error::other("disk"));
     assert_eq!(EngineError::from(other).code, "internal");
 }
@@ -225,6 +242,20 @@ fn library_requests_are_camel_case_and_library_errors_have_codes() {
     assert_eq!(EngineError::from(pending).code, "saves.restorePending");
 }
 
+#[test]
+fn release_options_are_camel_case_and_all_optional() {
+    let options: crate::InstallOptions = serde_json::from_value(json!({
+        "tagPrefix": "steam-", "assetPattern": "a.zip", "githubToken": "ghp_secret",
+    }))
+    .unwrap();
+    assert_eq!(options.tag, None);
+    assert_eq!(options.tag_prefix.as_deref(), Some("steam-"));
+    assert_eq!(options.asset_pattern.as_deref(), Some("a.zip"));
+    assert!(!format!("{options:?}").contains("secret"));
+    let update: crate::UpdateOptions = serde_json::from_value(json!({})).unwrap();
+    assert_eq!(update.github_token, None);
+}
+
 #[tokio::test]
 async fn reports_and_the_registry_serialize() {
     let bed = Bed::new();
@@ -292,6 +323,9 @@ fn futures_are_send(engine: &LapisEngine, transfer: TransferRequestDto, local: L
     send(engine.set_enabled("a", true));
     send(engine.trust_publisher("k", "n"));
     send(engine.untrust_publisher("k"));
+    send(engine.install_extension("o/r", Default::default()));
+    send(engine.check_extension_updates(Default::default()));
+    send(engine.update_extension("a", Default::default()));
 }
 
 #[test]

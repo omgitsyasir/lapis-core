@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use lapis_domain::{ConnectivityState, DiagnosticLevel, DiagnosticSource, ExtensionLoadError};
-use lapis_extensions::{ExtensionManager, ExtensionProviders, SidecarHost};
+use lapis_extensions::{ExtensionManager, ExtensionProviders, ReleaseSource, SidecarHost};
 use lapis_launch::{GameLauncher, LauncherConfig};
 use lapis_rpc::Bound;
 use lapis_saves::HostEnv;
@@ -35,6 +35,7 @@ pub(crate) struct Parts {
     pub store: Arc<Store>,
     pub manager: Arc<ExtensionManager>,
     pub sidecars: Arc<SidecarHost>,
+    pub releases: Arc<dyn ReleaseSource>,
     pub transfers: TransferManager,
     pub launcher: GameLauncher,
     pub connectivity: watch::Sender<ConnectivityState>,
@@ -80,6 +81,8 @@ fn prepare(config: EngineConfig) -> Result<Prepared> {
         roots.push(root);
     }
     let manager = Arc::new(ExtensionManager::new(Arc::clone(&store), roots, host.os));
+    // What a download left behind. Discovery skips it, so failing only leaves it there.
+    let _ = manager.clean_incoming();
     manager.reload(Utc::now())?;
     let extension_errors = manager.errors()?;
     let endpoint_name = endpoint_name(&store)?;
@@ -212,6 +215,7 @@ pub(crate) async fn open(
         store,
         manager,
         sidecars,
+        releases: config.release_source,
         transfers,
         launcher,
         connectivity,

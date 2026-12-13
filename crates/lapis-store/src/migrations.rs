@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -196,6 +196,17 @@ CREATE TABLE achievement_unlocks (
     \"current\"   INTEGER,
     \"max\"       INTEGER,
     PRIMARY KEY (game_id, api_name, device)
+);
+";
+
+/// Where each extension stands with the player, and the releases that extensions came from.
+const V10: &str = "
+ALTER TABLE extensions ADD COLUMN approval TEXT NOT NULL DEFAULT 'needed';
+UPDATE extensions SET approval = 'notRequired' WHERE is_executable = 0;
+ALTER TABLE extensions ADD COLUMN problem TEXT;
+CREATE TABLE extension_origins (
+    id       TEXT PRIMARY KEY COLLATE NOCASE,
+    document TEXT NOT NULL
 );
 ";
 

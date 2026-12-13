@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::{CoreError, OverlayRules, Permission};
+use crate::{ApprovalState, CoreError, OverlayRules, Permission};
 
 const SCHEMA_VERSION: u32 = 1;
 const EXECUTABLE_SUFFIXES: &[&str] = &[
@@ -230,6 +230,11 @@ pub struct InstalledExtension {
     pub provides: Vec<String>,
     #[serde(default)]
     pub permissions: Vec<Permission>,
+    #[serde(default)]
+    pub approval: ApprovalState,
+    /// Why it can't be used, for people.
+    #[serde(default)]
+    pub problem: Option<String>,
 }
 
 #[cfg(test)]

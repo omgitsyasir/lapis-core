@@ -64,6 +64,9 @@ A package is executable when it has entry points, is of kind `Overlay`, `Acquisi
 - A new version of an executable package comes up disabled, and so does a package that stops
   being data-only.
 - Overlay packs are verified again right before they are applied.
+- A package installed from [a release](lapis-extension-releases.md) starts disabled, data-only
+  ones too. Installing never trusts, approves or enables. An update keeps a data-only package's
+  flag when both versions are data-only, and disables everything else.
 
 ## Permissions are not a sandbox
 

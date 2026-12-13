@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use lapis_domain::ExtensionManifest;
+use lapis_domain::{ApprovalState, ExtensionManifest};
 
 use super::*;
 use crate::MANIFEST_NAME;
@@ -218,4 +218,61 @@ fn refuses_a_malformed_publisher_key() {
         fixture.manager.trust_publisher(&bad),
         Err(ExtensionError::InvalidPublisherKey)
     ));
+}
+
+#[test]
+fn a_record_says_where_it_stands_with_the_player() {
+    let fixture = Fixture::new();
+    install(&fixture.root, &preset("data"), PRESET_FILES);
+    install(&fixture.root, &pack("pack", "1.0.0"), PACK_FILES);
+    fixture.reload();
+    let approval = |id| fixture.record(id).approval;
+    assert_eq!(approval("data"), ApprovalState::NotRequired);
+    assert_eq!(fixture.record("data").problem, None);
+    assert_eq!(approval("pack"), ApprovalState::Refused);
+
+    let manager = &fixture.manager;
+    manager.trust_publisher(&publisher()).unwrap();
+    assert_eq!(approval("pack"), ApprovalState::Needed);
+    manager.approve("pack", "1.0.0", at(2)).unwrap();
+    assert_eq!(approval("pack"), ApprovalState::Approved);
+    assert_eq!(fixture.record("pack").problem, None);
+
+    let mut rebuilt = pack("pack", "1.0.0");
+    rebuilt.display_name = "Another build".into();
+    sign(&mut rebuilt);
+    install(&fixture.root, &rebuilt, PACK_FILES);
+    fixture.reload();
+    assert_eq!(approval("pack"), ApprovalState::Changed);
+    assert!(fixture.record("pack").problem.is_some());
+}
+
+#[test]
+fn a_package_the_scan_did_not_load_is_refused_with_the_reason() {
+    let fixture = Fixture::new();
+    install(&fixture.root, &preset("gone"), PRESET_FILES);
+    let broken = install(&fixture.root, &preset("broken"), PRESET_FILES);
+    fixture.reload();
+    let before = fixture.record("broken");
+
+    fs::remove_dir_all(fixture.root.join("gone")).unwrap();
+    write(&broken.join(MANIFEST_NAME), b"{");
+    fixture.reload();
+
+    let gone = fixture.record("gone");
+    assert_eq!(gone.approval, ApprovalState::Refused);
+    assert!(gone.problem.unwrap().contains("missing"));
+    let after = fixture.record("broken");
+    assert!(
+        after
+            .problem
+            .as_deref()
+            .unwrap()
+            .contains("unreadable manifest")
+    );
+    assert_eq!(after.approval, ApprovalState::Refused);
+    assert_eq!(
+        (after.enabled, after.version, after.folder),
+        (before.enabled, before.version, before.folder)
+    );
 }

@@ -1,6 +1,6 @@
 use lapis_domain::{
-    ExtensionApproval, ExtensionKind, ExtensionLoadError, InstalledExtension, Permission,
-    TrustedPublisher,
+    ApprovalState, ExtensionApproval, ExtensionKind, ExtensionLoadError, InstalledExtension,
+    Permission, TrustedPublisher,
 };
 
 use crate::Store;
@@ -20,6 +20,8 @@ fn extension(id: &str) -> InstalledExtension {
         installed_at: at(1),
         provides: vec!["preset:saves".into()],
         permissions: vec![Permission::Network, Permission::GameFiles],
+        approval: ApprovalState::NotRequired,
+        problem: None,
     }
 }
 
@@ -40,6 +42,8 @@ fn replaces_by_id_and_removes() {
 
     record.version = "1.1.0".into();
     record.enabled = false;
+    record.approval = ApprovalState::Refused;
+    record.problem = Some("broken".into());
     store.save_extension(&record).unwrap();
 
     assert_eq!(store.extensions().unwrap(), [record]);

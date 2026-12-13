@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use lapis_domain::ConnectivityState;
-use lapis_extensions::{ExtensionManager, SidecarHost};
+use lapis_extensions::{ExtensionManager, ReleaseSource, SidecarHost};
 use lapis_launch::GameLauncher;
 use lapis_saves::HostEnv;
 use lapis_store::{EngineLock, Store};
@@ -30,6 +30,7 @@ pub(crate) struct Inner {
     pub store: Arc<Store>,
     pub manager: Arc<ExtensionManager>,
     pub sidecars: Arc<SidecarHost>,
+    pub releases: Arc<dyn ReleaseSource>,
     /// The metadata refreshes now running.
     pub refreshes: Refreshes,
     pub transfers: TransferManager,
@@ -49,6 +50,8 @@ pub(crate) struct Inner {
     gate: Arc<RwLock<()>>,
     /// True once shutdown has begun.
     closing: AtomicBool,
+    /// The same, for what is waiting on the network and has to give up.
+    pub(crate) stopping: watch::Sender<bool>,
     /// True once shutdown has finished.
     closed: watch::Sender<bool>,
     forwarder: Mutex<Option<Forwarder>>,
@@ -83,6 +86,7 @@ impl LapisEngine {
             store,
             manager,
             sidecars,
+            releases,
             transfers,
             launcher,
             connectivity,
@@ -100,6 +104,7 @@ impl LapisEngine {
             store,
             manager,
             sidecars,
+            releases,
             refreshes: Refreshes::default(),
             transfers,
             launcher,
@@ -113,6 +118,7 @@ impl LapisEngine {
             events,
             gate: Arc::default(),
             closing: AtomicBool::new(false),
+            stopping: watch::Sender::new(false),
             closed: watch::Sender::new(false),
             forwarder: Mutex::new(Some(forwarder)),
             ipc: Mutex::default(),
@@ -236,6 +242,8 @@ impl Inner {
 async fn close(inner: Arc<Inner>) {
     // Before waiting on the gate, which a hung metadata provider would otherwise hold.
     inner.refreshes.close();
+    // Likewise a download, which may take as long as it likes.
+    inner.stopping.send_replace(true);
     // First, so that no game asks for anything more.
     let ipc = inner
         .ipc

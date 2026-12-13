@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ed25519_dalek::{Signature, VerifyingKey};
-use lapis_domain::{ExtensionApproval, ExtensionManifest, TrustedPublisher};
+use lapis_domain::{ApprovalState, ExtensionApproval, ExtensionManifest, TrustedPublisher};
 
 use crate::canonical::canonical_bytes;
 use crate::load::MANIFEST_NAME;
@@ -17,7 +17,9 @@ use crate::load::MANIFEST_NAME;
 pub(crate) enum Verification {
     Trusted,
     /// Sound and signed by a trusted publisher; the player hasn't approved this build.
-    NeedsApproval(String),
+    Needed(String),
+    /// The player approved another build of this version.
+    Changed(String),
     Refused(String),
 }
 
@@ -26,7 +28,17 @@ impl Verification {
     pub fn problem(&self) -> Option<&str> {
         match self {
             Self::Trusted => None,
-            Self::NeedsApproval(reason) | Self::Refused(reason) => Some(reason),
+            Self::Needed(reason) | Self::Changed(reason) | Self::Refused(reason) => Some(reason),
+        }
+    }
+
+    pub fn state(&self, executable: bool) -> ApprovalState {
+        match self {
+            Self::Trusted if executable => ApprovalState::Approved,
+            Self::Trusted => ApprovalState::NotRequired,
+            Self::Needed(_) => ApprovalState::Needed,
+            Self::Changed(_) => ApprovalState::Changed,
+            Self::Refused(_) => ApprovalState::Refused,
         }
     }
 }
@@ -57,12 +69,12 @@ pub(crate) fn verify(
     };
 
     match approval {
-        None => Verification::NeedsApproval("this version has not been approved".into()),
+        None => Verification::Needed("this version has not been approved".into()),
         Some(approval)
             if approval.digest != signed.digest
                 || approval.publisher_key != signed.publisher_key =>
         {
-            Verification::NeedsApproval("it changed since it was approved".into())
+            Verification::Changed("it changed since it was approved".into())
         }
         Some(_) => Verification::Trusted,
     }
@@ -123,6 +135,15 @@ pub(crate) fn check_signature(
     manifest: &ExtensionManifest,
     publishers: &[TrustedPublisher],
 ) -> Result<Signed, String> {
+    let signed = check_signed(manifest)?;
+    if !publishers.iter().any(|p| p.key == signed.publisher_key) {
+        return Err("the publisher is not trusted".into());
+    }
+    Ok(signed)
+}
+
+/// The signature is good, whoever made it.
+pub(crate) fn check_signed(manifest: &ExtensionManifest) -> Result<Signed, String> {
     let (Some(key), Some(signature)) = (&manifest.publisher_key, &manifest.signature) else {
         return Err("it can run code but is not signed".into());
     };
@@ -137,9 +158,6 @@ pub(crate) fn check_signature(
     verifying_key
         .verify_strict(&bytes, &signature)
         .map_err(|_| "the signature does not match")?;
-    if !publishers.iter().any(|p| p.key == *key) {
-        return Err("the publisher is not trusted".into());
-    }
 
     Ok(Signed {
         digest: lapis_fs::hash_bytes(&bytes),

@@ -17,6 +17,7 @@ mod extensions;
 mod forward;
 mod fs_codes;
 mod import;
+mod installs;
 mod ipc;
 mod ipc_flush;
 mod ipc_pump;
@@ -59,6 +60,7 @@ pub use dto::{
 pub use engine::LapisEngine;
 pub use error::{EngineError, Result};
 pub use events::{ConflictReason, EngineEvent};
+pub use installs::{ExtensionUpdate, InstallOptions, UpdateOptions};
 pub use library_dto::{
     AchievementInput, AchievementReport, ArtworkInput, ArtworkRequest, DlcInput, LocalGameDto,
 };
@@ -69,20 +71,21 @@ pub use report::{
 
 pub use lapis_domain::{
     Achievement, AchievementDefinition, AchievementProgress, AchievementRarity, ActionKind,
-    AgeRating, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId, Compatibility,
-    CompatibilityLevel, ConfigFileSwap, ConfigProfile, ConfigTarget, ConnectivityMode,
-    ConnectivityState, ControllerSupport, DeliveredContent, Diagnostic, DiagnosticFilter,
-    DiagnosticLevel, DiagnosticSource, DlcEntry, ExtensionKind, ExtensionLoadError,
-    GameCapabilities, GameEntity, GameMetadata, GameScripts, GameSource, GameSourceKind, GameState,
-    GameVersion, InstallOrigin, InstalledExtension, KeptItem, KeptReason, Language, LaunchAction,
-    LogoPin, LogoPosition, MultiplayerMode, Os, OverlayBinding, OverlayTextFile, Permission,
-    PlayInterval, PlaytimeDay, PrefixTarget, ProtectionInfo, Rating, RomEntry, SaveLineageEntry,
-    SavePathKind, SavePathRule, StoreIdentity, StreamKind, TransferJob, TransferKind,
-    TransferState, TreeHash, TrustedPublisher, UninstallCategory, UninstallItem, UninstallOptions,
-    UninstallPlan, UninstallReport,
+    AgeRating, ApprovalState, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId,
+    Compatibility, CompatibilityLevel, ConfigFileSwap, ConfigProfile, ConfigTarget,
+    ConnectivityMode, ConnectivityState, ControllerSupport, DeliveredContent, Diagnostic,
+    DiagnosticFilter, DiagnosticLevel, DiagnosticSource, DlcEntry, ExtensionKind,
+    ExtensionLoadError, GameCapabilities, GameEntity, GameMetadata, GameScripts, GameSource,
+    GameSourceKind, GameState, GameVersion, InstallOrigin, InstalledExtension, KeptItem,
+    KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MultiplayerMode, Os, OverlayBinding,
+    OverlayTextFile, Permission, PlayInterval, PlaytimeDay, PrefixTarget, ProtectionInfo, Rating,
+    RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, StoreIdentity, StreamKind, TransferJob,
+    TransferKind, TransferState, TreeHash, TrustedPublisher, UninstallCategory, UninstallItem,
+    UninstallOptions, UninstallPlan, UninstallReport,
 };
 pub use lapis_extensions::{
-    ExitFuture, OsRunner, SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError,
+    ExitFuture, ExtensionError, GitHubReleases, OsRunner, Release, ReleaseAsset, ReleaseSource,
+    ReleaseToken, RepoRef, SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError,
     SpawnSpec,
 };
 pub use lapis_launch::{

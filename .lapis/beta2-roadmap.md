@@ -326,3 +326,8 @@ Crates: domain, store, extensions, engine.
 
 Acceptance: a tampered, zip-slip or oversized archive installs nothing; an update comes up
 disabled and unapproved; tests run without network.
+
+Re-checked against 6j (`plan.json` has the detail). Added: private repos through a
+pass-through token that is sent only to `api.github.com` and never stored; monorepos through
+`tag_prefix` and `asset_pattern`, kept per extension in `extension_origins`. Also
+`lapis-saves`, only to move its name matcher into `lapis-domain`.

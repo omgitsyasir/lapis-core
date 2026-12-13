@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use lapis_extensions::{OsRunner, SidecarConfig, SidecarRunner};
+use lapis_extensions::{GitHubReleases, OsRunner, ReleaseSource, SidecarConfig, SidecarRunner};
 use lapis_launch::{ProcessRunner, TokioRunner};
 use lapis_saves::HostEnv;
 use lapis_transfers::{AcquisitionProvider, TransferConfig};
@@ -34,6 +34,8 @@ pub struct EngineConfig {
     pub providers: Vec<Arc<dyn AcquisitionProvider>>,
     pub process_runner: Arc<dyn ProcessRunner>,
     pub sidecar_runner: Arc<dyn SidecarRunner>,
+    /// Where extensions are installed and updated from.
+    pub release_source: Arc<dyn ReleaseSource>,
 }
 
 impl EngineConfig {
@@ -52,6 +54,7 @@ impl EngineConfig {
             providers: Vec::new(),
             process_runner: Arc::new(TokioRunner),
             sidecar_runner: Arc::new(OsRunner),
+            release_source: Arc::new(GitHubReleases::new()),
         }
     }
 }

@@ -48,6 +48,10 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 tempfile = "3"
 thiserror = "2"
+# GitHub Releases downloads. ureq's `rustls` feature would pull aws-lc-rs, so the provider is ring's.
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+zip = { version = "4.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 uuid = { version = "1", features = ["serde", "v4"] }
 

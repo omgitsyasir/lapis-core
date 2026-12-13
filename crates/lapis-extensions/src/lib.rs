@@ -1,6 +1,9 @@
 //! `lapis-extension.json` v1 packages: discovery, trust, the capability registry, overlay
 //! packs and sidecars.
 //!
+//! Packages can also be installed and updated from GitHub Releases, described in
+//! `protocol/v1/lapis-extension-releases.md`.
+//!
 //! [`ExtensionManager`] calls block and never run an extension's code. [`SidecarHost`] and
 //! [`ExtensionProviders`] are what run it: the host is async, while
 //! [`ProviderSource::find`](lapis_transfers::ProviderSource::find) blocks like the manager.
@@ -13,7 +16,10 @@ mod acquisition;
 mod canonical;
 mod describe;
 mod error;
+mod github;
 mod host;
+mod http;
+mod install;
 mod lines;
 mod load;
 mod manager;
@@ -21,8 +27,12 @@ mod overlay;
 mod process;
 mod reconcile;
 mod registry;
+mod release;
+mod select;
 mod session;
 mod target;
+mod unpack;
+mod updates;
 mod verify;
 mod wire;
 mod wire_lenient;
@@ -37,11 +47,15 @@ pub use describe::{
     DescribeRequest, DescribedAchievement, DescribedDlc, DescribedImage, Description,
 };
 pub use error::{ExtensionError, Result};
+pub use github::GitHubReleases;
 pub use host::{SidecarConfig, SidecarHost};
+pub use install::{Fetched, InstallRequest};
 pub use load::MANIFEST_NAME;
 pub use manager::ExtensionManager;
 pub use process::{
     ExitFuture, OsRunner, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec,
 };
 pub use registry::{CapabilityConflict, CapabilityDescriptor, Registry};
+pub use release::{Release, ReleaseAsset, ReleaseSource, ReleaseToken, RepoRef};
 pub use target::SidecarTarget;
+pub use updates::{LatestRelease, UpdateCheck, UpdateTarget};

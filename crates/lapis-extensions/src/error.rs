@@ -40,4 +40,47 @@ pub enum ExtensionError {
 
     #[error("'{0}' changed while it was applied, so the overlay was removed")]
     SourceChanged(String),
+
+    #[error("invalid lapis-extension.json: {0}")]
+    InvalidManifest(String),
+
+    /// Without what was given, which may be an address with a token in it.
+    #[error("the repository must be given as owner/repo")]
+    InvalidRepo,
+
+    #[error("the token holds spaces or control characters")]
+    InvalidToken,
+
+    #[error("release not found; a private repository needs a token")]
+    ReleaseNotFound,
+
+    #[error("no release asset matches '{0}'")]
+    AssetNotFound(String),
+
+    #[error("more than one asset of release '{0}' matches")]
+    AssetAmbiguous(String),
+
+    #[error("GitHub refused the token")]
+    Unauthorized,
+
+    #[error("GitHub's rate limit is used up")]
+    RateLimited,
+
+    #[error("download failed: {0}")]
+    DownloadFailed(String),
+
+    #[error("the archive can't be installed: {0}")]
+    BadArchive(String),
+
+    #[error("extension '{0}' is already installed from somewhere else")]
+    SourceConflict(String),
+
+    #[error("the release holds extension '{found}', not '{expected}'")]
+    IdMismatch { expected: String, found: String },
+
+    #[error("extension '{0}' has files in use")]
+    InUse(String),
+
+    #[error("extension '{0}' was not installed from a release")]
+    NotFromRelease(String),
 }

@@ -77,6 +77,55 @@ Approval covers the exact signed content: a new version, or changed content unde
 version, must be approved again. A new version also comes up disabled. `extensions().errors`
 says why a package is not usable. Data-only packages need none of this and start enabled.
 
+## Installing from GitHub Releases
+
+Publish the package as a zip asset of a release ([layout and naming](../protocol/v1/lapis-extension-releases.md)):
+
+```rust
+let installed = engine.install_extension("owner/repo", InstallOptions::default()).await?;
+let updates = engine.check_extension_updates(UpdateOptions::default()).await?;
+let updated = engine.update_extension(&installed.id, UpdateOptions::default()).await?;
+```
+
+`InstallOptions` is `{tag, tagPrefix, assetPattern, githubToken}`, all optional, and
+`UpdateOptions` is `{githubToken}`. The token is only for that call. The three calls need no
+reload, and install and update publish `ExtensionsChanged`.
+
+- A new install is **disabled**, data-only packages too. An update comes up disabled and
+  unapproved unless both versions are data-only.
+- Packages go into the first extension folder, as `{id}/{version}`. The versions they replace are
+  moved to `.replaced/{id}/` there, which keeps the previous copy only.
+- An id that is on disk from a folder or from another repository is not replaced.
+- `check_extension_updates` returns one `ExtensionUpdate` for each extension that came from a
+  release: `{extensionId, installedVersion, installedTag, latestTag, available, error}`.
+  `update_extension` returns nothing when there is no newer release.
+
+| Code (`extension.`) | Meaning |
+| :--- | :--- |
+| `invalidRepo` | not `owner/repo` |
+| `releaseNotFound` | no such repository or tag; a private one needs a token |
+| `assetNotFound`, `assetAmbiguous` | no release has a matching asset, or the chosen one has several |
+| `unauthorized`, `rateLimited`, `downloadFailed` | GitHub refused the token, its limit is used up, or the transfer failed |
+| `badArchive`, `invalidManifest`, `notUsable` | the package is wrong: layout, manifest, or files, signature or platform |
+| `sourceConflict`, `idMismatch` | the id belongs to another source, or a release holds another id |
+| `inUse` | files of the installed version are open; nothing changed |
+| `notFromRelease` | `update_extension` on an extension that was put there by hand |
+
+## Where an extension stands
+
+Each record in `extensions()` says so as data:
+
+| `approval` | |
+| :--- | :--- |
+| `notRequired` | data only, and its files are sound |
+| `approved` | this build may run once enabled |
+| `needed` | sound and signed by a trusted publisher, never approved |
+| `changed` | not the build that was approved |
+| `refused` | unusable: untrusted publisher, bad files or signature, or the package is gone |
+
+`problem` is the reason in words, when there is one. `sourceKey` is `folder` or
+`github:<owner>/<repo>`.
+
 ## Provider lookup
 
 A transfer names a `driverKey`. The engine looks, in this order:

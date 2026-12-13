@@ -32,6 +32,7 @@ extensions. A second engine on the same folder fails with `engine.alreadyRunning
 | `sidecar` | 5 min idle timeout, 10 s cancel grace |
 | `providers` | none |
 | `process_runner`, `sidecar_runner` | `TokioRunner`, `OsRunner` (replaceable in tests) |
+| `release_source` | `GitHubReleases` |
 
 `shutdown` refuses new calls (`engine.shuttingDown`), waits for those in progress, stops
 transfers and their sidecars, **leaves games running**, resumes
@@ -84,8 +85,15 @@ runs on its own task, so dropping the future does not leave the work half done.
 | `approve(id, version)`, `set_enabled(id, enabled)` | `()` |
 | `revoke_approval(id, version)` | `bool` |
 | `trust_publisher(key, name)`, `untrust_publisher(key)` | `()`, `bool` |
+| `install_extension(repo, InstallOptions)` | `InstalledExtension` |
+| `check_extension_updates(UpdateOptions)` | `Vec<ExtensionUpdate>` |
+| `update_extension(id, UpdateOptions)` | `Option<InstalledExtension>` |
 
-The extension calls are described in [extensions.md](extensions.md).
+The extension calls are described in [extensions.md](extensions.md), including
+[installing from GitHub Releases](extensions.md#installing-from-github-releases) and the
+`approval`, `problem` and `sourceKey` of an
+[installed extension](extensions.md#where-an-extension-stands). `shutdown` does not wait for a
+download or an update check: the call fails with `engine.shuttingDown`.
 
 ## Adding and editing games
 
@@ -585,7 +593,7 @@ change. `notices` is present when a failed launch had noticed something.
 | `uninstall.` | `adoptedInstall`, `unsafePath`, `savesUnresolved`, `savesWouldBeLost`, `incomplete` |
 | `media.` | `invalidSource`, `tooLarge`, `unsupportedType` |
 | `metadata.` | `noProvider`, `busy`, `cancelled`, `invalid`, `failed` |
-| `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `notExecutable`, `notOverlay`, `nothingToReplace`, `invalidPublisherKey` |
+| `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `notExecutable`, `notOverlay`, `nothingToReplace`, `invalidPublisherKey`, `invalidManifest`, `invalidRepo`, `releaseNotFound`, `assetNotFound`, `assetAmbiguous`, `unauthorized`, `rateLimited`, `downloadFailed`, `badArchive`, `sourceConflict`, `idMismatch`, `inUse`, `notFromRelease` |
 | `overlay.` | `invalidBinding`, `protectedTitle`, `needsConfirmation`, `pathConflict`, `blocked`, `stripIncomplete` |
 | `playtime.` | `invalidOffset` |
 | other | `store.unsupportedSchema`, `internal` |

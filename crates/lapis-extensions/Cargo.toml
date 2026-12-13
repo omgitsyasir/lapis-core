@@ -16,16 +16,19 @@ base64.workspace = true
 chrono.workspace = true
 ed25519-dalek.workspace = true
 process-wrap.workspace = true
+rustls.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+ureq.workspace = true
+uuid.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 sysinfo.workspace = true
 tempfile.workspace = true
-uuid.workspace = true
 
 [lints]
 workspace = true
