@@ -51,6 +51,16 @@ fn drifted_files_are_kept_and_stripping_twice_is_safe() {
 }
 
 #[test]
+fn stripping_leaves_no_empty_folders() {
+    let (dir, pristine) = overlaid();
+
+    strip_overlay(dir.path(), "gbe").unwrap();
+
+    assert!(!dir.path().join(".lapis-vanilla").exists());
+    assert_eq!(contents(dir.path()), pristine);
+}
+
+#[test]
 fn a_missing_backup_leaves_the_file_in_place() {
     let (dir, _) = overlaid();
     fs::remove_file(dir.path().join(".lapis-vanilla/files/game.exe")).unwrap();

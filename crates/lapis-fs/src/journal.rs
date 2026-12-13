@@ -250,7 +250,9 @@ pub(crate) fn undo(root: &Path, journal: &ApplyJournal) -> Result<()> {
         let _ = fs::remove_dir(root.join(dir));
     }
     remove(root)?;
-    clear_work(root)
+    clear_work(root)?;
+    vanilla::remove_if_empty(root);
+    Ok(())
 }
 
 /// The replacement keeps the replaced file's mode.

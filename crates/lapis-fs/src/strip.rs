@@ -133,6 +133,7 @@ fn strip_one(root: &Path, provider: &str, mut retired: Vec<String>) -> Result<()
         }
     }
     journal::remove(root)?;
+    vanilla::remove_if_empty(root);
 
     if remaining.is_empty() {
         Ok(())

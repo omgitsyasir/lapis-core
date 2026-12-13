@@ -53,6 +53,13 @@ pub(crate) fn ensure_dir(root: &Path) -> Result<()> {
     fs::create_dir_all(&path).map_err(at(&path))
 }
 
+/// Removes `files/` and then `.lapis-vanilla/` itself if nothing is kept in them. A folder
+/// that holds anything stays, and one left behind does no harm, so nothing here fails.
+pub(crate) fn remove_if_empty(root: &Path) {
+    let _ = fs::remove_dir(backups(root));
+    let _ = fs::remove_dir(dir(root));
+}
+
 pub(crate) fn check_dir(root: &Path) -> Result<()> {
     let folders = [
         dir(root),

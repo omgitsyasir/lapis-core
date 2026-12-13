@@ -89,6 +89,17 @@ fn a_failure_after_any_swap_changes_nothing() {
 }
 
 #[test]
+fn a_failed_first_apply_leaves_no_folder() {
+    for point in [Point::BackedUp, Point::Swapped(1)] {
+        let dir = install();
+        fault_point::plan(point, false);
+
+        assert!(apply_overlay(dir.path(), &first_version()).is_err());
+        assert!(!dir.path().join(".lapis-vanilla").exists(), "{point:?}");
+    }
+}
+
+#[test]
 fn a_crash_in_any_phase_is_recovered() {
     for point in [Point::BackedUp, Point::Swapped(2), Point::Swapped(4)] {
         let dir = install();
