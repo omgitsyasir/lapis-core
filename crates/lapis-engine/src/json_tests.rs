@@ -227,6 +227,13 @@ fn library_requests_are_camel_case_and_library_errors_have_codes() {
     let codes = [
         (StoreError::GameExists(Uuid::nil()), "game.exists"),
         (
+            StoreError::CanonicalIdInUse {
+                canonical_id: "steam:1".into(),
+                holder: Uuid::nil(),
+            },
+            "game.idInUse",
+        ),
+        (
             StoreError::InstallDirTaken("x".into()),
             "game.installDirTaken",
         ),

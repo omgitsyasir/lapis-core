@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{ConnectivityState, GameEntity, GameSourceKind, GameState};
+use crate::{ConnectivityState, GameEntity, GameSourceKind, GameState, SetupStatus};
 
 /// What's reachable now, for [`GameCapabilities::compute`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +38,8 @@ pub struct GameCapabilities {
     pub shows_server_cloud_status: bool,
     pub can_manage_server_library: bool,
     pub has_server_tools: bool,
+    /// Whether the game can be launched here: derived, see [`SetupStatus`].
+    pub setup: SetupStatus,
 }
 
 impl GameCapabilities {
@@ -79,6 +81,7 @@ impl GameCapabilities {
             shows_server_cloud_status: server,
             can_manage_server_library: server_online,
             has_server_tools: server_online,
+            setup: SetupStatus::of(game),
         }
     }
 }

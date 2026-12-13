@@ -10,6 +10,7 @@ use tokio::time::{sleep, timeout};
 use super::*;
 use crate::diagnostics::entry;
 use crate::test_ipc::{Client, Locked, Rig, Told};
+use crate::test_poll::{eventually, has_code, saved};
 use crate::test_support::{request, until};
 use crate::{AchievementReport, DiagnosticLevel, DiagnosticSource, EngineEvent};
 
@@ -189,7 +190,8 @@ async fn flushes_are_coalesced_capped_and_retried() {
         rig.bed.put("games/70/save/slot", &format!("burst {n}"));
         client.call("saveFlush", steam(json!({}))).await;
     }
-    sleep(Duration::from_millis(600)).await;
+    eventually("the burst's two saves", || saved(&rig, &engine, game, 2)).await;
+    sleep(Duration::from_millis(300)).await;
     assert_eq!(rig.saves(&engine, game).await.len(), 2);
 
     // Asking all the time doesn't put it off for good.
@@ -198,7 +200,7 @@ async fn flushes_are_coalesced_capped_and_retried() {
         client.call("saveFlush", steam(json!({}))).await;
         sleep(Duration::from_millis(40)).await;
     }
-    assert_eq!(rig.saves(&engine, game).await.len(), 3);
+    eventually("a third save", || saved(&rig, &engine, game, 3)).await;
     sleep(Duration::from_millis(300)).await;
 
     rig.bed.put("games/70/save/slot", "locked for a while");
@@ -207,14 +209,12 @@ async fn flushes_are_coalesced_capped_and_retried() {
     sleep(Duration::from_millis(500)).await;
     assert_eq!(rig.saves(&engine, game).await.len(), 3);
     drop(locked);
-    sleep(Duration::from_millis(1500)).await;
-    assert_eq!(rig.saves(&engine, game).await.len(), 4);
-    assert!(!codes(&engine).await.contains(&"ipc.flushFailed".to_owned()));
+    eventually("the retried save", || saved(&rig, &engine, game, 4)).await;
+    assert!(!has_code(&engine, "ipc.flushFailed").await);
 
     let locked = Locked::new(rig.bed.path("games/70/save/slot"));
     client.call("saveFlush", steam(json!({}))).await;
-    sleep(Duration::from_millis(3800)).await;
-    assert!(codes(&engine).await.contains(&"ipc.flushFailed".to_owned()));
+    eventually("the flush to fail", || has_code(&engine, "ipc.flushFailed")).await;
     drop(locked);
     rig.exit(70);
     engine.shutdown().await;

@@ -69,6 +69,11 @@ impl Refreshes {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether a refresh of `id` is registered.
+    pub(crate) fn is_busy(&self, id: Uuid) -> bool {
+        self.lock().games.contains_key(&id)
+    }
+
     fn begin(&self, id: Uuid) -> Result<CancelSignal, LibraryError> {
         let mut running = self.lock();
         if running.games.contains_key(&id) {

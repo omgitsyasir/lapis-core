@@ -17,6 +17,7 @@ mod events;
 mod extensions;
 mod forward;
 mod fs_codes;
+mod identity;
 mod import;
 mod installs;
 mod ipc;
@@ -48,6 +49,9 @@ mod user_dto;
 #[cfg(test)]
 #[path = "ipc_support_tests.rs"]
 mod test_ipc;
+#[cfg(test)]
+#[path = "poll_support_tests.rs"]
+mod test_poll;
 #[cfg(test)]
 #[path = "refresh_support_tests.rs"]
 mod test_refresh;

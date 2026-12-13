@@ -37,6 +37,9 @@ pub enum StoreError {
     #[error("game {0} is already in the library")]
     GameExists(Uuid),
 
+    #[error("the id '{canonical_id}' already belongs to game {holder}")]
+    CanonicalIdInUse { canonical_id: String, holder: Uuid },
+
     #[error("the folder '{0}' overlaps another game or transfer")]
     InstallDirTaken(String),
 

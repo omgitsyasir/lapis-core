@@ -13,6 +13,7 @@ mod extensions;
 mod folders;
 mod games;
 mod history;
+mod identity;
 mod lock;
 mod migrations;
 mod running;

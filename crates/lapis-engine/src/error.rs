@@ -81,6 +81,7 @@ fn store_code(error: &StoreError) -> &'static str {
         StoreError::NotResumable(_) => "transfer.notResumable",
         StoreError::TransferActive(_) => "transfer.active",
         StoreError::GameExists(_) => "game.exists",
+        StoreError::CanonicalIdInUse { .. } => "game.idInUse",
         StoreError::InstallDirTaken(_) => "game.installDirTaken",
         StoreError::InstallAdopted(_) => "transfer.adoptedInstall",
         StoreError::Busy(_) => "game.busy",

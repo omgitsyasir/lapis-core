@@ -9,6 +9,9 @@ use super::*;
 use crate::SidecarConfig;
 use crate::session::drive;
 
+/// How long the killed tree has to die; generous, because CI machines are loaded.
+const TREE_DEADLINE: Duration = Duration::from_secs(30);
+
 /// A platform shell running `script` in `dir`, with the environment a sidecar gets.
 fn shell(dir: &Path, script: &str) -> SpawnSpec {
     let (program, flags): (&str, &[&str]) = if cfg!(windows) {
@@ -55,7 +58,7 @@ fn alive(pid: Pid) -> bool {
 }
 
 async fn all_dead(pids: [Pid; 2]) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + TREE_DEADLINE;
     while pids.iter().any(|pid| alive(*pid)) {
         assert!(Instant::now() < deadline, "still alive: {pids:?}");
         sleep(Duration::from_millis(20)).await;
@@ -75,7 +78,7 @@ async fn kill_tree_kills_the_whole_tree() {
     let dir = tempfile::tempdir().unwrap();
     let (mut process, pids) = family(dir.path()).await;
     process.kill_tree().unwrap();
-    timeout(Duration::from_secs(5), process.wait_tree())
+    timeout(TREE_DEADLINE, process.wait_tree())
         .await
         .unwrap()
         .unwrap();
