@@ -147,7 +147,7 @@ pub(crate) fn check_input(input: ArtworkInput) -> Result<Checked, LibraryError> 
     })
 }
 
-fn source(path: PathBuf, video_allowed: bool) -> Result<Source, LibraryError> {
+pub(crate) fn source(path: PathBuf, video_allowed: bool) -> Result<Source, LibraryError> {
     let invalid = |reason| LibraryError::InvalidSource {
         path: Some(path.clone()),
         reason,

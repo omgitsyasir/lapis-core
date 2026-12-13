@@ -9,6 +9,7 @@ mod config_profile;
 mod connectivity;
 mod diagnostic;
 mod dlc;
+mod effective;
 mod error;
 mod extension;
 mod extension_capability;
@@ -37,6 +38,8 @@ mod transfer_payload;
 mod transfer_state;
 mod tree;
 mod uninstall;
+mod user_details;
+mod user_details_check;
 mod version;
 
 pub use achievement::{Achievement, AchievementDefinition, AchievementProgress, AchievementRarity};
@@ -49,6 +52,7 @@ pub use diagnostic::{
     Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource, NewDiagnostic,
 };
 pub use dlc::DlcEntry;
+pub use effective::EffectiveDetails;
 pub use error::CoreError;
 pub use extension::{ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension};
 pub use extension_capability::{AddRule, OverlayRules, Permission, ReplaceRule};
@@ -85,5 +89,11 @@ pub use tree::{TreeEntry, TreeHash, TreeManifest};
 pub use uninstall::{
     KeptItem, KeptReason, UninstallCategory, UninstallItem, UninstallOptions, UninstallPlan,
     UninstallReport, cache_paths_key,
+};
+pub use user_details::{CompletionStatus, GameLink, MediaOverride, UserDetails};
+pub use user_details_check::{
+    MAX_DESCRIPTION_CHARS, MAX_ITEM_CHARS, MAX_LABEL_CHARS, MAX_LINKS, MAX_LIST_ITEMS,
+    MAX_PLAY_COUNT, MAX_PLAYTIME_SECONDS, MAX_TITLE_CHARS, MAX_URL_CHARS, UserDetailsError,
+    check_media_url, check_title,
 };
 pub use version::GameVersion;

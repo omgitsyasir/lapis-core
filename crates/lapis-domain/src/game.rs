@@ -5,8 +5,9 @@ use uuid::Uuid;
 
 use crate::{
     ArtworkSet, CanonicalId, CapabilityContext, ConfigProfile, CoreError, DlcEntry,
-    GameCapabilities, GameMetadata, GameScripts, GameSource, GameState, GameVersion, LaunchAction,
-    OverlayState, PlaytimeLedger, ProtectionInfo, RomEntry, SavePathRule,
+    EffectiveDetails, GameCapabilities, GameMetadata, GameScripts, GameSource, GameState,
+    GameVersion, LaunchAction, OverlayState, PlaytimeLedger, ProtectionInfo, RomEntry,
+    SavePathRule, UserDetails, UserDetailsError, check_title,
 };
 
 /// How the files of an install got there.
@@ -72,6 +73,12 @@ pub struct GameEntity {
     /// Derived, never authoritative: call [`GameEntity::refresh_capabilities`].
     #[serde(default)]
     pub capabilities: GameCapabilities,
+    /// The player's own overrides; see [`UserDetails`].
+    #[serde(default)]
+    pub user: UserDetails,
+    /// Derived, never stored: see `refresh_capabilities`.
+    #[serde(default)]
+    pub effective: EffectiveDetails,
 }
 
 impl GameEntity {
@@ -100,6 +107,8 @@ impl GameEntity {
             playtime: PlaytimeLedger::default(),
             overlay: OverlayState::default(),
             capabilities: GameCapabilities::default(),
+            user: UserDetails::default(),
+            effective: EffectiveDetails::default(),
         }
     }
 
@@ -131,8 +140,16 @@ impl GameEntity {
         online_only.then(|| "it is multiplayer only".to_owned())
     }
 
+    /// Recomputes every derived field: the capabilities and the effective details.
     pub fn refresh_capabilities(&mut self, context: &CapabilityContext) {
         self.capabilities = GameCapabilities::compute(self, context);
+        self.effective = EffectiveDetails::of(self);
+    }
+
+    /// Renames the game; the title is edited directly, not overridden.
+    pub fn set_title(&mut self, title: &str) -> Result<(), UserDetailsError> {
+        self.title = check_title(title)?;
+        Ok(())
     }
 }
 

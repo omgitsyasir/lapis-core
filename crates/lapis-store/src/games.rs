@@ -5,7 +5,8 @@ use std::collections::HashMap;
 
 use chrono::Utc;
 use lapis_domain::{
-    CanonicalId, GameCapabilities, GameEntity, GameState, PlaytimeLedger, assign_action_ids,
+    CanonicalId, EffectiveDetails, GameCapabilities, GameEntity, GameState, PlaytimeLedger,
+    assign_action_ids,
 };
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use uuid::Uuid;
@@ -105,6 +106,7 @@ pub(crate) fn upsert_game_in(tx: &Transaction<'_>, game: &GameEntity) -> Result<
         id,
         playtime: PlaytimeLedger::default(),
         capabilities: GameCapabilities::default(),
+        effective: EffectiveDetails::default(),
         ..game.clone()
     };
     assign_action_ids(&mut record.actions);

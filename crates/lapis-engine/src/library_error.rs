@@ -86,6 +86,9 @@ pub(crate) enum LibraryError {
     InvalidQuery(&'static str),
 
     #[error(transparent)]
+    InvalidDetails(#[from] lapis_domain::UserDetailsError),
+
+    #[error(transparent)]
     Fs(#[from] FsError),
 }
 
@@ -114,6 +117,7 @@ pub(crate) fn library_code(error: &LibraryError) -> &'static str {
         LibraryError::MetadataFailed(_) => "metadata.failed",
         LibraryError::MetadataUnsupported(_) => "metadata.unsupported",
         LibraryError::InvalidQuery(_) => "metadata.invalidQuery",
+        LibraryError::InvalidDetails(_) => "game.invalidDetails",
         LibraryError::Fs(_) => INTERNAL,
     }
 }

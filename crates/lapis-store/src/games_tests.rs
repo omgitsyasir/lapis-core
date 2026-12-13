@@ -1,4 +1,6 @@
-use lapis_domain::{LaunchAction, PlaytimeLedger};
+use lapis_domain::{
+    CompletionStatus, EffectiveDetails, LaunchAction, MediaOverride, PlaytimeLedger, UserDetails,
+};
 
 use super::*;
 use crate::test_support::{at, game};
@@ -127,4 +129,80 @@ fn delete_removes_the_game() {
     assert!(store.delete_game(id).unwrap());
     assert!(!store.delete_game(id).unwrap());
     assert_eq!(store.game(id).unwrap(), None);
+}
+
+fn user() -> UserDetails {
+    UserDetails {
+        tags: Some(vec![]),
+        favorite: true,
+        completion_status: CompletionStatus::Beaten,
+        cover: Some(MediaOverride::Local {
+            path: "x/user/a.png".into(),
+        }),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn user_details_read_back_everywhere() {
+    let store = store();
+    let mut written = game(70);
+    written.user = user();
+    let id = store.upsert_game(&written).unwrap();
+
+    assert_eq!(store.game(id).unwrap().unwrap().user, user());
+    let by_cid = store.game_by_canonical_id(&written.canonical_id).unwrap();
+    assert_eq!(by_cid.unwrap().user, user());
+    assert_eq!(store.games().unwrap()[0].user, user());
+}
+
+#[test]
+fn a_document_without_user_reads_the_default() {
+    let store = store();
+    let id = store.upsert_game(&game(70)).unwrap();
+    let old = format!(r#"{{"id":"{id}","canonicalId":"steam:70","title":"Game"}}"#);
+    store
+        .lock()
+        .execute("UPDATE games SET document = ?1", [old])
+        .unwrap();
+
+    assert_eq!(
+        store.game(id).unwrap().unwrap().user,
+        UserDetails::default()
+    );
+}
+
+#[test]
+fn effective_is_never_persisted() {
+    let store = store();
+    let mut written = game(70);
+    written.effective.title = "derived".into();
+    let id = store.upsert_game(&written).unwrap();
+
+    let document: String = store
+        .lock()
+        .query_row("SELECT document FROM games", [], |row| row.get(0))
+        .unwrap();
+    let stored: GameEntity = serde_json::from_str(&document).unwrap();
+    assert_eq!(stored.effective, EffectiveDetails::default());
+    let read = store.game(id).unwrap().unwrap();
+    assert_eq!(read.effective, EffectiveDetails::default());
+}
+
+#[test]
+fn edit_game_keeps_user_details() {
+    let store = store();
+    let mut written = game(70);
+    written.user = user();
+    let id = store.upsert_game(&written).unwrap();
+
+    store
+        .edit_game(id, |game| {
+            game.title = "Renamed".into();
+            Ok(())
+        })
+        .unwrap();
+
+    let read = store.game(id).unwrap().unwrap();
+    assert_eq!((read.title.as_str(), read.user), ("Renamed", user()));
 }

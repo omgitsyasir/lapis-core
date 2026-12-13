@@ -42,6 +42,8 @@ mod search;
 mod search_dto;
 mod transfers;
 mod uninstall;
+mod user_details;
+mod user_dto;
 
 #[cfg(test)]
 #[path = "ipc_support_tests.rs"]
@@ -73,20 +75,22 @@ pub use report::{
     RegistryDto, StartupReport, TransferRecovery,
 };
 pub use search_dto::{LibraryCandidate, SearchResult, TagCatalog};
+pub use user_dto::{MediaOverrideInput, UserDetailsInput};
 
 pub use lapis_domain::{
     Achievement, AchievementDefinition, AchievementProgress, AchievementRarity, ActionKind,
     AgeRating, ApprovalState, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId,
-    Compatibility, CompatibilityLevel, ConfigFileSwap, ConfigProfile, ConfigTarget,
-    ConnectivityMode, ConnectivityState, ControllerSupport, DeliveredContent, Diagnostic,
-    DiagnosticFilter, DiagnosticLevel, DiagnosticSource, DlcEntry, ExtensionKind,
-    ExtensionLoadError, GameCapabilities, GameEntity, GameMetadata, GameScripts, GameSource,
-    GameSourceKind, GameState, GameVersion, InstallOrigin, InstalledExtension, KeptItem,
-    KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MultiplayerMode, Os, OverlayBinding,
-    OverlayTextFile, Permission, PlayInterval, PlaytimeDay, PrefixTarget, ProtectionInfo, Rating,
-    RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, StoreIdentity, StreamKind, TransferJob,
-    TransferKind, TransferState, TreeHash, TrustedPublisher, UninstallCategory, UninstallItem,
-    UninstallOptions, UninstallPlan, UninstallReport,
+    Compatibility, CompatibilityLevel, CompletionStatus, ConfigFileSwap, ConfigProfile,
+    ConfigTarget, ConnectivityMode, ConnectivityState, ControllerSupport, DeliveredContent,
+    Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource, DlcEntry, EffectiveDetails,
+    ExtensionKind, ExtensionLoadError, GameCapabilities, GameEntity, GameLink, GameMetadata,
+    GameScripts, GameSource, GameSourceKind, GameState, GameVersion, InstallOrigin,
+    InstalledExtension, KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition,
+    MediaOverride, MultiplayerMode, Os, OverlayBinding, OverlayTextFile, Permission, PlayInterval,
+    PlaytimeDay, PrefixTarget, ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind,
+    SavePathRule, StoreIdentity, StreamKind, TransferJob, TransferKind, TransferState, TreeHash,
+    TrustedPublisher, UninstallCategory, UninstallItem, UninstallOptions, UninstallPlan,
+    UninstallReport, UserDetails, UserDetailsError,
 };
 pub use lapis_extensions::{
     CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases, OsRunner, Release,
