@@ -43,6 +43,13 @@ fn a_manifest_without_the_newer_fields_keeps_its_bytes() {
 }
 
 #[test]
+fn a_metadata_provider_signs_its_own_kind_line() {
+    let mut provider = legacy();
+    provider.kind = ExtensionKind::MetadataProvider;
+    assert!(text(&provider).contains("\nkind\tmetadataprovider\n"));
+}
+
+#[test]
 fn capabilities_permissions_and_rules_are_signed() {
     let mut full = legacy();
     full.provides = vec!["manifest-source:b".into(), "manifest-source:a".into()];

@@ -11,8 +11,10 @@
 
 mod acquisition;
 mod canonical;
+mod describe;
 mod error;
 mod host;
+mod lines;
 mod load;
 mod manager;
 mod overlay;
@@ -31,6 +33,9 @@ mod test_support;
 
 pub use acquisition::{ExtensionProviders, SidecarAcquisition};
 pub use canonical::canonical_bytes;
+pub use describe::{
+    DescribeRequest, DescribedAchievement, DescribedDlc, DescribedImage, Description,
+};
 pub use error::{ExtensionError, Result};
 pub use host::{SidecarConfig, SidecarHost};
 pub use load::MANIFEST_NAME;

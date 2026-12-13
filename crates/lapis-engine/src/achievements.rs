@@ -25,10 +25,10 @@ const MAX_ACHIEVEMENTS: usize = 10_000;
 const MAX_API_NAME_BYTES: usize = 256;
 
 /// An entry with its icon files checked and not yet copied.
-struct Entry {
-    definition: AchievementDefinition,
-    icon: Option<Checked>,
-    icon_locked: Option<Checked>,
+pub(crate) struct Entry {
+    pub definition: AchievementDefinition,
+    pub icon: Option<Checked>,
+    pub icon_locked: Option<Checked>,
 }
 
 impl LapisEngine {
@@ -71,31 +71,41 @@ fn replace(inner: &Inner, id: Uuid, inputs: Vec<AchievementInput>) -> Result<Vec
     }
 
     let game_folder = inner.media_root().join(id.to_string());
-    let folder = game_folder.join(FOLDER);
-    let prefix = format!("{id}/{FOLDER}");
-    let definitions = checked
-        .into_iter()
-        .map(|entry| copy(&folder, &prefix, entry))
-        .collect::<Result<Vec<_>>>()?;
+    let definitions = copy(&game_folder, id, checked)?;
 
     inner.store.set_achievements(id, &definitions)?;
-    // A linked game folder would lead outside the media folder.
-    if fs::symlink_metadata(&game_folder).is_ok_and(|m| m.is_dir()) {
-        let icons = definitions.iter().flat_map(|d| [&d.icon, &d.icon_locked]);
-        let paths = icons.flatten();
-        let paths = paths.flat_map(|i| [&i.local_path, &i.thumb_path]);
-        prune(&folder, paths.flatten().map(String::as_str));
-    }
+    prune_icons(&game_folder, &definitions);
     inner.changed(id);
     Ok(inner.store.achievements(id)?)
 }
 
-/// The definition with its icon files in `folder`.
-fn copy(folder: &Path, prefix: &str, entry: Entry) -> Result<AchievementDefinition> {
-    let mut definition = entry.definition;
-    definition.icon = copy_icon(folder, prefix, entry.icon)?;
-    definition.icon_locked = copy_icon(folder, prefix, entry.icon_locked)?;
-    Ok(definition)
+/// The definitions with their icon files under the game's media folder.
+pub(crate) fn copy(
+    game_folder: &Path,
+    id: Uuid,
+    checked: Vec<Entry>,
+) -> Result<Vec<AchievementDefinition>> {
+    let folder = game_folder.join(FOLDER);
+    let prefix = format!("{id}/{FOLDER}");
+    let one = |entry: Entry| {
+        let mut definition = entry.definition;
+        definition.icon = copy_icon(&folder, &prefix, entry.icon)?;
+        definition.icon_locked = copy_icon(&folder, &prefix, entry.icon_locked)?;
+        Ok(definition)
+    };
+    checked.into_iter().map(one).collect()
+}
+
+/// Removes the icon files that `definitions` no longer name.
+pub(crate) fn prune_icons(game_folder: &Path, definitions: &[AchievementDefinition]) {
+    // A linked game folder would lead outside the media folder.
+    if fs::symlink_metadata(game_folder).is_ok_and(|m| m.is_dir()) {
+        let icons = definitions.iter().flat_map(|d| [&d.icon, &d.icon_locked]);
+        let paths = icons.flatten();
+        let paths = paths.flat_map(|i| [&i.local_path, &i.thumb_path]);
+        let folder = game_folder.join(FOLDER);
+        prune(&folder, paths.flatten().map(String::as_str));
+    }
 }
 
 fn copy_icon(folder: &Path, prefix: &str, icon: Option<Checked>) -> Result<Option<ArtworkImage>> {
@@ -114,7 +124,7 @@ fn copy_icon(folder: &Path, prefix: &str, icon: Option<Checked>) -> Result<Optio
 }
 
 /// Every entry and its icon files, so nothing is copied unless all of them pass.
-fn check(inputs: Vec<AchievementInput>) -> Result<Vec<Entry>, LibraryError> {
+pub(crate) fn check(inputs: Vec<AchievementInput>) -> Result<Vec<Entry>, LibraryError> {
     if inputs.len() > MAX_ACHIEVEMENTS {
         let reason = "it has more than 10000 entries";
         return Err(LibraryError::InvalidAchievement(reason));

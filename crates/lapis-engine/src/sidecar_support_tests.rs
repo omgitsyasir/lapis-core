@@ -1,4 +1,4 @@
-//! A signed acquisition package and a sidecar that only exists in memory.
+//! A signed package and a sidecar that only exists in memory.
 
 use std::fs;
 use std::io;
@@ -15,7 +15,7 @@ use lapis_extensions::{
     ExitFuture, MANIFEST_NAME, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec,
     canonical_bytes,
 };
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, duplex};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, duplex};
 use tokio::sync::watch;
 
 use crate::test_support::Bed;
@@ -34,13 +34,18 @@ pub(crate) fn publisher_key() -> String {
 
 /// Puts a signed package serving driver key `depot` in the default extension folder.
 pub(crate) fn install_depot(bed: &Bed) {
+    install_package(bed, ID, ExtensionKind::Acquisition, "acquisition:depot");
+}
+
+/// Puts a signed program package providing `capability` in the default extension folder.
+pub(crate) fn install_package(bed: &Bed, id: &str, kind: ExtensionKind, capability: &str) {
     let (path, bytes) = PROGRAM;
     let mut manifest = ExtensionManifest {
         schema_version: 1,
-        id: ID.into(),
+        id: id.into(),
         version: VERSION.into(),
-        kind: ExtensionKind::Acquisition,
-        display_name: ID.into(),
+        kind,
+        display_name: id.into(),
         files: vec![ExtensionFile {
             path: path.into(),
             size: bytes.len() as u64,
@@ -50,14 +55,14 @@ pub(crate) fn install_depot(bed: &Bed) {
         platforms: Vec::new(),
         publisher_key: Some(publisher_key()),
         signature: None,
-        provides: vec!["acquisition:depot".into()],
+        provides: vec![capability.into()],
         permissions: Vec::new(),
         overlay: None,
     };
     let signature = signing_key().sign(&canonical_bytes(&manifest));
     manifest.signature = Some(STANDARD.encode(signature.to_bytes()));
 
-    let folder = bed.path(&format!("data/extensions/{ID}/{VERSION}"));
+    let folder = bed.path(&format!("data/extensions/{id}/{VERSION}"));
     fs::create_dir_all(folder.join("bin")).unwrap();
     fs::write(folder.join(path), bytes).unwrap();
     let json = serde_json::to_vec(&manifest).unwrap();
@@ -77,19 +82,13 @@ pub(crate) struct FakeSidecars {
 impl SidecarRunner for FakeSidecars {
     fn spawn(&self, _spec: SpawnSpec) -> Result<Box<dyn SidecarProcess>, SpawnError> {
         self.spawns.fetch_add(1, Ordering::SeqCst);
-        let (stdin, their_stdin) = duplex(64 * 1024);
-        let (mut their_stdout, stdout) = duplex(64 * 1024);
-        let (their_stderr, stderr) = duplex(64 * 1024);
-        let exit = watch::Sender::new(false);
-        let process = FakeSidecar {
-            pipes: Some(SidecarPipes {
-                stdin: Box::new(stdin),
-                stdout: Box::new(stdout),
-                stderr: Box::new(stderr),
-            }),
-            exit: exit.clone(),
-            killed: Arc::clone(&self.killed),
-        };
+        let (process, remote) = fake_process(Arc::clone(&self.killed));
+        let Remote {
+            stdin: their_stdin,
+            stdout: mut their_stdout,
+            stderr: their_stderr,
+            exit,
+        } = remote;
 
         let (hangs, requests) = (self.hangs, Arc::clone(&self.requests));
         tokio::spawn(async move {
@@ -113,8 +112,40 @@ impl SidecarRunner for FakeSidecars {
             their_stdout.write_all(response.as_bytes()).await.unwrap();
             exit.send_replace(true);
         });
-        Ok(Box::new(process))
+        Ok(process)
     }
+}
+
+/// The sidecar's ends of a fake process.
+pub(crate) struct Remote {
+    pub stdin: DuplexStream,
+    pub stdout: DuplexStream,
+    pub stderr: DuplexStream,
+    pub exit: watch::Sender<bool>,
+}
+
+/// A process that exists only in memory, and the other ends of its pipes.
+pub(crate) fn fake_process(killed: Arc<AtomicBool>) -> (Box<dyn SidecarProcess>, Remote) {
+    let (stdin, their_stdin) = duplex(64 * 1024);
+    let (their_stdout, stdout) = duplex(64 * 1024);
+    let (their_stderr, stderr) = duplex(64 * 1024);
+    let exit = watch::Sender::new(false);
+    let process = FakeSidecar {
+        pipes: Some(SidecarPipes {
+            stdin: Box::new(stdin),
+            stdout: Box::new(stdout),
+            stderr: Box::new(stderr),
+        }),
+        exit: exit.clone(),
+        killed,
+    };
+    let remote = Remote {
+        stdin: their_stdin,
+        stdout: their_stdout,
+        stderr: their_stderr,
+        exit,
+    };
+    (Box::new(process), remote)
 }
 
 #[derive(Debug)]

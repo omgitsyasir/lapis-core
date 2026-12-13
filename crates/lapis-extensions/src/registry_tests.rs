@@ -1,6 +1,6 @@
-use lapis_domain::{ConnectivityMode, ConnectivityState, Permission};
+use lapis_domain::{ConnectivityMode, ConnectivityState, ExtensionKind, Permission};
 
-use crate::test_support::{Fixture, PRESET_FILES, install, preset};
+use crate::test_support::{Fixture, PRESET_FILES, install, manifest, preset, sign};
 
 #[test]
 fn only_server_capabilities_depend_on_the_server() {
@@ -25,6 +25,26 @@ fn only_server_capabilities_depend_on_the_server() {
     assert_eq!(keys(Local), ["preset:local"]);
     assert_eq!(keys(ServerOffline), ["preset:local"]);
     assert_eq!(keys(ServerConnected), ["preset:local", "preset:remote"]);
+}
+
+#[test]
+fn a_metadata_provider_has_a_list_of_its_own() {
+    let fixture = Fixture::new();
+    let files: &[(&str, &[u8])] = &[("bin/meta.exe", b"program")];
+    let mut provider = manifest("meta", ExtensionKind::MetadataProvider, files);
+    provider.entry_points = vec!["bin/meta.exe".into()];
+    provider.provides = vec!["metadata:steam".into()];
+    sign(&mut provider);
+    install(&fixture.root, &provider, files);
+    fixture.reload();
+    let registry = || fixture.manager.registry(&Default::default()).unwrap();
+    assert!(registry().metadata.is_empty(), "it needs approval");
+
+    fixture.enable("meta", "1.0.0");
+    let registry = registry();
+    assert_eq!(registry.metadata[0].key, "metadata:steam");
+    assert!(registry.find("metadata:steam").is_some());
+    assert!(registry.preset.is_empty());
 }
 
 #[test]

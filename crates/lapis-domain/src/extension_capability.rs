@@ -66,6 +66,7 @@ impl ExtensionKind {
             Self::Acquisition => "acquisition",
             Self::SaveSync => "save-sync",
             Self::Preset => "preset",
+            Self::MetadataProvider => "metadata",
         }
     }
 }

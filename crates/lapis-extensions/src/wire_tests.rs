@@ -5,6 +5,7 @@ use lapis_transfers::ProviderError;
 use tokio::io::{AsyncWriteExt, duplex};
 
 use super::*;
+use crate::lines::{Line, Lines, Overflow};
 
 async fn lines(max: usize, overflow: Overflow, input: &[u8]) -> Vec<Line> {
     // A tiny pipe, so lines arrive in pieces.
@@ -51,6 +52,14 @@ async fn a_truncated_line_keeps_its_start_and_the_next_one_is_read() {
     input.extend_from_slice(b"\nnext\nlast");
     let read = lines(8, Overflow::Truncate, &input).await;
     assert_eq!(read, [text("xxxxxxxx"), text("next"), text("last")]);
+}
+
+/// Whether an `acquire` would not take this line.
+fn refused(line: &str) -> bool {
+    match parse(line.as_bytes()) {
+        Ok(Incoming::Response(Ok(result))) => delivery(result).is_err(),
+        read => read.is_err(),
+    }
 }
 
 fn error_of(line: &str) -> ProviderError {
@@ -127,7 +136,7 @@ fn what_breaks_the_protocol_is_refused() {
         r#"{"jsonrpc":"2.0","method":5}"#,
         r#"{"jsonrpc":"2.0","method":"progress","params":{"bytesDone":-1}}"#,
     ] {
-        assert!(parse(line.as_bytes()).is_err(), "{line:.80}");
+        assert!(refused(line), "{line:.80}");
     }
     assert!(parse(b"\xff\xfe").is_err());
 }
@@ -172,7 +181,7 @@ fn the_request_is_one_line_with_every_param() {
 fn content_of(content: &str) -> lapis_domain::DeliveredContent {
     let line = format!(r#"{{"jsonrpc":"2.0","id":1,"result":{{"content":{content}}}}}"#);
     match parse(line.as_bytes()).unwrap() {
-        Incoming::Response(Ok(delivery)) => delivery.content,
+        Incoming::Response(Ok(result)) => delivery(result).unwrap().content,
         other => panic!("not a result: {other:?}"),
     }
 }
@@ -207,7 +216,7 @@ fn bad_optional_members_do_not_lose_the_delivery() {
         let line = format!(
             r#"{{"jsonrpc":"2.0","id":1,"result":{{"content":{{"savePaths":[{{{member}}}]}}}}}}"#
         );
-        assert!(parse(line.as_bytes()).is_err(), "{member}");
+        assert!(refused(&line), "{member}");
     }
 }
 

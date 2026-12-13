@@ -6,11 +6,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lapis_domain::ConnectivityState;
-use lapis_transfers::{AcquisitionContext, Delivery, ProviderError};
+use lapis_transfers::{
+    AcquisitionContext, CancelSignal, Delivery, ProgressReporter, ProviderError,
+};
 use tokio::sync::watch;
 
-use crate::process::{SidecarRunner, SpawnSpec, sidecar_env};
-use crate::session::drive;
+use crate::describe::{
+    DescribeRequest, Description, MAX_DESCRIBE_LINE, describe_line, description,
+};
+use crate::process::{SidecarProcess, SidecarRunner, SpawnSpec, sidecar_env};
+use crate::session::{drive, drive_as};
 use crate::wire::{AcquireParams, PROTOCOL_VERSION, acquire_line};
 use crate::{ExtensionManager, SidecarTarget};
 
@@ -77,13 +82,7 @@ impl SidecarHost {
         context: AcquisitionContext,
     ) -> Result<Delivery, ProviderError> {
         let (target, data_dir) = self.prepare(capability_key).await?;
-        if context.cancel.is_cancelled() {
-            return Err(failed(
-                "sidecar.cancelled",
-                "cancelled before it started",
-                true,
-            ));
-        }
+        not_cancelled(&context.cancel)?;
 
         let request = acquire_line(&AcquireParams {
             protocol_version: PROTOCOL_VERSION,
@@ -97,18 +96,7 @@ impl SidecarHost {
             attempt: context.attempt,
         })
         .map_err(|e| failed("sidecar.spawn", e, false))?;
-        let env = sidecar_env(&target.extension_id, &data_dir, |name| {
-            std::env::var_os(name)
-        });
-        let process = self
-            .runner
-            .spawn(SpawnSpec {
-                program: target.program,
-                args: Vec::new(),
-                cwd: data_dir,
-                env,
-            })
-            .map_err(|e| failed("sidecar.spawn", e, true))?;
+        let process = self.spawn(target, data_dir)?;
 
         drive(
             process,
@@ -118,6 +106,52 @@ impl SidecarHost {
             context.cancel,
         )
         .await
+    }
+
+    /// Asks the extension that provides `capability_key` what it knows about a game. Nothing
+    /// is started unless that extension may run right now. What it says is not to be trusted.
+    pub async fn run_describe(
+        &self,
+        capability_key: &str,
+        request: DescribeRequest,
+        cancel: CancelSignal,
+    ) -> Result<Description, ProviderError> {
+        let (target, data_dir) = self.prepare(capability_key).await?;
+        not_cancelled(&cancel)?;
+
+        let line = describe_line(capability_key, &request, &data_dir)
+            .map_err(|e| failed("sidecar.spawn", e, false))?;
+        let process = self.spawn(target, data_dir)?;
+
+        drive_as(
+            process,
+            line,
+            self.config,
+            // A description has no transfer to show progress or keep state for.
+            ProgressReporter::default(),
+            cancel,
+            MAX_DESCRIBE_LINE,
+            description,
+        )
+        .await
+    }
+
+    fn spawn(
+        &self,
+        target: SidecarTarget,
+        data_dir: PathBuf,
+    ) -> Result<Box<dyn SidecarProcess>, ProviderError> {
+        let env = sidecar_env(&target.extension_id, &data_dir, |name| {
+            std::env::var_os(name)
+        });
+        self.runner
+            .spawn(SpawnSpec {
+                program: target.program,
+                args: Vec::new(),
+                cwd: data_dir,
+                env,
+            })
+            .map_err(|e| failed("sidecar.spawn", e, true))
     }
 
     /// The checks that must pass before a spawn, and the folder it runs in.
@@ -157,6 +191,14 @@ fn data_folder(data_root: &Path, target: &SidecarTarget) -> Result<PathBuf, Prov
     }
     fs::create_dir_all(&data_dir).map_err(unusable)?;
     Ok(data_dir)
+}
+
+fn not_cancelled(cancel: &CancelSignal) -> Result<(), ProviderError> {
+    if cancel.is_cancelled() {
+        let message = "cancelled before it started";
+        return Err(failed("sidecar.cancelled", message, true));
+    }
+    Ok(())
 }
 
 fn failed(code: &str, message: impl ToString, retryable: bool) -> ProviderError {

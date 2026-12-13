@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use lapis_domain::{
-    AchievementProgress, CanonicalId, GameMetadata, GameSource, PrefixTarget, TransferJob,
-    TransferKind, TreeHash,
+    AchievementProgress, CanonicalId, GameEntity, GameMetadata, GameSource, PrefixTarget,
+    TransferJob, TransferKind, TreeHash,
 };
 use lapis_launch::{Compat, LaunchNotice, LaunchRequest};
 use lapis_saves::{LaunchChange, PreLaunch, RestoreReport};
@@ -194,4 +194,25 @@ pub struct UnlockResult {
     /// Of all devices together.
     #[serde(flatten)]
     pub progress: AchievementProgress,
+}
+
+/// How to ask a metadata provider about a game.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RefreshOptions {
+    /// The provider's values win over the game's; by default it only fills gaps.
+    pub replace: bool,
+    /// BCP 47; `en` when not given.
+    pub language: Option<String>,
+}
+
+/// What a metadata refresh came to.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshResult {
+    pub game: GameEntity,
+    /// The id of the extension that was asked.
+    pub provider: String,
+    /// What it sent and was not written: `actions`, `savePaths` or `savePaths:<path>`.
+    pub skipped: Vec<String>,
 }

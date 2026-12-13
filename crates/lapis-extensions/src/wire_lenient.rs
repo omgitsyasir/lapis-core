@@ -6,11 +6,9 @@ use lapis_domain::{ActionKind, Arch, CanonicalId, GameVersion};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-/// Rewrites the bad members of an `acquire` result before it is read.
-pub(crate) fn soften(result: &mut Value) {
-    let Some(content) = result.get_mut("content").and_then(Value::as_object_mut) else {
-        return;
-    };
+/// Rewrites the bad members of the object holding `actions`, before it is read; the version
+/// is its member `version_key`.
+pub(crate) fn soften(content: &mut Map<String, Value>, version_key: &str) {
     if let Some(actions) = content.get_mut("actions").and_then(Value::as_array_mut) {
         actions
             .iter_mut()
@@ -18,8 +16,8 @@ pub(crate) fn soften(result: &mut Value) {
             .for_each(action);
     }
     let bad_version = |v: &Value| !(v.is_object() && parses::<GameVersion>(v));
-    if content.get("version").is_some_and(bad_version) {
-        content.remove("version");
+    if content.get(version_key).is_some_and(bad_version) {
+        content.remove(version_key);
     }
 }
 

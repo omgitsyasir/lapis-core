@@ -54,6 +54,8 @@ runs on its own task, so dropping the future does not leave the work half done.
 | `set_achievements(game_id, Vec<AchievementInput>)`, `achievements(game_id)` | `Vec<Achievement>` |
 | `unlock_achievement(game_id, AchievementReport)` | `UnlockResult { first_unlock, unlocked_at, current, max }` |
 | `set_version(id, version)`, `set_available_version(id, version)` | `GameEntity` |
+| `refresh_metadata(id, RefreshOptions)` | `RefreshResult { game, provider, skipped }` |
+| `cancel_metadata_refresh(id)` | `bool` |
 | `uninstall_plan(game_id, options)`, `uninstall_game(game_id, options)` | `UninstallPlan`, `UninstallReport` |
 | `set_cache_paths(game_id, rules)`, `cache_paths(game_id)` | `()`, `Vec<SavePathRule>` |
 | `media_root()` (not `async`) | `PathBuf` |
@@ -161,6 +163,46 @@ Progress is kept per device and merged: the earliest `unlocked_at` and the highe
 `max`, so reports may arrive in any order and repeat. An unlock needs no definition. It waits for
 one with its `api_name`, and replacing the definitions never deletes it.
 [`AchievementUnlocked`](#events) is sent only for the first unlock of an achievement.
+
+## Refreshing metadata
+
+`refresh_metadata` asks an enabled [metadata provider](extensions.md#metadata-providers) about a
+game and writes its answer. The provider is the one that provides `metadata:<namespace>` for the
+game's canonical id. `RefreshOptions` is `{replace, language}`, `language` being BCP 47 and `en`
+by default. `provider` in the result is the extension's id.
+
+The answer is not trusted: it is
+[checked as a whole](../protocol/v1/lapis-extension-sidecar.md#rules) before anything is copied
+or written, and one breach is `metadata.invalid` with nothing changed. By default the game's
+values win and the provider only fills gaps; with `replace` the provider's win. In both modes
+what the provider leaves out blanks nothing, and nothing already listed is removed.
+
+| What | By default | With `replace` |
+| :--- | :--- | :--- |
+| metadata | empty fields are filled | sent fields win |
+| artwork | kinds the game lacks are added | every image of a sent kind is swapped |
+| DLC (matched by `canonicalId`, else name) | empty members are filled, new ones added | sent members and name win |
+| achievements (matched by `apiName`) | empty description, percentage and icons filled, new ones appended | sent values, name, `hidden` and order win; unlisted ones stay, after |
+| actions, save paths | written into an empty list | swap the list |
+
+`notes`, `collections`, DLC `owned` and `installed`, unlocks and the logo position are never
+touched, and known DRM and anti-cheat are only added to. `source` becomes the provider's id and
+`fetched_on` now, when metadata was sent. `availableVersion` is written whenever sent, in both
+modes, to `available_version`; `version` is never touched.
+
+`skipped` lists what was sent and not written:
+
+- `actions`, `savePaths`: the game isn't installed here. A download fills those lists only when
+  they are empty, so a guess written now would hide what it delivers. `savePaths` is also
+  skipped while the game runs or a restore of its saves is unfinished.
+- `savePaths:<path>`: a rule too wide to trust, such as `%APPDATA%` itself, or `.`
+  with `workingDir` `%APPDATA%`, or one holding a Windows short name such as `DOCUME~1`.
+
+A game has one refresh at a time (`metadata.busy`). `cancel_metadata_refresh` returns `true` if
+there was one to stop; it then ends with `metadata.cancelled` and writes nothing. It returns
+`false` once the writing has begun. `shutdown` cancels every refresh. Other codes:
+`metadata.noProvider`, `metadata.failed` (the provider's error, as `<code>: <message>`),
+`extension.notUsable` and `game.notFound`.
 
 ## Installing a game
 
@@ -542,6 +584,7 @@ change. `notices` is present when a failed launch had noticed something.
 | `library.` | `invalidAction`, `invalidDlc`, `invalidAchievement`, `invalidSavePath`, `invalidCachePath` |
 | `uninstall.` | `adoptedInstall`, `unsafePath`, `savesUnresolved`, `savesWouldBeLost`, `incomplete` |
 | `media.` | `invalidSource`, `tooLarge`, `unsupportedType` |
+| `metadata.` | `noProvider`, `busy`, `cancelled`, `invalid`, `failed` |
 | `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `notExecutable`, `notOverlay`, `nothingToReplace`, `invalidPublisherKey` |
 | `overlay.` | `invalidBinding`, `protectedTitle`, `needsConfirmation`, `pathConflict`, `blocked`, `stripIncomplete` |
 | `playtime.` | `invalidOffset` |

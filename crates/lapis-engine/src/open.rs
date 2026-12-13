@@ -19,6 +19,7 @@ use uuid::Uuid;
 use crate::diagnostics::{Log, entry, startup_entries};
 use crate::forward::Forwarder;
 use crate::overlays::ManagerOverlays;
+use crate::refresh::STAGING_FOLDER;
 use crate::{EngineConfig, EngineEvent, Result, StartupReport};
 
 const DATABASE: &str = "records.db";
@@ -33,6 +34,7 @@ const HEARTBEAT: Duration = Duration::from_secs(60);
 pub(crate) struct Parts {
     pub store: Arc<Store>,
     pub manager: Arc<ExtensionManager>,
+    pub sidecars: Arc<SidecarHost>,
     pub transfers: TransferManager,
     pub launcher: GameLauncher,
     pub connectivity: watch::Sender<ConnectivityState>,
@@ -62,6 +64,9 @@ struct Prepared {
 
 fn prepare(config: EngineConfig) -> Result<Prepared> {
     let lock = EngineLock::acquire(&config.data_dir)?;
+    // What a crash left of a metadata refresh. Nothing else reads it, so a failure only
+    // leaves it for next time.
+    let _ = fs::remove_dir_all(lock.data_dir().join(STAGING_FOLDER));
     let store = Arc::new(Store::open(lock.data_dir().join(DATABASE))?);
     let device_id = device_id(&store, config.device_id.as_deref())?;
     let host = match &config.host {
@@ -137,7 +142,7 @@ pub(crate) async fn open(
     ));
     let providers = Arc::new(LayeredProviders(vec![
         Arc::new(StaticProviders::new(config.providers)),
-        Arc::new(ExtensionProviders::new(sidecars)),
+        Arc::new(ExtensionProviders::new(Arc::clone(&sidecars))),
     ]));
     let (transfers, transfer_report) =
         TransferManager::open(Arc::clone(&store), providers, config.transfer, &lock).await?;
@@ -206,6 +211,7 @@ pub(crate) async fn open(
     let parts = Parts {
         store,
         manager,
+        sidecars,
         transfers,
         launcher,
         connectivity,

@@ -90,21 +90,27 @@ pub fn is_shared_folder(env: &HostEnv, prefix: Option<&PrefixTarget>, path: &Pat
         shared.extend(resolver.shared_folders());
         windows.extend(resolver.guest.as_ref().map(|(c, _)| c.join("windows")));
     }
-    // A shared folder that is a link is shared where it leads too.
-    let real: Vec<PathBuf> = shared
-        .iter()
-        .filter_map(|s| fs::canonicalize(s).ok())
-        .collect();
-    shared.extend(real);
-
     let is_root = !path.components().any(|c| matches!(c, Component::Normal(_)));
     let folded_path = folded(path);
     let in_windows = windows.iter().any(|w| folded_path.starts_with(&folded(w)));
     Ok(is_root || in_windows || holds_any(path, &shared))
 }
 
-/// Whether `path` is a root, or is or contains one of `shared`.
+/// Whether `path` is a root, or is or contains one of `shared`, as written or where each
+/// really is. A short name (`DOCUME~1`), a link or a junction names a folder another way.
 fn holds_any(path: &Path, shared: &[PathBuf]) -> bool {
+    if holds_as_written(path, shared) {
+        return true;
+    }
+    let real_shared: Vec<PathBuf> = shared
+        .iter()
+        .filter_map(|s| fs::canonicalize(s).ok())
+        .collect();
+    holds_as_written(path, &real_shared)
+        || fs::canonicalize(path).is_ok_and(|real| holds_as_written(&real, &real_shared))
+}
+
+fn holds_as_written(path: &Path, shared: &[PathBuf]) -> bool {
     let path = folded(path);
     let is_root = !path.iter().any(|c| !c.ends_with([':', '/', '\\']));
     is_root || shared.iter().any(|s| folded(s).starts_with(&path))
@@ -127,3 +133,7 @@ fn folded(path: &Path) -> Vec<String> {
         })
         .collect()
 }
+
+#[cfg(test)]
+#[path = "broad_tests.rs"]
+mod tests;

@@ -40,6 +40,14 @@ fn anything_that_can_run_is_executable() {
     let mut overlay = manifest();
     overlay.kind = ExtensionKind::Overlay;
     assert!(overlay.is_executable());
+
+    let mut provider = manifest();
+    provider.kind = ExtensionKind::MetadataProvider;
+    provider.provides = vec!["metadata:steam".into()];
+    provider.validate().unwrap();
+    assert!(provider.is_executable());
+    let json = serde_json::to_string(&provider).unwrap();
+    assert!(json.contains("\"kind\":\"MetadataProvider\""));
 }
 
 #[test]

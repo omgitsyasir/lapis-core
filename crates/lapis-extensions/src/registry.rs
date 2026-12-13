@@ -39,6 +39,7 @@ pub struct Registry {
     pub discover: Vec<CapabilityDescriptor>,
     pub save_sync: Vec<CapabilityDescriptor>,
     pub preset: Vec<CapabilityDescriptor>,
+    pub metadata: Vec<CapabilityDescriptor>,
     pub conflicts: Vec<CapabilityConflict>,
 }
 
@@ -51,6 +52,7 @@ impl Registry {
             &self.discover,
             &self.save_sync,
             &self.preset,
+            &self.metadata,
         ]
         .into_iter()
         .flatten()
@@ -65,6 +67,7 @@ impl Registry {
             ExtensionKind::Discover => &mut self.discover,
             ExtensionKind::SaveSync => &mut self.save_sync,
             ExtensionKind::Preset => &mut self.preset,
+            ExtensionKind::MetadataProvider => &mut self.metadata,
         }
     }
 }

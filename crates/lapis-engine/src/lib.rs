@@ -29,6 +29,10 @@ mod open;
 mod overlays;
 mod playtime;
 mod redact;
+mod refresh;
+mod refresh_check;
+mod refresh_merge;
+mod refresh_wide;
 mod report;
 mod saves;
 mod transfers;
@@ -38,6 +42,9 @@ mod uninstall;
 #[path = "ipc_support_tests.rs"]
 mod test_ipc;
 #[cfg(test)]
+#[path = "refresh_support_tests.rs"]
+mod test_refresh;
+#[cfg(test)]
 #[path = "sidecar_support_tests.rs"]
 mod test_sidecar;
 #[cfg(test)]
@@ -46,8 +53,8 @@ mod test_support;
 
 pub use config::EngineConfig;
 pub use dto::{
-    CompatDto, EnqueueResult, LaunchRequestDto, LaunchResult, RestoreResult, SaveChange,
-    SnapshotResult, TransferRequestDto, UnlockResult,
+    CompatDto, EnqueueResult, LaunchRequestDto, LaunchResult, RefreshOptions, RefreshResult,
+    RestoreResult, SaveChange, SnapshotResult, TransferRequestDto, UnlockResult,
 };
 pub use engine::LapisEngine;
 pub use error::{EngineError, Result};

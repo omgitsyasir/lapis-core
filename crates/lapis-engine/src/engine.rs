@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use lapis_domain::ConnectivityState;
-use lapis_extensions::ExtensionManager;
+use lapis_extensions::{ExtensionManager, SidecarHost};
 use lapis_launch::GameLauncher;
 use lapis_saves::HostEnv;
 use lapis_store::{EngineLock, Store};
@@ -19,6 +19,7 @@ use crate::diagnostics::Log;
 use crate::forward::Forwarder;
 use crate::ipc::Ipc;
 use crate::open::{Parts, open};
+use crate::refresh::Refreshes;
 use crate::{EngineConfig, EngineError, EngineEvent, Result, StartupReport};
 
 /// Events a slow receiver may fall behind by.
@@ -28,6 +29,9 @@ const EVENT_BACKLOG: usize = 256;
 pub(crate) struct Inner {
     pub store: Arc<Store>,
     pub manager: Arc<ExtensionManager>,
+    pub sidecars: Arc<SidecarHost>,
+    /// The metadata refreshes now running.
+    pub refreshes: Refreshes,
     pub transfers: TransferManager,
     pub launcher: GameLauncher,
     pub connectivity: watch::Sender<ConnectivityState>,
@@ -78,6 +82,7 @@ impl LapisEngine {
         let Parts {
             store,
             manager,
+            sidecars,
             transfers,
             launcher,
             connectivity,
@@ -94,6 +99,8 @@ impl LapisEngine {
         let inner = Arc::new(Inner {
             store,
             manager,
+            sidecars,
+            refreshes: Refreshes::default(),
             transfers,
             launcher,
             connectivity,
@@ -227,6 +234,8 @@ impl Inner {
 }
 
 async fn close(inner: Arc<Inner>) {
+    // Before waiting on the gate, which a hung metadata provider would otherwise hold.
+    inner.refreshes.close();
     // First, so that no game asks for anything more.
     let ipc = inner
         .ipc

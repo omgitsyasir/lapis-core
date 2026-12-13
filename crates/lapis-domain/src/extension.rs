@@ -19,6 +19,8 @@ pub enum ExtensionKind {
     SaveSync,
     /// Data only: presets and source configs.
     Preset,
+    /// A program that describes games.
+    MetadataProvider,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,7 +75,9 @@ impl ExtensionManifest {
         !self.entry_points.is_empty()
             || matches!(
                 self.kind,
-                ExtensionKind::Overlay | ExtensionKind::Acquisition
+                ExtensionKind::Overlay
+                    | ExtensionKind::Acquisition
+                    | ExtensionKind::MetadataProvider
             )
             || self.files.iter().any(|f| {
                 let path = f.path.to_ascii_lowercase();

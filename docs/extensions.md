@@ -1,7 +1,7 @@
 # Writing extensions
 
-An extension is a folder with a manifest and files. In `beta.1` the one thing an extension
-program can do is **acquire** a game's files. This page is the guide; the exact rules are in
+An extension is a folder with a manifest and files. An extension program can **acquire** a
+game's files, or **describe** a game ([metadata providers](#metadata-providers)). This page is the guide; the exact rules are in
 [signing and trust](../protocol/v1/lapis-extension-signing.md),
 [sidecar protocol](../protocol/v1/lapis-extension-sidecar.md) and the
 [manifest schema](../protocol/v1/lapis-extension.schema.json).
@@ -34,7 +34,8 @@ program can do is **acquire** a game's files. This page is the guide; the exact 
 - The two folder names must equal `id` and `version`.
 - **Every** file except the manifest is listed, with its size and BLAKE3. An extra, missing or
   changed file refuses the package, so never write into your own package folder.
-- `kind` is `Acquisition`, `Overlay`, `Discover`, `ManifestSource`, `SaveSync` or `Preset`.
+- `kind` is `Acquisition`, `MetadataProvider`, `Overlay`, `Discover`, `ManifestSource`,
+  `SaveSync` or `Preset`.
 - A `provides` entry uses the kind's prefix, e.g. `acquisition:<key>`.
 - `permissions` are `network`, `server` and `gameFiles`. **They are not a sandbox:** an
   approved program runs with the player's rights.
@@ -61,7 +62,8 @@ key out of the package. No packaging tool ships yet.
 
 ## Trust and approval
 
-An executable package (entry points, `Acquisition` or `Overlay` kind, or program-like files)
+An executable package (entry points, `Acquisition`, `MetadataProvider` or `Overlay` kind, or
+program-like files)
 starts disabled and needs all three from the player:
 
 ```rust
@@ -151,6 +153,23 @@ fn send(message: Value) -> Result<(), Box<dyn std::error::Error>> {
 It ignores `cancel`, so the engine kills it after the grace period. A real provider should
 keep reading stdin while it works.
 
+## Metadata providers
+
+A `MetadataProvider` package provides `metadata:<namespace>`, the part of a canonical id before
+the colon: `metadata:steam` describes `steam:` games. It is a program like a provider of files,
+signed, approved and started the same way, and it answers
+[`describe`](../protocol/v1/lapis-extension-sidecar.md#describe-host-to-sidecar) instead of
+`acquire`:
+
+```text
+> {"jsonrpc":"2.0","id":1,"method":"describe","params":{"canonicalId":"steam:70",...}}
+< {"jsonrpc":"2.0","id":1,"result":{"metadata":{"description":"..."},"artwork":[{"kind":"Poster","file":"poster.png"}]}}
+```
+
+Image files go in `stagingDir`, named relative to it. The host calls
+[`refresh_metadata`](engine-api.md#refreshing-metadata), which checks the whole answer before
+using any of it.
+
 ## Overlay packs
 
 An `Overlay` package is data: it says which of a game's files to replace and which to add. It
@@ -182,5 +201,5 @@ by itself is not part of the overlay and stays.
 
 ## Other kinds
 
-Packages of the other kinds are loaded, verified and listed in `registry()`. The engine does
-not run them yet.
+Packages of the kinds `Discover`, `ManifestSource`, `SaveSync` and `Preset` are loaded,
+verified and listed in `registry()`. The engine does not run them yet.

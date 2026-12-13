@@ -1,7 +1,7 @@
 //! Editing what a game's record says.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use lapis_domain::{
     CapabilityContext, GameEntity, GameMetadata, GameState, GameVersion, LaunchAction, SavePathRule,
@@ -86,11 +86,7 @@ impl LapisEngine {
     pub async fn set_save_paths(&self, id: Uuid, rules: Vec<SavePathRule>) -> Result<GameEntity> {
         self.blocking(move |inner| {
             check_save_paths(&rules)?;
-            let marker = inner
-                .data_dir
-                .join("save-snapshots")
-                .join(id.to_string())
-                .join("restore.json");
+            let marker = inner.restore_marker(id);
             let (pending, game) = inner.store.edit_game(id, move |game| {
                 if game.state.is_running() {
                     return Err(StoreError::AlreadyRunning(id));
@@ -124,6 +120,12 @@ impl Inner {
         Ok(self.viewed(game))
     }
 
+    /// There while a restore of the game's saves is unfinished.
+    pub(crate) fn restore_marker(&self, id: Uuid) -> PathBuf {
+        let folder = self.data_dir.join("save-snapshots").join(id.to_string());
+        folder.join("restore.json")
+    }
+
     pub(crate) fn viewed(&self, mut game: GameEntity) -> GameEntity {
         game.refresh_capabilities(&CapabilityContext {
             connectivity: self.connectivity.borrow().clone(),
@@ -134,7 +136,7 @@ impl Inner {
 }
 
 /// Moves a game between `Installed` and `Staged` as it gains or loses something to run.
-fn follow_actions(game: &mut GameEntity) -> lapis_store::Result<()> {
+pub(crate) fn follow_actions(game: &mut GameEntity) -> lapis_store::Result<()> {
     let to = match game.state {
         GameState::Installed if game.actions.is_empty() && game.roms.is_empty() => {
             GameState::Staged

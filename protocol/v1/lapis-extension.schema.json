@@ -15,7 +15,15 @@
       "description": "Also the version folder's name. Semver recommended."
     },
     "kind": {
-      "enum": ["Overlay", "Discover", "ManifestSource", "Acquisition", "SaveSync", "Preset"]
+      "enum": [
+        "Overlay",
+        "Discover",
+        "ManifestSource",
+        "Acquisition",
+        "SaveSync",
+        "Preset",
+        "MetadataProvider"
+      ]
     },
     "displayName": { "$ref": "#/$defs/line" },
     "files": {
@@ -52,7 +60,7 @@
       "uniqueItems": true,
       "items": {
         "type": "string",
-        "pattern": "^(overlay|discover|manifest-source|acquisition|save-sync|preset):[a-z0-9._-]{1,64}$"
+        "pattern": "^(overlay|discover|manifest-source|acquisition|save-sync|preset|metadata):[a-z0-9._-]{1,64}$"
       }
     },
     "permissions": {
@@ -123,6 +131,10 @@
     {
       "if": { "required": ["kind"], "properties": { "kind": { "const": "Preset" } } },
       "then": { "properties": { "provides": { "items": { "pattern": "^preset:" } } } }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "MetadataProvider" } } },
+      "then": { "properties": { "provides": { "items": { "pattern": "^metadata:" } } } }
     },
     {
       "if": { "required": ["overlay"], "properties": { "overlay": { "type": "object" } } },

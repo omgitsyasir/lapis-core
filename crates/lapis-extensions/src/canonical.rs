@@ -70,6 +70,7 @@ fn kind_name(kind: ExtensionKind) -> &'static str {
         ExtensionKind::Acquisition => "acquisition",
         ExtensionKind::SaveSync => "savesync",
         ExtensionKind::Preset => "preset",
+        ExtensionKind::MetadataProvider => "metadataprovider",
     }
 }
 

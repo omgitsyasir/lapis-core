@@ -2,10 +2,13 @@
 
 use std::path::PathBuf;
 
+use lapis_extensions::ExtensionError;
 use lapis_fs::FsError;
+use lapis_store::StoreError;
+use lapis_transfers::ProviderError;
 use uuid::Uuid;
 
-use crate::error::INTERNAL;
+use crate::error::{EngineError, INTERNAL};
 
 /// What a library call refuses.
 #[derive(Debug, thiserror::Error)]
@@ -61,6 +64,21 @@ pub(crate) enum LibraryError {
     #[error("game {0} has an unfinished save restore")]
     RestorePending(Uuid),
 
+    #[error("no enabled metadata provider serves '{0}' games")]
+    NoMetadataProvider(String),
+
+    #[error("the metadata of game {0} is already being refreshed")]
+    MetadataBusy(Uuid),
+
+    #[error("the metadata refresh was cancelled")]
+    MetadataCancelled,
+
+    #[error("what the metadata provider sent can't be used: {0}")]
+    MetadataInvalid(String),
+
+    #[error("{0}")]
+    MetadataFailed(String),
+
     #[error(transparent)]
     Fs(#[from] FsError),
 }
@@ -83,6 +101,30 @@ pub(crate) fn library_code(error: &LibraryError) -> &'static str {
         LibraryError::TooLarge(_) => "media.tooLarge",
         LibraryError::UnsupportedType(_) => "media.unsupportedType",
         LibraryError::RestorePending(_) => "saves.restorePending",
+        LibraryError::NoMetadataProvider(_) => "metadata.noProvider",
+        LibraryError::MetadataBusy(_) => "metadata.busy",
+        LibraryError::MetadataCancelled => "metadata.cancelled",
+        LibraryError::MetadataInvalid(_) => "metadata.invalid",
+        LibraryError::MetadataFailed(_) => "metadata.failed",
         LibraryError::Fs(_) => INTERNAL,
+    }
+}
+
+pub(crate) fn game_not_found(id: Uuid) -> StoreError {
+    let id = id.to_string();
+    StoreError::NotFound { entity: "game", id }
+}
+
+/// What a metadata refresh says when the extension `provider` gives no description.
+pub(crate) fn provider_failure(error: ProviderError, provider: &str) -> EngineError {
+    match error.code.as_str() {
+        "sidecar.cancelled" => LibraryError::MetadataCancelled.into(),
+        "sidecar.protocol" => LibraryError::MetadataInvalid(error.message).into(),
+        "extension.unusable" => ExtensionError::NotUsable {
+            id: provider.to_owned(),
+            reason: error.message,
+        }
+        .into(),
+        code => LibraryError::MetadataFailed(format!("{code}: {}", error.message)).into(),
     }
 }

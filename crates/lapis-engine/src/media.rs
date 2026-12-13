@@ -65,8 +65,26 @@ fn replace(inner: &Inner, id: Uuid, request: ArtworkRequest) -> Result<GameEntit
     }
 
     let folder = inner.media_root().join(id.to_string());
-    let prefix = id.to_string();
-    let keep = |source: Option<Source>| source.map(|s| keep(&folder, &prefix, &s)).transpose();
+    let artwork = ArtworkSet {
+        images: copy(&folder, &id.to_string(), checked)?,
+        logo_position: request.logo_position,
+    };
+    let ((), game) = inner.store.edit_game(id, move |game| {
+        game.artwork = artwork;
+        Ok(())
+    })?;
+    prune_images(&folder, &game.artwork);
+    inner.changed(id);
+    Ok(inner.viewed(game))
+}
+
+/// The images with their files in `folder`.
+pub(crate) fn copy(
+    folder: &Path,
+    prefix: &str,
+    checked: Vec<Checked>,
+) -> Result<Vec<ArtworkImage>> {
+    let kept = |source: Option<Source>| source.map(|s| keep(folder, prefix, &s)).transpose();
     let mut images = Vec::with_capacity(checked.len());
     for Checked {
         mut image,
@@ -74,28 +92,22 @@ fn replace(inner: &Inner, id: Uuid, request: ArtworkRequest) -> Result<GameEntit
         thumb,
     } in checked
     {
-        image.local_path = keep(file)?;
-        image.thumb_path = keep(thumb)?;
+        image.local_path = kept(file)?;
+        image.thumb_path = kept(thumb)?;
         images.push(image);
     }
+    Ok(images)
+}
 
-    let artwork = ArtworkSet {
-        images,
-        logo_position: request.logo_position,
-    };
-    let ((), game) = inner.store.edit_game(id, move |game| {
-        game.artwork = artwork;
-        Ok(())
-    })?;
-    let paths = game.artwork.images.iter();
+/// Removes the files of a game's media folder that its artwork no longer names.
+pub(crate) fn prune_images(folder: &Path, artwork: &ArtworkSet) {
+    let paths = artwork.images.iter();
     let paths = paths.flat_map(|i| [&i.local_path, &i.thumb_path]);
-    prune(&folder, paths.flatten().map(String::as_str));
-    inner.changed(id);
-    Ok(inner.viewed(game))
+    prune(folder, paths.flatten().map(String::as_str));
 }
 
 /// Every input, so nothing is copied unless all of them pass.
-fn check(
+pub(crate) fn check(
     inputs: Vec<ArtworkInput>,
     logo: Option<LogoPosition>,
 ) -> Result<Vec<Checked>, LibraryError> {

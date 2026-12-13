@@ -9,18 +9,17 @@ use lapis_domain::{
 use lapis_transfers::{Delivery, ProviderError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::io::{AsyncRead, AsyncReadExt};
 
 use crate::wire_lenient::soften;
 
 pub(crate) const PROTOCOL_VERSION: u32 = 1;
-/// The longest stdout line, without its newline.
+/// The longest stdout line of an `acquire`, without its newline.
 pub(crate) const MAX_STDOUT_LINE: usize = 1024 * 1024;
 /// Longer stderr lines, and longer texts inside messages, are cut to this.
 pub(crate) const MAX_TEXT: usize = 8 * 1024;
 pub(crate) const CANCEL_LINE: &[u8] = b"{\"jsonrpc\":\"2.0\",\"method\":\"cancel\"}\n";
 
-const REQUEST_ID: u64 = 1;
+pub(crate) const REQUEST_ID: u64 = 1;
 const DEFAULT_CODE: &str = "sidecar.error";
 
 #[derive(Debug, Serialize)]
@@ -39,11 +38,19 @@ pub(crate) struct AcquireParams<'a> {
 
 /// The request's line, newline included. Fails on a path that is not UTF-8.
 pub(crate) fn acquire_line(params: &AcquireParams<'_>) -> Result<Vec<u8>, serde_json::Error> {
+    request_line("acquire", params)
+}
+
+/// One request's line, newline included.
+pub(crate) fn request_line(
+    method: &str,
+    params: &impl Serialize,
+) -> Result<Vec<u8>, serde_json::Error> {
     let params = serde_json::to_value(params)?;
     let request = json!({
         "jsonrpc": "2.0",
         "id": REQUEST_ID,
-        "method": "acquire",
+        "method": method,
         "params": params,
     });
     let mut line = serde_json::to_vec(&request)?;
@@ -59,7 +66,8 @@ pub(crate) enum Incoming {
     DriverState(String),
     /// A notification this version does not know.
     Ignored,
-    Response(Result<Delivery, ProviderError>),
+    /// The result as it came; what reads it depends on the method.
+    Response(Result<Value, ProviderError>),
 }
 
 #[derive(Debug, Deserialize)]
@@ -143,25 +151,30 @@ pub(crate) fn parse(line: &[u8]) -> Result<Incoming, String> {
         return Err("a response has the wrong id".into());
     }
     match (message.remove("result"), message.remove("error")) {
-        (Some(mut result), None) => {
-            soften(&mut result);
-            let delivered: Delivered = typed("result", result)?;
-            Ok(Incoming::Response(Ok(Delivery {
-                expected_tree_hash: delivered.expected_tree_hash,
-                content: DeliveredContent {
-                    actions: delivered.content.actions,
-                    roms: delivered.content.roms,
-                    save_paths: delivered.content.save_paths,
-                    version: delivered.content.version,
-                },
-            })))
-        }
+        (Some(result), None) => Ok(Incoming::Response(Ok(result))),
         (None, Some(error)) => Ok(Incoming::Response(Err(failure(typed("error", error)?)))),
         _ => Err("a response needs either a result or an error".into()),
     }
 }
 
-fn typed<T: serde::de::DeserializeOwned>(what: &str, value: Value) -> Result<T, String> {
+/// Reads the result of an `acquire`.
+pub(crate) fn delivery(mut result: Value) -> Result<Delivery, String> {
+    if let Some(content) = result.get_mut("content").and_then(Value::as_object_mut) {
+        soften(content, "version");
+    }
+    let delivered: Delivered = typed("result", result)?;
+    Ok(Delivery {
+        expected_tree_hash: delivered.expected_tree_hash,
+        content: DeliveredContent {
+            actions: delivered.content.actions,
+            roms: delivered.content.roms,
+            save_paths: delivered.content.save_paths,
+            version: delivered.content.version,
+        },
+    })
+}
+
+pub(crate) fn typed<T: serde::de::DeserializeOwned>(what: &str, value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|e| clip(format!("bad '{what}': {e}")))
 }
 
@@ -203,85 +216,6 @@ fn clip(mut text: String) -> String {
         text.truncate(end);
     }
     text
-}
-
-/// What to do with a line longer than the limit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Overflow {
-    Refuse,
-    /// Keep its start and drop the rest, up to the next newline.
-    Truncate,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Line {
-    Text(Vec<u8>),
-    TooLong,
-}
-
-/// Splits a pipe into lines without ever holding much more than the limit.
-pub(crate) struct Lines<R> {
-    reader: R,
-    buffer: Vec<u8>,
-    max: usize,
-    overflow: Overflow,
-    discarding: bool,
-}
-
-impl<R: AsyncRead + Unpin> Lines<R> {
-    pub fn new(reader: R, max: usize, overflow: Overflow) -> Self {
-        Self {
-            reader,
-            buffer: Vec::new(),
-            max,
-            overflow,
-            discarding: false,
-        }
-    }
-
-    /// The next line without its line ending; `None` once the pipe is closed or broken. An
-    /// unterminated last line counts only when truncating. Cancel-safe.
-    pub async fn next(&mut self) -> Option<Line> {
-        let mut chunk = [0; 4096];
-        loop {
-            if let Some(end) = self.buffer.iter().position(|b| *b == b'\n') {
-                let mut line: Vec<u8> = self.buffer.drain(..=end).collect();
-                if std::mem::take(&mut self.discarding) {
-                    continue;
-                }
-                line.pop();
-                if line.last() == Some(&b'\r') {
-                    line.pop();
-                }
-                if line.len() > self.max {
-                    if self.overflow == Overflow::Refuse {
-                        return Some(Line::TooLong);
-                    }
-                    line.truncate(self.max);
-                }
-                return Some(Line::Text(line));
-            }
-            if self.discarding {
-                self.buffer.clear();
-            } else if self.buffer.len() > self.max {
-                if self.overflow == Overflow::Refuse {
-                    return Some(Line::TooLong);
-                }
-                self.discarding = true;
-                let mut line = std::mem::take(&mut self.buffer);
-                line.truncate(self.max);
-                return Some(Line::Text(line));
-            }
-            match self.reader.read(&mut chunk).await {
-                Ok(0) | Err(_) => {
-                    let rest = std::mem::take(&mut self.buffer);
-                    let keep = self.overflow == Overflow::Truncate && !rest.is_empty();
-                    return keep.then_some(Line::Text(rest));
-                }
-                Ok(read) => self.buffer.extend_from_slice(&chunk[..read]),
-            }
-        }
-    }
 }
 
 #[cfg(test)]

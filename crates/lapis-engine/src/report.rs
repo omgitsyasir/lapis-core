@@ -119,6 +119,7 @@ pub struct RegistryDto {
     pub discover: Vec<CapabilityDto>,
     pub save_sync: Vec<CapabilityDto>,
     pub preset: Vec<CapabilityDto>,
+    pub metadata: Vec<CapabilityDto>,
     pub conflicts: Vec<ConflictDto>,
 }
 
@@ -168,6 +169,7 @@ impl From<Registry> for RegistryDto {
             discover: list(registry.discover),
             save_sync: list(registry.save_sync),
             preset: list(registry.preset),
+            metadata: list(registry.metadata),
             conflicts: registry
                 .conflicts
                 .into_iter()

@@ -30,7 +30,7 @@ tab. No value may contain a control character, so a line can't be forged. In thi
 | `lapis-ext-v1` | |
 | `id` TAB id | |
 | `version` TAB version | |
-| `kind` TAB kind | `overlay`, `discover`, `manifestsource`, `acquisition`, `savesync`, `preset` |
+| `kind` TAB kind | `overlay`, `discover`, `manifestsource`, `acquisition`, `savesync`, `preset`, `metadataprovider` |
 | `name` TAB displayName | |
 | `publisher` TAB publisherKey | empty when there is none |
 | `platform` TAB platform | one per platform, lowercased, sorted |
@@ -50,8 +50,8 @@ it refuses the signature of a pack that uses it.
 
 ## What can run
 
-A package is executable when it has entry points, is of kind `Overlay` or `Acquisition`, or lists
-a file ending in `.dll`, `.exe`, `.so`, `.dylib`, `.ps1`, `.sh`, `.bat`, `.cmd`, `.py` or `.com`.
+A package is executable when it has entry points, is of kind `Overlay`, `Acquisition` or
+`MetadataProvider`, or lists a file ending in `.dll`, `.exe`, `.so`, `.dylib`, `.ps1`, `.sh`, `.bat`, `.cmd`, `.py` or `.com`.
 
 ## Trust and approval
 

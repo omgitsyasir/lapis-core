@@ -3,8 +3,10 @@
 How the engine runs an extension's program and talks to it. Packaging, signing and trust are
 in [lapis-extension-signing.md](lapis-extension-signing.md).
 
-Version 1 covers one method, `acquire`, served by `acquisition:<key>` capabilities. An
-`acquisition:depot` capability serves the driver key `depot` and any `depot.<variant>` that no
+Version 1 covers two methods: `acquire`, served by `acquisition:<key>` capabilities, and
+[`describe`](#describe-host-to-sidecar), served by `metadata:<namespace>` capabilities.
+
+An `acquisition:depot` capability serves the driver key `depot` and any `depot.<variant>` that no
 other extension claims exactly. A built-in provider for the key, or for its family (`depot`),
 wins over any extension.
 
@@ -30,7 +32,7 @@ Long-lived daemons are out of scope for v1.
 
 ## Process model
 
-- One process per operation. It is started for one `acquire` and ends with it.
+- One process per operation. It is started for one `acquire` or `describe` and ends with it.
 - Working directory: the extension's data folder, `<data root>/extension-data/<id in lower
   case>/`. It persists between operations. The sidecar must not write into its package folder:
   an added or changed file makes the package fail verification.
@@ -58,7 +60,7 @@ JSON-RPC 2.0, one UTF-8 JSON object per line, each ended by `\n` (`\r\n` is acce
 | Stream | Carries | Limit |
 | :--- | :--- | :--- |
 | stdin | messages from the host | none |
-| stdout | messages from the sidecar, and nothing else | 1 MiB per line, without the newline |
+| stdout | messages from the sidecar, and nothing else | per line, without the newline: 1 MiB for `acquire`, 8 MiB for `describe` |
 | stderr | free-form log lines | lines are cut to 8 KiB |
 
 Every stdout line must be a message. A blank line, other text, a batch array, a request from
@@ -171,6 +173,82 @@ responded.
 | `data.code` | stable, machine-readable; must match `^[a-z0-9][a-z0-9._-]{0,63}$`, else it becomes `sidecar.error` |
 | `data.retryable` | whether trying again can help; default `false` |
 | `data.action` | optional: what the player can do about it; cut to 8 KiB |
+
+## `describe` (host to sidecar)
+
+Asks what the sidecar knows about one game. It is the only line the host sends, apart from
+`cancel`, and has id `1`.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"describe","params":{ ... }}
+```
+
+| Param | Type | Meaning |
+| :--- | :--- | :--- |
+| `protocolVersion` | integer | `1` |
+| `capability` | string | e.g. `metadata:steam`, after the namespace of the game's canonical id |
+| `canonicalId` | string | the game, e.g. `steam:70` |
+| `title` | string | the game's name |
+| `language` | string | BCP 47, the language wanted for texts, e.g. `en` |
+| `stagingDir` | string | absolute; exists and is empty; where image files go |
+| `dataDir` | string | absolute; the data folder |
+
+`progress`, `log` and `driverState` notifications are accepted and thrown away; they still count
+as output for the idle timeout. An error response is the same as for `acquire`.
+
+### Description
+
+The `result` is one object, on one line. Every member is optional, unknown members are ignored,
+and there is no way to send launch scripts. Leave out what you don't know: an omitted member
+blanks nothing.
+
+| Member | Contents |
+| :--- | :--- |
+| `metadata` | `sortTitle`, `description` and `shortDescription` (plain text), `developers`, `publishers`, `genres`, `tags`, `platforms`, `categories`, `engine`, `releasedOn`, `singleplayer`, `multiplayerModes`, `storeUrl`, `website`, `protection`, `ratings`, `controllerSupport`, `compatibility`, `languages`, `ageRating`. `notes`, `collections`, `source` and `fetchedOn` are ignored |
+| `artwork` | images, `{kind, file?, thumbFile?, remoteUrl?, thumbUrl?, streamUrl?, streamKind?, title?, sortOrder?}`; `kind` is `Poster`, `Hero`, `Logo`, `Header`, `Icon`, `Screenshot`, `Video` or `Other`. Each needs a `file`, `remoteUrl` or `streamUrl` |
+| `actions` | as in the [result of `acquire`](#result), with the same leniency |
+| `savePaths` | as in the result of `acquire` |
+| `availableVersion` | `{buildId?, branch?, label?, updatedAt?}`, the newest build on offer; ignored if it doesn't parse |
+| `dlc` | `{canonicalId?, name, description?, sizeBytes?, releasedOn?, header?}`; `header` is an image |
+| `achievements` | `{apiName, name, description?, hidden?, globalPercent?, icon?, iconLocked?}`; `icon` and `iconLocked` are images |
+
+The `kind` of a `header` or an icon is required like any image's, and then ignored.
+
+### Rules
+
+The description is not trusted. It is checked as a whole before anything is copied or written,
+and one breach refuses all of it:
+
+- **Image files.** `file` and `thumbFile` are `/`-separated paths below `stagingDir`, without
+  `..`, of files that exist and are really inside it (a link may not lead out). PNG, JPEG, WebP,
+  GIF or ICO up to 64 MiB; a `Video` may also be MP4 or WebM up to 2 GiB.
+- **Addresses.** `remoteUrl`, `thumbUrl`, `streamUrl`, `storeUrl` and `website` start with
+  `http://` or `https://` and hold no control characters; an empty string counts as absent. The
+  engine downloads nothing.
+- **Actions.** At most 64. `executable` and `workingDir` are relative, inside the install folder
+  (a leading `./` is fine; `workingDir` may be `.` or empty, or end with `/`). `env` must be empty.
+- **Save paths.** At most 256. `path` and `workingDir` don't start with `/` or `\`, hold no `:`
+  and have no `..` segment: use `{InstallDir}`, `%APPDATA%`, `~` and the like.
+- **Counts.** At most 256 artwork images, 4096 DLC and 10000 achievements. DLC need a name and
+  achievements an `apiName` and a name, without repeats of a canonical id or `apiName`; a
+  `globalPercent` is from 0 to 100.
+
+A save path that would take in far more than one game keeps is dropped without refusing the
+rest, and the player is told: one whose part below `{InstallDir}`, `%NAME%`, `$NAME` or `~` (or
+the whole of a relative path) is empty, `AppData`, `AppData/Roaming`, `AppData/Local`,
+`AppData/LocalLow`, `Documents`, `Documents/My Games`, `Saved Games`, `Desktop`, `Downloads`,
+`.config`, `.local` or `.local/share`, ignoring case. The install folder itself is allowed with
+an `include`.
+`workingDir` counts: a `path` that starts with none of those is judged joined to it.
+A rule with a Windows short name (`DOCUME~1`) anywhere in `path` or `workingDir` is dropped
+too, since it can stand for any folder.
+
+`actions` and `savePaths` are only written for a game that is installed here.
+
+### Cancel
+
+`cancel` is sent when the player cancels the refresh or the engine shuts down. Whatever the
+sidecar answers then, nothing is written; it may simply exit.
 
 ## Codes the host produces
 

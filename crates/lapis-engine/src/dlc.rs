@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::fs;
+use std::path::Path;
 use std::sync::PoisonError;
 
 use lapis_domain::{ArtworkKind, DlcEntry, GameEntity};
@@ -34,6 +35,23 @@ fn replace(inner: &Inner, id: Uuid, inputs: Vec<DlcInput>) -> Result<GameEntity>
     }
 
     let game_folder = inner.media_root().join(id.to_string());
+    let entries = copy(&game_folder, id, checked)?;
+
+    let ((), game) = inner.store.edit_game(id, move |game| {
+        game.dlc = entries;
+        Ok(())
+    })?;
+    prune_headers(&game_folder, &game.dlc);
+    inner.changed(id);
+    Ok(inner.viewed(game))
+}
+
+/// The entries with their header files under the game's media folder.
+pub(crate) fn copy(
+    game_folder: &Path,
+    id: Uuid,
+    checked: Vec<(DlcEntry, Option<Checked>)>,
+) -> Result<Vec<DlcEntry>> {
     let folder = game_folder.join(DLC_FOLDER);
     let prefix = format!("{id}/{DLC_FOLDER}");
     let mut entries = Vec::with_capacity(checked.len());
@@ -51,23 +69,24 @@ fn replace(inner: &Inner, id: Uuid, inputs: Vec<DlcInput>) -> Result<GameEntity>
         }
         entries.push(entry);
     }
+    Ok(entries)
+}
 
-    let ((), game) = inner.store.edit_game(id, move |game| {
-        game.dlc = entries;
-        Ok(())
-    })?;
+/// Removes the header files that `dlc` no longer names.
+pub(crate) fn prune_headers(game_folder: &Path, dlc: &[DlcEntry]) {
     // A linked game folder would lead outside the media folder.
-    if fs::symlink_metadata(&game_folder).is_ok_and(|m| m.is_dir()) {
-        let headers = game.dlc.iter().filter_map(|d| d.header.as_ref());
+    if fs::symlink_metadata(game_folder).is_ok_and(|m| m.is_dir()) {
+        let headers = dlc.iter().filter_map(|d| d.header.as_ref());
         let paths = headers.flat_map(|h| [&h.local_path, &h.thumb_path]);
+        let folder = game_folder.join(DLC_FOLDER);
         prune(&folder, paths.flatten().map(String::as_str));
     }
-    inner.changed(id);
-    Ok(inner.viewed(game))
 }
 
 /// Every entry and its header files, so nothing is copied unless all of them pass.
-fn check(inputs: Vec<DlcInput>) -> Result<Vec<(DlcEntry, Option<Checked>)>, LibraryError> {
+pub(crate) fn check(
+    inputs: Vec<DlcInput>,
+) -> Result<Vec<(DlcEntry, Option<Checked>)>, LibraryError> {
     if inputs.len() > MAX_DLC {
         return Err(LibraryError::InvalidDlc("it has more than 4096 entries"));
     }
