@@ -61,7 +61,7 @@
       "uniqueItems": true,
       "items": {
         "type": "string",
-        "pattern": "^(overlay|discover|manifest-source|acquisition|save-sync|preset|metadata):[a-z0-9._-]{1,64}$"
+        "pattern": "^(overlay|discover|manifest-source|acquisition|save-sync|preset|metadata|companion):[a-z0-9._-]{1,64}$"
       }
     },
     "permissions": {
