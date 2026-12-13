@@ -19,6 +19,9 @@ Only native runs get them: launch actions and ROM emulators. A game run through 
 Proton does not, and neither does a hook script. A game that finds no variables, or can't
 connect, simply runs without Lapis.
 
+The same two variables go to the run's [companion](lapis-companion.md), such as a HUD, also
+beside a Wine or Proton game.
+
 The endpoint stays the same for a data folder. The token is new for every run.
 
 - **Windows:** a byte-mode pipe that refuses remote clients. It keeps Windows' default
@@ -131,8 +134,24 @@ multiplayer-only game, kernel anti-cheat, or where processes can't be frozen.
 ```
 
 `achievementUnlocked` is sent the first time an achievement is unlocked, however it was
-reported. A suspended game reads `suspended` once it runs again. A game need not read at
-all: what doesn't fit its queue of 64 lines is dropped, so none of these is guaranteed.
+reported. Beside `apiName` and `unlockedAt` it carries what the engine has stored about the
+achievement. Each of these is left out when it isn't known, and is never `null`:
+
+| Param | |
+| :--- | :--- |
+| `name` | The name to show, cut to 256 bytes. Without it, show `apiName` |
+| `description` | Cut to 1024 bytes |
+| `rarity` | `Common`, `Uncommon`, `Rare` or `UltraRare`, from how many players have it |
+| `iconPath` | An image file on this machine, as an absolute path of at most 4096 bytes |
+
+The path is told only to the run's own connections.
+
+```
+< {"jsonrpc":"2.0","method":"achievementUnlocked","params":{"apiName":"ACH_FIRST_BLOOD","unlockedAt":"2026-01-02T03:04:05Z","name":"First blood","description":"Win a fight","rarity":"Rare","iconPath":"/home/ada/.lapis/media/6f1c2f0e-8a57-4a1c-9b55-0d8f4a2b7c11/achievements/icon.png"}}
+```
+
+A suspended game reads `suspended` once it runs again. A game need not read at all: what
+doesn't fit its queue of 64 lines is dropped, so none of these is guaranteed.
 
 ## Errors
 

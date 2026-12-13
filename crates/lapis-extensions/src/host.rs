@@ -181,7 +181,10 @@ impl SidecarHost {
 }
 
 /// Creates the extension's data folder, which is never part of its package.
-fn data_folder(data_root: &Path, target: &SidecarTarget) -> Result<PathBuf, ProviderError> {
+pub(crate) fn data_folder(
+    data_root: &Path,
+    target: &SidecarTarget,
+) -> Result<PathBuf, ProviderError> {
     let unusable = |e: std::io::Error| failed("sidecar.spawn", e, true);
     let id = target.extension_id.to_lowercase();
     let data_dir = absolute(data_root.join(DATA_FOLDER).join(id)).map_err(unusable)?;

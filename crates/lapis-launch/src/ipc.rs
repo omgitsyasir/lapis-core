@@ -1,10 +1,13 @@
 //! The secret a run proves itself with on the local IPC, and which run a secret is.
 
 use std::fmt;
+use std::sync::Arc;
 
+use lapis_domain::Runtime;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::command::Command;
 use crate::launcher::Engine;
 use crate::postexit::{RunRecord, run_record_key};
 use crate::{GameLauncher, Result};
@@ -41,6 +44,40 @@ impl fmt::Debug for IpcToken {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("IpcToken(..)")
     }
+}
+
+/// Tells a native run where the IPC is and gives it a token. Wine and Proton runs are told
+/// nothing, and get a token only for a companion to use. The token counts from here on: the
+/// game may connect before its run is recorded.
+pub(crate) async fn hand_out_token(
+    engine: &Engine,
+    game_id: Uuid,
+    command: &mut Command,
+) -> Option<IpcToken> {
+    let endpoint = engine.config.ipc_endpoint.as_ref()?;
+    let native = command.runtime == Runtime::Native;
+    if !native {
+        let source = Arc::clone(engine.config.companions.as_ref()?);
+        let installed = tokio::task::spawn_blocking(move || source.installed()).await;
+        if !installed.unwrap_or(false) {
+            return None;
+        }
+    }
+    let token = IpcToken::new();
+    if native {
+        let env = &mut command.spec.env;
+        let ours = [
+            (ENDPOINT_VARIABLE, endpoint.as_str()),
+            (TOKEN_VARIABLE, token.expose()),
+        ];
+        for (name, value) in ours {
+            // The action's own, in any case Windows would take for the same, don't stand.
+            env.retain(|key, _| !key.eq_ignore_ascii_case(name));
+            env.insert(name.to_owned(), value.to_owned());
+        }
+    }
+    engine.tokens().insert(game_id, Some(token.clone()));
+    Some(token)
 }
 
 impl Engine {

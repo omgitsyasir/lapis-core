@@ -35,7 +35,7 @@ mod fuzz_tests;
 pub use endpoint::{Bound, bind};
 pub use error::{Error, Result};
 pub use protocol::{
-    AchievementReport, ClientMessage, Notification, PROTOCOL_VERSION, Refusal, Reply, RichPresence,
-    Token, UserIdentity,
+    AchievementDetails, AchievementReport, ClientMessage, Notification, PROTOCOL_VERSION, Refusal,
+    Reply, RichPresence, Token, UserIdentity,
 };
 pub use server::{HandlerFuture, IpcServer, RunHandler};

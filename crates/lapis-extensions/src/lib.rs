@@ -14,6 +14,7 @@
 
 mod acquisition;
 mod canonical;
+mod companion;
 mod describe;
 mod error;
 mod github;

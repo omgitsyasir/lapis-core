@@ -50,6 +50,7 @@ async fn open(endpoint: &str) -> Stream {
 pub(crate) struct Runner {
     specs: Mutex<Vec<ProcessSpec>>,
     running: Mutex<HashMap<PathBuf, watch::Sender<bool>>>,
+    companions: Mutex<Vec<ProcessSpec>>,
 }
 
 /// Holds nothing to show, like a real runner: the specs name the token.
@@ -68,11 +69,23 @@ impl Runner {
     pub(crate) fn specs(&self) -> Vec<ProcessSpec> {
         self.specs.lock().unwrap().clone()
     }
+
+    pub(crate) fn companions(&self) -> Vec<ProcessSpec> {
+        self.companions.lock().unwrap().clone()
+    }
 }
 
 impl ProcessRunner for Runner {
     fn spawn(&self, spec: &ProcessSpec) -> io::Result<Box<dyn RunningProcess>> {
         self.specs.lock().unwrap().push(spec.clone());
+        let (exit, exited) = watch::channel(false);
+        let mut running = self.running.lock().unwrap();
+        running.insert(spec.working_dir.clone(), exit);
+        Ok(Box::new(Process(exited)))
+    }
+
+    fn spawn_companion(&self, spec: &ProcessSpec) -> io::Result<Box<dyn RunningProcess>> {
+        self.companions.lock().unwrap().push(spec.clone());
         let (exit, exited) = watch::channel(false);
         let mut running = self.running.lock().unwrap();
         running.insert(spec.working_dir.clone(), exit);

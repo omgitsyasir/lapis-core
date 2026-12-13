@@ -1,0 +1,67 @@
+# Lapis companions, version 1
+
+A companion is a program that runs beside a game, such as a HUD that shows what the engine
+says over the [local IPC](lapis-ipc.md). It does not speak the
+[sidecar protocol](lapis-extension-sidecar.md): its standard streams are closed.
+
+## The package
+
+A [manifest](lapis-extension.schema.json) of kind `Companion` that provides `companion:hud`.
+The first of its `entryPoints` is what runs, without arguments. It is executable, so it needs
+a signature from a publisher the player trusts, the player's approval, and to be enabled (see
+[signing and trust](lapis-extension-signing.md)). The package is verified again before every
+start. When several provide `companion:hud`, the lowest id wins. Disabling the package is how
+the player turns it off.
+
+```json
+{
+  "kind": "Companion",
+  "provides": ["companion:hud"],
+  "entryPoints": ["bin/hud.exe"]
+}
+```
+
+## What it is given
+
+Its working folder is its data folder, `extension-data/<id>` under the engine's data folder,
+with the id in lower case. Never write into the package folder.
+
+The environment is cleared. It holds these four:
+
+| Variable | Holds |
+| :--- | :--- |
+| `LAPIS_IPC_ENDPOINT` | As a [game gets it](lapis-ipc.md#finding-the-engine) |
+| `LAPIS_IPC_TOKEN` | The run's secret, the same one as the game's |
+| `LAPIS_EXTENSION_ID` | The package's id |
+| `LAPIS_EXTENSION_DATA_DIR` | The data folder |
+
+and those of the following that the engine's own environment has, with UTF-8 values:
+
+- **Windows:** `PATH`, `SystemRoot`, `SystemDrive`, `windir`, `TEMP`, `TMP`, `USERPROFILE`,
+  `APPDATA`, `LOCALAPPDATA`, `ProgramData`.
+- **Elsewhere:** `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE`, `DISPLAY`,
+  `WAYLAND_DISPLAY`, `XAUTHORITY`, `XDG_RUNTIME_DIR`, `XDG_SESSION_TYPE`,
+  `XDG_CURRENT_DESKTOP`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_DATA_DIRS`,
+  `DBUS_SESSION_BUS_ADDRESS`.
+
+The token is the run's own, so the companion may call every method the game may. It takes one
+of the run's 4 connections and shares the run's request budget.
+
+A companion is a native program, so it also starts beside a game run through Wine or Proton,
+and gets both variables there although the game gets neither. There is none when the engine's
+IPC is off.
+
+## Lifecycle
+
+- It is started after the game has started, and nothing it does, or fails to do, fails a
+  launch. A native launch never waits for it. A Wine or Proton launch first asks whether one is
+  installed, so it can wait while an extension package is being verified. A game that is over
+  before the companion is ready gets none. What the engine sent before it connected is lost.
+- One that exits by itself is not started again. One that can't be started is noted in the
+  engine's log as `companion.failed`.
+- When the game exits it has 5 seconds to exit too. Then it and every process it started are
+  killed. Its connections are closed only once the clean-up after the game is done, so a long
+  clean-up leaves it less time after they close, or none.
+- When the engine shuts down it is killed at once, although the game keeps running.
+- A later engine that finds the game still running starts no new one. A companion left behind
+  by an engine that crashed [reconnects](lapis-ipc.md#reconnecting) with the same token.

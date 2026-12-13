@@ -9,12 +9,17 @@ use chrono::Utc;
 use tokio::time::{Interval, MissedTickBehavior};
 use uuid::Uuid;
 
+use crate::companion::Companion;
 use crate::launcher::{Engine, Run};
 use crate::postexit::{Ended, post_exit};
 use crate::scripts::run_hook;
 use crate::{ExitSummary, Hook, LaunchEvent, LaunchNotice};
 
-pub(crate) async fn supervise(engine: &Arc<Engine>, mut run: Run) -> ExitSummary {
+pub(crate) async fn supervise(
+    engine: &Arc<Engine>,
+    mut run: Run,
+    companion: &mut Option<Companion>,
+) -> ExitSummary {
     let mut summary = ExitSummary::default();
     let game = Arc::clone(&run.game);
     let install_dir: PathBuf = run.context.install_dir.clone();
@@ -47,7 +52,10 @@ pub(crate) async fn supervise(engine: &Arc<Engine>, mut run: Run) -> ExitSummary
         while !(hooked && (exited.is_some() || detaching)) {
             tokio::select! {
                 biased;
-                result = &mut exit, if exited.is_none() => exited = Some(result),
+                result = &mut exit, if exited.is_none() => {
+                    exited = Some(result);
+                    stop(companion);
+                }
                 error = &mut hook, if !hooked => (hooked, hook_error) = (true, error),
                 () = &mut closed, if !detaching => detaching = true,
                 _ = heartbeat.tick(), if exited.is_none() => beat(engine, run.session_id).await,
@@ -55,6 +63,9 @@ pub(crate) async fn supervise(engine: &Arc<Engine>, mut run: Run) -> ExitSummary
         }
         (exited, hook_error)
     };
+
+    // A detach gets here without an exit.
+    stop(companion);
 
     if let Some(error) = hook_error {
         summary.notices.push(LaunchNotice::ScriptFailed {
@@ -87,6 +98,12 @@ pub(crate) async fn supervise(engine: &Arc<Engine>, mut run: Run) -> ExitSummary
         summary: summary.clone(),
     });
     summary
+}
+
+fn stop(companion: &mut Option<Companion>) {
+    if let Some(companion) = companion {
+        companion.stop();
+    }
 }
 
 /// Ticks when a running game is due to be noted as seen, the first time at once.

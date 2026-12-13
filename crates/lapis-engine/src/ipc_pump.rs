@@ -7,9 +7,9 @@ use lapis_rpc::{IpcServer, Notification, Token};
 use tokio::sync::broadcast::{self, error::RecvError};
 use uuid::Uuid;
 
-use crate::EngineEvent;
 use crate::engine::Inner;
 use crate::ipc_flush::Runs;
+use crate::{EngineEvent, LapisEngine, ipc_achievement};
 
 /// Reads its own subscription, so that it never holds up a publisher.
 pub(crate) async fn pump(
@@ -32,11 +32,23 @@ pub(crate) async fn pump(
                 unlocked_at,
             } => {
                 let unlocked_at = unlocked_at.to_rfc3339_opts(SecondsFormat::AutoSi, true);
+                // Looked up only for a run that can be told.
+                let Some(Some(token)) = current_token(&inner, game_id).await else {
+                    continue;
+                };
+                let details = match inner.upgrade() {
+                    Some(inner) => {
+                        let engine = LapisEngine::of(inner);
+                        ipc_achievement::details(engine, game_id, api_name.clone()).await
+                    }
+                    None => Default::default(),
+                };
                 let told = Notification::AchievementUnlocked {
                     api_name,
                     unlocked_at,
+                    details,
                 };
-                tell(&inner, &server, game_id, told).await;
+                server.notify(&token, &told);
             }
             EngineEvent::GameSuspended { game_id } => {
                 tell(&inner, &server, game_id, Notification::Suspended).await;

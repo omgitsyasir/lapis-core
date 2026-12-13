@@ -158,3 +158,20 @@ async fn a_game_only_held_for_a_launch_or_its_saves_is_not_reported_running() {
     fed.forwarder.finish().await;
     assert!(fed.events.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn a_companion_that_failed_is_logged() {
+    let fed = Fed::new().await;
+    let failed = LaunchEvent::CompanionFailed {
+        game_id: fed.game,
+        reason: "cannot start".to_owned(),
+    };
+    fed.launches.send(failed).unwrap();
+    let Fed {
+        store, forwarder, ..
+    } = fed;
+    forwarder.finish().await;
+    let logged = store.diagnostics(&Default::default()).unwrap();
+    assert_eq!(logged[0].code, "companion.failed");
+    assert_eq!(logged[0].level, DiagnosticLevel::Warning);
+}

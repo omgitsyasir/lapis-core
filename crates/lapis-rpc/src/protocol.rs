@@ -108,12 +108,23 @@ impl Refusal {
     }
 }
 
+/// What is stored about an unlocked achievement; each part is sent only when known.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AchievementDetails {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub rarity: Option<String>,
+    /// An absolute path to a local image.
+    pub icon_path: Option<String>,
+}
+
 /// What a game is told without asking.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Notification {
     AchievementUnlocked {
         api_name: String,
         unlocked_at: String,
+        details: AchievementDetails,
     },
     Suspended,
     Resumed,
@@ -199,9 +210,10 @@ pub(crate) fn notification(notification: &Notification) -> Vec<u8> {
         Notification::AchievementUnlocked {
             api_name,
             unlocked_at,
+            details,
         } => (
             "achievementUnlocked",
-            json!({"apiName": api_name, "unlockedAt": unlocked_at}),
+            unlocked_params(api_name, unlocked_at, details),
         ),
         Notification::Suspended => ("suspended", json!({})),
         Notification::Resumed => ("resumed", json!({})),
@@ -209,4 +221,20 @@ pub(crate) fn notification(notification: &Notification) -> Vec<u8> {
     json!({"jsonrpc": "2.0", "method": method, "params": params})
         .to_string()
         .into_bytes()
+}
+
+fn unlocked_params(api_name: &str, unlocked_at: &str, details: &AchievementDetails) -> Value {
+    let mut params = json!({"apiName": api_name, "unlockedAt": unlocked_at});
+    let parts = [
+        ("name", &details.name),
+        ("description", &details.description),
+        ("rarity", &details.rarity),
+        ("iconPath", &details.icon_path),
+    ];
+    for (member, value) in parts {
+        if let Some(value) = value {
+            params[member] = value.as_str().into();
+        }
+    }
+    params
 }

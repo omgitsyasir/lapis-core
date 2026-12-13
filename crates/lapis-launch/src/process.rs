@@ -62,6 +62,12 @@ pub type ProcessFuture<'a, T> = Pin<Box<dyn Future<Output = io::Result<T>> + Sen
 
 pub trait ProcessRunner: Send + Sync + fmt::Debug {
     fn spawn(&self, spec: &ProcessSpec) -> io::Result<Box<dyn RunningProcess>>;
+    /// Starts a program that runs beside a game. Unlike [`spawn`](Self::spawn), `spec.env`
+    /// is the WHOLE environment: nothing of the host's is inherited. Dropping the process
+    /// kills it. A runner that can't answers [`io::ErrorKind::Unsupported`].
+    fn spawn_companion(&self, _spec: &ProcessSpec) -> io::Result<Box<dyn RunningProcess>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
     /// Kills `pid` and everything it started. The process need not be one this runner
     /// spawned. Blocking.
     fn kill_tree(&self, pid: u32) -> io::Result<()>;
@@ -94,7 +100,10 @@ pub trait RunningProcess: Send {
     fn kill(&mut self) -> ProcessFuture<'_, ()>;
 }
 
-/// Real processes. They outlive the engine, and nothing reads their output.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Real processes. Games and hooks outlive the engine, and nothing reads their output.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct TokioRunner;
 
@@ -110,6 +119,23 @@ impl ProcessRunner for TokioRunner {
             .kill_on_drop(false)
             .spawn()?;
         Ok(Box::new(TokioProcess(child)))
+    }
+
+    fn spawn_companion(&self, spec: &ProcessSpec) -> io::Result<Box<dyn RunningProcess>> {
+        let mut command = tokio::process::Command::new(&spec.program);
+        command
+            .args(&spec.args)
+            .current_dir(&spec.working_dir)
+            .env_clear()
+            .envs(&spec.env)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        // A console companion gets a console without a window, even under a GUI host.
+        #[cfg(windows)]
+        command.creation_flags(CREATE_NO_WINDOW);
+        Ok(Box::new(TokioProcess(command.spawn()?)))
     }
 
     fn kill_tree(&self, pid: u32) -> io::Result<()> {

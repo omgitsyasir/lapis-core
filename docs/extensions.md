@@ -1,7 +1,8 @@
 # Writing extensions
 
 An extension is a folder with a manifest and files. An extension program can **acquire** a
-game's files, or **describe** a game ([metadata providers](#metadata-providers)). This page is the guide; the exact rules are in
+game's files, **describe** a game ([metadata providers](#metadata-providers)) or run beside
+one ([companions](#companions)). This page is the guide; the exact rules are in
 [signing and trust](../protocol/v1/lapis-extension-signing.md),
 [sidecar protocol](../protocol/v1/lapis-extension-sidecar.md) and the
 [manifest schema](../protocol/v1/lapis-extension.schema.json).
@@ -35,7 +36,7 @@ game's files, or **describe** a game ([metadata providers](#metadata-providers))
 - **Every** file except the manifest is listed, with its size and BLAKE3. An extra, missing or
   changed file refuses the package, so never write into your own package folder.
 - `kind` is `Acquisition`, `MetadataProvider`, `Overlay`, `Discover`, `ManifestSource`,
-  `SaveSync` or `Preset`.
+  `SaveSync`, `Preset` or `Companion`.
 - A `provides` entry uses the kind's prefix, e.g. `acquisition:<key>`.
 - `permissions` are `network`, `server` and `gameFiles`. **They are not a sandbox:** an
   approved program runs with the player's rights.
@@ -62,8 +63,8 @@ key out of the package. No packaging tool ships yet.
 
 ## Trust and approval
 
-An executable package (entry points, `Acquisition`, `MetadataProvider` or `Overlay` kind, or
-program-like files)
+An executable package (entry points, `Acquisition`, `MetadataProvider`, `Overlay` or
+`Companion` kind, or program-like files)
 starts disabled and needs all three from the player:
 
 ```rust
@@ -218,6 +219,14 @@ signed, approved and started the same way, and it answers
 Image files go in `stagingDir`, named relative to it. The host calls
 [`refresh_metadata`](engine-api.md#refreshing-metadata), which checks the whole answer before
 using any of it.
+
+## Companions
+
+A `Companion` package is a program that runs beside each game, such as a HUD: the engine
+starts the one providing `companion:hud` with the game and stops it when the run ends. It
+talks over the [local IPC](../protocol/v1/lapis-ipc.md), not the sidecar protocol. What it is
+given and how long it lives is in [the companion page](../protocol/v1/lapis-companion.md).
+Disabling the package turns it off.
 
 ## Overlay packs
 

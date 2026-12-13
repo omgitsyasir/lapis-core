@@ -3,7 +3,8 @@
 use serde_json::Value;
 
 use crate::parse::parse;
-use crate::{ClientMessage, PROTOCOL_VERSION};
+use crate::protocol::notification;
+use crate::{AchievementDetails, ClientMessage, Notification, PROTOCOL_VERSION};
 
 const DOCUMENT: &str = include_str!("../../../protocol/v1/lapis-ipc.md");
 const SCHEMA: &str = include_str!("../../../protocol/v1/lapis-ipc.schema.json");
@@ -30,6 +31,27 @@ fn every_example_of_a_client_parses() {
     }
     methods.dedup();
     assert_eq!(methods.len(), 6, "{methods:?}");
+}
+
+#[test]
+fn the_enriched_notification_is_what_the_engine_writes() {
+    let told = Notification::AchievementUnlocked {
+        api_name: "ACH_FIRST_BLOOD".into(),
+        unlocked_at: "2026-01-02T03:04:05Z".into(),
+        details: AchievementDetails {
+            name: Some("First blood".into()),
+            description: Some("Win a fight".into()),
+            rarity: Some("Rare".into()),
+            icon_path: Some(
+                "/home/ada/.lapis/media/6f1c2f0e-8a57-4a1c-9b55-0d8f4a2b7c11/achievements/icon.png"
+                    .into(),
+            ),
+        },
+    };
+    let written: Value = serde_json::from_slice(&notification(&told)).unwrap();
+    let shown = DOCUMENT.lines().filter_map(|l| l.strip_prefix("< "));
+    let shown = shown.filter_map(|l| serde_json::from_str::<Value>(l).ok());
+    assert!(shown.into_iter().any(|line| line == written), "{written}");
 }
 
 #[test]

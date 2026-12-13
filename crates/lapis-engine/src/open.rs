@@ -16,6 +16,7 @@ use lapis_transfers::{LayeredProviders, StaticProviders, TransferManager};
 use tokio::sync::{broadcast, mpsc, watch};
 use uuid::Uuid;
 
+use crate::companion::Companions;
 use crate::diagnostics::{Log, entry, startup_entries};
 use crate::forward::Forwarder;
 use crate::overlays::ManagerOverlays;
@@ -28,6 +29,8 @@ const ENDPOINT_KEY: &str = "engine.ipcEndpoint";
 const EXTENSIONS_FOLDER: &str = "extensions";
 /// How often a running game is noted as seen.
 const HEARTBEAT: Duration = Duration::from_secs(60);
+/// How long a companion has to exit after its game.
+const COMPANION_GRACE: Duration = Duration::from_secs(5);
 
 /// The parts of an open engine.
 #[derive(Debug)]
@@ -165,6 +168,12 @@ pub(crate) async fn open(
         orphan_poll: config.orphan_poll,
         heartbeat: HEARTBEAT,
         ipc_endpoint: ipc.as_ref().map(|bound| bound.endpoint().to_owned()),
+        companions: Some(Arc::new(Companions {
+            manager: Arc::clone(&manager),
+            connectivity: connectivity.subscribe(),
+            data_dir: lock.data_dir().to_path_buf(),
+        })),
+        companion_grace: COMPANION_GRACE,
     };
     let (launcher, launch_report) = GameLauncher::open(
         Arc::clone(&store),

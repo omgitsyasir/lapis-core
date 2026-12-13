@@ -5,6 +5,7 @@
 //! with a stable code. What a host needs from the crates underneath is re-exported here.
 
 mod achievements;
+mod companion;
 mod config;
 mod diagnostics;
 mod dlc;
@@ -19,6 +20,7 @@ mod fs_codes;
 mod import;
 mod installs;
 mod ipc;
+mod ipc_achievement;
 mod ipc_flush;
 mod ipc_pump;
 mod launch;

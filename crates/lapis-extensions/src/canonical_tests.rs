@@ -117,3 +117,10 @@ fn add_lines_follow_replace_lines_in_order_and_are_signed() {
         assert_ne!(text(&changed), bytes);
     }
 }
+
+#[test]
+fn a_companion_signs_its_own_kind_line() {
+    let mut companion = legacy();
+    companion.kind = ExtensionKind::Companion;
+    assert!(text(&companion).contains("\nkind\tcompanion\n"));
+}

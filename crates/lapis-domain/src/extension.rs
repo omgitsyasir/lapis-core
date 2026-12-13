@@ -21,6 +21,8 @@ pub enum ExtensionKind {
     Preset,
     /// A program that describes games.
     MetadataProvider,
+    /// A program that runs beside a game, such as its HUD.
+    Companion,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +80,7 @@ impl ExtensionManifest {
                 ExtensionKind::Overlay
                     | ExtensionKind::Acquisition
                     | ExtensionKind::MetadataProvider
+                    | ExtensionKind::Companion
             )
             || self.files.iter().any(|f| {
                 let path = f.path.to_ascii_lowercase();

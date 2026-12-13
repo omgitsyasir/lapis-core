@@ -121,4 +121,6 @@ pub enum LaunchEvent {
     Resumed { game_id: Uuid },
     /// A game the player declared over: its process, if any, was left alone.
     Forgotten { game_id: Uuid },
+    /// The program that runs beside the game couldn't be started. The game is unaffected.
+    CompanionFailed { game_id: Uuid, reason: String },
 }

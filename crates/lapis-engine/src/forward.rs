@@ -15,6 +15,7 @@ use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::EngineEvent;
+use crate::companion::failure as failure_of;
 use crate::diagnostics::{Log, entry, exit_entries};
 
 #[derive(Debug)]
@@ -218,6 +219,9 @@ impl Tracker {
             LaunchEvent::Resumed { game_id } => {
                 self.publish(EngineEvent::GameResumed { game_id });
                 self.moved(game_id, Some(GameState::Running));
+            }
+            LaunchEvent::CompanionFailed { game_id, reason } => {
+                self.log.record(vec![failure_of(game_id, reason)]).await;
             }
         }
     }

@@ -120,6 +120,7 @@ pub struct RegistryDto {
     pub save_sync: Vec<CapabilityDto>,
     pub preset: Vec<CapabilityDto>,
     pub metadata: Vec<CapabilityDto>,
+    pub companion: Vec<CapabilityDto>,
     pub conflicts: Vec<ConflictDto>,
 }
 
@@ -170,6 +171,7 @@ impl From<Registry> for RegistryDto {
             save_sync: list(registry.save_sync),
             preset: list(registry.preset),
             metadata: list(registry.metadata),
+            companion: list(registry.companion),
             conflicts: registry
                 .conflicts
                 .into_iter()

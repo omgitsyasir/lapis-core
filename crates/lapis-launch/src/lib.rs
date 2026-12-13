@@ -4,6 +4,7 @@
 //! resumed; what is frozen is journaled first, so that no stop leaves it that way.
 
 mod command;
+mod companion;
 mod control;
 mod emulator;
 mod error;
@@ -39,6 +40,7 @@ mod uninstall_run;
 #[path = "support_tests.rs"]
 mod test_support;
 
+pub use companion::{CompanionProgram, CompanionSource};
 pub use emulator::{EmulatorTemplate, emulator_setting_key};
 pub use error::{LaunchError, LaunchFailure, Result};
 pub use flush::{FlushOutcome, FlushSkip};

@@ -169,6 +169,8 @@ async fn a_suspended_orphan_is_resumed_first() {
         orphan_poll: Duration::from_millis(20),
         heartbeat: Duration::from_millis(20),
         ipc_endpoint: None,
+        companions: None,
+        companion_grace: Duration::ZERO,
     };
     let store = Arc::clone(&f.store);
     let overlays = Arc::new(FakeOverlays);

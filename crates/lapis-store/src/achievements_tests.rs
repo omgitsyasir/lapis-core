@@ -176,3 +176,18 @@ fn uninstalling_forgets_icons_and_removing_the_record_forgets_all() {
     assert_eq!(rows(&store, "achievements"), 0);
     assert_eq!(rows(&store, "achievement_unlocks"), 0);
 }
+
+#[test]
+fn one_definition_is_found_by_its_game_and_name() {
+    let store = Store::open_in_memory().unwrap();
+    let id = stored(&store);
+    store
+        .set_achievements(id, &[defined("A"), defined("B")])
+        .unwrap();
+
+    let found = |game, name| store.achievement_definition(game, name).unwrap();
+    assert_eq!(found(id, "B"), Some(defined("B")));
+    assert_eq!(found(id, "b"), None);
+    assert_eq!(found(id, "C"), None);
+    assert_eq!(found(Uuid::new_v4(), "B"), None);
+}

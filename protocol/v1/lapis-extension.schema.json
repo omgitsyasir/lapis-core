@@ -22,7 +22,8 @@
         "Acquisition",
         "SaveSync",
         "Preset",
-        "MetadataProvider"
+        "MetadataProvider",
+        "Companion"
       ]
     },
     "displayName": { "$ref": "#/$defs/line" },
@@ -135,6 +136,10 @@
     {
       "if": { "required": ["kind"], "properties": { "kind": { "const": "MetadataProvider" } } },
       "then": { "properties": { "provides": { "items": { "pattern": "^metadata:" } } } }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "Companion" } } },
+      "then": { "properties": { "provides": { "items": { "pattern": "^companion:" } } } }
     },
     {
       "if": { "required": ["overlay"], "properties": { "overlay": { "type": "object" } } },

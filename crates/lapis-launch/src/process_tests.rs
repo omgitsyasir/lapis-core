@@ -9,9 +9,10 @@ use std::time::Duration;
 use lapis_domain::ScriptHook;
 
 use super::{ProcessRunner, ProcessSpec, RunningProcess, TokioRunner};
+use crate::companion::{CompanionProgram, PASSED, spec};
 use crate::liveness::{is_alive, start_mark};
 use crate::scripts::run_hook;
-use crate::{Hook, LaunchError, Result};
+use crate::{Hook, IpcToken, LaunchError, Result};
 
 const LIMIT: Duration = Duration::from_secs(60);
 /// Long enough for the interpreter to start and record its PID on a busy machine.
@@ -191,4 +192,52 @@ fn debug_shows_a_spec_without_its_token() {
     for part in kept {
         assert!(shown.contains(part), "{part}: {shown}");
     }
+}
+
+#[tokio::test]
+async fn a_companion_inherits_nothing_of_the_hosts() {
+    let host = std::env::var("CARGO_MANIFEST_DIR");
+    assert!(host.is_ok(), "cargo sets it for tests");
+    let dir = tempfile::tempdir().unwrap();
+    let (program, args) = if cfg!(windows) {
+        let root = std::env::var("SystemRoot").unwrap();
+        (
+            format!("{root}\\System32\\cmd.exe"),
+            ["/d", "/c", "set > env.txt"].as_slice(),
+        )
+    } else {
+        ("/bin/sh".to_owned(), ["-c", "env > env.txt"].as_slice())
+    };
+    let spec = ProcessSpec {
+        program,
+        args: args.iter().map(|a| (*a).to_owned()).collect(),
+        working_dir: dir.path().to_path_buf(),
+        env: [("GIVEN".to_owned(), "this".to_owned())].into(),
+    };
+
+    let mut process = TokioRunner.spawn_companion(&spec).unwrap();
+    assert_eq!(bounded(process.wait()).await.unwrap(), Some(0));
+
+    let written = fs::read_to_string(dir.path().join("env.txt")).unwrap();
+    assert!(written.contains("GIVEN=this"), "{written}");
+    assert!(!written.contains("CARGO_MANIFEST_DIR"), "{written}");
+}
+
+#[test]
+fn only_listed_host_variables_that_are_text_go_to_a_companion() {
+    let program = CompanionProgram {
+        extension_id: "hud".to_owned(),
+        program: "hud".into(),
+        data_dir: "data".into(),
+    };
+    let host = |name: &str| match name {
+        "PATH" => Some("/bin".into()),
+        "TEMP" | "TMPDIR" => None,
+        _ => Some("x".into()),
+    };
+    let spec = spec(&program, "the-endpoint", &IpcToken::new(), host).unwrap();
+    assert_eq!(spec.env["PATH"], "/bin");
+    assert!(!spec.env.contains_key("TEMP") && !spec.env.contains_key("TMPDIR"));
+    // Every listed name but the unset one, and the four of Lapis's.
+    assert_eq!(spec.env.len(), PASSED.len() - 1 + 4);
 }

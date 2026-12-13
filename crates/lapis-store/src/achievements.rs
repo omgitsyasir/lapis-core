@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use lapis_domain::{Achievement, AchievementDefinition, AchievementProgress};
-use rusqlite::{Row, Transaction, params};
+use rusqlite::{OptionalExtension, Row, Transaction, params};
 use uuid::Uuid;
 
 use crate::codec::{opt_time_from_text, time_to_text};
@@ -69,6 +69,26 @@ impl Store {
                     definition,
                 })
                 .collect())
+        })
+    }
+
+    /// One definition by the name the game uses; `None` for an unknown game or name.
+    pub fn achievement_definition(
+        &self,
+        game_id: Uuid,
+        api_name: &str,
+    ) -> Result<Option<AchievementDefinition>> {
+        self.read(|tx| {
+            let document: Option<String> = tx
+                .query_row(
+                    "SELECT document FROM achievements WHERE game_id = ?1 AND api_name = ?2",
+                    params![game_id.to_string(), api_name],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(document
+                .map(|document| serde_json::from_str(&document))
+                .transpose()?)
         })
     }
 

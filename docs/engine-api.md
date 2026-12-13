@@ -92,7 +92,9 @@ runs on its own task, so dropping the future does not leave the work half done.
 The extension calls are described in [extensions.md](extensions.md), including
 [installing from GitHub Releases](extensions.md#installing-from-github-releases) and the
 `approval`, `problem` and `sourceKey` of an
-[installed extension](extensions.md#where-an-extension-stands). `shutdown` does not wait for a
+[installed extension](extensions.md#where-an-extension-stands). `RegistryDto` has one list per
+kind of capability; `companion` holds the [companions](extensions.md#companions).
+`shutdown` does not wait for a
 download or an update check: the call fails with `engine.shuttingDown`.
 
 ## Adding and editing games
@@ -514,7 +516,9 @@ The engine keeps what went wrong, and what it recovered, across restarts. A `Dia
 `{id, runId, time, level, source, code, message, game}`: `level` is `info`, `warning` or `error`,
 `source` is `engine`, `recovery`, `extension`, `launch` or `transfer`, and `code` is stable
 (an `EngineError` or transfer error code, `launch.notice.<type>`, `recovery.*`,
-`extension.loadError`, `launch.exitFailed`, `events.lost`). `diagnostics` reads it newest first;
+`extension.loadError`, `launch.exitFailed`, `companion.failed`, `events.lost`).
+`companion.failed` is a warning: a [companion](extensions.md#companions) didn't start beside a
+game, which ran without it. `diagnostics` reads it newest first;
 `DiagnosticFilter` narrows by `runId`, `game`, `minLevel`, `source` and `limit`. Only the newest
 2000 entries are kept, and each new one is also sent as the `Diagnostic` event.
 

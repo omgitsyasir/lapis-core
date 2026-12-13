@@ -7,7 +7,7 @@ use crate::frame::MAX_LINE;
 use crate::hub::{MAX_CONNECTIONS, MAX_PER_TOKEN, MAX_UNPROVEN};
 use crate::limit::BURST;
 use crate::test_support::{Client, PATIENCE, game, name, request, server, server_named, token};
-use crate::{ClientMessage, Notification, bind};
+use crate::{AchievementDetails, ClientMessage, Notification, bind};
 
 fn flush(id: u64, platform: &str) -> String {
     request(id, "saveFlush", json!({"platform": platform}))
@@ -178,6 +178,7 @@ async fn notifications_reach_their_run_until_it_is_dropped() {
     let unlocked = Notification::AchievementUnlocked {
         api_name: "A".into(),
         unlocked_at: "2026-01-01T00:00:00Z".into(),
+        details: Default::default(),
     };
     server.notify(&token(2), &unlocked);
     let told = one.receive().await.unwrap();
@@ -209,6 +210,7 @@ async fn a_client_that_never_reads_holds_nothing_up() {
     let big = Notification::AchievementUnlocked {
         api_name: "a".repeat(4096),
         unlocked_at: String::new(),
+        details: Default::default(),
     };
     let started = Instant::now();
     for _ in 0..5000 {
@@ -237,4 +239,29 @@ async fn dropping_the_server_ends_its_connections() {
 
     drop(server);
     assert!(client.rest().await.is_empty());
+}
+
+#[test]
+fn an_unlock_carries_only_what_is_known_about_it() {
+    let line = |details| {
+        let told = Notification::AchievementUnlocked {
+            api_name: "A".into(),
+            unlocked_at: "2026-01-01T00:00:00Z".into(),
+            details,
+        };
+        String::from_utf8(crate::protocol::notification(&told)).unwrap()
+    };
+    let bare = json!({"jsonrpc": "2.0", "method": "achievementUnlocked",
+        "params": {"apiName": "A", "unlockedAt": "2026-01-01T00:00:00Z"}});
+    assert_eq!(line(AchievementDetails::default()), bare.to_string());
+
+    let part = line(AchievementDetails {
+        name: Some("First".into()),
+        rarity: Some("Rare".into()),
+        ..Default::default()
+    });
+    let params = serde_json::from_str::<Value>(&part).unwrap()["params"].clone();
+    assert_eq!(params["name"], "First");
+    assert_eq!(params["rarity"], "Rare");
+    assert_eq!(params.as_object().unwrap().len(), 4, "{part}");
 }

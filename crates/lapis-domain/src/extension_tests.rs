@@ -217,3 +217,17 @@ fn approval_states_are_camel_case_and_default_to_needed() {
     }
     assert_eq!(ApprovalState::default(), ApprovalState::Needed);
 }
+
+#[test]
+fn a_companion_is_a_program_with_its_own_capability_prefix() {
+    let mut companion = manifest();
+    companion.kind = ExtensionKind::Companion;
+    companion.provides = vec!["companion:hud".into()];
+    companion.validate().unwrap();
+    assert!(companion.is_executable());
+    let json = serde_json::to_string(&companion).unwrap();
+    assert!(json.contains("\"kind\":\"Companion\""));
+
+    companion.provides = vec!["overlay:hud".into()];
+    assert!(companion.validate().is_err());
+}

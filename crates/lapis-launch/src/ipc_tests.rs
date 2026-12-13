@@ -1,6 +1,9 @@
+use std::time::Duration;
+
 use lapis_domain::{Os, PrefixTarget, Runtime};
 
 use super::*;
+use crate::companion::tests::{Plays, open, source};
 use crate::test_support::{Behavior, Fixture, wait_until};
 use crate::{Compat, ProcessSpec};
 
@@ -124,4 +127,39 @@ fn a_record_from_before_tokens_still_loads() {
         "runtime":"native","prefix":null,"fingerprint":null}"#;
     let record: std::result::Result<RunRecord, _> = serde_json::from_str(json);
     assert!(record.unwrap().ipc_token.is_none());
+}
+
+#[tokio::test]
+async fn a_wine_run_gets_a_token_only_for_a_companion_to_use() {
+    for installed in [true, false] {
+        let f = Fixture::new();
+        f.edit(|g| g.actions[0].runtime = Runtime::Wine);
+        let mut source = source(&f);
+        source.installed = installed;
+        let bed = open(f, Plays::Stays, source, Os::Linux, Duration::ZERO).await;
+        let mut request = bed.f.request();
+        request.compat = Some(Compat {
+            program: "game.exe".to_owned(),
+            args: Vec::new(),
+            env: Default::default(),
+            prefix: PrefixTarget::new(bed.f.path("prefix"), "me"),
+        });
+        let handle = bed.launcher.launch(request).await.unwrap();
+
+        assert_eq!(told(&bed.f.runner.specs()[0]), None);
+        if installed {
+            bed.started().await;
+            let token = bed.companions()[0].env[TOKEN_VARIABLE].clone();
+            let run = bed.launcher.ipc_run(&token).await.unwrap();
+            assert_eq!(run, Some(bed.f.game));
+        } else {
+            let token = bed.launcher.ipc_token(bed.f.game).await.unwrap();
+            assert!(token.is_none());
+        }
+
+        bed.f.runner.exit(0);
+        handle.wait().await;
+        bed.launcher.shutdown().await;
+        assert_eq!(bed.companions().len(), usize::from(installed));
+    }
 }

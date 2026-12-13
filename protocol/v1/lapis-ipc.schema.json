@@ -153,7 +153,11 @@
           "type": "object",
           "properties": {
             "apiName": { "type": "string" },
-            "unlockedAt": { "type": "string", "format": "date-time" }
+            "unlockedAt": { "type": "string", "format": "date-time" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "description": { "type": "string", "minLength": 1, "maxLength": 1024 },
+            "rarity": { "enum": ["Common", "Uncommon", "Rare", "UltraRare"] },
+            "iconPath": { "type": "string", "minLength": 1, "maxLength": 4096 }
           }
         }
       }
