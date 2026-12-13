@@ -698,7 +698,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-domain"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "chrono",
  "serde",
@@ -709,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-engine"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -733,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-extensions"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -759,7 +759,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-fs"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "blake3",
  "chrono",
@@ -772,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-launch"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "chrono",
  "lapis-domain",
@@ -791,7 +791,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-proc"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "rustix",
  "sysinfo",
@@ -803,7 +803,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-rpc"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "lapis-proc",
  "rustix",
@@ -816,7 +816,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-saves"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "chrono",
  "lapis-domain",
@@ -831,7 +831,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-store"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "chrono",
  "lapis-domain",
@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-transfers"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "chrono",
  "lapis-domain",
