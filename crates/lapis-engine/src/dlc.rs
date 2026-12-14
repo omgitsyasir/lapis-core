@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::PoisonError;
 
-use lapis_domain::{ArtworkKind, DlcEntry, GameEntity};
+use lapis_domain::{ArtworkKind, CanonicalId, DlcEntry, GameEntity};
 use lapis_store::StoreError;
 use uuid::Uuid;
 
@@ -20,8 +20,39 @@ const MAX_DLC: usize = 4096;
 impl LapisEngine {
     /// Replaces the game's DLC list, copying the given header files into the media folder and
     /// removing the headers that are no longer named.
+    ///
+    /// The player's `active_override` of an entry that stays (same canonical id, or same name
+    /// when neither has one) is kept.
     pub async fn set_dlc(&self, id: Uuid, dlc: Vec<DlcInput>) -> Result<GameEntity> {
         self.blocking(move |inner| replace(inner, id, dlc)).await
+    }
+
+    /// Switches one DLC on or off whatever its install says; `None` goes back to following
+    /// `installed`. `dlc_id` is the entry's canonical id.
+    pub async fn set_dlc_active(
+        &self,
+        id: Uuid,
+        dlc_id: &str,
+        active: Option<bool>,
+    ) -> Result<GameEntity> {
+        let dlc_id = dlc_id.to_owned();
+        self.blocking(move |inner| {
+            let canonical = CanonicalId::parse(&dlc_id)
+                .map_err(|_| LibraryError::InvalidDlc("the DLC id is not a canonical id"))?;
+            let (found, game) = inner.store.edit_game(id, move |game| {
+                let entry = game
+                    .dlc
+                    .iter_mut()
+                    .find(|d| d.canonical_id.as_ref() == Some(&canonical));
+                Ok(entry.map(|entry| entry.active_override = active).is_some())
+            })?;
+            if !found {
+                return Err(LibraryError::InvalidDlc("no DLC has that canonical id").into());
+            }
+            inner.changed(id);
+            Ok(inner.viewed(game))
+        })
+        .await
     }
 }
 
@@ -38,12 +69,27 @@ fn replace(inner: &Inner, id: Uuid, inputs: Vec<DlcInput>) -> Result<GameEntity>
     let entries = copy(&game_folder, id, checked)?;
 
     let ((), game) = inner.store.edit_game(id, move |game| {
-        game.dlc = entries;
+        game.dlc = carry_overrides(&game.dlc, entries);
         Ok(())
     })?;
     prune_headers(&game_folder, &game.dlc);
     inner.changed(id);
     Ok(inner.viewed(game))
+}
+
+/// Gives each new entry the override of the old entry it replaces.
+fn carry_overrides(old: &[DlcEntry], new: Vec<DlcEntry>) -> Vec<DlcEntry> {
+    new.into_iter()
+        .map(|mut entry| {
+            let same = |o: &&DlcEntry| match (&o.canonical_id, &entry.canonical_id) {
+                (Some(a), Some(b)) => a == b,
+                (None, None) => o.name == entry.name,
+                _ => false,
+            };
+            entry.active_override = old.iter().find(same).and_then(|o| o.active_override);
+            entry
+        })
+        .collect()
 }
 
 /// The entries with their header files under the game's media folder.
@@ -115,6 +161,7 @@ pub(crate) fn check(
                 size_bytes: input.size_bytes,
                 released_on: input.released_on,
                 header: None,
+                ..Default::default()
             };
             Ok((entry, header.transpose()?))
         })
@@ -124,3 +171,7 @@ pub(crate) fn check(
 #[cfg(test)]
 #[path = "dlc_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "dlc_status_tests.rs"]
+mod status_tests;

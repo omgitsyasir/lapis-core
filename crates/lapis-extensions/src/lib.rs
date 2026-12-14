@@ -20,6 +20,7 @@ mod error;
 mod github;
 mod host;
 mod host_search;
+mod host_version;
 mod http;
 mod install;
 mod install_file;
@@ -40,6 +41,7 @@ mod target;
 mod unpack;
 mod updates;
 mod verify;
+mod version;
 mod wire;
 mod wire_lenient;
 
@@ -72,3 +74,4 @@ pub use search::{
 pub use search_check::is_tag_id;
 pub use target::SidecarTarget;
 pub use updates::{LatestRelease, UpdateCheck, UpdateTarget};
+pub use version::{LatestVersion, VersionRequest};

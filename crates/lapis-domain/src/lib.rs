@@ -20,6 +20,7 @@ mod extension_capability;
 mod extension_trust;
 mod game;
 mod glob;
+mod installed_version;
 mod launch;
 mod metadata;
 mod overlay;
@@ -79,6 +80,10 @@ pub use extension_trust::{
 };
 pub use game::{GameEntity, InstallOrigin};
 pub use glob::glob_matches;
+pub use installed_version::{
+    DepotRef, VersionCheck, VersionError, VersionSource, check_branch, check_build_id,
+    check_depots, check_label, derive_status, is_digit_id,
+};
 pub use launch::{ActionKind, LaunchAction, assign_action_ids};
 pub use metadata::{
     AgeRating, Compatibility, CompatibilityLevel, ControllerSupport, GameMetadata, Language,

@@ -16,6 +16,7 @@ fn full_game() -> GameEntity {
         branch: Some("beta".into()),
         label: Some("1.1".into()),
         updated_at: Some(at),
+        ..Default::default()
     });
     game.available_version = Some(GameVersion::default());
     game.dlc = vec![DlcEntry {
@@ -155,4 +156,81 @@ fn suspending_is_refused_for_anti_cheat_and_online_only_games() {
     assert!(game.suspend_refusal(&found).is_some());
     game.metadata.protection = found;
     assert!(game.suspend_refusal(&nothing).is_some());
+}
+
+#[test]
+fn old_documents_without_new_fields_still_load() {
+    let json = r#"{"id":"00000000-0000-0000-0000-000000000001","canonicalId":"steam:70","title":"T",
+        "version":{"buildId":"1"},
+        "dlc":[{"name":"D","owned":true,"installed":true}]}"#;
+    let game: GameEntity = serde_json::from_str(json).unwrap();
+
+    assert!(game.version_check.is_none());
+    let version = game.version.unwrap();
+    assert!(version.depots.is_empty() && version.source.is_none());
+    assert_eq!(game.dlc[0].active_override, None);
+    assert!(!game.dlc[0].active);
+    assert!(game.dlc[0].effective_active());
+}
+
+#[test]
+fn refresh_derives_update_and_dlc_active() {
+    let at = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap();
+    let mut game = GameEntity::new(CanonicalId::steam(70), "T");
+    game.version_check = Some(VersionCheck {
+        latest_build_id: "2".into(),
+        branch: None,
+        depots: Vec::new(),
+        checked_at: at,
+        update_available: true,
+    });
+    game.dlc = vec![
+        DlcEntry {
+            installed: true,
+            ..Default::default()
+        },
+        DlcEntry {
+            installed: true,
+            active_override: Some(false),
+            ..Default::default()
+        },
+        DlcEntry {
+            installed: false,
+            active_override: Some(true),
+            ..Default::default()
+        },
+        DlcEntry::default(),
+    ];
+    let context = CapabilityContext::default();
+
+    game.refresh_capabilities(&context);
+    assert!(!game.version_check.as_ref().unwrap().update_available);
+    assert_eq!(
+        game.dlc.iter().map(|d| d.active).collect::<Vec<_>>(),
+        [true, false, true, false]
+    );
+
+    game.version = Some(GameVersion {
+        build_id: Some("1".into()),
+        ..Default::default()
+    });
+    game.refresh_capabilities(&context);
+    assert!(game.version_check.as_ref().unwrap().update_available);
+
+    game.version = Some(GameVersion {
+        build_id: Some("2".into()),
+        ..Default::default()
+    });
+    game.refresh_capabilities(&context);
+    assert!(!game.version_check.as_ref().unwrap().update_available);
+}
+
+#[test]
+fn lineage_entry_without_reason_loads() {
+    let json = r#"{"gameId":"00000000-0000-0000-0000-000000000001","provider":"local","saveId":"s",
+        "parentSaveId":null,"deviceId":null,"savedAt":"2026-01-01T00:00:00Z",
+        "recordedAt":"2026-01-01T00:00:00Z","note":null}"#;
+    let entry: SaveLineageEntry = serde_json::from_str(json).unwrap();
+
+    assert_eq!(entry.reason, None);
 }

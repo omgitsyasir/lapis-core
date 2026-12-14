@@ -94,6 +94,15 @@ pub(crate) enum LibraryError {
     #[error("the metadata provider for '{0}' games can't search or discover")]
     MetadataUnsupported(String),
 
+    #[error(transparent)]
+    InvalidVersion(#[from] lapis_domain::VersionError),
+
+    #[error("the metadata provider for '{0}' games can't report versions")]
+    VersionUnsupported(String),
+
+    #[error("a snapshot reason is a lowercase letter, then up to 31 letters and digits")]
+    InvalidReason,
+
     #[error("the search can't be used: {0}")]
     InvalidQuery(&'static str),
 
@@ -133,6 +142,9 @@ pub(crate) fn library_code(error: &LibraryError) -> &'static str {
         LibraryError::MetadataFailed(_) => "metadata.failed",
         LibraryError::MetadataUnsupported(_) => "metadata.unsupported",
         LibraryError::InvalidQuery(_) => "metadata.invalidQuery",
+        LibraryError::InvalidVersion(_) => "version.invalid",
+        LibraryError::VersionUnsupported(_) => "version.unsupported",
+        LibraryError::InvalidReason => "saves.invalidReason",
         LibraryError::InvalidDetails(_) => "game.invalidDetails",
         LibraryError::Fs(_) => INTERNAL,
     }
@@ -156,4 +168,12 @@ pub(crate) fn provider_failure(error: ProviderError, provider: &str) -> EngineEr
         .into(),
         code => LibraryError::MetadataFailed(format!("{code}: {}", error.message)).into(),
     }
+}
+
+/// What a `version` check says when the extension `provider` gives no answer.
+pub(crate) fn version_failure(error: ProviderError, provider: &str) -> EngineError {
+    if error.code == "sidecar.unsupported" {
+        return LibraryError::VersionUnsupported(provider.to_owned()).into();
+    }
+    provider_failure(error, provider)
 }

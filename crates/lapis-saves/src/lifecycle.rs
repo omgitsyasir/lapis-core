@@ -225,6 +225,7 @@ impl<'a> SaveSession<'a> {
             label: None,
             size_bytes: self.snapshots.load(save_id).ok().map(size),
             conflict: note == Some(CONFLICT_COPY),
+            reason: None,
         })?;
         Ok(())
     }

@@ -7,7 +7,8 @@ use crate::{
     ArtworkSet, CanonicalId, CapabilityContext, ConfigProfile, CoreError, DlcEntry,
     EffectiveDetails, GameCapabilities, GameMetadata, GameProbe, GameProcessor, GameScripts,
     GameSource, GameState, GameVersion, LaunchAction, OverlayState, PlaytimeLedger, ProtectionInfo,
-    RomEntry, SavePathRule, UserDetails, UserDetailsError, check_title,
+    RomEntry, SavePathRule, UserDetails, UserDetailsError, VersionCheck, check_title,
+    derive_status,
 };
 
 /// How the files of an install got there.
@@ -48,6 +49,9 @@ pub struct GameEntity {
     /// The newest build known to be on offer.
     #[serde(default)]
     pub available_version: Option<GameVersion>,
+    /// The last answer of a provider's `version` check; `update_available` is derived.
+    #[serde(default)]
+    pub version_check: Option<VersionCheck>,
     #[serde(default)]
     pub dlc: Vec<DlcEntry>,
     #[serde(default)]
@@ -101,6 +105,7 @@ impl GameEntity {
             tree_hash: None,
             version: None,
             available_version: None,
+            version_check: None,
             dlc: Vec::new(),
             sources: Vec::new(),
             metadata: GameMetadata::default(),
@@ -152,6 +157,7 @@ impl GameEntity {
     pub fn refresh_capabilities(&mut self, context: &CapabilityContext) {
         self.capabilities = GameCapabilities::compute(self, context);
         self.effective = EffectiveDetails::of(self);
+        derive_status(self);
     }
 
     /// Renames the game; the title is edited directly, not overridden.

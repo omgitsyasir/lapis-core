@@ -28,6 +28,9 @@ pub struct SaveLineageEntry {
     /// The state was set aside because a restore was about to replace it.
     #[serde(default)]
     pub conflict: bool,
+    /// Why the state was pinned, like `preUpdate`.
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 
 #[cfg(test)]
@@ -51,6 +54,7 @@ mod tests {
             label: Some("Before the boss".into()),
             size_bytes: Some(3),
             conflict: true,
+            reason: Some("preUpdate".into()),
         };
         let json = serde_json::to_string(&entry).unwrap();
 

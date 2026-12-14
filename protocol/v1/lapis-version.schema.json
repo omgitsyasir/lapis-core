@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lapis.invalid/protocol/v1/lapis-version.schema.json",
+  "title": "Lapis sidecar version, version 1: the result object",
+  "type": "object",
+  "required": ["buildId"],
+  "properties": {
+    "buildId": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+    "branch": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+    "depots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["depotId"],
+        "properties": {
+          "depotId": { "type": "string", "pattern": "^[0-9]{1,20}$" },
+          "manifestId": { "type": "string", "pattern": "^[0-9]{1,20}$" }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

@@ -91,7 +91,7 @@ impl SidecarHost {
 }
 
 /// The namespace a `metadata:<namespace>` key serves.
-fn namespace_of(capability_key: &str) -> Result<&str, ProviderError> {
+pub(crate) fn namespace_of(capability_key: &str) -> Result<&str, ProviderError> {
     capability_key
         .strip_prefix(METADATA)
         .filter(|namespace| !namespace.is_empty())

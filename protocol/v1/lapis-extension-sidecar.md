@@ -3,10 +3,11 @@
 How the engine runs an extension's program and talks to it. Packaging, signing and trust are
 in [lapis-extension-signing.md](lapis-extension-signing.md).
 
-Version 1 covers four methods: `acquire`, served by `acquisition:<key>` capabilities, and
-[`describe`](#describe-host-to-sidecar), [`search`](#search-host-to-sidecar) and
-[`discover`](#discover-host-to-sidecar), all three served by `metadata:<namespace>` capabilities.
-A provider that does not know `search` or `discover` answers JSON-RPC error `-32601`.
+Version 1 covers five methods: `acquire`, served by `acquisition:<key>` capabilities, and
+[`describe`](#describe-host-to-sidecar), [`search`](#search-host-to-sidecar),
+[`discover`](#discover-host-to-sidecar) and [`version`](#version-host-to-sidecar), all four served
+by `metadata:<namespace>` capabilities. A provider that does not know `search`, `discover` or
+`version` answers JSON-RPC error `-32601`.
 
 An `acquisition:depot` capability serves the driver key `depot` and any `depot.<variant>` that no
 other extension claims exactly. A built-in provider for the key, or for its family (`depot`),
@@ -34,7 +35,7 @@ Long-lived daemons are out of scope for v1.
 
 ## Process model
 
-- One process per operation. It is started for one `acquire`, `describe`, `search` or `discover` and ends with it.
+- One process per operation. It is started for one `acquire`, `describe`, `search`, `discover` or `version` and ends with it.
 - Working directory: the extension's data folder, `<data root>/extension-data/<id in lower
   case>/`. It persists between operations. The sidecar must not write into its package folder:
   an added or changed file makes the package fail verification.
@@ -62,7 +63,7 @@ JSON-RPC 2.0, one UTF-8 JSON object per line, each ended by `\n` (`\r\n` is acce
 | Stream | Carries | Limit |
 | :--- | :--- | :--- |
 | stdin | messages from the host | none |
-| stdout | messages from the sidecar, and nothing else | per line, without the newline: 1 MiB for `acquire`, 8 MiB for `describe`, `search` and `discover` |
+| stdout | messages from the sidecar, and nothing else | per line, without the newline: 1 MiB for `acquire` and `version`, 8 MiB for `describe`, `search` and `discover` |
 | stderr | free-form log lines | lines are cut to 8 KiB |
 
 Every stdout line must be a message. A blank line, other text, a batch array, a request from
@@ -363,6 +364,50 @@ whose title or name is empty after trimming, is dropped; so is a group left with
 and names are cut to 128 characters. At most 64 groups and, in all of them, 500 tags are kept (the
 later ones are dropped). Of `artUrls`, the addresses that fail the rule above are removed and at
 most 4 are kept. Cancel is as for `search`.
+
+## `version` (host to sidecar)
+
+Asks a metadata provider for the latest build id of one game. Sent and answered like `search`,
+with id `1`. The method reports a build id only: the host never downloads anything through it
+and never sends or accepts credentials, manifests or depot keys.
+
+| Param | Type | Meaning |
+| :--- | :--- | :--- |
+| `protocolVersion` | integer | `1` |
+| `capability` | string | e.g. `metadata:steam` |
+| `canonicalId` | string | the game, in the namespace of the capability |
+| `branch` | string | omitted for the store's default branch |
+| `dataDir` | string | absolute; the data folder |
+
+The `result` is one object, on one line (schema:
+[lapis-version.schema.json](lapis-version.schema.json)):
+
+```json
+{"buildId":"12345678","branch":"public","depots":[{"depotId":"71","manifestId":"7446"}]}
+```
+
+| Member | Contents |
+| :--- | :--- |
+| `buildId` | required; 1 to 64 characters of `A-Za-z0-9._-` (not only digits: the contract is store-agnostic) |
+| `branch` | optional; same characters, 1 to 64 |
+| `depots` | optional array of `{depotId, manifestId?}`, ids as digit strings of 1 to 20 digits; opaque, only recorded |
+
+Unknown members are ignored.
+
+### Rules
+
+- **Refused.** A result that is not an object, or whose `buildId` is missing, not a string or
+  invalid. It fails with `sidecar.protocol`.
+- **Dropped.** An invalid `branch` is ignored. `depots` that is not an array reads as empty; a
+  depot that is not an object, has an invalid `depotId` or repeats an earlier `depotId` is
+  dropped, and an invalid `manifestId` is ignored. At most 256 depots are kept.
+- **Unsupported.** `-32601` means the provider has no `version`; the engine reports
+  `version.unsupported`.
+- The canonical id must have the capability's namespace; the host refuses to start otherwise.
+
+### Cancel
+
+As for `search`.
 
 ## Codes the host produces
 

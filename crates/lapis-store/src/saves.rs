@@ -30,12 +30,15 @@ impl Store {
 
             tx.execute(
                 "INSERT INTO save_lineage (game_id, provider, save_id, parent_save_id,
-                     device_id, saved_at, recorded_at, note, label, size_bytes, conflict)
+                     device_id, saved_at, recorded_at, note, label, size_bytes, conflict, reason)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
                      COALESCE(?9, (SELECT label FROM save_lineage
                          WHERE game_id = ?1 AND save_id = ?3 AND label IS NOT NULL
                          ORDER BY recorded_at DESC, seq DESC LIMIT 1)),
-                     ?10, ?11)",
+                     ?10, ?11,
+                     COALESCE(?12, (SELECT reason FROM save_lineage
+                         WHERE game_id = ?1 AND save_id = ?3 AND reason IS NOT NULL
+                         ORDER BY recorded_at DESC, seq DESC LIMIT 1)))",
                 params![
                     entry.game_id.to_string(),
                     entry.provider,
@@ -50,6 +53,7 @@ impl Store {
                         .size_bytes
                         .map(|s| i64::try_from(s).unwrap_or(i64::MAX)),
                     entry.conflict,
+                    entry.reason,
                 ],
             )?;
             Ok(true)
@@ -62,6 +66,29 @@ impl Store {
             let updated = tx.execute(
                 "UPDATE save_lineage SET label = ?3 WHERE game_id = ?1 AND save_id = ?2",
                 params![game_id.to_string(), save_id, label],
+            )?;
+            if updated == 0 {
+                return Err(StoreError::NotFound {
+                    entity: "save",
+                    id: save_id.to_owned(),
+                });
+            }
+            Ok(())
+        })
+    }
+
+    /// Says why a save was pinned (like `preUpdate`), on every entry holding it; `None`
+    /// takes the reason away.
+    pub fn set_save_reason(
+        &self,
+        game_id: Uuid,
+        save_id: &str,
+        reason: Option<&str>,
+    ) -> Result<()> {
+        self.write(|tx| {
+            let updated = tx.execute(
+                "UPDATE save_lineage SET reason = ?3 WHERE game_id = ?1 AND save_id = ?2",
+                params![game_id.to_string(), save_id, reason],
             )?;
             if updated == 0 {
                 return Err(StoreError::NotFound {
@@ -133,6 +160,7 @@ fn read_entry(row: &Row<'_>) -> Result<SaveLineageEntry> {
             .get::<_, Option<i64>>("size_bytes")?
             .and_then(|s| u64::try_from(s).ok()),
         conflict: row.get("conflict")?,
+        reason: row.get("reason")?,
     })
 }
 
@@ -217,6 +245,32 @@ mod tests {
         assert_eq!(labels(), [None, None, None]);
         assert!(matches!(
             store.set_save_label(id, "missing", Some("x")),
+            Err(StoreError::NotFound { entity: "save", .. })
+        ));
+    }
+
+    #[test]
+    fn a_reason_is_set_carried_and_cleared() {
+        let store = Store::open_in_memory().unwrap();
+        let id = store.upsert_game(&game(70)).unwrap();
+        store.append_save(&entry(id, "a", None, 1)).unwrap();
+        store.set_save_reason(id, "a", Some("preUpdate")).unwrap();
+        store.append_save(&entry(id, "b", Some("a"), 2)).unwrap();
+        store.append_save(&entry(id, "a", Some("b"), 3)).unwrap();
+
+        let reasons: Vec<Option<String>> = store
+            .save_history(id, 10)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.reason)
+            .collect();
+        let pre = Some("preUpdate".to_owned());
+        assert_eq!(reasons, [pre.clone(), None, pre]);
+
+        store.set_save_reason(id, "a", None).unwrap();
+        assert_eq!(store.save_entry(id, "a").unwrap().unwrap().reason, None);
+        assert!(matches!(
+            store.set_save_reason(id, "missing", Some("x")),
             Err(StoreError::NotFound { entity: "save", .. })
         ));
     }

@@ -149,6 +149,39 @@ removes files in its per-game `<game id>` folders.
 copied to `media_root()/<game id>/dlc/`. An empty name, a repeated `canonical_id` or more than
 4096 entries is refused (`library.invalidDlc`). If any entry is refused, nothing changes.
 
+A `DlcEntry` also has `installed` (from providers or `set_dlc`; core reads no DLC list from
+emulator or overlay config), `activeOverride` (`null`, `true` or `false`: the player's choice) and
+the derived `active`, which is `activeOverride` or else `installed`. `set_dlc_active(game_id,
+dlc_id, Option<bool>)` sets or clears the override of the entry with that canonical id; a
+malformed id or one no entry has is `library.invalidDlc`. `set_dlc` keeps the override of an entry
+that stays (same canonical id, or same name when neither has one) and a metadata refresh never
+overwrites `activeOverride` or `installed`; new entries from a refresh have no override. Launch
+DLC selection still uses `owned`.
+
+## Versions
+
+`GameEntity.version` is the installed build: `buildId`, `branch`, `label`, `updatedAt`, `depots`
+(`depotId`, `manifestId`, opaque digit strings) and `source` (`provider` or `manual`).
+`set_installed_version(game_id, Option<InstalledVersionInput>)` is the checked way to write it.
+`buildId` is required, 1 to 64 characters of `A-Za-z0-9._-` (any store's ids fit); `branch`
+(blank is the default branch) has the same characters; `label` is at most 64 characters without
+control characters; at most 256 depots, each `depotId` 1 to 20 digits, `manifestId` empty or 1 to
+20 digits, no `depotId` twice. Anything else is `version.invalid` and nothing changes. A valid
+call stores `source: "manual"` and `updatedAt`; `None` clears the version. `set_version` stays as
+the unchecked legacy call.
+
+`check_latest_version(game_id)` asks the enabled `metadata:<namespace>` provider of the game's
+canonical id for the latest build id (sidecar `version` method, one process per call; the
+installed branch is sent when there is one). `metadata.noProvider` when there is none;
+`version.unsupported` when the provider answers `-32601`; a malformed answer is `metadata.invalid`
+and the cached check stays as it was. On success the game keeps `versionCheck` (`latestBuildId`,
+`branch`, `depots`, `checkedAt`, `updateAvailable`) and `availableVersion` (`source: "provider"`).
+`updateAvailable` is derived: true only when an installed `buildId` exists and differs from
+`latestBuildId`; it is worked out again after every manual set or clear.
+
+The engine tracks and compares build ids only. It has no download or update code, and handles no
+depot manifest contents, depot keys or logins.
+
 ## Achievements
 
 `set_achievements` replaces a game's whole list of definitions and keeps its order; an empty list
@@ -420,6 +453,18 @@ and `conflict`, set on the copy a restore put aside. `set_save_label` names ever
 save: the text is trimmed, a blank one or `None` removes the name, more than 200 characters is
 `saves.invalidLabel` and an unknown save `saves.snapshotMissing`. A restore keeps the name.
 
+### Before an update
+
+`snapshot_before_update(game_id, reason)` pins the saves as they are and tags that state in the
+history with `reason` (the `reason` field of a `save_history` entry, `null` otherwise). Updaters
+pass `"preUpdate"`; a reason is a token `^[a-z][A-Za-z0-9]{0,31}$`, else `saves.invalidReason`.
+It returns `PreUpdateSnapshot { saveId, change, reason }` (`saveId` is `null` when there are no
+saves). **Any future updater MUST call it before it changes the install.** It is refused while
+the game runs (`game.running`) and for a game not installed here (`game.notInstalled`), and then
+records nothing. When the saves are unchanged the newest state is reused: it is tagged only if it
+has no reason yet (an existing reason is never overwritten) and its id is still returned. A restore
+keeps the reason of the state it puts back.
+
 ## Overlays
 
 `set_game_overlays` binds [overlay packs](extensions.md#overlay-packs) to a game, applied in
@@ -611,11 +656,12 @@ change. `notices` is present when a failed launch had noticed something.
 | `game.` | `notFound`, `running`, `busy`, `notInstalled`, `exists`, `invalidInstallDir`, `installDirTaken`, `suspendUnsupported`, `suspendFailed`, `forgetFailed` |
 | `launch.` | `unknownAction`, `dlcRequired`, `noEmulator`, `runnerRequired`, `scriptFailed` |
 | `transfer.` | `unknownProvider`, `invalidDestination`, `adoptedInstall`, `halfApplied` |
-| `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse`, `restorePending`, `invalidIdentity`, `invalidLabel` |
+| `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse`, `restorePending`, `invalidIdentity`, `invalidLabel`, `invalidReason` |
 | `library.` | `invalidAction`, `invalidDlc`, `invalidAchievement`, `invalidSavePath`, `invalidCachePath` |
 | `uninstall.` | `adoptedInstall`, `unsafePath`, `savesUnresolved`, `savesWouldBeLost`, `incomplete` |
 | `media.` | `invalidSource`, `tooLarge`, `unsupportedType` |
-| `metadata.` | `noProvider`, `busy`, `cancelled`, `invalid`, `failed` |
+| `metadata.` | `noProvider`, `busy`, `cancelled`, `invalid`, `failed`, `unsupported`, `invalidQuery` |
+| `version.` | `invalid`, `unsupported` |
 | `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `notExecutable`, `notOverlay`, `nothingToReplace`, `invalidPublisherKey`, `invalidManifest`, `invalidRepo`, `releaseNotFound`, `assetNotFound`, `assetAmbiguous`, `unauthorized`, `rateLimited`, `downloadFailed`, `badArchive`, `sourceConflict`, `idMismatch`, `inUse`, `notFromRelease` |
 | `overlay.` | `invalidBinding`, `protectedTitle`, `needsConfirmation`, `pathConflict`, `blocked`, `stripIncomplete` |
 | `playtime.` | `invalidOffset` |

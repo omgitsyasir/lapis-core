@@ -54,6 +54,8 @@ mod uninstall;
 mod user_details;
 mod user_dto;
 mod user_media;
+mod version;
+mod version_dto;
 
 #[cfg(test)]
 #[path = "ipc_support_tests.rs"]
@@ -95,28 +97,31 @@ pub use report::{
 };
 pub use search_dto::{LibraryCandidate, SearchResult, TagCatalog};
 pub use user_dto::{MediaOverrideInput, ScreenshotInput, TrailerInput, UserDetailsInput};
+pub use version_dto::{InstalledVersionInput, PreUpdateSnapshot};
 
 pub use lapis_domain::{
     Achievement, AchievementDefinition, AchievementProgress, AchievementRarity, ActionKind,
     AgeRating, ApprovalState, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId,
     Compatibility, CompatibilityLevel, CompletionStatus, ConfigFileSwap, ConfigProfile,
     ConfigTarget, ConnectivityMode, ConnectivityState, ControllerSupport, DeliveredContent,
-    Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource, DlcEntry, EffectiveDetails,
-    EmulatorSaves, ExeCandidate, ExtensionKind, ExtensionLoadError, FeatureSource,
-    GameCapabilities, GameEntity, GameLink, GameMetadata, GameProbe, GameProcessor, GameScripts,
-    GameSource, GameSourceKind, GameState, GameVersion, InstallOrigin, InstalledExtension,
-    KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MediaOverride,
-    MultiplayerMode, Os, OverlayBinding, OverlayTextFile, Permission, PlayInterval, PlaytimeDay,
-    PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
+    DepotRef, Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource, DlcEntry,
+    EffectiveDetails, EmulatorSaves, ExeCandidate, ExtensionKind, ExtensionLoadError,
+    FeatureSource, GameCapabilities, GameEntity, GameLink, GameMetadata, GameProbe, GameProcessor,
+    GameScripts, GameSource, GameSourceKind, GameState, GameVersion, InstallOrigin,
+    InstalledExtension, KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition,
+    MediaOverride, MultiplayerMode, Os, OverlayBinding, OverlayTextFile, Permission, PlayInterval,
+    PlaytimeDay, PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
     ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, ScriptHook,
     ScriptShell, ScriptsSettings, SteamFeatures, SteamworksInfo, StoreIdentity, StreamKind,
     TransferJob, TransferKind, TransferState, TreeHash, TrustedPublisher, UninstallCategory,
     UninstallItem, UninstallOptions, UninstallPlan, UninstallReport, UserDetails, UserDetailsError,
+    VersionCheck, VersionSource,
 };
 pub use lapis_extensions::{
-    CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases, OsRunner, Release,
-    ReleaseAsset, ReleaseSource, ReleaseToken, RepoRef, SearchCandidate, SidecarConfig,
-    SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec, TagGroup, TagKind,
+    CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases, LatestVersion,
+    OsRunner, Release, ReleaseAsset, ReleaseSource, ReleaseToken, RepoRef, SearchCandidate,
+    SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec, TagGroup,
+    TagKind,
 };
 pub use lapis_launch::{
     EmulatorTemplate, ExitSummary, Hook, LaunchNotice, ProcessFuture, ProcessMark, ProcessRunner,

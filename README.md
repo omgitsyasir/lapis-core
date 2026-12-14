@@ -5,7 +5,7 @@ UI-agnostic Rust engine that keeps a game library, installs games, launches them
 their processes, snapshots their saves, and runs sidecar extensions. You bring the interface:
 a desktop app, a CLI or a daemon.
 
-> **Status:** `0.1.0-beta.4`. Expect the API to change. CI covers Windows and Linux; macOS is
+> **Status:** `0.1.0-beta.5`. Expect the API to change. CI covers Windows and Linux; macOS is
 > not tested.
 
 ## What it does
@@ -40,7 +40,7 @@ The crates are not on crates.io. Depend on a release tag:
 
 ```toml
 [dependencies]
-lapis-engine = { git = "https://github.com/omgitsyasir/lapis-core", tag = "v0.1.0-beta.4" }
+lapis-engine = { git = "https://github.com/omgitsyasir/lapis-core", tag = "v0.1.0-beta.5" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 

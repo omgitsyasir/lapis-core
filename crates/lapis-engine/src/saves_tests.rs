@@ -135,3 +135,76 @@ async fn saves_are_snapshotted_listed_and_restored_with_their_conflicts() {
     assert_eq!(missing.code, "saves.snapshotMissing");
     engine.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_snapshot_before_an_update_is_tagged_and_keeps_an_earlier_reason() {
+    let bed = Bed::new();
+    let id = bed.game(70);
+    let (engine, _) = bed.open().await;
+
+    let first = engine
+        .snapshot_before_update(id, "preUpdate")
+        .await
+        .unwrap();
+    let save_id = first.save_id.clone().unwrap();
+    assert_eq!(first.reason, "preUpdate");
+    let history = engine.save_history(id, 10).await.unwrap();
+    assert_eq!(history[0].save_id, save_id);
+    assert_eq!(history[0].reason.as_deref(), Some("preUpdate"));
+
+    // Unchanged saves reuse the newest entry, which already has a reason.
+    let again = engine.snapshot_before_update(id, "other").await.unwrap();
+    assert_eq!(again.save_id.as_deref(), Some(save_id.as_str()));
+    assert_eq!(again.change, SaveChange::Unchanged);
+    let history = engine.save_history(id, 10).await.unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].reason.as_deref(), Some("preUpdate"));
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_reused_entry_without_a_reason_takes_it() {
+    let bed = Bed::new();
+    let id = bed.game(70);
+    let (engine, _) = bed.open().await;
+    let taken = engine.snapshot_saves(request(id)).await.unwrap();
+    assert_eq!(engine.save_history(id, 1).await.unwrap()[0].reason, None);
+
+    let pinned = engine
+        .snapshot_before_update(id, "preUpdate")
+        .await
+        .unwrap();
+
+    assert_eq!(pinned.save_id, taken.fingerprint);
+    let history = engine.save_history(id, 10).await.unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].reason.as_deref(), Some("preUpdate"));
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_snapshot_before_an_update_is_refused_while_running_or_with_a_bad_reason() {
+    let bed = Bed::new();
+    let id = bed.game(70);
+    let (engine, _) = bed.open().await;
+
+    for bad in ["", "PreUpdate", "1pre", "pre update", &"a".repeat(33)] {
+        let refused = engine.snapshot_before_update(id, bad).await.unwrap_err();
+        assert_eq!(refused.code, "saves.invalidReason", "{bad}");
+    }
+    assert!(engine.save_history(id, 10).await.unwrap().is_empty());
+    assert!(
+        engine
+            .snapshot_before_update(id, &"a".repeat(32))
+            .await
+            .is_ok()
+    );
+    let before = engine.save_history(id, 10).await.unwrap().len();
+
+    engine.launch(request(id)).await.unwrap();
+    let refused = engine.snapshot_before_update(id, "preUpdate").await;
+    assert_eq!(refused.unwrap_err().code, "game.running");
+    assert_eq!(engine.save_history(id, 10).await.unwrap().len(), before);
+    bed.runner.exit(0);
+    engine.shutdown().await;
+}

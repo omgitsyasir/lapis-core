@@ -223,6 +223,30 @@ fn upgrading_a_beta_1_database_records_where_extensions_stand() {
 }
 
 #[test]
+fn upgrading_from_version_10_adds_the_save_reason_and_keeps_rows() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    apply(&mut conn, &MIGRATIONS[..10]).unwrap();
+    conn.execute_batch(
+        "INSERT INTO games VALUES ('g', 'c', 't', 's', NULL, NULL, NULL, NULL, '{}', 't', 't');
+         INSERT INTO save_lineage (game_id, provider, save_id, saved_at, recorded_at)
+         VALUES ('g', 'local', 'a', 't', 't');",
+    )
+    .unwrap();
+
+    migrate(&mut conn).unwrap();
+
+    let rows: Vec<(String, Option<String>)> = conn
+        .prepare("SELECT save_id, reason FROM save_lineage")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(rows, [("a".into(), None)]);
+    assert_eq!(version(&conn), MIGRATIONS.len() as i64);
+}
+
+#[test]
 fn upgrades_only_what_is_pending() {
     let mut conn = Connection::open_in_memory().unwrap();
     apply(&mut conn, &["CREATE TABLE a (x)"]).unwrap();

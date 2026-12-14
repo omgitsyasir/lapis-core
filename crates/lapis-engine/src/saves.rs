@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::error::LibraryError;
 use crate::{
-    ConflictReason, EngineEvent, LapisEngine, LaunchRequestDto, RestoreResult, Result, SaveChange,
-    SnapshotResult,
+    ConflictReason, EngineEvent, LapisEngine, LaunchRequestDto, PreUpdateSnapshot, RestoreResult,
+    Result, SaveChange, SnapshotResult,
 };
 
 /// The most characters a save's label may have.
@@ -33,6 +33,51 @@ impl LapisEngine {
             Ok(result)
         })
         .await
+    }
+
+    /// Pins the saves as they are, before something changes the install, and tags that state
+    /// in the save history with `reason` (updaters pass `preUpdate`).
+    ///
+    /// Any future updater MUST call this before it changes the install. It is refused while
+    /// the game runs (`game.running`) or is not installed here, and then records nothing. When
+    /// the saves are unchanged the newest state is reused: it gets `reason` only if it has none
+    /// yet, a reason already there is never overwritten, and its id is returned either way.
+    pub async fn snapshot_before_update(
+        &self,
+        game_id: Uuid,
+        reason: &str,
+    ) -> Result<PreUpdateSnapshot> {
+        if !is_reason(reason) {
+            return Err(LibraryError::InvalidReason.into());
+        }
+        let reason = reason.to_owned();
+        let request = LaunchRequestDto {
+            game_id,
+            ..Default::default()
+        };
+        let taken = self.snapshot_saves(request).await?;
+        let Some(save_id) = taken.fingerprint.clone() else {
+            return Ok(PreUpdateSnapshot {
+                save_id: None,
+                change: taken.change,
+                reason,
+            });
+        };
+        let (tagged, tag) = (save_id.clone(), reason.clone());
+        self.blocking(move |inner| {
+            let entry = inner.store.save_entry(game_id, &tagged)?;
+            if entry.is_some_and(|e| e.reason.is_none()) {
+                inner.store.set_save_reason(game_id, &tagged, Some(&tag))?;
+                inner.changed(game_id);
+            }
+            Ok(())
+        })
+        .await?;
+        Ok(PreUpdateSnapshot {
+            save_id: Some(save_id),
+            change: taken.change,
+            reason,
+        })
     }
 
     /// Puts an earlier save state back, keeping the one it replaces.
@@ -117,6 +162,14 @@ impl LapisEngine {
         })
         .await
     }
+}
+
+/// `^[a-z][A-Za-z0-9]{0,31}$`.
+fn is_reason(reason: &str) -> bool {
+    let mut chars = reason.chars();
+    chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && reason.len() <= 32
+        && chars.all(|c| c.is_ascii_alphanumeric())
 }
 
 /// A canonical id namespace, lowercased.

@@ -19,9 +19,9 @@ const LANGUAGE: &str = "en";
 const MAX_QUERY_CHARS: usize = 200;
 
 /// The provider that serves a namespace.
-struct Provider {
-    capability: String,
-    extension: String,
+pub(crate) struct Provider {
+    pub(crate) capability: String,
+    pub(crate) extension: String,
 }
 
 impl LapisEngine {
@@ -129,7 +129,7 @@ async fn discover(
 }
 
 /// Finds the enabled, approved provider of `metadata:{namespace}`.
-async fn provider(inner: &Arc<Inner>, namespace: &str) -> Result<Provider> {
+pub(crate) async fn provider(inner: &Arc<Inner>, namespace: &str) -> Result<Provider> {
     let (shared, namespace) = (Arc::clone(inner), namespace.to_owned());
     tokio::task::spawn_blocking(move || {
         let capability = format!("metadata:{namespace}");
@@ -148,11 +148,20 @@ async fn provider(inner: &Arc<Inner>, namespace: &str) -> Result<Provider> {
 }
 
 /// Runs the provider's call, and has it cancelled when the engine shuts down.
-async fn ask<T, F: Future<Output = std::result::Result<T, ProviderError>>>(
+pub(crate) async fn ask<T, F: Future<Output = std::result::Result<T, ProviderError>>>(
     inner: &Inner,
     provider: &Provider,
     start: impl FnOnce(CancelSignal) -> F,
 ) -> Result<T> {
+    let answer = ask_raw(inner, start).await?;
+    answer.map_err(|e| provider_failure(e, &provider.extension))
+}
+
+/// As [`ask`], leaving the provider's failure for the caller to name.
+pub(crate) async fn ask_raw<T, F: Future<Output = std::result::Result<T, ProviderError>>>(
+    inner: &Inner,
+    start: impl FnOnce(CancelSignal) -> F,
+) -> Result<std::result::Result<T, ProviderError>> {
     let (cancel, signal) = CancelSignal::new();
     let mut stopping = inner.stopping.subscribe();
     let work = start(signal);
@@ -166,7 +175,7 @@ async fn ask<T, F: Future<Output = std::result::Result<T, ProviderError>>>(
             return Err(EngineError::shutting_down());
         }
     };
-    answer.map_err(|e| provider_failure(e, &provider.extension))
+    Ok(answer)
 }
 
 async fn result(
