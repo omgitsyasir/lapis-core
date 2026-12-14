@@ -33,6 +33,7 @@ fn full() -> UserDetails {
             path: "id/user/abc.png".into(),
         }),
         background: None,
+        ..UserDetails::default()
     }
 }
 

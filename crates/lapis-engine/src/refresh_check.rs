@@ -12,6 +12,7 @@ use lapis_fs::safe_relative_path;
 use crate::editing::{check_actions, check_save_paths};
 use crate::error::LibraryError;
 use crate::media::Checked;
+use crate::refresh_media::RichMedia;
 use crate::refresh_wide::too_wide;
 use crate::{AchievementInput, ArtworkInput, DlcInput, achievements, dlc, media};
 
@@ -31,6 +32,7 @@ pub(crate) struct Staging {
 pub(crate) struct Proposal {
     pub metadata: Option<GameMetadata>,
     pub artwork: Vec<Checked>,
+    pub media: RichMedia,
     pub actions: Vec<LaunchAction>,
     pub save_paths: Vec<SavePathRule>,
     pub available_version: Option<GameVersion>,
@@ -62,6 +64,15 @@ fn inspect(description: Description, staging: &Staging) -> Result<Proposal, Libr
     let images = description.artwork.into_iter();
     let images = images.map(|i| input(i, staging));
     let artwork = media::check(images.collect::<Result<_, _>>()?, None)?;
+    let media = RichMedia::check(
+        (
+            description.logo,
+            description.screenshots,
+            description.trailers,
+        ),
+        staging,
+        &mut skipped,
+    )?;
     let entries = description.dlc.into_iter();
     let entries = entries.map(|d| dlc_input(d, staging));
     let dlc = dlc::check(entries.collect::<Result<_, _>>()?)?;
@@ -77,6 +88,7 @@ fn inspect(description: Description, staging: &Staging) -> Result<Proposal, Libr
     Ok(Proposal {
         metadata,
         artwork,
+        media,
         actions: description.actions,
         save_paths,
         available_version: description.available_version.and_then(named),
@@ -106,7 +118,7 @@ fn invalid(reason: impl Into<String>) -> LibraryError {
 }
 
 /// An address on the web; an empty one is none.
-fn web(url: Option<String>) -> Result<Option<String>, LibraryError> {
+pub(crate) fn web(url: Option<String>) -> Result<Option<String>, LibraryError> {
     let Some(url) = url.filter(|u| !u.is_empty()) else {
         return Ok(None);
     };
@@ -185,7 +197,10 @@ fn check_rules(
     Ok(kept)
 }
 
-fn input(image: DescribedImage, staging: &Staging) -> Result<ArtworkInput, LibraryError> {
+pub(crate) fn input(
+    image: DescribedImage,
+    staging: &Staging,
+) -> Result<ArtworkInput, LibraryError> {
     let file = |file: Option<String>| file.map(|f| staged(&f, staging)).transpose();
     Ok(ArtworkInput {
         kind: image.kind,
@@ -201,7 +216,7 @@ fn input(image: DescribedImage, staging: &Staging) -> Result<ArtworkInput, Libra
 }
 
 /// The path of a file the provider staged, which must really be below the staging folder.
-fn staged(file: &str, staging: &Staging) -> Result<PathBuf, LibraryError> {
+pub(crate) fn staged(file: &str, staging: &Staging) -> Result<PathBuf, LibraryError> {
     let outside = || invalid("an image file is not inside the staging folder");
     let relative = safe_relative_path(file).map_err(|_| outside())?;
     let path = staging.dir.join(relative);

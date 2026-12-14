@@ -19,7 +19,7 @@ use crate::error::LibraryError;
 use crate::library_error::{game_not_found, provider_failure};
 use crate::refresh_check::{Proposal, Staging, check};
 use crate::{LapisEngine, RefreshOptions, RefreshResult, Result};
-use crate::{achievements, dlc, media, refresh_merge as merge};
+use crate::{achievements, dlc, media, refresh_media, refresh_merge as merge};
 
 /// Under the data folder; holds a folder per running refresh.
 pub(crate) const STAGING_FOLDER: &str = "metadata-staging";
@@ -262,6 +262,7 @@ fn apply(
     let Proposal {
         metadata,
         artwork,
+        media: rich,
         actions,
         save_paths,
         available_version,
@@ -272,6 +273,7 @@ fn apply(
     } = proposal;
     let folder = inner.media_root().join(id.to_string());
     let artwork = media::copy(&folder, &id.to_string(), artwork)?;
+    let (logo, shots, trailers) = refresh_media::copy(&folder, &id.to_string(), rich)?;
     let dlc = dlc::copy(&folder, id, dlc)?;
     let achievements = achievements::copy(&folder, id, achievements)?;
 
@@ -282,6 +284,7 @@ fn apply(
             game.metadata = merge::metadata(&game.metadata, incoming, provider, now, replace);
         }
         game.artwork = merge::artwork(&game.artwork, artwork, replace);
+        merge::rich_media(&mut game.artwork, (logo, shots, trailers), replace);
         game.dlc = merge::dlc(&game.dlc, dlc, replace);
         if available_version.is_some() {
             game.available_version = available_version;

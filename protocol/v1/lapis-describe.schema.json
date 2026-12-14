@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lapis.invalid/protocol/v1/lapis-describe.schema.json",
+  "title": "Lapis sidecar describe, version 1: the result object",
+  "type": "object",
+  "properties": {
+    "metadata": true,
+    "artwork": { "type": "array" },
+    "actions": true,
+    "savePaths": true,
+    "availableVersion": true,
+    "dlc": true,
+    "achievements": true,
+    "logo": { "$ref": "#/$defs/media" },
+    "screenshots": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/screenshot" }
+    },
+    "trailers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/trailer" }
+    }
+  },
+  "$defs": {
+    "address": { "type": "string", "pattern": "^$|^[Hh][Tt][Tt][Pp][Ss]?://[^\\s\\u0000-\\u001f]+$" },
+    "media": {
+      "type": "object",
+      "properties": {
+        "file": { "type": "string" },
+        "remoteUrl": { "$ref": "#/$defs/address" }
+      },
+      "anyOf": [{ "required": ["file"] }, { "required": ["remoteUrl"] }]
+    },
+    "screenshot": {
+      "type": "object",
+      "required": ["full"],
+      "properties": {
+        "full": { "$ref": "#/$defs/media" },
+        "thumb": { "$ref": "#/$defs/media" }
+      }
+    },
+    "trailer": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "poster": { "$ref": "#/$defs/media" },
+        "webm": { "$ref": "#/$defs/address" },
+        "mp4": { "$ref": "#/$defs/address" },
+        "hls": { "$ref": "#/$defs/address" }
+      },
+      "anyOf": [
+        { "required": ["webm"] },
+        { "required": ["mp4"] },
+        { "required": ["hls"] }
+      ]
+    }
+  }
+}

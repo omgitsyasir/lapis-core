@@ -4,16 +4,16 @@ use std::path::Path;
 use std::sync::PoisonError;
 
 use chrono::Utc;
-use lapis_domain::{GameEntity, MediaOverride, UserDetails, check_media_url, check_title};
+use lapis_domain::{GameEntity, MediaOverride, UserDetails, UserDetailsError, check_title};
 use uuid::Uuid;
 
 use crate::engine::Inner;
 use crate::error::LibraryError;
 use crate::library_error::game_not_found;
-use crate::media::{self, Source};
-use crate::{LapisEngine, MediaOverrideInput, Result, UserDetailsInput};
+use crate::media;
+use crate::user_media::{Media, Slot, is_stored, pending};
+use crate::{LapisEngine, Result, UserDetailsInput};
 
-const FIELDS: [&str; 3] = ["icon", "cover", "background"];
 const USER_FOLDER: &str = "user";
 
 impl LapisEngine {
@@ -38,82 +38,65 @@ impl LapisEngine {
     }
 }
 
-/// A slot's input once checked.
-enum Slot {
-    Keep,
-    None,
-    Remote(String),
-    File(Source),
-}
-
 fn replace(inner: &Inner, id: Uuid, input: UserDetailsInput) -> Result<GameEntity> {
-    let (details, media_inputs) = input.split();
+    let (details, inputs) = input.split();
     let details = details.normalized();
-    details.check(Utc::now()).map_err(LibraryError::from)?;
-    let [icon, cover, background] = media_inputs;
-    let mut slots = Vec::with_capacity(FIELDS.len());
-    for (field, input) in FIELDS.into_iter().zip([icon, cover, background]) {
-        slots.push(check_slot(field, input)?);
-    }
+    let media = Media::new(inputs)?;
+    // The whole value is checked before any file is copied; a file stands for its copy.
+    let mut preview = details.clone();
+    let built = media.build(&mut |_, slot| Ok(pending(slot)))?;
+    built.install(&mut preview, &UserDetails::default());
+    preview
+        .normalized()
+        .check(Utc::now())
+        .map_err(LibraryError::from)?;
 
     // Or one call could remove the files another has copied and not yet recorded.
     let _one_at_a_time = inner.artwork.lock().unwrap_or_else(PoisonError::into_inner);
-    if inner.store.game(id)?.is_none() {
+    let Some(current) = inner.store.game(id)? else {
         return Err(game_not_found(id).into());
-    }
+    };
     let folder = inner.media_root().join(id.to_string()).join(USER_FOLDER);
     let prefix = format!("{id}/{USER_FOLDER}");
-    let result = write(inner, id, &folder, &prefix, details, slots);
+    let result = write(
+        inner,
+        id,
+        (&folder, &prefix),
+        (details, &media),
+        &current.user,
+    );
     prune(inner, id, &folder);
     let game = result?;
     inner.changed(id);
     Ok(inner.viewed(game))
 }
 
-fn check_slot(field: &str, input: Option<MediaOverrideInput>) -> Result<Slot> {
-    Ok(match input {
-        None => Slot::None,
-        Some(MediaOverrideInput::Keep) => Slot::Keep,
-        Some(MediaOverrideInput::Url { url }) => {
-            check_media_url(field, &url).map_err(LibraryError::from)?;
-            Slot::Remote(url)
-        }
-        Some(MediaOverrideInput::File { source }) => Slot::File(media::source(source, false)?),
-    })
-}
-
 fn write(
     inner: &Inner,
     id: Uuid,
-    folder: &Path,
-    prefix: &str,
-    mut details: UserDetails,
-    slots: Vec<Slot>,
+    (folder, prefix): (&Path, &str),
+    (mut details, media): (UserDetails, &Media),
+    current: &UserDetails,
 ) -> Result<GameEntity> {
-    let mut copied = Vec::with_capacity(slots.len());
-    for slot in &slots {
-        copied.push(match slot {
+    let built = media.build(&mut |field, slot| {
+        Ok(match slot {
             Slot::File(source) => Some(MediaOverride::Local {
                 path: media::keep(folder, prefix, source)?,
             }),
-            Slot::Remote(url) => Some(MediaOverride::Remote { url: url.clone() }),
-            Slot::Keep | Slot::None => None,
-        });
-    }
+            Slot::Stored(path) if !is_stored(current, path) => {
+                let reason = "it names a copy the game doesn't hold";
+                return Err(LibraryError::from(UserDetailsError {
+                    field: field.to_owned(),
+                    reason,
+                })
+                .into());
+            }
+            other => pending(other),
+        })
+    })?;
     let ((), game) = inner.store.edit_game(id, move |game| {
-        let current = [&game.user.icon, &game.user.cover, &game.user.background];
-        let mut chosen = Vec::with_capacity(slots.len());
-        for ((slot, new), old) in slots.iter().zip(copied).zip(current) {
-            chosen.push(match slot {
-                Slot::Keep => old.clone(),
-                _ => new,
-            });
-        }
-        let mut chosen = chosen.into_iter();
-        details.icon = chosen.next().flatten();
-        details.cover = chosen.next().flatten();
-        details.background = chosen.next().flatten();
-        game.user = details;
+        built.install(&mut details, &game.user);
+        game.user = details.normalized();
         Ok(())
     })?;
     Ok(game)

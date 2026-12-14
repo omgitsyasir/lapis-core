@@ -21,7 +21,7 @@ pub struct UserDetailsError {
     pub reason: &'static str,
 }
 
-fn refuse<T>(field: &str, reason: &'static str) -> Result<T, UserDetailsError> {
+pub(crate) fn refuse<T>(field: &str, reason: &'static str) -> Result<T, UserDetailsError> {
     Err(UserDetailsError {
         field: field.to_owned(),
         reason,
@@ -38,7 +38,7 @@ pub fn check_title(title: &str) -> Result<String, UserDetailsError> {
     Ok(title.to_owned())
 }
 
-fn short_text(field: &str, text: &str, max: usize) -> Result<(), UserDetailsError> {
+pub(crate) fn short_text(field: &str, text: &str, max: usize) -> Result<(), UserDetailsError> {
     if text.chars().count() > max {
         return refuse(field, "it is too long");
     }
@@ -82,7 +82,10 @@ fn check_list(field: &str, list: &Option<Vec<String>>) -> Result<(), UserDetails
     Ok(())
 }
 
-fn check_media(field: &str, media: &Option<MediaOverride>) -> Result<(), UserDetailsError> {
+pub(crate) fn check_media(
+    field: &str,
+    media: &Option<MediaOverride>,
+) -> Result<(), UserDetailsError> {
     match media {
         None => Ok(()),
         Some(MediaOverride::Remote { url }) => check_media_url(field, url),
@@ -132,6 +135,7 @@ impl UserDetails {
             link.label = link.label.trim().to_owned();
             link.url = link.url.trim().to_owned();
         }
+        self.normalize_media();
         self
     }
 
@@ -184,6 +188,7 @@ impl UserDetails {
         }
         check_media("icon", &self.icon)?;
         check_media("cover", &self.cover)?;
-        check_media("background", &self.background)
+        check_media("background", &self.background)?;
+        self.check_rich_media()
     }
 }

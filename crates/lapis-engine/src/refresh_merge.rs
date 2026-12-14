@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use chrono::{DateTime, Utc};
 use lapis_domain::{
     AchievementDefinition, ArtworkImage, ArtworkSet, DlcEntry, GameEntity, GameMetadata,
-    LaunchAction, SavePathRule,
+    LaunchAction, SavePathRule, Screenshot, Trailer,
 };
 
 use crate::editing::follow_actions;
@@ -52,6 +52,22 @@ pub(crate) fn artwork(old: &ArtworkSet, incoming: Vec<ArtworkImage>, replace: bo
         set.images.extend(added);
     }
     set
+}
+
+/// Merges the provider's logo, screenshots and trailers: by default only into gaps, with
+/// `replace` whatever the provider sent wins. What it left out never blanks anything.
+pub(crate) fn rich_media(
+    set: &mut ArtworkSet,
+    (logo, screenshots, trailers): (Option<ArtworkImage>, Vec<Screenshot>, Vec<Trailer>),
+    replace: bool,
+) {
+    take(&mut set.logo, logo, replace);
+    if !screenshots.is_empty() && (replace || set.screenshots.is_empty()) {
+        set.screenshots = screenshots;
+    }
+    if !trailers.is_empty() && (replace || set.trailers.is_empty()) {
+        set.trailers = trailers;
+    }
 }
 
 /// Takes `new` when there is one and the game has none, or is to be replaced.

@@ -1,7 +1,10 @@
 use chrono::{DateTime, NaiveDate};
 use serde::{Deserialize, Serialize};
 
-use crate::{ArtworkImage, ArtworkKind, CompletionStatus, GameEntity, MediaOverride};
+use crate::{
+    ArtworkImage, ArtworkKind, CompletionStatus, GameEntity, MediaOverride, Screenshot,
+    ScreenshotOverride, Trailer, TrailerOverride,
+};
 
 /// What a client shows: the player's override, else the provider's or ledger's value.
 /// Derived, never stored.
@@ -25,6 +28,9 @@ pub struct EffectiveDetails {
     pub icon: Option<ArtworkImage>,
     pub cover: Option<ArtworkImage>,
     pub background: Option<ArtworkImage>,
+    pub logo: Option<ArtworkImage>,
+    pub screenshots: Vec<Screenshot>,
+    pub trailers: Vec<Trailer>,
 }
 
 impl EffectiveDetails {
@@ -73,6 +79,9 @@ impl EffectiveDetails {
             icon: image(&user.icon, game, ArtworkKind::Icon),
             cover: image(&user.cover, game, ArtworkKind::Poster),
             background: image(&user.background, game, ArtworkKind::Hero),
+            logo: logo(&user.logo, game),
+            screenshots: screenshots(&user.screenshots, game),
+            trailers: trailers(&user.trailers, game),
         }
     }
 }
@@ -83,14 +92,83 @@ fn image(
     kind: ArtworkKind,
 ) -> Option<ArtworkImage> {
     match over {
-        Some(MediaOverride::Local { path }) => Some(ArtworkImage {
-            local_path: Some(path.clone()),
-            ..ArtworkImage::new(kind)
-        }),
-        Some(MediaOverride::Remote { url }) => Some(ArtworkImage {
-            remote_url: Some(url.clone()),
-            ..ArtworkImage::new(kind)
-        }),
+        Some(over) => Some(from_override(over, kind)),
         None => game.artwork.first(kind).cloned(),
     }
 }
+
+fn from_override(over: &MediaOverride, kind: ArtworkKind) -> ArtworkImage {
+    match over {
+        MediaOverride::Local { path } => ArtworkImage {
+            local_path: Some(path.clone()),
+            ..ArtworkImage::new(kind)
+        },
+        MediaOverride::Remote { url } => ArtworkImage {
+            remote_url: Some(url.clone()),
+            ..ArtworkImage::new(kind)
+        },
+    }
+}
+
+fn logo(over: &Option<MediaOverride>, game: &GameEntity) -> Option<ArtworkImage> {
+    match over {
+        Some(over) => Some(from_override(over, ArtworkKind::Logo)),
+        None => game
+            .artwork
+            .logo
+            .clone()
+            .or_else(|| game.artwork.first(ArtworkKind::Logo).cloned()),
+    }
+}
+
+fn screenshots(over: &Option<Vec<ScreenshotOverride>>, game: &GameEntity) -> Vec<Screenshot> {
+    let kind = ArtworkKind::Screenshot;
+    if let Some(list) = over {
+        return list
+            .iter()
+            .map(|s| Screenshot {
+                full: from_override(&s.full, kind),
+                thumb: s.thumb.as_ref().map(|t| from_override(t, kind)),
+            })
+            .collect();
+    }
+    if !game.artwork.screenshots.is_empty() {
+        return game.artwork.screenshots.clone();
+    }
+    let mut legacy: Vec<_> = game
+        .artwork
+        .images
+        .iter()
+        .filter(|i| i.kind == kind)
+        .collect();
+    legacy.sort_by_key(|i| i.sort_order);
+    legacy
+        .into_iter()
+        .map(|full| Screenshot {
+            full: full.clone(),
+            thumb: None,
+        })
+        .collect()
+}
+
+fn trailers(over: &Option<Vec<TrailerOverride>>, game: &GameEntity) -> Vec<Trailer> {
+    let Some(list) = over else {
+        return game.artwork.trailers.clone();
+    };
+    list.iter()
+        .map(|t| Trailer {
+            name: t.name.clone(),
+            poster: t
+                .poster
+                .as_ref()
+                .map(|p| from_override(p, ArtworkKind::Video)),
+            webm: t.webm.clone(),
+            mp4: t.mp4.clone(),
+            hls: t.hls.clone(),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+#[path = "effective_tests.rs"]
+mod tests;

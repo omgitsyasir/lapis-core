@@ -38,6 +38,7 @@ mod playtime;
 mod redact;
 mod refresh;
 mod refresh_check;
+mod refresh_media;
 mod refresh_merge;
 mod refresh_wide;
 mod report;
@@ -49,6 +50,7 @@ mod transfers;
 mod uninstall;
 mod user_details;
 mod user_dto;
+mod user_media;
 
 #[cfg(test)]
 #[path = "ipc_support_tests.rs"]
@@ -84,7 +86,7 @@ pub use report::{
     RegistryDto, StartupReport, TransferRecovery,
 };
 pub use search_dto::{LibraryCandidate, SearchResult, TagCatalog};
-pub use user_dto::{MediaOverrideInput, UserDetailsInput};
+pub use user_dto::{MediaOverrideInput, ScreenshotInput, TrailerInput, UserDetailsInput};
 
 pub use lapis_domain::{
     Achievement, AchievementDefinition, AchievementProgress, AchievementRarity, ActionKind,

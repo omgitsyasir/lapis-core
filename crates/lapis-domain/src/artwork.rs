@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::artwork_media::{Screenshot, Trailer};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ArtworkKind {
     /// 2:3 cover.
@@ -96,6 +98,9 @@ pub struct LogoPosition {
 pub struct ArtworkSet {
     pub images: Vec<ArtworkImage>,
     pub logo_position: Option<LogoPosition>,
+    pub logo: Option<ArtworkImage>,
+    pub screenshots: Vec<Screenshot>,
+    pub trailers: Vec<Trailer>,
 }
 
 impl ArtworkSet {
@@ -105,6 +110,23 @@ impl ArtworkSet {
             .iter()
             .filter(|i| i.kind == kind)
             .min_by_key(|i| (!i.has_local(), i.sort_order))
+    }
+
+    /// Every non-empty cached file the set names: images, logo, screenshots (full and
+    /// thumbnail) and trailer posters. Pruning must keep all of them.
+    pub fn media_paths(&self) -> impl Iterator<Item = &str> {
+        let singles = self.images.iter().chain(self.logo.iter());
+        let shots = self
+            .screenshots
+            .iter()
+            .flat_map(|s| std::iter::once(&s.full).chain(s.thumb.iter()));
+        let posters = self.trailers.iter().filter_map(|t| t.poster.as_ref());
+        singles.chain(shots).chain(posters).flat_map(|i| {
+            [i.local_path.as_deref(), i.thumb_path.as_deref()]
+                .into_iter()
+                .flatten()
+                .filter(|p| !p.is_empty())
+        })
     }
 
     /// Which of `kinds` have no local file recorded.
@@ -134,7 +156,7 @@ mod tests {
     fn prefers_cached_then_sort_order() {
         let set = ArtworkSet {
             images: vec![image(None, 0), image(Some("b"), 2), image(Some("a"), 1)],
-            logo_position: None,
+            ..ArtworkSet::default()
         };
 
         let best = set.first(ArtworkKind::Poster).unwrap();

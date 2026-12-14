@@ -216,6 +216,12 @@ blanks nothing.
 | `availableVersion` | `{buildId?, branch?, label?, updatedAt?}`, the newest build on offer; ignored if it doesn't parse |
 | `dlc` | `{canonicalId?, name, description?, sizeBytes?, releasedOn?, header?}`; `header` is an image |
 | `achievements` | `{apiName, name, description?, hidden?, globalPercent?, icon?, iconLocked?}`; `icon` and `iconLocked` are images |
+| `logo` | `{file?, remoteUrl?}`; the title logo; needs a `file` or `remoteUrl` |
+| `screenshots` | `[{full, thumb?}]`; `full` and `thumb` are `{file?, remoteUrl?}`, each needing a `file` or `remoteUrl`; at most 64, extras are dropped and reported |
+| `trailers` | `[{name?, poster?, webm?, mp4?, hls?}]`; `poster` is `{file?, remoteUrl?}`; at most 16, each with at least one stream; streams are `http://` or `https://` addresses and are never downloaded |
+
+Older providers may omit `logo`, `screenshots` and `trailers`; each then reads as absent or empty.
+Their images need no `kind`: the host treats them as a logo, screenshots and trailer posters.
 
 The `kind` of a `header` or an icon is required like any image's, and then ignored.
 
@@ -226,15 +232,19 @@ and one breach refuses all of it:
 
 - **Image files.** `file` and `thumbFile` are `/`-separated paths below `stagingDir`, without
   `..`, of files that exist and are really inside it (a link may not lead out). PNG, JPEG, WebP,
-  GIF or ICO up to 64 MiB; a `Video` may also be MP4 or WebM up to 2 GiB.
+  GIF or ICO up to 64 MiB; a `Video` may also be MP4 or WebM up to 2 GiB. The same image rules
+  apply to the files of `logo`, `screenshots` and trailer `poster`s; video files are not accepted
+  for them.
 - **Addresses.** `remoteUrl`, `thumbUrl`, `streamUrl`, `storeUrl` and `website` start with
   `http://` or `https://` and hold no control characters; an empty string counts as absent. The
-  engine downloads nothing.
+  engine downloads nothing. A trailer's `webm`, `mp4` and `hls` follow the same rule, and a trailer
+  without any stream refuses the description.
 - **Actions.** At most 64. `executable` and `workingDir` are relative, inside the install folder
   (a leading `./` is fine; `workingDir` may be `.` or empty, or end with `/`). `env` must be empty.
 - **Save paths.** At most 256. `path` and `workingDir` don't start with `/` or `\`, hold no `:`
   and have no `..` segment: use `{InstallDir}`, `%APPDATA%`, `~` and the like.
-- **Counts.** At most 256 artwork images, 4096 DLC and 10000 achievements. DLC need a name and
+- **Counts.** At most 64 screenshots and 16 trailers (more are cut to the first ones, the rest
+  are skipped and the player is told), 256 artwork images, 4096 DLC and 10000 achievements. DLC need a name and
   achievements an `apiName` and a name, without repeats of a canonical id or `apiName`; a
   `globalPercent` is from 0 to 100.
 

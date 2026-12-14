@@ -72,7 +72,7 @@ fn artwork_is_added_by_kind_and_swapped_only_when_replacing() {
             image(ArtworkKind::Poster, "a"),
             image(ArtworkKind::Logo, "b"),
         ],
-        logo_position: None,
+        ..Default::default()
     };
     let new = vec![
         image(ArtworkKind::Poster, "c"),

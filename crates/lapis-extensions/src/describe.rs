@@ -38,6 +38,37 @@ pub struct Description {
     pub available_version: Option<GameVersion>,
     pub dlc: Vec<DescribedDlc>,
     pub achievements: Vec<DescribedAchievement>,
+    pub logo: Option<DescribedMedia>,
+    pub screenshots: Vec<DescribedScreenshot>,
+    pub trailers: Vec<DescribedTrailer>,
+}
+
+/// An image whose kind is implied by where it appears (logo, screenshot, poster).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DescribedMedia {
+    /// `/`-separated, below the staging folder.
+    pub file: Option<String>,
+    pub remote_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DescribedScreenshot {
+    pub full: DescribedMedia,
+    #[serde(default)]
+    pub thumb: Option<DescribedMedia>,
+}
+
+/// A trailer; streams are http(s) addresses and are never downloaded.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DescribedTrailer {
+    pub name: Option<String>,
+    pub poster: Option<DescribedMedia>,
+    pub webm: Option<String>,
+    pub mp4: Option<String>,
+    pub hls: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -131,3 +162,7 @@ pub(crate) fn description(mut result: Value) -> Result<Description, String> {
 #[cfg(test)]
 #[path = "describe_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "describe_media_tests.rs"]
+mod media_tests;

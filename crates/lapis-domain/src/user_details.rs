@@ -39,6 +39,26 @@ pub enum MediaOverride {
     Remote { url: String },
 }
 
+/// A screenshot the player picked; `thumb` is optional.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenshotOverride {
+    pub full: MediaOverride,
+    #[serde(default)]
+    pub thumb: Option<MediaOverride>,
+}
+
+/// A trailer the player picked; streams are http(s) addresses.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TrailerOverride {
+    pub name: Option<String>,
+    pub poster: Option<MediaOverride>,
+    pub webm: Option<String>,
+    pub mp4: Option<String>,
+    pub hls: Option<String>,
+}
+
 /// The player's own layer over a game's provider data. Nothing but `set_user_details`
 /// writes it; metadata refreshes never touch it. `None` on an optional field means "no
 /// override", while `Some(vec![])` on a list overrides with an empty list.
@@ -63,13 +83,26 @@ pub struct UserDetails {
     pub icon: Option<MediaOverride>,
     pub cover: Option<MediaOverride>,
     pub background: Option<MediaOverride>,
+    pub logo: Option<MediaOverride>,
+    /// Replaces the provider's whole list; `None` keeps it.
+    pub screenshots: Option<Vec<ScreenshotOverride>>,
+    /// Replaces the provider's whole list; `None` keeps it.
+    pub trailers: Option<Vec<TrailerOverride>>,
 }
 
 impl UserDetails {
     /// The `Local` media paths this record names, for pruning unused copies.
     pub fn local_media_paths(&self) -> impl Iterator<Item = &str> {
-        [&self.icon, &self.cover, &self.background]
+        let shots = self.screenshots.iter().flatten();
+        let shots = shots
+            .flat_map(|s| [Some(&s.full), s.thumb.as_ref()])
+            .flatten();
+        let posters = self.trailers.iter().flatten().map(|t| t.poster.as_ref());
+        [&self.icon, &self.cover, &self.background, &self.logo]
             .into_iter()
+            .map(Option::as_ref)
+            .chain(shots.map(Some))
+            .chain(posters)
             .filter_map(|slot| match slot {
                 Some(MediaOverride::Local { path }) => Some(path.as_str()),
                 _ => None,

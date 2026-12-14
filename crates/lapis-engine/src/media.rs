@@ -65,12 +65,11 @@ fn replace(inner: &Inner, id: Uuid, request: ArtworkRequest) -> Result<GameEntit
     }
 
     let folder = inner.media_root().join(id.to_string());
-    let artwork = ArtworkSet {
-        images: copy(&folder, &id.to_string(), checked)?,
-        logo_position: request.logo_position,
-    };
+    let images = copy(&folder, &id.to_string(), checked)?;
     let ((), game) = inner.store.edit_game(id, move |game| {
-        game.artwork = artwork;
+        // The logo, screenshots and trailers are not part of this call's input.
+        game.artwork.images = images;
+        game.artwork.logo_position = request.logo_position;
         Ok(())
     })?;
     prune_images(&folder, &game.artwork);
@@ -101,9 +100,7 @@ pub(crate) fn copy(
 
 /// Removes the files of a game's media folder that its artwork no longer names.
 pub(crate) fn prune_images(folder: &Path, artwork: &ArtworkSet) {
-    let paths = artwork.images.iter();
-    let paths = paths.flat_map(|i| [&i.local_path, &i.thumb_path]);
-    prune(folder, paths.flatten().map(String::as_str));
+    prune(folder, artwork.media_paths());
 }
 
 /// Every input, so nothing is copied unless all of them pass.

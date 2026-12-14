@@ -50,7 +50,8 @@ mod test_support;
 pub use acquisition::{ExtensionProviders, SidecarAcquisition};
 pub use canonical::canonical_bytes;
 pub use describe::{
-    DescribeRequest, DescribedAchievement, DescribedDlc, DescribedImage, Description,
+    DescribeRequest, DescribedAchievement, DescribedDlc, DescribedImage, DescribedMedia,
+    DescribedScreenshot, DescribedTrailer, Description,
 };
 pub use error::{ExtensionError, Result};
 pub use github::GitHubReleases;
