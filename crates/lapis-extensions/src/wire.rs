@@ -111,7 +111,7 @@ struct Content {
 
 #[derive(Deserialize)]
 struct Failure {
-    /// Required by JSON-RPC; `data.code` is what the engine goes by, except for `-32601`.
+    /// Required by JSON-RPC; a valid `data.code` is what the engine goes by; without one, `-32601` is unsupported.
     code: i64,
     message: String,
     #[serde(default)]
@@ -180,6 +180,8 @@ pub(crate) fn typed<T: serde::de::DeserializeOwned>(what: &str, value: Value) ->
     serde_json::from_value(value).map_err(|e| clip(format!("bad '{what}': {e}")))
 }
 
+/// A valid `data.code` wins. Without a usable one, `-32601` (method not found) is
+/// [`UNSUPPORTED`] and anything else is the default code.
 fn failure(error: Failure) -> ProviderError {
     let data = |key: &str| error.data.get(key);
     let code = data("code")

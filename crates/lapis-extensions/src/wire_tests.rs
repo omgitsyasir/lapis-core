@@ -101,7 +101,7 @@ fn a_bad_or_missing_code_becomes_the_default() {
 }
 
 #[test]
-fn method_not_found_is_unsupported_unless_the_sidecar_names_a_code() {
+fn a_valid_code_wins_and_method_not_found_without_one_is_unsupported() {
     let with = |code: i64, data: &str| {
         error_of(&format!(
             r#"{{"jsonrpc":"2.0","id":1,"error":{{"code":{code},"message":"m","data":{data}}}}}"#
@@ -111,6 +111,11 @@ fn method_not_found_is_unsupported_unless_the_sidecar_names_a_code() {
     assert_eq!(with(-32601, r#"{"code":"Bad Code"}"#).code, UNSUPPORTED);
     assert!(!with(-32601, "null").retryable);
     assert_eq!(with(-32601, r#"{"code":"x.mine"}"#).code, "x.mine");
+    assert_eq!(
+        with(-32601, r#"{"code":"steam.bad-request"}"#).code,
+        "steam.bad-request"
+    );
+    assert_eq!(with(-32000, r#"{"code":"x.mine"}"#).code, "x.mine");
     assert_eq!(with(-32000, "null").code, "sidecar.error");
     assert_eq!(with(-32602, "null").code, "sidecar.error");
 }
