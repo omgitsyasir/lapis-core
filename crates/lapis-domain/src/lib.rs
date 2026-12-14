@@ -12,6 +12,9 @@ mod diagnostic;
 mod dlc;
 mod effective;
 mod error;
+mod exe_processor;
+mod exe_processor_args;
+mod exe_processor_check;
 mod extension;
 mod extension_capability;
 mod extension_trust;
@@ -60,6 +63,15 @@ pub use diagnostic::{
 pub use dlc::DlcEntry;
 pub use effective::EffectiveDetails;
 pub use error::CoreError;
+pub use exe_processor::{
+    DEFAULT_PROCESSOR_TIMEOUT_SECONDS, GameProcessor, MAX_PROCESSOR_TIMEOUT_SECONDS,
+    MAX_PROCESSOR_TOOLS, MIN_PROCESSOR_TIMEOUT_SECONDS, PROCESSOR_PROVIDER, PROCESSOR_SETTINGS_KEY,
+    ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool, default_processor_exe,
+};
+pub use exe_processor_args::{
+    ArgValues, MAX_ARGS, MAX_ARGS_BYTES, expand_args, expand_pattern, split_args,
+};
+pub use exe_processor_check::ProcessorError;
 pub use extension::{ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension};
 pub use extension_capability::{AddRule, OverlayRules, Permission, ReplaceRule};
 pub use extension_trust::{

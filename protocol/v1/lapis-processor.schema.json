@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lapis.invalid/protocol/v1/lapis-processor.schema.json",
+  "title": "Lapis executable processor, version 1",
+  "description": "User-configured command line tools (Lapis ships none) process a COPY of a game's executable in a per-run work folder. The result is cached by the SHA-256 of the original under <data>/exe-cache/<sha256>/<toolId>/<exeName> and mounted over the game for the length of a launch as the filesystem overlay layer 'lapis-exe-processor', beside any emulator layers, then taken off again. The game folder is never touched by a run, and its lapis-tree-v1 hash is the same before and after a session.\n\nArguments ('args' of a tool): the template is split into arguments FIRST, then the placeholders {input} {output} {dir} {exeName} are filled in, so a path with spaces stays one argument. No shell is involved. Whitespace separates arguments; \"...\" groups (inside it only \\\" and \\\\ are escapes); '...' groups literally; a backslash outside quotes is literal (Windows paths); \"\" is an empty argument; an unterminated quote is an error. {{ and }} are literal braces; any other {...} is an error. At most 4096 bytes and 64 arguments. {input} is the copy of the executable in the work folder, {output} is the same file name in the work folder's 'out' folder, {dir} is the work folder, which is also the working directory, and {exeName} is the executable's file name.\n\nOutput ('outputPattern' of a tool): a '/'-separated path relative to the work folder, with {exeName} as its only placeholder and '*' and '?' matching within one path segment. After the tool exits with 0, the non-empty files that match and whose SHA-256 differs from the original are the candidates: exactly one is 'applied', none (no output, or only bytes identical to the original) is 'notNeeded', and more than one is 'failed' (ambiguous). A non-zero exit, a signal, a failure to start or running longer than 'timeoutSec' (the whole process tree is killed) is 'failed', with the exit code and up to 4 KiB of the error output in 'message'. A 'failed' or 'notNeeded' record for the same executable hash and tool is not run again automatically; a changed executable, a changed tool choice or a missing cached result is.",
+  "anyOf": [
+    { "$ref": "#/$defs/ProcessorSettings" },
+    { "$ref": "#/$defs/GameProcessorConfig" },
+    { "$ref": "#/$defs/GameProcessor" },
+    { "$ref": "#/$defs/ProcessorStartedEvent" },
+    { "$ref": "#/$defs/ProcessorFinishedEvent" },
+    { "$ref": "#/$defs/ProcessorSkippedNotice" }
+  ],
+  "$defs": {
+    "ProcessorTool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "path"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$",
+          "description": "1 to 64 characters of a-z, 0-9, '.', '_' and '-', starting and ending with a letter or digit; unique among the tools. Names the cache folder."
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "path": { "type": "string", "minLength": 1, "description": "Absolute path of the program or script; .ps1 and .sh get their interpreter." },
+        "args": { "type": "string", "maxLength": 4096, "default": "", "description": "The command line template; see the top-level description." },
+        "outputPattern": { "type": "string", "minLength": 1, "maxLength": 256, "default": "{exeName}" },
+        "timeoutSec": { "type": "integer", "minimum": 1, "maximum": 600, "default": 120 }
+      }
+    },
+    "ProcessorSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tools": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/ProcessorTool" } }
+      }
+    },
+    "GameProcessorConfig": {
+      "description": "What a client sends to choose a game's tool.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "toolId": { "type": ["string", "null"], "description": "One of the settings' tools; required while enabled." },
+        "exe": { "type": ["string", "null"], "description": "Relative to the install folder, no '..'; null is the game's primary executable." }
+      }
+    },
+    "ProcessorStatus": {
+      "enum": ["applied", "notNeeded", "failed", "off", "pending"],
+      "description": "off: the processor is off for the game. pending: on, but not run for the current executable yet (or running). Only applied, notNeeded and failed are stored in a record."
+    },
+    "ProcessorRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "sourceSha256", "toolId", "ranAt"],
+      "properties": {
+        "status": { "enum": ["applied", "notNeeded", "failed"] },
+        "sourceSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Of the original executable; all zeros when there was no executable to hash." },
+        "toolId": { "type": "string" },
+        "outputPath": { "type": ["string", "null"], "description": "The cached result, when applied." },
+        "ranAt": { "type": "string", "format": "date-time" },
+        "message": { "type": ["string", "null"], "description": "Why it failed, or why nothing was needed." }
+      }
+    },
+    "GameProcessor": {
+      "description": "The processor member of a game.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "toolId", "exe", "status", "record"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "toolId": { "type": ["string", "null"] },
+        "exe": { "type": ["string", "null"] },
+        "status": { "$ref": "#/$defs/ProcessorStatus" },
+        "record": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ProcessorRecord" }] }
+      }
+    },
+    "ProcessorStartedEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "gameId", "toolId", "trigger"],
+      "properties": {
+        "type": { "const": "processorStarted" },
+        "gameId": { "type": "string", "format": "uuid" },
+        "toolId": { "type": "string" },
+        "trigger": { "enum": ["auto", "launch", "rerun"] }
+      }
+    },
+    "ProcessorFinishedEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "gameId", "record"],
+      "properties": {
+        "type": { "const": "processorFinished" },
+        "gameId": { "type": "string", "format": "uuid" },
+        "record": { "$ref": "#/$defs/ProcessorRecord" }
+      }
+    },
+    "ProcessorSkippedNotice": {
+      "description": "A launch notice: the game runs with its original executable.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "code", "reason"],
+      "properties": {
+        "type": { "const": "processorSkipped" },
+        "code": { "enum": ["processor.failed", "processor.protected", "processor.pathOwned", "processor.mountFailed"] },
+        "reason": { "type": "string" }
+      }
+    }
+  }
+}

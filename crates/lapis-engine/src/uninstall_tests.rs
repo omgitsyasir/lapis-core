@@ -1,4 +1,4 @@
-use lapis_domain::{GameState, SavePathRule, UninstallOptions};
+use lapis_domain::{GameState, ProcessorRecord, ProcessorStatus, SavePathRule, UninstallOptions};
 
 use crate::EngineEvent;
 use crate::test_support::{Bed, request, until};
@@ -107,5 +107,108 @@ async fn cache_paths_need_a_folder_of_the_games_own() {
     assert!(engine.cache_paths(id).await.unwrap().is_empty());
     let unknown = engine.cache_paths(uuid::Uuid::new_v4()).await;
     assert_eq!(unknown.unwrap_err().code, "game.notFound");
+    engine.shutdown().await;
+}
+
+const SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const OTHER_SHA: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+/// A game whose processor cached a result for `SHA` and tool `t`, beside a cache entry of
+/// another hash and one of the same hash for another tool.
+fn cached_game(bed: &Bed) -> uuid::Uuid {
+    let output = bed.path(&format!("data/exe-cache/{SHA}/t/game.exe"));
+    let id = bed.seed(70, |g| {
+        g.processor.enabled = true;
+        g.processor.tool_id = Some("t".to_owned());
+        g.processor.record = Some(ProcessorRecord {
+            status: ProcessorStatus::Applied,
+            source_sha256: SHA.to_owned(),
+            tool_id: "t".to_owned(),
+            output_path: Some(output),
+            ran_at: chrono::Utc::now(),
+            message: None,
+        });
+        g.processor.status = ProcessorStatus::Applied;
+    });
+    bed.put(&format!("data/exe-cache/{SHA}/t/game.exe"), "processed");
+    bed.put(
+        &format!("data/exe-cache/{SHA}/other/game.exe"),
+        "another tool",
+    );
+    bed.put(
+        &format!("data/exe-cache/{OTHER_SHA}/t/game.exe"),
+        "another game",
+    );
+    id
+}
+
+#[tokio::test]
+async fn uninstalling_the_files_removes_only_the_exe_cache_the_game_recorded() {
+    let bed = Bed::new();
+    let id = cached_game(&bed);
+    let (engine, _) = bed.open().await;
+
+    engine.uninstall_game(id, files()).await.unwrap();
+
+    assert!(!bed.path(&format!("data/exe-cache/{SHA}/t")).exists());
+    assert_eq!(
+        bed.read(&format!("data/exe-cache/{SHA}/other/game.exe")),
+        "another tool"
+    );
+    assert_eq!(
+        bed.read(&format!("data/exe-cache/{OTHER_SHA}/t/game.exe")),
+        "another game"
+    );
+    let game = bed.store().game(id).unwrap().unwrap();
+    assert_eq!(game.processor.record, None);
+    assert_eq!(game.processor.status, ProcessorStatus::Pending);
+    assert!(game.processor.enabled);
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn removing_the_record_removes_its_exe_cache_and_the_hash_folder_when_empty() {
+    let bed = Bed::new();
+    let id = bed.seed(70, |g| {
+        g.processor.record = Some(ProcessorRecord {
+            status: ProcessorStatus::Applied,
+            source_sha256: SHA.to_owned(),
+            tool_id: "t".to_owned(),
+            output_path: None,
+            ran_at: chrono::Utc::now(),
+            message: None,
+        });
+    });
+    bed.put(&format!("data/exe-cache/{SHA}/t/game.exe"), "processed");
+    let (engine, _) = bed.open().await;
+    let options = UninstallOptions {
+        remove_record: true,
+        ..Default::default()
+    };
+
+    engine.uninstall_game(id, options).await.unwrap();
+
+    assert!(!bed.path(&format!("data/exe-cache/{SHA}")).exists());
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_uninstall_that_keeps_the_install_keeps_the_exe_cache() {
+    let bed = Bed::new();
+    let id = cached_game(&bed);
+    let (engine, _) = bed.open().await;
+    let saves = UninstallOptions {
+        saves: true,
+        ..Default::default()
+    };
+
+    engine.uninstall_game(id, saves).await.unwrap();
+
+    assert_eq!(
+        bed.read(&format!("data/exe-cache/{SHA}/t/game.exe")),
+        "processed"
+    );
+    let game = bed.store().game(id).unwrap().unwrap();
+    assert_eq!(game.processor.status, ProcessorStatus::Applied);
     engine.shutdown().await;
 }

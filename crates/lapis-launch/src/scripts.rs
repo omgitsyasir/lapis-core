@@ -39,14 +39,14 @@ impl ScriptReport {
     }
 }
 
-/// `.ps1` and `.sh` get their interpreter; anything else runs directly.
-pub(crate) fn script_spec(script: &ScriptHook, install_dir: &Path) -> Result<ProcessSpec> {
-    let path = resolve_path(install_dir, &script.path)?;
+/// The program and leading arguments that run the file at `path`: `.ps1` and `.sh` get
+/// their interpreter; anything else runs directly.
+pub(crate) fn interpreted(path: &Path) -> (String, Vec<String>) {
     let extension = path
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase());
     let file = path.to_string_lossy().into_owned();
-    let (program, mut args) = match extension.as_deref() {
+    match extension.as_deref() {
         Some("ps1") => {
             let flags = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"];
             let mut args: Vec<String> = flags.map(str::to_owned).to_vec();
@@ -55,7 +55,12 @@ pub(crate) fn script_spec(script: &ScriptHook, install_dir: &Path) -> Result<Pro
         }
         Some("sh") => ("sh".to_owned(), vec![file]),
         _ => (file, Vec::new()),
-    };
+    }
+}
+
+pub(crate) fn script_spec(script: &ScriptHook, install_dir: &Path) -> Result<ProcessSpec> {
+    let path = resolve_path(install_dir, &script.path)?;
+    let (program, mut args) = interpreted(&path);
     args.extend_from_slice(&script.arguments);
     Ok(ProcessSpec {
         program,

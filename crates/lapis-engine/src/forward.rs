@@ -15,9 +15,10 @@ use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::EngineEvent;
-use crate::companion::failure as failure_of;
 use crate::diagnostics::{Log, entry};
-use crate::notices::exit_entries;
+
+#[path = "forward_launch.rs"]
+mod launch;
 
 #[derive(Debug)]
 pub(crate) struct Forwarder {
@@ -184,45 +185,6 @@ impl Tracker {
                 if let Some(game) = game {
                     self.check_unless_running(game).await;
                 }
-            }
-        }
-    }
-
-    async fn launch(&mut self, event: LaunchEvent) {
-        match event {
-            LaunchEvent::Started {
-                game_id,
-                session_id,
-                pid,
-            } => {
-                self.publish(EngineEvent::GameStarted {
-                    game_id,
-                    session_id,
-                    pid,
-                });
-                // Not read back: a short game may already be over.
-                self.moved(game_id, Some(GameState::Running));
-            }
-            LaunchEvent::Exited { game_id, summary } => {
-                let noted = exit_entries(game_id, &summary);
-                self.publish(EngineEvent::GameExited { game_id, summary });
-                self.log.record(noted).await;
-                self.check(game_id).await;
-            }
-            LaunchEvent::Forgotten { game_id } => {
-                self.check(game_id).await;
-                self.publish(EngineEvent::GameChanged { game_id });
-            }
-            LaunchEvent::Suspended { game_id } => {
-                self.publish(EngineEvent::GameSuspended { game_id });
-                self.moved(game_id, Some(GameState::Suspended));
-            }
-            LaunchEvent::Resumed { game_id } => {
-                self.publish(EngineEvent::GameResumed { game_id });
-                self.moved(game_id, Some(GameState::Running));
-            }
-            LaunchEvent::CompanionFailed { game_id, reason } => {
-                self.log.record(vec![failure_of(game_id, reason)]).await;
             }
         }
     }

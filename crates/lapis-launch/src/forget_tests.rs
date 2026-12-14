@@ -171,6 +171,7 @@ async fn a_suspended_orphan_is_resumed_first() {
         ipc_endpoint: None,
         companions: None,
         companion_grace: Duration::ZERO,
+        tool_runner: None,
     };
     let store = Arc::clone(&f.store);
     let overlays = Arc::new(FakeOverlays);

@@ -15,6 +15,7 @@ use crate::emulator_saves;
 use crate::identity::store_users;
 use crate::launcher::Engine;
 use crate::overlays;
+use crate::processor;
 use crate::script_plan::{ScriptPlan, plan, run_pre_launch};
 use crate::select::{Choice, choose};
 use crate::{
@@ -67,7 +68,8 @@ pub(crate) async fn pre_launch(
     let (record, folder) = (Arc::clone(game), install_dir.clone());
     let (bindings, command, scripts) = engine
         .blocking(move |e| {
-            let bindings = overlays::prepare(&e.store, game_id, &folder)?;
+            let keep_marker = record.processor.enabled;
+            let bindings = overlays::prepare(&e.store, game_id, &folder, keep_marker)?;
             let emulated = bindings.iter().any(|b| e.overlays.is_emulator(b));
             emulator_saves::apply(&e.store, &e.data_dir, game_id, emulated, &mut command)?;
             Ok((bindings, command, plan(&e.store, &record)?))
@@ -76,6 +78,9 @@ pub(crate) async fn pre_launch(
     if scripts.skipped {
         notices.push(LaunchNotice::ScriptsSkipped);
     }
+    // The folder is stripped, so the executable on disk is the original: the hash a
+    // changed executable is told apart by.
+    let processed = processor::before_launch(engine, game, notices).await;
     if let Some(executable) = command.executable.clone() {
         let folder = install_dir.clone();
         engine
@@ -104,6 +109,7 @@ pub(crate) async fn pre_launch(
     // After the snapshot, which is of the game's own files.
     let protection = game.metadata.protection.clone();
     overlays::apply(engine, game_id, install_dir.clone(), protection, bindings).await?;
+    processor::mount(engine, game, processed, notices).await;
 
     run_pre_launch(engine, &scripts, game, &install_dir, notices).await?;
     Ok(Prepared {

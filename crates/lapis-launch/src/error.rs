@@ -88,6 +88,10 @@ pub enum LaunchError {
     #[error("{message}")]
     Uninstall { code: &'static str, message: String },
 
+    /// A rerun for a game with no processor tool chosen.
+    #[error("game {0} has no executable processor set up")]
+    ProcessorNotConfigured(Uuid),
+
     #[error("a Windows game needs Wine or Proton here")]
     RunnerRequired,
 

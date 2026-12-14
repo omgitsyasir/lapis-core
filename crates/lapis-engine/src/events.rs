@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{Diagnostic, GameState, TransferJob};
-use lapis_launch::{ExitSummary, LaunchNotice};
+use lapis_domain::{Diagnostic, GameState, ProcessorRecord, TransferJob};
+use lapis_launch::{ExitSummary, LaunchNotice, ProcessorTrigger};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -68,6 +68,17 @@ pub enum EngineEvent {
         platform: String,
         status: Option<String>,
         fields: BTreeMap<String, String>,
+    },
+    /// The executable processor started on the game's executable.
+    ProcessorStarted {
+        game_id: Uuid,
+        tool_id: String,
+        trigger: ProcessorTrigger,
+    },
+    /// The executable processor finished; `record` is what it stored.
+    ProcessorFinished {
+        game_id: Uuid,
+        record: ProcessorRecord,
     },
     ExtensionsChanged,
     ConnectivityChanged,

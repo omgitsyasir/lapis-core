@@ -21,17 +21,20 @@ impl LapisEngine {
     /// Adds the game in `install_dir` without touching the folder. A record of the same
     /// canonical id with no install takes it over. Transfers never write over it.
     pub async fn add_local_game(&self, game: LocalGameDto) -> Result<GameEntity> {
-        self.blocking(move |inner| {
-            let entity = entity(inner, game)?;
-            let id = inner.store.adopt_game(&entity)?;
-            inner.changed(id);
-            let stored = inner.store.game(id)?.ok_or_else(|| StoreError::NotFound {
-                entity: "game",
-                id: id.to_string(),
-            })?;
-            Ok(inner.viewed(stored))
-        })
-        .await
+        let stored = self
+            .blocking(move |inner| {
+                let entity = entity(inner, game)?;
+                let id = inner.store.adopt_game(&entity)?;
+                inner.changed(id);
+                let stored = inner.store.game(id)?.ok_or_else(|| StoreError::NotFound {
+                    entity: "game",
+                    id: id.to_string(),
+                })?;
+                Ok(inner.viewed(stored))
+            })
+            .await?;
+        self.auto_process(stored.id);
+        Ok(stored)
     }
 }
 

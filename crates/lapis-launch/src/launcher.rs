@@ -47,6 +47,8 @@ pub struct LauncherConfig {
     pub companions: Option<Arc<dyn CompanionSource>>,
     /// How long a companion has to exit by itself once its run has ended; 5 s is sensible.
     pub companion_grace: Duration,
+    /// Runs the executable processor's tools; `None` is the game runner.
+    pub tool_runner: Option<Arc<dyn ProcessRunner>>,
 }
 
 #[derive(Debug, Clone)]
@@ -100,6 +102,10 @@ impl GameLauncher {
     ) -> Result<(Self, RecoveryReport)> {
         let engine = Arc::new(Engine {
             store,
+            tool_runner: config
+                .tool_runner
+                .clone()
+                .unwrap_or_else(|| Arc::clone(&runner)),
             runner,
             overlays,
             config,
@@ -113,8 +119,10 @@ impl GameLauncher {
             suspension: Arc::default(),
             saving: Mutex::default(),
             tokens: std::sync::Mutex::default(),
+            processing: std::sync::Mutex::default(),
         });
         clear_stale(&engine.data_dir);
+        crate::processor::clear_stale_runs(&engine.data_dir);
         let report = engine
             .blocking(|e| {
                 recovery::recover(&e.store, e.runner.as_ref(), &e.data_dir, &e.config.host)

@@ -1,9 +1,12 @@
 //! Uninstalling a game, and naming the caches an uninstall may take.
 
+use std::sync::Arc;
+
 use lapis_domain::{
-    GameEntity, Runtime, SavePathKind, SavePathRule, UninstallOptions, UninstallPlan,
-    UninstallReport, cache_paths_key,
+    GameEntity, Runtime, SavePathKind, SavePathRule, UninstallCategory, UninstallOptions,
+    UninstallPlan, UninstallReport, cache_paths_key,
 };
+use lapis_launch::clear_exe_cache;
 use lapis_saves::{ResolveContext, StoreUsers, resolve_rules};
 use lapis_store::StoreError;
 use uuid::Uuid;
@@ -26,14 +29,33 @@ impl LapisEngine {
     }
 
     /// Removes what `options` asks for. Saves that are about to go are recorded in the save
-    /// history first.
+    /// history first. When the install folder or the record goes, so does what the
+    /// executable processor cached for the game (only the folder its last run recorded).
     pub async fn uninstall_game(
         &self,
         game_id: Uuid,
         options: UninstallOptions,
     ) -> Result<UninstallReport> {
         self.run(|inner| async move {
+            let cached = {
+                let inner = Arc::clone(&inner);
+                tokio::task::spawn_blocking(move || inner.recorded_exe_cache(game_id)).await?
+            };
             let done = inner.launcher.uninstall(game_id, options).await;
+            if let (Ok(report), Some(cached)) = (&done, cached) {
+                let files = report
+                    .removed
+                    .iter()
+                    .any(|item| item.category == UninstallCategory::Files);
+                if files || report.record_removed {
+                    let removed = report.record_removed;
+                    let inner = Arc::clone(&inner);
+                    tokio::task::spawn_blocking(move || {
+                        inner.drop_exe_cache(game_id, &cached, removed)
+                    })
+                    .await?;
+                }
+            }
             // A failed uninstall may have changed the game too.
             inner.changed(game_id);
             Ok(done?)
@@ -68,6 +90,27 @@ impl LapisEngine {
 }
 
 impl Inner {
+    /// The hash and tool of the cache folder the game's last processor run recorded.
+    fn recorded_exe_cache(&self, id: Uuid) -> Option<(String, String)> {
+        let game = self.store.game(id).ok()??;
+        let record = game.processor.record?;
+        Some((record.source_sha256, record.tool_id))
+    }
+
+    /// Deletes that folder, and unless the record is going too, forgets the run. Best
+    /// effort: an uninstall that has happened is not undone by a cache that stays.
+    fn drop_exe_cache(&self, id: Uuid, (sha, tool): &(String, String), record_removed: bool) {
+        let _ = clear_exe_cache(&self.data_dir, sha, tool);
+        if !record_removed {
+            let forget = |game: &mut GameEntity| {
+                game.processor.record = None;
+                game.processor.refresh_status();
+                Ok(())
+            };
+            let _ = self.store.edit_game(id, forget);
+        }
+    }
+
     fn known(&self, id: Uuid) -> Result<GameEntity> {
         let game = self.store.game(id)?;
         Ok(game.ok_or_else(|| StoreError::NotFound {

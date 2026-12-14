@@ -134,6 +134,7 @@ fn launch_code(error: &LaunchError) -> &'static str {
         LaunchError::DlcRequired { .. } => "launch.dlcRequired",
         LaunchError::NothingToRun => "launch.nothingToRun",
         LaunchError::NoEmulator(_) => "launch.noEmulator",
+        LaunchError::ProcessorNotConfigured(_) => "processor.notConfigured",
         LaunchError::RunnerRequired => "launch.runnerRequired",
         LaunchError::InvalidPath { .. } => "launch.invalidPath",
         LaunchError::ScriptFailed { .. } => "launch.scriptFailed",

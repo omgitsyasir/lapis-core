@@ -131,6 +131,11 @@ async fn each_connection_speaks_for_its_own_run_until_it_ends() {
     let answer = neighbour.call("achievementUnlocked", report).await;
     assert_eq!(answer["result"]["firstUnlock"], true);
 
+    // The clean-up after the exit runs on the launcher's task, once the pipe has closed.
+    eventually("the first run to end", || async {
+        state(&engine, first).await == GameState::Installed
+    })
+    .await;
     let again = rig.launch(&engine, first).await;
     assert_ne!(again.token, run.token);
     refused(&run).await;

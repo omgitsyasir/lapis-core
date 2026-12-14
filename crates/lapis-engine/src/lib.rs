@@ -37,6 +37,7 @@ mod overlays;
 mod playtime;
 mod probe;
 mod probe_dto;
+mod processor;
 mod redact;
 mod refresh;
 mod refresh_check;
@@ -87,6 +88,7 @@ pub use probe::{CargoQuery, FixtureWiki, HttpWiki, WikiClient, WikiError};
 pub use probe_dto::{
     MatchedBy, ProbeTarget, SaveSuggestions, SuggestedKind, SuggestedRule, WikiSource,
 };
+pub use processor::GameProcessorConfig;
 pub use report::{
     CapabilityDto, ConflictDto, ExtensionsOverview, FailedCommit, FailedRecovery, LaunchRecovery,
     RegistryDto, StartupReport, TransferRecovery,
@@ -101,10 +103,11 @@ pub use lapis_domain::{
     ConfigTarget, ConnectivityMode, ConnectivityState, ControllerSupport, DeliveredContent,
     Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource, DlcEntry, EffectiveDetails,
     EmulatorSaves, ExeCandidate, ExtensionKind, ExtensionLoadError, FeatureSource,
-    GameCapabilities, GameEntity, GameLink, GameMetadata, GameProbe, GameScripts, GameSource,
-    GameSourceKind, GameState, GameVersion, InstallOrigin, InstalledExtension, KeptItem,
-    KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MediaOverride, MultiplayerMode, Os,
-    OverlayBinding, OverlayTextFile, Permission, PlayInterval, PlaytimeDay, PrefixTarget,
+    GameCapabilities, GameEntity, GameLink, GameMetadata, GameProbe, GameProcessor, GameScripts,
+    GameSource, GameSourceKind, GameState, GameVersion, InstallOrigin, InstalledExtension,
+    KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MediaOverride,
+    MultiplayerMode, Os, OverlayBinding, OverlayTextFile, Permission, PlayInterval, PlaytimeDay,
+    PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
     ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, ScriptHook,
     ScriptShell, ScriptsSettings, SteamFeatures, SteamworksInfo, StoreIdentity, StreamKind,
     TransferJob, TransferKind, TransferState, TreeHash, TrustedPublisher, UninstallCategory,
@@ -117,7 +120,8 @@ pub use lapis_extensions::{
 };
 pub use lapis_launch::{
     EmulatorTemplate, ExitSummary, Hook, LaunchNotice, ProcessFuture, ProcessMark, ProcessRunner,
-    ProcessSpec, RunningProcess, ScriptReport, ScriptScope, SuspendJournal, TokioRunner,
+    ProcessSpec, ProcessorTrigger, RunningProcess, ScriptReport, ScriptScope, SuspendJournal,
+    TokioRunner,
 };
 pub use lapis_saves::HostEnv;
 pub use lapis_transfers::{

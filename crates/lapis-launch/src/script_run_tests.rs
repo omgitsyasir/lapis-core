@@ -205,6 +205,7 @@ fn real_launcher(
         ipc_endpoint: None,
         companions: None,
         companion_grace: Duration::ZERO,
+        tool_runner: None,
     };
     let overlays = Arc::new(crate::overlays::tests::FakeOverlays);
     let opened = GameLauncher::open(store, Arc::clone(&s.runner), overlays, config, lock);

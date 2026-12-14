@@ -67,6 +67,12 @@ pub(crate) enum LibraryError {
     #[error("'{0}' can't be a cache path: it needs a folder of the game's own, and no pattern")]
     InvalidCachePath(String),
 
+    #[error("the processor tool '{id}' can't be used: {reason}")]
+    InvalidProcessorTool { id: String, reason: String },
+
+    #[error("the processor choice can't be used: {0}")]
+    InvalidProcessorConfig(String),
+
     #[error("game {0} has an unfinished save restore")]
     RestorePending(Uuid),
 
@@ -108,6 +114,8 @@ pub(crate) fn library_code(error: &LibraryError) -> &'static str {
         LibraryError::InvalidScript { .. } => "script.invalid",
         LibraryError::NotInstalledHere(_) => "game.notInstalled",
         LibraryError::InvalidCachePath(_) => "library.invalidCachePath",
+        LibraryError::InvalidProcessorTool { .. } => "processor.invalidTool",
+        LibraryError::InvalidProcessorConfig(_) => "processor.invalidConfig",
         LibraryError::InvalidIdentity(_) => "saves.invalidIdentity",
         LibraryError::InvalidLabel => "saves.invalidLabel",
         LibraryError::InvalidOffset(_) => "playtime.invalidOffset",

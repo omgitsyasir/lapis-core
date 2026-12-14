@@ -176,6 +176,7 @@ pub(crate) async fn open(
             data_dir: lock.data_dir().to_path_buf(),
         })),
         companion_grace: COMPANION_GRACE,
+        tool_runner: config.tool_runner,
     };
     let (launcher, launch_report) = GameLauncher::open(
         Arc::clone(&store),

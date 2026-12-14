@@ -88,17 +88,19 @@ pub(crate) fn strip(store: &Store, game_id: Uuid) -> Result<bool> {
 }
 
 /// Before a launch: strips what an earlier run left, then returns what is to be applied,
-/// with the marker already written.
+/// with the marker already written. `keep_marker` writes it (and strips overlays put on by
+/// hand) even when there are no bindings, for a layer that goes on later.
 pub(crate) fn prepare(
     store: &Store,
     game_id: Uuid,
     install_dir: &Path,
+    keep_marker: bool,
 ) -> Result<Vec<OverlayBinding>> {
     strip(store, game_id)?;
     let bindings: Vec<OverlayBinding> = store
         .setting(&overlay_bindings_key(game_id))?
         .unwrap_or_default();
-    if !bindings.is_empty() {
+    if !bindings.is_empty() || keep_marker {
         let marker = Marker {
             install_dir: install_dir.to_path_buf(),
         };
@@ -141,7 +143,7 @@ pub(crate) async fn apply(
         .await
 }
 
-fn layer(manifest: OverlayManifest) -> OverlayLayer {
+pub(crate) fn layer(manifest: OverlayManifest) -> OverlayLayer {
     let tree_hash = lapis_fs::overlay_tree_hash(&manifest);
     let files = manifest
         .files

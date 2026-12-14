@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use lapis_domain::PrefixTarget;
-use lapis_domain::ScriptHookKind;
+use lapis_domain::{PrefixTarget, ProcessorRecord, ScriptHookKind};
 use serde::{Deserialize, Serialize};
 
+use crate::ProcessorTrigger;
 use crate::script_plan::ScriptScope;
 use uuid::Uuid;
 
@@ -111,6 +111,14 @@ pub enum LaunchNotice {
     },
     /// Scripts are set up but switched off: scripts skipped: disabled.
     ScriptsSkipped,
+    /// The game runs with its original executable: the processed one wasn't mounted, or
+    /// the processor failed.
+    ProcessorSkipped {
+        /// `processor.failed`, `processor.protected`, `processor.pathOwned` or
+        /// `processor.mountFailed`.
+        code: String,
+        reason: String,
+    },
 }
 
 /// How a run ended and what was done after it.
@@ -152,4 +160,15 @@ pub enum LaunchEvent {
     Forgotten { game_id: Uuid },
     /// The program that runs beside the game couldn't be started. The game is unaffected.
     CompanionFailed { game_id: Uuid, reason: String },
+    /// The executable processor started on the game's executable.
+    ProcessorStarted {
+        game_id: Uuid,
+        tool_id: String,
+        trigger: ProcessorTrigger,
+    },
+    /// The executable processor finished; `record` is what it stored.
+    ProcessorFinished {
+        game_id: Uuid,
+        record: ProcessorRecord,
+    },
 }

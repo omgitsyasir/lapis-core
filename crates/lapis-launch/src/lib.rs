@@ -22,6 +22,7 @@ mod overlays;
 mod postexit;
 mod prelaunch;
 mod process;
+mod processor;
 mod recovery;
 mod request;
 mod save_ops;
@@ -57,6 +58,7 @@ pub use process::{
     OutputCapture, ProcessFuture, ProcessMark, ProcessRunner, ProcessSpec, RunningProcess,
     SuspendJournal, TokioRunner,
 };
+pub use processor::{ProcessorTrigger, clear_exe_cache};
 pub use recovery::{RecoveryFailure, RecoveryReport};
 pub use request::{Compat, ExitSummary, Hook, LaunchEvent, LaunchNotice, LaunchRequest};
 pub use script_plan::ScriptScope;

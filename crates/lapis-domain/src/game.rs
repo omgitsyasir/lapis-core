@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use crate::{
     ArtworkSet, CanonicalId, CapabilityContext, ConfigProfile, CoreError, DlcEntry,
-    EffectiveDetails, GameCapabilities, GameMetadata, GameProbe, GameScripts, GameSource,
-    GameState, GameVersion, LaunchAction, OverlayState, PlaytimeLedger, ProtectionInfo, RomEntry,
-    SavePathRule, UserDetails, UserDetailsError, check_title,
+    EffectiveDetails, GameCapabilities, GameMetadata, GameProbe, GameProcessor, GameScripts,
+    GameSource, GameState, GameVersion, LaunchAction, OverlayState, PlaytimeLedger, ProtectionInfo,
+    RomEntry, SavePathRule, UserDetails, UserDetailsError, check_title,
 };
 
 /// How the files of an install got there.
@@ -82,6 +82,9 @@ pub struct GameEntity {
     /// The last static folder probe, when one ran.
     #[serde(default)]
     pub probe: Option<GameProbe>,
+    /// The executable processor choice and its last run.
+    #[serde(default)]
+    pub processor: GameProcessor,
 }
 
 impl GameEntity {
@@ -113,6 +116,7 @@ impl GameEntity {
             user: UserDetails::default(),
             effective: EffectiveDetails::default(),
             probe: None,
+            processor: GameProcessor::default(),
         }
     }
 

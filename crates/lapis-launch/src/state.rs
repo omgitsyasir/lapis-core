@@ -18,6 +18,8 @@ use crate::{
 pub(crate) struct Engine {
     pub store: Arc<Store>,
     pub runner: Arc<dyn ProcessRunner>,
+    /// Runs the executable processor's tools: the game runner unless the config names one.
+    pub tool_runner: Arc<dyn ProcessRunner>,
     pub overlays: Arc<dyn OverlayApplier>,
     pub config: LauncherConfig,
     pub data_dir: PathBuf,
@@ -38,6 +40,8 @@ pub(crate) struct Engine {
     pub saving: Mutex<()>,
     /// The IPC token of each run this launcher knows; `None` once it is refused.
     pub tokens: std::sync::Mutex<BTreeMap<Uuid, Option<IpcToken>>>,
+    /// One lock per game: a launch, an automatic run and a rerun of its processor queue up.
+    pub processing: std::sync::Mutex<BTreeMap<Uuid, Arc<Mutex<()>>>>,
 }
 
 impl Engine {

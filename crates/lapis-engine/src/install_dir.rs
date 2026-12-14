@@ -28,29 +28,35 @@ impl LapisEngine {
     /// transferring (`transfer.active`), is being uninstalled (`game.busy`) or has its
     /// metadata refreshed (`metadata.busy`).
     pub async fn set_install_dir(&self, id: Uuid, path: Option<PathBuf>) -> Result<GameEntity> {
-        self.blocking(move |inner| {
-            if inner.refreshes.is_busy(id) {
-                return Err(LibraryError::MetadataBusy(id).into());
-            }
-            let change = match path {
-                Some(path) => {
-                    let dir = check_dir(&inner.data_dir, &inner.host.home, &path)?;
-                    // Outside the transaction: both read the whole folder.
-                    let size_bytes = folder_size(&dir);
-                    let found = inspect_protection(&dir).map_err(LibraryError::from)?;
-                    InstallDirChange::Set {
-                        dir,
-                        size_bytes,
-                        found,
-                    }
+        let set = path.is_some();
+        let game = self
+            .blocking(move |inner| {
+                if inner.refreshes.is_busy(id) {
+                    return Err(LibraryError::MetadataBusy(id).into());
                 }
-                None => InstallDirChange::Clear,
-            };
-            let game = inner.store.set_install_dir(id, change)?;
-            inner.changed(id);
-            Ok(inner.viewed(game))
-        })
-        .await
+                let change = match path {
+                    Some(path) => {
+                        let dir = check_dir(&inner.data_dir, &inner.host.home, &path)?;
+                        // Outside the transaction: both read the whole folder.
+                        let size_bytes = folder_size(&dir);
+                        let found = inspect_protection(&dir).map_err(LibraryError::from)?;
+                        InstallDirChange::Set {
+                            dir,
+                            size_bytes,
+                            found,
+                        }
+                    }
+                    None => InstallDirChange::Clear,
+                };
+                let game = inner.store.set_install_dir(id, change)?;
+                inner.changed(id);
+                Ok(inner.viewed(game))
+            })
+            .await?;
+        if set {
+            self.auto_process(id);
+        }
+        Ok(game)
     }
 
     /// Counts the bytes of the game's folder again, leaving out its `.lapis-vanilla/`, and

@@ -163,6 +163,7 @@ pub(crate) async fn open(
         ipc_endpoint: Some(ENDPOINT.to_owned()),
         companions: Some(source.clone()),
         companion_grace: grace,
+        tool_runner: None,
     };
     let store: Arc<Store> = Arc::clone(&f.store);
     let (launcher, _) = GameLauncher::open(

@@ -116,6 +116,11 @@ fn describe(notice: &LaunchNotice) -> (DiagnosticLevel, String, String) {
             "prefixNotInitialised",
             "the prefix doesn't exist yet".to_owned(),
         ),
+        LaunchNotice::ProcessorSkipped { code, reason } => (
+            Warning,
+            code.clone(),
+            format!("the game ran with its original executable: {reason}"),
+        ),
         LaunchNotice::SessionNotRecorded => {
             warn("sessionNotRecorded", "playtime may be lost".to_owned())
         }

@@ -35,6 +35,8 @@ pub struct EngineConfig {
     /// Built-in providers; they keep their keys over extensions.
     pub providers: Vec<Arc<dyn AcquisitionProvider>>,
     pub process_runner: Arc<dyn ProcessRunner>,
+    /// Runs the executable processor's tools; `None` uses `process_runner`.
+    pub tool_runner: Option<Arc<dyn ProcessRunner>>,
     pub sidecar_runner: Arc<dyn SidecarRunner>,
     /// Where extensions are installed and updated from.
     pub release_source: Arc<dyn ReleaseSource>,
@@ -57,6 +59,7 @@ impl EngineConfig {
             sidecar: SidecarConfig::default(),
             providers: Vec::new(),
             process_runner: Arc::new(TokioRunner),
+            tool_runner: None,
             sidecar_runner: Arc::new(OsRunner),
             release_source: Arc::new(GitHubReleases::new()),
             wiki: Arc::new(HttpWiki::new()),

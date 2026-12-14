@@ -45,14 +45,17 @@ impl LapisEngine {
     /// Replaces the game's launch actions. A game left with nothing to run is `Staged`, and
     /// becomes `Installed` again once it has an action.
     pub async fn set_actions(&self, id: Uuid, actions: Vec<LaunchAction>) -> Result<GameEntity> {
-        self.blocking(move |inner| {
-            check_actions(&actions)?;
-            inner.edit(id, move |game| {
-                game.actions = actions;
-                follow_actions(game)
+        let game = self
+            .blocking(move |inner| {
+                check_actions(&actions)?;
+                inner.edit(id, move |game| {
+                    game.actions = actions;
+                    follow_actions(game)
+                })
             })
-        })
-        .await
+            .await?;
+        self.auto_process(id);
+        Ok(game)
     }
 
     /// Records which build is installed, or that it isn't known.
