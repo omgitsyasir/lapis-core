@@ -715,6 +715,7 @@ dependencies = [
  "blake3",
  "chrono",
  "ed25519-dalek",
+ "jsonschema",
  "lapis-domain",
  "lapis-extensions",
  "lapis-fs",
@@ -723,11 +724,13 @@ dependencies = [
  "lapis-saves",
  "lapis-store",
  "lapis-transfers",
+ "rustls",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror",
  "tokio",
+ "ureq",
  "uuid",
 ]
 

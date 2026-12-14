@@ -35,6 +35,8 @@ mod notices;
 mod open;
 mod overlays;
 mod playtime;
+mod probe;
+mod probe_dto;
 mod redact;
 mod refresh;
 mod refresh_check;
@@ -81,6 +83,10 @@ pub use installs::{ExtensionUpdate, InstallOptions, UpdateOptions};
 pub use library_dto::{
     AchievementInput, AchievementReport, ArtworkInput, ArtworkRequest, DlcInput, LocalGameDto,
 };
+pub use probe::{CargoQuery, FixtureWiki, HttpWiki, WikiClient, WikiError};
+pub use probe_dto::{
+    MatchedBy, ProbeTarget, SaveSuggestions, SuggestedKind, SuggestedRule, WikiSource,
+};
 pub use report::{
     CapabilityDto, ConflictDto, ExtensionsOverview, FailedCommit, FailedRecovery, LaunchRecovery,
     RegistryDto, StartupReport, TransferRecovery,
@@ -94,14 +100,15 @@ pub use lapis_domain::{
     Compatibility, CompatibilityLevel, CompletionStatus, ConfigFileSwap, ConfigProfile,
     ConfigTarget, ConnectivityMode, ConnectivityState, ControllerSupport, DeliveredContent,
     Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource, DlcEntry, EffectiveDetails,
-    EmulatorSaves, ExtensionKind, ExtensionLoadError, GameCapabilities, GameEntity, GameLink,
-    GameMetadata, GameScripts, GameSource, GameSourceKind, GameState, GameVersion, InstallOrigin,
-    InstalledExtension, KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition,
-    MediaOverride, MultiplayerMode, Os, OverlayBinding, OverlayTextFile, Permission, PlayInterval,
-    PlaytimeDay, PrefixTarget, ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind,
-    SavePathRule, ScriptHook, ScriptShell, ScriptsSettings, StoreIdentity, StreamKind, TransferJob,
-    TransferKind, TransferState, TreeHash, TrustedPublisher, UninstallCategory, UninstallItem,
-    UninstallOptions, UninstallPlan, UninstallReport, UserDetails, UserDetailsError,
+    EmulatorSaves, ExeCandidate, ExtensionKind, ExtensionLoadError, FeatureSource,
+    GameCapabilities, GameEntity, GameLink, GameMetadata, GameProbe, GameScripts, GameSource,
+    GameSourceKind, GameState, GameVersion, InstallOrigin, InstalledExtension, KeptItem,
+    KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MediaOverride, MultiplayerMode, Os,
+    OverlayBinding, OverlayTextFile, Permission, PlayInterval, PlaytimeDay, PrefixTarget,
+    ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, ScriptHook,
+    ScriptShell, ScriptsSettings, SteamFeatures, SteamworksInfo, StoreIdentity, StreamKind,
+    TransferJob, TransferKind, TransferState, TreeHash, TrustedPublisher, UninstallCategory,
+    UninstallItem, UninstallOptions, UninstallPlan, UninstallReport, UserDetails, UserDetailsError,
 };
 pub use lapis_extensions::{
     CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases, OsRunner, Release,

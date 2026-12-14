@@ -53,7 +53,27 @@ const MARKERS: &[(&str, Kind, &[&str])] = &[
     ),
 ];
 
-fn normalize(name: &str) -> String {
+/// Anti-cheat names only the folder probe reports. They are advisory: kept apart from
+/// `MARKERS` so the overlay guard in `inspect_protection` behaves exactly as before.
+const ADVISORY_ANTI_CHEAT: &[(&str, &[&str])] = &[
+    (
+        "PunkBuster",
+        &["punkbuster", "pbsvc", "pnkbstra", "pnkbstrb"],
+    ),
+    ("Vanguard", &["vgk", "vgc"]),
+    ("GameGuard", &["nprotect"]),
+    ("Denuvo Anti-Cheat", &["denuvoanticheat"]),
+    (
+        "EA AntiCheat",
+        &[
+            "eaanticheat",
+            "eaanticheatinstaller",
+            "eaanticheatgameservicelauncher",
+        ],
+    ),
+];
+
+pub(crate) fn normalize(name: &str) -> String {
     name.chars()
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)
@@ -85,4 +105,24 @@ pub(crate) fn match_section(name: &str) -> Option<&'static str> {
         _ if name.starts_with(".vmp") => Some("VMProtect"),
         _ => None,
     }
+}
+
+/// What the probe reports for a name: the shared anti-cheat markers plus the advisory ones.
+pub(crate) fn match_probe_anti_cheat(name: &str, is_file: bool) -> Option<&'static str> {
+    if let Some((vendor, Kind::AntiCheat)) = match_name(name, is_file) {
+        return Some(vendor);
+    }
+    let full = normalize(name);
+    let stem = name
+        .rsplit_once('.')
+        .filter(|_| is_file)
+        .map(|(stem, _)| normalize(stem));
+    ADVISORY_ANTI_CHEAT
+        .iter()
+        .find(|(_, names)| {
+            names
+                .iter()
+                .any(|n| *n == full || stem.as_deref() == Some(*n))
+        })
+        .map(|(vendor, _)| *vendor)
 }

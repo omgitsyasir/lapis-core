@@ -1,0 +1,7 @@
+{
+  "parse": {
+    "title": "Celeste",
+    "pageid": 61156,
+    "wikitext": "{{Infobox game\n|developers   = \n{{Infobox game/row/developer|Extremely OK Games}}\n}}\n{{Game data|\n{{Game data/config|Windows|{{P|game}}\\Saves\\settings.celeste}}\n{{Game data/config|OS X|{{p|osxhome}}/Library/Application Support/Celeste/Saves/settings.celeste}}\n{{Game data/config|Linux|{{P|xdgdatahome}}/Celeste/Saves/settings.celeste}}\n}}\n{{XDG|true}}\n\n===Save game data location===\n{{Game data|\n{{Game data/saves|Windows|{{p|localappdata}}\\Celeste\\Saves|{{p|userprofile}}\\Documents\\Celeste\\{{p|uid}}\\slot.sav|{{p|game}}\\Saves\\*.celeste}}\n{{Game data/saves|Microsoft Store|{{p|localappdata}}\\Packages\\MattMakesGamesInc.Celeste_79daxvg0dq3v6\\SystemAppData\\wgs\\}}\n{{Game data/saves|OS X|{{p|osxhome}}/Library/Application Support/Celeste/Saves}}\n{{Game data/saves|Linux|{{p|xdgdatahome}}/Celeste/Saves/*.celeste|{{p|xdgdatahome}}/Celeste/Saves}}\n{{Game data/saves|Windows|{{p|steam}}\\userdata\\{{p|uid}}\\504230\\remote|{{p|hkcu}}\\Software\\Extremely OK Games\\Celeste}}\n}}\n"
+  }
+}

@@ -62,6 +62,23 @@ fn full_game() -> GameEntity {
             replaces_original: true,
         }],
     }];
+    game.probe = Some(GameProbe {
+        exe_candidates: vec![ExeCandidate {
+            path: "hl.exe".into(),
+            score: 60,
+            reasons: vec!["name-exact +50".into()],
+            size_bytes: 10,
+            ..Default::default()
+        }],
+        steamworks: Some(SteamworksInfo {
+            dll: "steam_api.dll".into(),
+            interfaces: vec!["SteamUser023".into()],
+            ..Default::default()
+        }),
+        will_use_emu: true,
+        probed_at: Some(at),
+        ..Default::default()
+    });
     game.refresh_capabilities(&CapabilityContext::default());
     game
 }

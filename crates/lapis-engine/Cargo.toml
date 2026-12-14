@@ -17,16 +17,19 @@ lapis-saves.workspace = true
 lapis-store.workspace = true
 lapis-transfers.workspace = true
 chrono = { workspace = true, features = ["clock"] }
+rustls.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+ureq.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
 blake3.workspace = true
 ed25519-dalek.workspace = true
-serde_json.workspace = true
+jsonschema.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "time"] }
 

@@ -20,6 +20,7 @@ use crate::companion::Companions;
 use crate::diagnostics::{Log, entry, startup_entries};
 use crate::forward::Forwarder;
 use crate::overlays::ManagerOverlays;
+use crate::probe::WikiClient;
 use crate::refresh::STAGING_FOLDER;
 use crate::{EngineConfig, EngineEvent, Result, StartupReport};
 
@@ -39,6 +40,7 @@ pub(crate) struct Parts {
     pub manager: Arc<ExtensionManager>,
     pub sidecars: Arc<SidecarHost>,
     pub releases: Arc<dyn ReleaseSource>,
+    pub wiki: Arc<dyn WikiClient>,
     pub transfers: TransferManager,
     pub launcher: GameLauncher,
     pub connectivity: watch::Sender<ConnectivityState>,
@@ -225,6 +227,7 @@ pub(crate) async fn open(
         manager,
         sidecars,
         releases: config.release_source,
+        wiki: config.wiki,
         transfers,
         launcher,
         connectivity,

@@ -5,8 +5,8 @@ use uuid::Uuid;
 
 use crate::{
     ArtworkSet, CanonicalId, CapabilityContext, ConfigProfile, CoreError, DlcEntry,
-    EffectiveDetails, GameCapabilities, GameMetadata, GameScripts, GameSource, GameState,
-    GameVersion, LaunchAction, OverlayState, PlaytimeLedger, ProtectionInfo, RomEntry,
+    EffectiveDetails, GameCapabilities, GameMetadata, GameProbe, GameScripts, GameSource,
+    GameState, GameVersion, LaunchAction, OverlayState, PlaytimeLedger, ProtectionInfo, RomEntry,
     SavePathRule, UserDetails, UserDetailsError, check_title,
 };
 
@@ -79,6 +79,9 @@ pub struct GameEntity {
     /// Derived, never stored: see `refresh_capabilities`.
     #[serde(default)]
     pub effective: EffectiveDetails,
+    /// The last static folder probe, when one ran.
+    #[serde(default)]
+    pub probe: Option<GameProbe>,
 }
 
 impl GameEntity {
@@ -109,6 +112,7 @@ impl GameEntity {
             capabilities: GameCapabilities::default(),
             user: UserDetails::default(),
             effective: EffectiveDetails::default(),
+            probe: None,
         }
     }
 

@@ -8,6 +8,7 @@ mod filter;
 mod identity;
 mod lifecycle;
 mod network;
+mod pcgw;
 mod prefix;
 mod profile;
 mod profile_journal;
@@ -25,6 +26,7 @@ pub use error::{Result, SavesError};
 pub use filter::{FileFilter, Pattern};
 pub use identity::StoreUsers;
 pub use lifecycle::{LOCAL_PROVIDER, LaunchChange, PreLaunch, SaveSession};
+pub use pcgw::{PcgwSkip, pcgw_rule, split_pcgw_cell};
 pub use profile::{
     SkippedSession, apply_profile, recover_profiles, restore_profile, swapped_files,
 };

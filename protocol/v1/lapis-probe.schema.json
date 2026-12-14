@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lapis.invalid/protocol/v1/lapis-probe.schema.json",
+  "title": "Lapis game folder probe and save-path suggestions, version 1",
+  "anyOf": [
+    { "$ref": "#/$defs/GameProbe" },
+    { "$ref": "#/$defs/ProbeTarget" },
+    { "$ref": "#/$defs/SaveSuggestions" }
+  ],
+  "$defs": {
+    "nullableString": { "type": ["string", "null"] },
+    "os": { "enum": ["windows", "linux", "macos"] },
+    "GameProbe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exeCandidates", "steamworks", "antiCheat", "launchers", "willUseEmu", "probedAt"],
+      "properties": {
+        "exeCandidates": { "type": "array", "items": { "$ref": "#/$defs/ExeCandidate" } },
+        "steamworks": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/SteamworksInfo" }] },
+        "antiCheat": { "type": "array", "items": { "type": "string" } },
+        "launchers": { "type": "array", "items": { "type": "string" } },
+        "willUseEmu": { "type": "boolean" },
+        "probedAt": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "ExeCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "score", "reasons", "productName", "fileVersion", "sizeBytes"],
+      "properties": {
+        "path": { "type": "string", "description": "Relative to the probed folder, '/'-separated." },
+        "score": { "type": "integer" },
+        "reasons": { "type": "array", "items": { "type": "string" } },
+        "productName": { "$ref": "#/$defs/nullableString" },
+        "fileVersion": { "$ref": "#/$defs/nullableString" },
+        "sizeBytes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "SteamworksInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dll", "dllVersion", "sdkVersion", "interfaces", "features", "featureSource"],
+      "properties": {
+        "dll": { "type": "string" },
+        "dllVersion": { "$ref": "#/$defs/nullableString" },
+        "sdkVersion": {
+          "type": ["string", "null"],
+          "description": "'1.57', '>=1.53' or '1.46-1.52'; null when unknown."
+        },
+        "interfaces": { "type": "array", "items": { "type": "string" } },
+        "features": { "$ref": "#/$defs/SteamFeatures" },
+        "featureSource": { "enum": ["game", "dll"] }
+      }
+    },
+    "SteamFeatures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["achievements", "cloud", "richPresence", "multiplayer"],
+      "properties": {
+        "achievements": { "type": "boolean" },
+        "cloud": { "type": "boolean" },
+        "richPresence": { "type": "boolean" },
+        "multiplayer": { "type": "boolean" }
+      }
+    },
+    "ProbeTarget": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gameId"],
+          "properties": { "gameId": { "type": "string", "format": "uuid" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path"],
+          "properties": { "path": { "type": "string" } }
+        }
+      ]
+    },
+    "SaveSuggestions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "rules"],
+      "properties": {
+        "source": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/WikiSource" }] },
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/SuggestedRule" } }
+      }
+    },
+    "WikiSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["page", "matchedBy"],
+      "properties": {
+        "page": { "type": "string" },
+        "matchedBy": { "enum": ["steamAppId", "title"] }
+      }
+    },
+    "SuggestedRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "os", "template", "rule", "resolvedPath", "exists", "skipped"],
+      "properties": {
+        "kind": { "enum": ["save", "config"] },
+        "os": { "$ref": "#/$defs/os" },
+        "template": { "type": "string" },
+        "rule": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/SavePathRule" }] },
+        "resolvedPath": { "$ref": "#/$defs/nullableString" },
+        "exists": { "type": "boolean" },
+        "skipped": { "$ref": "#/$defs/nullableString" }
+      }
+    },
+    "SavePathRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string" },
+        "kind": { "enum": ["File", "Registry"] },
+        "os": { "type": "array", "items": { "$ref": "#/$defs/os" } },
+        "workingDir": { "$ref": "#/$defs/nullableString" },
+        "isRegex": { "type": "boolean" },
+        "include": { "type": "array", "items": { "type": "string" } },
+        "recursive": { "type": "boolean" },
+        "store": { "$ref": "#/$defs/nullableString" }
+      }
+    }
+  }
+}

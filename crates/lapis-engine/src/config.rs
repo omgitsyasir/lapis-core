@@ -9,6 +9,8 @@ use lapis_launch::{ProcessRunner, TokioRunner};
 use lapis_saves::HostEnv;
 use lapis_transfers::{AcquisitionProvider, TransferConfig};
 
+use crate::probe::{HttpWiki, WikiClient};
+
 /// How to open a [`crate::LapisEngine`]. [`EngineConfig::new`] fills in the defaults.
 #[derive(Debug, Clone)]
 pub struct EngineConfig {
@@ -36,6 +38,8 @@ pub struct EngineConfig {
     pub sidecar_runner: Arc<dyn SidecarRunner>,
     /// Where extensions are installed and updated from.
     pub release_source: Arc<dyn ReleaseSource>,
+    /// Where save-path suggestions come from.
+    pub wiki: Arc<dyn WikiClient>,
 }
 
 impl EngineConfig {
@@ -55,6 +59,7 @@ impl EngineConfig {
             process_runner: Arc::new(TokioRunner),
             sidecar_runner: Arc::new(OsRunner),
             release_source: Arc::new(GitHubReleases::new()),
+            wiki: Arc::new(HttpWiki::new()),
         }
     }
 }
