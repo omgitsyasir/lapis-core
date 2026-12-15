@@ -21,6 +21,7 @@ fn keys_are_camel_case() {
                 ..Default::default()
             },
             feature_source: FeatureSource::Dll,
+            libraries: vec!["steam_api64.dll".into()],
         }),
         anti_cheat: vec!["BattlEye".into()],
         launchers: vec!["EA app".into()],
@@ -58,4 +59,12 @@ fn a_game_document_without_a_probe_still_loads() {
         r#"{"id":"00000000-0000-0000-0000-000000000001","canonicalId":"local:x","title":"X"}"#;
     let game: crate::GameEntity = serde_json::from_str(json).unwrap();
     assert_eq!(game.probe, None);
+}
+
+#[test]
+fn a_stored_steamworks_without_libraries_reads_as_none() {
+    let json = r#"{"dll":"steam_api.dll","interfaces":["SteamUser023"],"featureSource":"dll"}"#;
+    let steam: SteamworksInfo = serde_json::from_str(json).unwrap();
+    assert!(steam.libraries.is_empty());
+    assert_eq!(steam.dll, "steam_api.dll");
 }

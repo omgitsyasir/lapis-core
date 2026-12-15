@@ -77,6 +77,35 @@ that loads is executable.
   a disabled bundled one stays disabled.
 - Enabling checks integrity again; disabling always works.
 
+## Config
+
+Since 0.1.0-beta.7 a version 2 manifest may declare `configSchema`: a JSON Schema object for
+the extension's config (a version 1 manifest with it is refused). Core accepts a closed subset
+of draft 2020-12 and refuses anything else with `extension.invalidManifest`, naming the schema
+path (`configSchema/properties/port: unsupported keyword 'oneOf'`):
+
+- The root is `"type": "object"`; `$schema` (a string) only at the root.
+- `type` (`object`, `array`, `string`, `number`, `integer`, `boolean`), `properties`,
+  `required` (unique names of listed properties), `enum` (non-empty), `minimum` / `maximum`
+  (numbers, on `number` or `integer`), `minLength` / `maxLength` (non-negative integers, on
+  `string`), `pattern` (on `string`, at most 1024 bytes; Rust `regex` syntax, so no lookaround
+  or backreferences; unanchored as in JSON Schema), `items` (on `array`), `default` (must fit
+  its own schema), `description`, `title`.
+- `format: "secret"` on a `string` marks a secret. It may not be `required`, have a `default`
+  or sit under `items`.
+- At most 16 levels deep and 64 KiB as JSON. Values may hold properties the schema doesn't list.
+
+Hosts render the schema as a form and set values with `set_extension_config`, which checks
+them. The engine stores the value without its secrets and writes it, with defaults filled in,
+to `config.json` in the extension's data folder before every start
+([sidecar](lapis-extension-sidecar.md#process-model), [companion](lapis-companion.md)).
+**Secrets are never persisted**: the extension gets them through a setup call it answers
+itself, and keeps them.
+
+`overlay` may also carry `role` (`emulator`, `patch` or `mod`; default `patch`) and `emulates`
+(a canonical-id namespace, `^[a-z0-9-]{1,64}$`). Both only label the pack for hosts; core never
+interprets them.
+
 ## Permissions are not a sandbox
 
 `permissions` tells the player what an extension means to do and lets the engine decide what to

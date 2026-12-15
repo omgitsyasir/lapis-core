@@ -81,6 +81,10 @@ pub enum EngineEvent {
         record: ProcessorRecord,
     },
     ExtensionsChanged,
+    /// An extension's config was replaced; `id` is its recorded id.
+    ExtensionConfigChanged {
+        id: String,
+    },
     ConnectivityChanged,
     /// An entry was added to the log.
     Diagnostic {

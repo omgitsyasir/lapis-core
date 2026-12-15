@@ -49,6 +49,10 @@ pub struct SteamworksInfo {
     pub interfaces: Vec<String>,
     pub features: SteamFeatures,
     pub feature_source: FeatureSource,
+    /// Every `steam_api` library found (`dll` among them): relative, `/`-separated,
+    /// shallowest first (`steam_api64.dll` first on equal depth), at most 16. Older stored
+    /// probes have none and read as empty.
+    pub libraries: Vec<String>,
 }
 
 /// Steam features the game appears to use.

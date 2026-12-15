@@ -7,6 +7,8 @@ mod artwork_media;
 mod canonical_id;
 mod capabilities;
 mod config_profile;
+mod config_schema;
+mod config_value;
 mod connectivity;
 mod diagnostic;
 mod dlc;
@@ -59,6 +61,8 @@ pub use artwork_media::{MAX_SCREENSHOTS, MAX_TRAILERS, Screenshot, Trailer};
 pub use canonical_id::CanonicalId;
 pub use capabilities::{CapabilityContext, GameCapabilities};
 pub use config_profile::{ConfigFileSwap, ConfigProfile, ConfigTarget, select_profile};
+pub use config_schema::{MAX_CONFIG_BYTES, SECRET_FORMAT, check_config_schema, is_secret};
+pub use config_value::{validate_config, with_defaults, without_secrets};
 pub use connectivity::{ConnectivityMode, ConnectivityState};
 pub use diagnostic::{
     Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource, NewDiagnostic,
@@ -78,7 +82,7 @@ pub use exe_processor_check::ProcessorError;
 pub use extension::{
     ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension, SCHEMA_VERSION,
 };
-pub use extension_capability::{AddRule, OverlayRules, Permission, ReplaceRule};
+pub use extension_capability::{AddRule, OverlayRole, OverlayRules, Permission, ReplaceRule};
 pub use extension_record::{ExtensionLoadError, ReleaseOrigin};
 pub use extension_source::ExtensionSource;
 pub use game::{GameEntity, InstallOrigin};

@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -234,6 +234,16 @@ DELETE FROM extension_origins WHERE id IN (SELECT id FROM extensions
 DELETE FROM extensions WHERE kind IN ('Discover', 'ManifestSource', 'Preset', 'SaveSync');
 ";
 
+/// Each extension's config, as JSON validated against its manifest's `configSchema`, with
+/// secrets already stripped. Kept when the extension is uninstalled, so a reinstall finds it.
+const V14: &str = "
+CREATE TABLE extension_configs (
+    id         TEXT PRIMARY KEY COLLATE NOCASE,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+";
+
 pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {
     apply(conn, MIGRATIONS)
 }
@@ -272,3 +282,7 @@ mod v12_tests;
 #[cfg(test)]
 #[path = "migrations_v13_tests.rs"]
 mod v13_tests;
+
+#[cfg(test)]
+#[path = "migrations_v14_tests.rs"]
+mod v14_tests;

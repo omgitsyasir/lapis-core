@@ -32,6 +32,26 @@ pub struct OverlayRules {
     pub replace: Vec<ReplaceRule>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub add: Vec<AddRule>,
+    /// What the pack is, for people and hosts; core treats every role the same.
+    #[serde(default)]
+    pub role: OverlayRole,
+    /// A canonical-id namespace the pack stands in for, `^[a-z0-9-]{1,64}$`. Core never
+    /// interprets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emulates: Option<String>,
+}
+
+/// What an overlay pack is. Only a label: it changes nothing about how the pack is applied.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OverlayRole {
+    /// It stands in for a store's runtime.
+    Emulator,
+    /// It changes a game's files; what a manifest without `role` is.
+    #[default]
+    Patch,
+    /// It adds to or changes a game's content.
+    Mod,
 }
 
 /// A file an overlay pack puts into a game whether or not one is there.

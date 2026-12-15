@@ -16,6 +16,7 @@ use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use process_wrap::tokio::{CreationFlags, JobObject};
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use crate::CONFIG_VARIABLE;
 use crate::wire::PROTOCOL_VERSION;
 
 pub type ExitFuture<'a> = Pin<Box<dyn Future<Output = io::Result<ExitStatus>> + Send + 'a>>;
@@ -67,10 +68,12 @@ pub struct SpawnSpec {
 #[error("can't start the sidecar: {0}")]
 pub struct SpawnError(#[from] pub io::Error);
 
-/// The few host variables a program needs to run, and the ones that tell it who it is.
+/// The few host variables a program needs to run, and the ones that tell it who it is and
+/// where its config is.
 pub(crate) fn sidecar_env(
     extension_id: &str,
     data_dir: &Path,
+    config_file: &Path,
     host: impl Fn(&str) -> Option<OsString>,
 ) -> Vec<(OsString, OsString)> {
     let passed: &[&str] = if cfg!(windows) {
@@ -84,6 +87,7 @@ pub(crate) fn sidecar_env(
         .collect();
     env.push(("LAPIS_EXTENSION_ID".into(), extension_id.into()));
     env.push(("LAPIS_EXTENSION_DATA_DIR".into(), data_dir.into()));
+    env.push((CONFIG_VARIABLE.into(), config_file.into()));
     let version = PROTOCOL_VERSION.to_string();
     env.push(("LAPIS_PROTOCOL_VERSION".into(), version.into()));
     env

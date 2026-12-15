@@ -15,6 +15,8 @@
 mod acquisition;
 mod bundled;
 mod companion;
+mod config;
+mod config_file;
 mod describe;
 mod error;
 mod github;
@@ -56,6 +58,8 @@ mod test_support;
 
 pub use acquisition::{ExtensionProviders, SidecarAcquisition};
 pub use bundled::BundledOutcome;
+pub use config::ExtensionConfig;
+pub use config_file::{CONFIG_FILE, CONFIG_VARIABLE};
 pub use describe::{
     DescribeRequest, DescribedAchievement, DescribedDlc, DescribedImage, DescribedMedia,
     DescribedScreenshot, DescribedTrailer, Description,

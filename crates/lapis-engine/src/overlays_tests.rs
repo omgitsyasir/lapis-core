@@ -2,7 +2,7 @@ use std::fs;
 
 use lapis_domain::{
     AddRule, DiagnosticFilter, ExtensionFile, ExtensionKind, ExtensionManifest, OverlayBinding,
-    OverlayRules, OverlayTextFile, Permission, ProtectionInfo, ReplaceRule,
+    OverlayRole, OverlayRules, OverlayTextFile, Permission, ProtectionInfo, ReplaceRule,
 };
 use lapis_extensions::MANIFEST_NAME;
 use uuid::Uuid;
@@ -41,7 +41,10 @@ fn install_pack(bed: &Bed) {
                 source: path.into(),
                 beside: Some("emu.dll".into()),
             }],
+            role: OverlayRole::Emulator,
+            emulates: Some("steam".into()),
         }),
+        config_schema: None,
     };
 
     let folder = bed.path(&format!("data/extensions/{PACK}/1.0.0"));
@@ -49,6 +52,25 @@ fn install_pack(bed: &Bed) {
     fs::write(folder.join(path), bytes).unwrap();
     let json = serde_json::to_vec(&manifest).unwrap();
     fs::write(folder.join(MANIFEST_NAME), json).unwrap();
+}
+
+#[tokio::test]
+async fn the_registry_shows_an_overlay_packs_role() {
+    let bed = Bed::new();
+    install_depot(&bed);
+    let engine = enabled(&bed).await;
+    engine
+        .set_enabled(crate::test_sidecar::ID, true)
+        .await
+        .unwrap();
+    let registry = serde_json::to_value(engine.registry().await.unwrap()).unwrap();
+    let overlay = &registry["overlay"][0];
+    assert_eq!(overlay["role"], "emulator");
+    assert_eq!(overlay["emulates"], "steam");
+    let acquisition = &registry["acquisition"][0];
+    assert_eq!(acquisition["key"], "acquisition:depot");
+    assert!(acquisition.get("role").is_none() && acquisition.get("emulates").is_none());
+    engine.shutdown().await;
 }
 
 async fn enabled(bed: &Bed) -> LapisEngine {

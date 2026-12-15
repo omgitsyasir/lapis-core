@@ -56,6 +56,26 @@ Guide: [extensions.md](../../extensions.md#integrity). Source: `crates/lapis-eng
 - **Example:** `engine.uninstall_extension("example-provider").await?;`
 - **Notes:** Moves `<root>/<id>` aside, forgets the record and its release origin, rescans, then deletes the moved folder. Nothing changes when it fails. The extension's data folder (`<data_dir>/extension-data/<id>`) is kept. Guide: [Uninstalling](../../extensions.md#uninstalling).
 
+### extension_config
+
+- **Since:** 0.1.0-beta.7
+- **Params:** `id: &str` (any case)
+- **Result:** `Result<ExtensionConfigDto>`: `{ schema, value }`
+- **Errors:** `extension.notFound`
+- **Events:** -
+- **Example:** `let config = engine.extension_config("example-provider").await?;`
+- **Notes:** `schema` is the manifest's `configSchema` (`null` when it declares none or its package isn't loaded); `value` is the stored config with the schema's defaults filled in and secret fields left out, `{}` when nothing is stored (and always without a schema). Source: `crates/lapis-engine/src/extension_config.rs`. Guide: [Config](../../extensions.md#config).
+
+### set_extension_config
+
+- **Since:** 0.1.0-beta.7
+- **Params:** `id: &str` (any case), `value: serde_json::Value` (a JSON object)
+- **Result:** `Result<()>`
+- **Errors:** `extension.notFound`; `extension.noConfig` (no `configSchema`); `extension.invalidConfig` (the message lists each failing JSON pointer, like `/port: must be at most 65535`)
+- **Events:** `extensionConfigChanged { id }` once, on success only
+- **Example:** `engine.set_extension_config("example-provider", json!({"host": "nas", "port": 8080})).await?;`
+- **Notes:** Replaces the whole stored config; nothing is stored when it fails. Fields with `format: "secret"` are stripped and never persisted to `records.db` (`extension_configs`) or `config.json`: secrets reach the extension through a setup call it answers itself, and it keeps them. The next start of the extension gets the new `config.json`; a running one is not told. Source: `crates/lapis-engine/src/extension_config.rs`.
+
 ## Extension installs
 
 Guide: [extensions.md](../../extensions.md#installing-from-github-releases). Source: `crates/lapis-engine/src/installs.rs`.

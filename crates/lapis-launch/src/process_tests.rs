@@ -248,6 +248,7 @@ fn only_listed_host_variables_that_are_text_go_to_a_companion() {
         extension_id: "hud".to_owned(),
         program: "hud".into(),
         data_dir: "data".into(),
+        config_file: "data/config.json".into(),
     };
     let host = |name: &str| match name {
         "PATH" => Some("/bin".into()),
@@ -257,6 +258,7 @@ fn only_listed_host_variables_that_are_text_go_to_a_companion() {
     let spec = spec(&program, "the-endpoint", &IpcToken::new(), host).unwrap();
     assert_eq!(spec.env["PATH"], "/bin");
     assert!(!spec.env.contains_key("TEMP") && !spec.env.contains_key("TMPDIR"));
-    // Every listed name but the unset one, and the four of Lapis's.
-    assert_eq!(spec.env.len(), PASSED.len() - 1 + 4);
+    // Every listed name but the unset one, and the five of Lapis's.
+    assert_eq!(spec.env.len(), PASSED.len() - 1 + 5);
+    assert_eq!(spec.env["LAPIS_EXTENSION_CONFIG"], "data/config.json");
 }

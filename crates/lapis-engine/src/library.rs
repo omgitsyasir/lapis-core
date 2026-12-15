@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use lapis_domain::{CapabilityContext, ConfigProfile, ConnectivityState, GameEntity};
+use lapis_domain::{CapabilityContext, ConfigProfile, ConnectivityState, GameEntity, Permission};
 use lapis_launch::{EmulatorTemplate, emulator_setting_key};
 use uuid::Uuid;
 
@@ -92,11 +92,23 @@ impl LapisEngine {
     }
 }
 
-fn capability_context(inner: &Inner) -> CapabilityContext {
+/// What's reachable now. A Remote counts as configured once it is in the registry (enabled,
+/// sound and present; one asking for `server` only while the server is online), until Remotes
+/// run. A registry that can't be read counts as no Remote.
+pub(crate) fn capability_context(inner: &Inner) -> CapabilityContext {
+    let connectivity = inner.connectivity.borrow().clone();
+    let remote = inner
+        .manager
+        .registry(&connectivity)
+        .map(|registry| registry.remote)
+        .unwrap_or_default();
     CapabilityContext {
-        connectivity: inner.connectivity.borrow().clone(),
+        sync_remote: !remote.is_empty(),
+        server_remote: remote
+            .iter()
+            .any(|d| d.permissions.contains(&Permission::Server)),
         p2p_available: inner.p2p_available.load(Ordering::SeqCst),
-        ..CapabilityContext::default()
+        connectivity,
     }
 }
 

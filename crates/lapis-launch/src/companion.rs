@@ -31,6 +31,8 @@ pub struct CompanionProgram {
     pub program: PathBuf,
     /// Its own folder for data, and its working folder.
     pub data_dir: PathBuf,
+    /// Its `config.json`, written before the start; passed as `LAPIS_EXTENSION_CONFIG`.
+    pub config_file: PathBuf,
 }
 
 /// The host variables a program needs to run and to draw on the desktop.
@@ -196,6 +198,7 @@ pub(crate) fn spec(
         (TOKEN_VARIABLE, token.expose().to_owned()),
         ("LAPIS_EXTENSION_ID", program.extension_id.clone()),
         ("LAPIS_EXTENSION_DATA_DIR", text(&program.data_dir)?),
+        ("LAPIS_EXTENSION_CONFIG", text(&program.config_file)?),
     ];
     env.extend(ours.map(|(name, value)| (name.to_owned(), value)));
     Ok(ProcessSpec {

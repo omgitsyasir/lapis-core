@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use lapis_domain::{ExtensionLoadError, InstalledExtension, Permission};
-use lapis_extensions::{BundledOutcome, CapabilityDescriptor, Registry};
+use lapis_domain::{ExtensionLoadError, InstalledExtension, OverlayRole, Permission};
+use lapis_extensions::{BundledOutcome, CapabilityDescriptor, ExtensionConfig, Registry};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -168,6 +168,32 @@ pub struct CapabilityDto {
     pub permissions: Vec<Permission>,
     /// Relative to `folder`.
     pub entry_points: Vec<String>,
+    /// An overlay pack's role, `patch` when its manifest names none; absent for other kinds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<OverlayRole>,
+    /// The canonical-id namespace an overlay pack declares it emulates, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emulates: Option<String>,
+}
+
+/// An extension's config schema and its effective config.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtensionConfigDto {
+    /// The manifest's `configSchema`; `null` when it declares none.
+    pub schema: Option<serde_json::Value>,
+    /// The stored config with the schema's defaults filled in and secrets left out; `{}`
+    /// when there is none.
+    pub value: serde_json::Value,
+}
+
+impl From<ExtensionConfig> for ExtensionConfigDto {
+    fn from(config: ExtensionConfig) -> Self {
+        Self {
+            schema: config.schema,
+            value: config.value,
+        }
+    }
 }
 
 /// Two extensions claimed one key.
@@ -188,6 +214,8 @@ impl From<CapabilityDescriptor> for CapabilityDto {
             key: d.key,
             permissions: d.permissions,
             entry_points: d.entry_points,
+            role: d.overlay_role,
+            emulates: d.emulates,
         }
     }
 }

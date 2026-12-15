@@ -156,3 +156,36 @@ fn a_removed_kind_is_a_load_error_saying_so() {
         found.errors[0].message
     );
 }
+
+#[test]
+fn a_config_schema_and_overlay_role_load_and_pass_the_published_schema() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut emulator = pack("x-emu", "1.0.0");
+    if let Some(rules) = emulator.overlay.as_mut() {
+        rules.role = lapis_domain::OverlayRole::Emulator;
+        rules.emulates = Some("steam".into());
+    }
+    emulator.config_schema = Some(serde_json::json!({"type": "object", "properties": {
+        "port": {"type": "integer", "default": 8080},
+        "token": {"type": "string", "format": "secret"}
+    }}));
+    let folder = install(dir.path(), &emulator, PACK_FILES);
+    assert!(load(&folder, Os::Windows).is_ok());
+    assert_eq!(schema_errors(&folder), Vec::<String>::new());
+
+    let mut bad = listed("x-bad");
+    bad.config_schema = Some(serde_json::json!({"type": "object", "properties": {
+        "port": {"oneOf": []}
+    }}));
+    install(dir.path(), &bad, LISTED_FILES);
+    let found = scan(&[dir.path().to_path_buf()]);
+    let error = found
+        .errors
+        .iter()
+        .find(|e| e.extension_id.as_deref() == Some("x-bad"));
+    let message = &error.unwrap().message;
+    assert!(
+        message.contains("configSchema/properties/port"),
+        "{message}"
+    );
+}

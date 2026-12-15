@@ -1,0 +1,129 @@
+use serde_json::{Value, json};
+
+use super::*;
+
+fn refused(schema: Value) -> String {
+    check_config_schema(&schema).unwrap_err()
+}
+
+fn server() -> Value {
+    json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "title": "Server",
+        "required": ["host"],
+        "properties": {
+            "host": {"type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[a-z.]+$"},
+            "port": {"type": "integer", "minimum": 1, "maximum": 65535, "default": 8080},
+            "mode": {"enum": ["fast", "safe"], "default": "safe", "description": "How"},
+            "token": {"type": "string", "format": "secret"},
+            "tags": {"type": "array", "items": {"type": "string"}},
+            "nested": {"type": "object", "properties": {"on": {"type": "boolean"}}}
+        }
+    })
+}
+
+#[test]
+fn the_subset_is_accepted() {
+    check_config_schema(&server()).unwrap();
+    check_config_schema(&json!({"type": "object"})).unwrap();
+}
+
+#[test]
+fn the_root_must_be_an_object_schema() {
+    assert!(refused(json!({"type": "string"})).starts_with("configSchema:"));
+    assert!(refused(json!([])).starts_with("configSchema:"));
+}
+
+#[test]
+fn keywords_outside_the_subset_name_their_path() {
+    let mut schema = server();
+    schema["properties"]["port"]["oneOf"] = json!([]);
+    assert_eq!(
+        refused(schema),
+        "configSchema/properties/port: unsupported keyword 'oneOf'"
+    );
+    for keyword in ["$ref", "$defs", "additionalProperties", "allOf", "const"] {
+        let schema = json!({"type": "object", keyword: {}});
+        assert!(refused(schema).contains(keyword), "{keyword}");
+    }
+    let nested = json!({"type": "object", "properties": {"a": {"$schema": "x"}}});
+    assert!(refused(nested).starts_with("configSchema/properties/a:"));
+}
+
+#[test]
+fn values_and_types_are_checked() {
+    let cases = [
+        json!({"type": "object", "properties": {"a": {"type": "null"}}}),
+        json!({"type": "object", "properties": {"a": {"type": "string", "minimum": 1}}}),
+        json!({"type": "object", "properties": {"a": {"type": "number", "minLength": 1}}}),
+        json!({"type": "object", "properties": {"a": {"type": "string", "minLength": -1}}}),
+        json!({"type": "object", "properties": {"a": {"enum": []}}}),
+        json!({"type": "object", "properties": {"a": {"type": "string", "format": "email"}}}),
+        json!({"type": "object", "properties": {"a": {"type": "string", "items": {}}}}),
+        json!({"type": "object", "properties": {"a": {"description": 3}}}),
+        json!({"type": "object", "required": ["b"], "properties": {"a": {}}}),
+        json!({"type": "object", "required": ["a", "a"], "properties": {"a": {}}}),
+    ];
+    for schema in cases {
+        assert!(check_config_schema(&schema).is_err(), "{schema}");
+    }
+}
+
+#[test]
+fn a_pattern_must_compile_within_limits() {
+    let with = |pattern: &str| {
+        json!({"type": "object", "properties": {
+            "a": {"type": "string", "pattern": pattern}
+        }})
+    };
+    let reason = refused(with("("));
+    assert!(
+        reason.starts_with("configSchema/properties/a: pattern"),
+        "{reason}"
+    );
+    assert!(refused(with(&"a".repeat(1025))).contains("longer"));
+    // Lookaround isn't Rust regex syntax.
+    assert!(check_config_schema(&with("(?=a)")).is_err());
+    check_config_schema(&with("^[0-9]{4}$")).unwrap();
+}
+
+#[test]
+fn secrets_are_never_required_defaulted_or_in_items() {
+    let required = json!({"type": "object", "required": ["t"], "properties": {
+        "t": {"type": "string", "format": "secret"}
+    }});
+    assert!(refused(required).contains("secret 't' can't be required"));
+    let defaulted = json!({"type": "object", "properties": {
+        "t": {"type": "string", "format": "secret", "default": "x"}
+    }});
+    assert!(refused(defaulted).contains("default"));
+    let listed = json!({"type": "object", "properties": {"l": {"type": "array", "items": {
+        "type": "object", "properties": {"t": {"type": "string", "format": "secret"}}
+    }}}});
+    assert!(refused(listed).contains("items"));
+}
+
+#[test]
+fn a_default_must_fit_its_own_schema() {
+    let schema = json!({"type": "object", "properties": {
+        "port": {"type": "integer", "maximum": 10, "default": 11}
+    }});
+    let reason = refused(schema);
+    assert!(
+        reason.starts_with("configSchema/properties/port: default"),
+        "{reason}"
+    );
+}
+
+#[test]
+fn depth_and_size_are_bounded() {
+    let mut schema = json!({"type": "object"});
+    for _ in 0..17 {
+        schema = json!({"type": "object", "properties": {"a": schema}});
+    }
+    assert!(refused(schema).contains("deeper"));
+    let long = "x".repeat(MAX_CONFIG_BYTES);
+    let big = json!({"type": "object", "description": long});
+    assert!(refused(big).contains("larger"));
+}

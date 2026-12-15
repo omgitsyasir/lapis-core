@@ -225,6 +225,8 @@ fn extension_code(error: &ExtensionError) -> &'static str {
         ExtensionError::IdMismatch { .. } => "extension.idMismatch",
         ExtensionError::InUse(_) => "extension.inUse",
         ExtensionError::NotFromRelease(_) => "extension.notFromRelease",
+        ExtensionError::NoConfig(_) => "extension.noConfig",
+        ExtensionError::InvalidConfig { .. } => "extension.invalidConfig",
         ExtensionError::Fs(error) => fs_code(error),
         ExtensionError::Io(_) => INTERNAL,
     }

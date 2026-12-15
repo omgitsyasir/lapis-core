@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use lapis_domain::{ConnectivityState, ExtensionKind, Permission};
+use lapis_domain::{ConnectivityState, ExtensionKind, OverlayRole, Permission};
 
 use crate::reconcile::{Scan, same_id};
 use crate::verify::Verification;
@@ -20,6 +20,10 @@ pub struct CapabilityDescriptor {
     pub permissions: Vec<Permission>,
     /// Relative to `folder`.
     pub entry_points: Vec<String>,
+    /// An overlay pack's role (`Patch` when its manifest names none); `None` for other kinds.
+    pub overlay_role: Option<OverlayRole>,
+    /// The canonical-id namespace an overlay pack declares it emulates; never interpreted.
+    pub emulates: Option<String>,
 }
 
 /// Two extensions claimed one key.
@@ -121,14 +125,21 @@ impl ExtensionManager {
                     });
                     continue;
                 }
-                let descriptor = CapabilityDescriptor {
+                let mut descriptor = CapabilityDescriptor {
                     extension_id: manifest.id.clone(),
                     version: manifest.version.clone(),
                     folder: package.folder.clone(),
                     key: key.clone(),
                     permissions: manifest.permissions.clone(),
                     entry_points: manifest.entry_points.clone(),
+                    overlay_role: None,
+                    emulates: None,
                 };
+                if manifest.kind == ExtensionKind::Overlay {
+                    let rules = manifest.overlay.as_ref();
+                    descriptor.overlay_role = Some(rules.map(|r| r.role).unwrap_or_default());
+                    descriptor.emulates = rules.and_then(|r| r.emulates.clone());
+                }
                 claimed.insert(key, (manifest.kind, descriptor));
             }
         }

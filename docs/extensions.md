@@ -308,7 +308,8 @@ and download attempt, so enabling or disabling needs no restart. Nothing found i
   integrity is checked again. On Windows ship an `.exe`; on Unix set the execute bit.
 - It runs in `<data_dir>/extension-data/<id in lower case>/`, which persists. The environment
   is cleared apart from `PATH`, temp and home variables and `LAPIS_EXTENSION_ID`,
-  `LAPIS_EXTENSION_DATA_DIR`, `LAPIS_PROTOCOL_VERSION`.
+  `LAPIS_EXTENSION_DATA_DIR`, `LAPIS_EXTENSION_CONFIG` (see [Config](#config)),
+  `LAPIS_PROTOCOL_VERSION`.
 - It dies with the operation, along with its children. There are no long-running daemons.
 - It is killed after 5 minutes without any output, so keep sending `progress`.
 
@@ -432,6 +433,44 @@ while a game it is [bound to](engine-api.md#overlays) runs.
 Overlays go on after the launch action has been resolved, so its executable must be there
 already: **a pack can't add the program that is launched.** What the game or an emulator writes
 by itself is not part of the overlay and stays.
+
+Since 0.1.0-beta.7 `overlay` may also say what the pack is: `"role": "emulator"`, `"patch"`
+(the default) or `"mod"`, and `"emulates": "<namespace>"` (a canonical-id namespace,
+`^[a-z0-9-]{1,64}$`). Both are labels for hosts, shown on `registry().overlay[]`; core applies
+every role the same way and never interprets `emulates`.
+
+## Config
+
+Since 0.1.0-beta.7 a version 2 manifest may declare `configSchema`, a JSON Schema object in
+core's closed subset ([manifest.md](reference/manifest.md#configschema) lists it). Anything
+outside it makes the package fail to load with `extension.invalidManifest`, naming the schema
+path.
+
+```json
+"configSchema": {
+  "type": "object",
+  "required": ["host"],
+  "properties": {
+    "host": { "type": "string", "minLength": 1, "title": "Server" },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 8080 },
+    "token": { "type": "string", "format": "secret" }
+  }
+}
+```
+
+- Hosts call `extension_config(id)` for `{ schema, value }` and render `schema` as a form.
+  `value` is what is stored with the defaults filled in, `{}` when nothing is.
+- `set_extension_config(id, value)` checks the value (`extension.invalidConfig` lists each
+  failing JSON pointer, like `/port`), stores it and emits `extensionConfigChanged { id }`.
+  Without a schema it is `extension.noConfig`.
+- Before every start the engine writes `config.json` into the extension's data folder, read-only,
+  and passes its path as `LAPIS_EXTENSION_CONFIG` to sidecars and companions alike.
+- **Secrets are never persisted.** A `format: "secret"` field is stripped before the config is
+  stored in `records.db` and before `config.json` is written. The extension gets secrets through
+  a setup call it answers itself and keeps them in its own data folder.
+- The stored config survives uninstalling, so a reinstall finds it.
+- A `Remote` counts as **configured** for `canSyncSaves` once it is enabled and listed in
+  `registry()`; that definition will tighten when Remotes run.
 
 ## Remote and Service
 

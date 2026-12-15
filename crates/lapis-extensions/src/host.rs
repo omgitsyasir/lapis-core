@@ -18,7 +18,7 @@ use crate::process::{SidecarProcess, SidecarRunner, SpawnSpec, sidecar_env};
 use crate::running::Running;
 use crate::session::{drive, drive_as};
 use crate::wire::{AcquireParams, PROTOCOL_VERSION, acquire_line};
-use crate::{ExtensionManager, SidecarTarget};
+use crate::{CONFIG_FILE, ExtensionManager, SidecarTarget};
 
 const DATA_FOLDER: &str = "extension-data";
 
@@ -149,7 +149,8 @@ impl SidecarHost {
         target: SidecarTarget,
         data_dir: PathBuf,
     ) -> Result<Box<dyn SidecarProcess>, ProviderError> {
-        let env = sidecar_env(&target.extension_id, &data_dir, |name| {
+        let config_file = data_dir.join(CONFIG_FILE);
+        let env = sidecar_env(&target.extension_id, &data_dir, &config_file, |name| {
             std::env::var_os(name)
         });
         let process = self
@@ -164,7 +165,8 @@ impl SidecarHost {
         Ok(self.running.track(&target.extension_id, process))
     }
 
-    /// The checks that must pass before a spawn, and the folder it runs in.
+    /// The checks that must pass before a spawn, and the folder it runs in, with the
+    /// extension's `config.json` written into it.
     pub(crate) async fn prepare(
         &self,
         capability_key: &str,
@@ -182,6 +184,9 @@ impl SidecarHost {
                         ..failed("extension.unusable", e, false)
                     })?;
             let data_dir = data_folder(&data_root, &target)?;
+            manager
+                .write_config_file(&target.extension_id, &data_dir)
+                .map_err(|e| failed("sidecar.spawn", e, true))?;
             Ok((target, data_dir))
         });
         prepared

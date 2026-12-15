@@ -173,7 +173,7 @@ fn is_reason(reason: &str) -> bool {
 }
 
 /// A canonical id namespace, lowercased.
-fn platform(name: &str) -> Result<String, LibraryError> {
+pub(crate) fn platform(name: &str) -> Result<String, LibraryError> {
     if !is_platform(name) {
         return Err(LibraryError::InvalidIdentity(
             "a platform is letters, digits and '-'",

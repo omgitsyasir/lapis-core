@@ -36,7 +36,7 @@ fn lower(name: &str) -> String {
 fn is_steam_lib(name: &str) -> bool {
     matches!(
         lower(name).as_str(),
-        "steam_api.dll" | "steam_api64.dll" | "libsteam_api.so"
+        "steam_api.dll" | "steam_api64.dll" | "libsteam_api.so" | "libsteam_api.dylib"
     )
 }
 

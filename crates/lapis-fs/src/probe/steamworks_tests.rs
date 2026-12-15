@@ -92,3 +92,59 @@ fn the_per_file_cap_hides_late_interfaces() {
     assert!(steam.interfaces.is_empty());
     assert_eq!(steam.sdk_version, None);
 }
+
+#[test]
+fn every_library_is_listed_shallowest_first() {
+    let dir = tempfile::tempdir().unwrap();
+    put(dir.path(), "a/b/steam_api.dll", b"SteamUser023");
+    put(dir.path(), "steam_api.dll", b"SteamUser023");
+    put(dir.path(), "steam_api64.dll", b"SteamUser023");
+    put(dir.path(), "bin/libsteam_api.dylib", b"SteamUser023");
+    let steam = probe_folder(dir.path(), "G", &ProbeLimits::default())
+        .unwrap()
+        .steamworks
+        .unwrap();
+    assert_eq!(steam.dll, "steam_api64.dll");
+    assert_eq!(
+        steam.libraries,
+        [
+            "steam_api64.dll",
+            "steam_api.dll",
+            "bin/libsteam_api.dylib",
+            "a/b/steam_api.dll"
+        ]
+    );
+    assert!(steam.libraries.iter().all(|l| !l.contains('\\')));
+}
+
+#[test]
+fn a_lone_dylib_is_found_and_the_list_is_capped() {
+    let dir = tempfile::tempdir().unwrap();
+    put(
+        dir.path(),
+        "Contents/MacOS/libsteam_api.dylib",
+        b"SteamUser023",
+    );
+    let steam = probe_folder(dir.path(), "G", &ProbeLimits::default())
+        .unwrap()
+        .steamworks
+        .unwrap();
+    assert_eq!(steam.dll, "Contents/MacOS/libsteam_api.dylib");
+    assert_eq!(steam.libraries, ["Contents/MacOS/libsteam_api.dylib"]);
+
+    let many = tempfile::tempdir().unwrap();
+    for i in 0..20 {
+        put(
+            many.path(),
+            &format!("p{i:02}/steam_api.dll"),
+            b"SteamUser023",
+        );
+    }
+    let steam = probe_folder(many.path(), "G", &ProbeLimits::default())
+        .unwrap()
+        .steamworks
+        .unwrap();
+    assert_eq!(steam.libraries.len(), 16);
+    assert_eq!(steam.libraries[0], "p00/steam_api.dll");
+    assert_eq!(steam.libraries[15], "p15/steam_api.dll");
+}

@@ -41,6 +41,7 @@ fn manifest(version: &str) -> ExtensionManifest {
         provides: vec!["remote:data".into()],
         permissions: Vec::new(),
         overlay: None,
+        config_schema: None,
     }
 }
 

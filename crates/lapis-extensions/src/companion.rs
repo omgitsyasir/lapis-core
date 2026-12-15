@@ -18,7 +18,8 @@ impl ExtensionManager {
     }
 
     /// Verifies the HUD's package and returns what to start, with its data folder under
-    /// `data_root`. `None` when no usable package provides it.
+    /// `data_root` and its `config.json` written there. `None` when no usable package
+    /// provides it.
     pub fn companion_target(
         &self,
         connectivity: &ConnectivityState,
@@ -33,6 +34,7 @@ impl ExtensionManager {
                 id: target.extension_id.clone(),
                 reason: error.message,
             })?;
+        self.write_config_file(&target.extension_id, &data_dir)?;
         Ok(Some((target, data_dir)))
     }
 }

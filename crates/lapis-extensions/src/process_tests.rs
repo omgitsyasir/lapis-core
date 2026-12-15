@@ -23,7 +23,9 @@ fn shell(dir: &Path, script: &str) -> SpawnSpec {
         program: program.into(),
         args: flags.iter().chain([&script]).map(Into::into).collect(),
         cwd: dir.to_path_buf(),
-        env: sidecar_env("test", dir, |name| std::env::var_os(name)),
+        env: sidecar_env("test", dir, &dir.join("config.json"), |name| {
+            std::env::var_os(name)
+        }),
     }
 }
 
@@ -143,7 +145,8 @@ async fn a_sidecar_gets_its_own_console() {
 
 #[test]
 fn only_the_documented_variables_are_passed() {
-    let env = sidecar_env("Depot", Path::new("data"), |name| Some(name.into()));
+    let config = Path::new("data/config.json");
+    let env = sidecar_env("Depot", Path::new("data"), config, |name| Some(name.into()));
     let names: Vec<_> = env.iter().map(|(name, _)| name.to_str().unwrap()).collect();
     let mut expected = if cfg!(windows) {
         vec!["PATH", "SystemRoot", "TEMP", "TMP"]
@@ -153,7 +156,12 @@ fn only_the_documented_variables_are_passed() {
     expected.extend([
         "LAPIS_EXTENSION_ID",
         "LAPIS_EXTENSION_DATA_DIR",
+        "LAPIS_EXTENSION_CONFIG",
         "LAPIS_PROTOCOL_VERSION",
     ]);
     assert_eq!(names, expected);
+    let config_var = env
+        .iter()
+        .find(|(name, _)| name == "LAPIS_EXTENSION_CONFIG");
+    assert_eq!(config_var.unwrap().1, config.as_os_str());
 }

@@ -1,7 +1,9 @@
-use lapis_domain::{ConnectivityMode, ConnectivityState, ExtensionKind, Permission};
+use lapis_domain::{ConnectivityMode, ConnectivityState, ExtensionKind, OverlayRole, Permission};
 
 use crate::ExtensionError;
-use crate::test_support::{Fixture, LISTED_FILES, install, listed, manifest, write};
+use crate::test_support::{
+    Fixture, LISTED_FILES, PACK_FILES, install, listed, manifest, pack, write,
+};
 
 #[test]
 fn only_server_capabilities_depend_on_the_server() {
@@ -124,4 +126,35 @@ fn remote_and_service_are_listed_but_never_run() {
             .unwrap_err();
         assert!(matches!(error, ExtensionError::NotRunnable(_)), "{error:?}");
     }
+}
+
+#[test]
+fn overlay_entries_carry_their_role_and_namespace() {
+    let fixture = Fixture::new();
+    install(&fixture.root, &pack("Plain", "1.0.0"), PACK_FILES);
+    let mut emulator = pack("Emu", "1.0.0");
+    emulator.provides = vec!["overlay:emu".into()];
+    if let Some(rules) = emulator.overlay.as_mut() {
+        rules.role = OverlayRole::Emulator;
+        rules.emulates = Some("steam".into());
+    }
+    install(&fixture.root, &emulator, PACK_FILES);
+    install(&fixture.root, &listed("far"), LISTED_FILES);
+    fixture.reload();
+    for id in ["Plain", "Emu", "far"] {
+        fixture.enable(id);
+    }
+
+    let registry = fixture.manager.registry(&Default::default()).unwrap();
+    let emu = &registry.overlay[0];
+    assert_eq!(emu.key, "overlay:emu");
+    assert_eq!(emu.overlay_role, Some(OverlayRole::Emulator));
+    assert_eq!(emu.emulates.as_deref(), Some("steam"));
+    let plain = &registry.overlay[1];
+    assert_eq!(
+        (plain.overlay_role, &plain.emulates),
+        (Some(OverlayRole::Patch), &None)
+    );
+    let remote = &registry.remote[0];
+    assert_eq!((remote.overlay_role, &remote.emulates), (None, &None));
 }

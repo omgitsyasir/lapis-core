@@ -28,7 +28,7 @@ the player turns it off.
 Its working folder is its data folder, `extension-data/<id>` under the engine's data folder,
 with the id in lower case. Never write into the package folder.
 
-The environment is cleared. It holds these four:
+The environment is cleared. It holds these five:
 
 | Variable | Holds |
 | :--- | :--- |
@@ -36,6 +36,7 @@ The environment is cleared. It holds these four:
 | `LAPIS_IPC_TOKEN` | The run's secret, the same one as the game's |
 | `LAPIS_EXTENSION_ID` | The package's id |
 | `LAPIS_EXTENSION_DATA_DIR` | The data folder |
+| `LAPIS_EXTENSION_CONFIG` | Since 0.1.0-beta.7: the path of `config.json` in the data folder, written before the start and read-only; the extension's config with defaults filled and secrets left out (see [lapis-extension-sidecar.md](lapis-extension-sidecar.md#process-model)) |
 
 and those of the following that the engine's own environment has, with UTF-8 values:
 

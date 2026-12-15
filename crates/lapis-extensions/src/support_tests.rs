@@ -54,6 +54,7 @@ pub(crate) fn manifest(
         provides: Vec::new(),
         permissions: Vec::new(),
         overlay: None,
+        config_schema: None,
     }
 }
 
@@ -98,7 +99,7 @@ pub(crate) fn pack(id: &str, version: &str) -> ExtensionManifest {
             target: "steam_api64.dll".into(),
             source: "files/steam_api64.dll".into(),
         }],
-        add: Vec::new(),
+        ..Default::default()
     });
     pack
 }

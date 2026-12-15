@@ -62,6 +62,10 @@ pub struct ExtensionManifest {
     pub permissions: Vec<Permission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overlay: Option<OverlayRules>,
+    /// What the extension can be configured with: a JSON Schema in core's subset (see
+    /// [`check_config_schema`](crate::check_config_schema)). Schema version 2 only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config_schema: Option<serde_json::Value>,
 }
 
 fn schema_version() -> u32 {
@@ -128,7 +132,20 @@ impl ExtensionManifest {
 
         self.check_single_lines()?;
         self.check_provides()?;
-        self.check_overlay()
+        self.check_overlay()?;
+        self.check_config_schema()
+    }
+
+    fn check_config_schema(&self) -> Result<(), CoreError> {
+        let Some(schema) = &self.config_schema else {
+            return Ok(());
+        };
+        if self.schema_version < 2 {
+            return Err(CoreError::InvalidManifest(
+                "configSchema needs schema version 2".into(),
+            ));
+        }
+        crate::check_config_schema(schema).map_err(CoreError::InvalidManifest)
     }
 
     /// These values are shown to people and used as names, so a line break or other control
@@ -238,3 +255,7 @@ pub struct InstalledExtension {
 #[cfg(test)]
 #[path = "extension_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "extension_v2_tests.rs"]
+mod v2_tests;

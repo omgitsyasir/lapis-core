@@ -63,6 +63,7 @@ fn adding(rules: &[(&str, &str, Option<&str>)]) -> Fixture {
                 beside: beside.map(Into::into),
             })
             .collect(),
+        ..Default::default()
     });
     install(&fixture.root, &manifest, files);
     fixture.reload();

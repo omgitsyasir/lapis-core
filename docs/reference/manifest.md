@@ -35,3 +35,25 @@ Normative sources:
 - **Events:** `extensionsChanged` when a package is (re)loaded
 - **Example:** see [Package and manifest](../extensions.md#package-and-manifest)
 - **Notes:** `"schemaVersion": 2` (required by the schema). No `publisherKey`/`signature`. `kind` is `Overlay`, `Acquisition`, `MetadataProvider`, `Companion`, `Remote` or `Service`; each `provides` entry starts with its prefix: `overlay:`, `acquisition:`, `metadata:`, `companion:`, `remote:`, `service:`. `Remote` and `Service` are accepted and listed, not run yet. `lapis-extpack pack` always writes v2. Per-field entries: TODO.
+
+## Fields
+
+### configSchema
+
+- **Since:** 0.1.0-beta.7 (schema version 2 only; a v1 manifest with it is `extension.invalidManifest`)
+- **Params:** an optional JSON Schema object describing the extension's config
+- **Result:** offered to hosts by `extension_config` (`ExtensionConfigDto.schema`); values are checked by `set_extension_config` and given to the extension in `config.json` ([sidecar.md](sidecar.md#config))
+- **Errors:** `extension.invalidManifest` (the package fails to load) when it uses anything outside the subset below; the message names the schema path, like `configSchema/properties/port: unsupported keyword 'oneOf'`
+- **Events:** -
+- **Example:** `"configSchema": {"type": "object", "required": ["host"], "properties": {"host": {"type": "string", "minLength": 1}, "port": {"type": "integer", "minimum": 1, "maximum": 65535, "default": 8080}, "token": {"type": "string", "format": "secret"}}}`
+- **Notes:** A closed subset of draft 2020-12. The root must be `"type": "object"`. Allowed keywords, nothing else: `$schema` (root only, string); `type` (`object`, `array`, `string`, `number`, `integer`, `boolean`); `properties`; `required` (unique names of listed properties); `enum` (non-empty); `minimum`/`maximum` (on `number`/`integer`); `minLength`/`maxLength` (non-negative integers, on `string`); `pattern` (on `string`; Rust `regex` syntax, so no lookaround or backreferences, unanchored as in JSON Schema, at most 1024 bytes); `items` (on `array`); `default` (must fit its own schema); `description`, `title`; `format: "secret"` (on `string` only). A secret may not be `required`, have a `default`, or sit under `items`. At most 16 levels deep and 64 KiB. Properties the schema does not list are allowed in values. Secrets are never stored by the engine (see [extensions.md](../extensions.md#config)).
+
+### overlay
+
+- **Since:** 0.1.0-beta.5 or earlier (`role`, `emulates` since 0.1.0-beta.7)
+- **Params:** `replace` (`target`, `source`), `add` (`path`, `source`, `beside`), `role` (`emulator` \| `patch` \| `mod`, default `patch`), `emulates` (optional, `^[a-z0-9-]{1,64}$`)
+- **Result:** the pack's files laid over a game ([overlay-packs.md](overlay-packs.md#overlay-pack)); `role` and `emulates` appear on its `RegistryDto.overlay[]` entry
+- **Errors:** `extension.invalidManifest` for unsafe paths, a source that isn't one of its files, a non-`Overlay` kind, a missing `gameFiles` permission, an unknown `role` or a bad `emulates`
+- **Events:** -
+- **Example:** `"overlay": {"replace": [{"target": "steam_api64.dll", "source": "files/steam_api64.dll"}], "role": "emulator", "emulates": "steam"}`
+- **Notes:** `role` and `emulates` are labels for hosts: core applies every role the same way and never interprets `emulates` (a canonical-id namespace the pack declares it stands in for).

@@ -44,6 +44,7 @@ pub(crate) fn install_package(bed: &Bed, id: &str, kind: ExtensionKind, capabili
         provides: vec![capability.into()],
         permissions: Vec::new(),
         overlay: None,
+        config_schema: None,
     };
 
     let folder = bed.path(&format!("data/extensions/{id}/{VERSION}"));

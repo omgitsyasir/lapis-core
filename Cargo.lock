@@ -625,6 +625,7 @@ name = "lapis-domain"
 version = "0.1.0-beta.6"
 dependencies = [
  "chrono",
+ "regex",
  "serde",
  "serde_json",
  "thiserror",

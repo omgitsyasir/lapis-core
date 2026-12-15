@@ -86,7 +86,7 @@ fn overlay_manifest() -> ExtensionManifest {
             target: "steam_api64.dll".into(),
             source: "data/saves.json".into(),
         }],
-        add: Vec::new(),
+        ..Default::default()
     });
     overlay
 }

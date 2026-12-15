@@ -86,8 +86,24 @@
               }
             }
           }
+        },
+        "role": {
+          "enum": ["emulator", "patch", "mod"],
+          "default": "patch",
+          "description": "Since 0.1.0-beta.7. What the pack is, for hosts; core applies every role the same way."
+        },
+        "emulates": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$",
+          "description": "Since 0.1.0-beta.7. A canonical-id namespace the pack declares it stands in for. Core never interprets it."
         }
       }
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": { "type": { "const": "object" } },
+      "required": ["type"],
+      "description": "Since 0.1.0-beta.7. The extension's config as a JSON Schema in core's closed subset of draft 2020-12: $schema (root only), type, properties, required, enum, minimum, maximum, minLength, maxLength, pattern (Rust regex syntax, unanchored), items, default, description, title, format: \"secret\" (strings only; never required, defaulted or under items). Anything else makes the package fail to load. Secrets are never persisted by the engine. See lapis-extension-package.md."
     }
   },
   "allOf": [

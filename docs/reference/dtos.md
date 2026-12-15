@@ -341,3 +341,35 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Used by:** `registry`
 - **Example:** `{"acquisition": [], "overlay": [], "metadata": [], "companion": [], "remote": [], "service": [], "conflicts": []}`
 - **Notes:** `remote` and `service` (since 0.1.0-beta.6) list enabled `Remote`/`Service` extensions, which are not run yet. `manifestSource`, `discover`, `saveSync` and `preset` were removed in 0.1.0-beta.6. Defined in `crates/lapis-engine/src/report.rs`.
+
+### CapabilityDto
+
+- **Since:** 0.1.0-beta.5 or earlier (`role`, `emulates` since 0.1.0-beta.7)
+- **Fields:** `extensionId`, `version`, `folder`, `key` (`<kind prefix>:<key>`), `permissions`, `entryPoints`; on `overlay[]` entries only: `role` (`emulator` \| `patch` \| `mod`, `patch` when the manifest names none) and `emulates?` (a canonical-id namespace the pack declares, when it does)
+- **Used by:** inside [`RegistryDto`](#registrydto)
+- **Example:** `{"extensionId": "example-emu", "key": "overlay:emu", "role": "emulator", "emulates": "steam", ...}`
+- **Notes:** Other kinds carry neither `role` nor `emulates`. Core never interprets either: they come from the manifest's `overlay` object ([manifest.md](manifest.md#overlay)). Defined in `crates/lapis-engine/src/report.rs`.
+
+### ExtensionConfigDto
+
+- **Since:** 0.1.0-beta.7
+- **Fields:** `schema` `Value | null`: the manifest's `configSchema`, `null` when it declares none; `value` `Value`: the stored config with the schema's defaults filled in and secret fields left out, `{}` when nothing is stored and nothing has a default
+- **Used by:** `extension_config`
+- **Example:** `{"schema": {"type": "object", "properties": {"port": {"type": "integer", "default": 8080}}}, "value": {"port": 8080}}`
+- **Notes:** Hosts render `schema` as a form. A field with `format: "secret"` never appears in `value`: secrets are not persisted. Defined in `crates/lapis-engine/src/report.rs`.
+
+### SteamworksInfo
+
+- **Since:** 0.1.0-beta.5 or earlier (`libraries` since 0.1.0-beta.7)
+- **Fields:** `dll`, `dllVersion`, `sdkVersion`, `interfaces`, `features`, `featureSource`, `libraries` `Vec<String>`
+- **Used by:** inside `GameProbe` (`steamworks`), from `probe_game`
+- **Example:** `{"dll": "steam_api64.dll", "libraries": ["steam_api64.dll", "bin/steam_api.dll"], ...}`
+- **Notes:** `libraries` lists every `steam_api.dll`, `steam_api64.dll`, `libsteam_api.so` and `libsteam_api.dylib` the probe walk found: relative, `/`-separated, shallowest first (`steam_api64.dll` first on equal depth, then by path), at most 16. `dll` is the first of them. A stored probe from before 0.1.0-beta.7 has no `libraries` and reads as `[]`. Schema: `protocol/v1/lapis-probe.schema.json`. Defined in `lapis-domain`.
+
+### GameCapabilities
+
+- **Since:** 0.1.0-beta.5 or earlier (rules for `canSyncSaves` and the server flags changed in 0.1.0-beta.7)
+- **Fields:** `canPlay`, `canInstall`, `canUninstall`, `canConfigureOverlay`, `canVerifyTreeHash`, `canSyncSaves`, `canShareP2P`, `canReportIssue`, `showsServerCloudStatus`, `canManageServerLibrary`, `hasServerTools`, `setup`
+- **Used by:** inside [`GameEntity`](#gameentity) (`capabilities`), from `games`, `game` and the editing calls
+- **Example:** `{"canPlay": true, "canSyncSaves": false, ...}`
+- **Notes:** Truthful: an action is offered only when something here can do it. `canSyncSaves` needs the game installed here **and** an enabled, configured `Remote` extension. Until Remotes run, "configured" means the Remote is in the registry (enabled, intact, present; one asking for the `server` permission only while the server is online), so with no Remote installed it is always `false`. The server flags (`showsServerCloudStatus`, `canReportIssue`, `canManageServerLibrary`, `hasServerTools`) need a server source of the game matching the connectivity's server **and** an enabled Remote asking for the `server` permission; all but `showsServerCloudStatus` also need that server online. `canInstall` through the server (acquisition) needs only the matching, online server source. Defined in `lapis-domain`.

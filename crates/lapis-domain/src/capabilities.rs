@@ -2,27 +2,28 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ConnectivityState, GameEntity, GameSourceKind, GameState, SetupStatus};
 
-/// What's reachable now, for [`GameCapabilities::compute`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What's reachable now, for [`GameCapabilities::compute`]. The default has nothing: no
+/// server, no Remote and no P2P.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CapabilityContext {
     pub connectivity: ConnectivityState,
-    /// Saves can be kept in a folder on this computer.
-    pub local_save_backups: bool,
+    /// An enabled Remote extension is configured. Alone it makes `can_sync_saves` true for a
+    /// game installed here.
+    pub sync_remote: bool,
+    /// An enabled Remote extension asks for the `server` permission. Without it no server
+    /// flag is true, whatever the connectivity says.
+    pub server_remote: bool,
     /// The P2P sidecar is running.
     pub p2p_available: bool,
 }
 
-impl Default for CapabilityContext {
-    fn default() -> Self {
-        Self {
-            connectivity: ConnectivityState::default(),
-            local_save_backups: true,
-            p2p_available: false,
-        }
-    }
-}
-
 /// What the player can do with a game here and now. Clients show an action only when it's true.
+///
+/// `can_sync_saves` needs the game installed here and [`CapabilityContext::sync_remote`].
+/// The server flags (`shows_server_cloud_status`, `can_report_issue`,
+/// `can_manage_server_library`, `has_server_tools`) need a server source of the game that
+/// matches the connectivity's server and [`CapabilityContext::server_remote`]; all but
+/// `shows_server_cloud_status` also need that server online.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GameCapabilities {
@@ -47,7 +48,9 @@ impl GameCapabilities {
     pub fn compute(game: &GameEntity, context: &CapabilityContext) -> Self {
         use GameState::*;
 
-        let server = context
+        // A source of the game is the server the connectivity names. That alone lets the
+        // server deliver the files (acquisition), but no server flag.
+        let server_source = context
             .connectivity
             .server_key
             .as_deref()
@@ -56,10 +59,12 @@ impl GameCapabilities {
                     .iter()
                     .any(|s| s.kind == GameSourceKind::Server && s.scope.eq_ignore_ascii_case(key))
             });
+        let source_online = server_source && context.connectivity.server_online();
+        let server = server_source && context.server_remote;
         let server_online = server && context.connectivity.server_online();
         let installed_here = game.is_installed_here();
         // Something here can deliver its files: the server while online, a depot tool or a peer.
-        let deliverable = server_online
+        let deliverable = source_online
             || game
                 .sources
                 .iter()
@@ -72,7 +77,7 @@ impl GameCapabilities {
             can_uninstall: installed_here && matches!(state, Installed | Staged | Broken),
             can_configure_overlay: installed_here && matches!(state, Installed | Staged),
             can_verify_tree_hash: installed_here && state.has_files(),
-            can_sync_saves: installed_here && (server || context.local_save_backups),
+            can_sync_saves: installed_here && context.sync_remote,
             can_share_p2p: installed_here
                 && state == Installed
                 && context.p2p_available

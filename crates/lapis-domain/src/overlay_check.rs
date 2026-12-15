@@ -20,6 +20,13 @@ impl ExtensionManifest {
         if !self.permissions.contains(&Permission::GameFiles) {
             return fail("overlay rules need the gameFiles permission".into());
         }
+        if let Some(emulates) = &rules.emulates
+            && !is_namespace(emulates)
+        {
+            return fail(format!(
+                "overlay emulates '{emulates}' isn't a canonical-id namespace"
+            ));
+        }
 
         let mut targets = HashSet::new();
         for rule in &rules.replace {
@@ -62,4 +69,12 @@ impl ExtensionManifest {
             "overlay source '{source}' isn't one of its files"
         )))
     }
+}
+
+/// `^[a-z0-9-]{1,64}$`.
+fn is_namespace(value: &str) -> bool {
+    (1..=64).contains(&value.len())
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }

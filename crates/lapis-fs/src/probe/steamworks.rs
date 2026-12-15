@@ -36,15 +36,23 @@ fn features(tokens: &BTreeSet<String>) -> SteamFeatures {
     }
 }
 
-/// The shallowest library, `steam_api64.dll` first on ties.
-fn pick_library(libs: &[Found]) -> Option<&Found> {
-    libs.iter().min_by_key(|f| {
-        (
-            f.depth,
-            !f.rel.to_ascii_lowercase().ends_with("steam_api64.dll"),
-            f.rel.clone(),
-        )
-    })
+/// The most libraries [`SteamworksInfo::libraries`] lists.
+const MAX_LIBRARIES: usize = 16;
+
+/// Shallowest first, `steam_api64.dll` first on equal depth, then by path.
+fn library_order(found: &Found) -> (usize, bool, String) {
+    (
+        found.depth,
+        !found.rel.to_ascii_lowercase().ends_with("steam_api64.dll"),
+        found.rel.clone(),
+    )
+}
+
+/// The libraries in [`library_order`]; the first is the one analyzed.
+fn ordered_libraries(libs: &[Found]) -> Vec<&Found> {
+    let mut ordered: Vec<&Found> = libs.iter().collect();
+    ordered.sort_by_cached_key(|f| library_order(f));
+    ordered
 }
 
 pub(crate) fn analyze(
@@ -53,7 +61,13 @@ pub(crate) fn analyze(
     limits: &ProbeLimits,
     budget: &mut u64,
 ) -> Option<SteamworksInfo> {
-    let lib = pick_library(&walked.steam_libs)?;
+    let ordered = ordered_libraries(&walked.steam_libs);
+    let lib = *ordered.first()?;
+    let libraries = ordered
+        .iter()
+        .take(MAX_LIBRARIES)
+        .map(|f| f.rel.clone())
+        .collect();
     let dll_version = if lib.rel.to_ascii_lowercase().ends_with(".dll") {
         read_meta(&lib.path).ok().and_then(|m| m.file_version)
     } else {
@@ -85,5 +99,6 @@ pub(crate) fn analyze(
         interfaces,
         features: features(basis),
         feature_source: source,
+        libraries,
     })
 }

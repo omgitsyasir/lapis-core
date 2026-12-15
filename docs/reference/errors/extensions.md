@@ -72,7 +72,14 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Since:** 0.1.0-beta.5 or earlier
 - **Meaning:** Invalid extension manifest; invalid lapis-extension.json.
 - **Returned by:** TODO
-- **Notes:** From `CoreError::InvalidManifest`, `ExtensionError::InvalidManifest`. Source: `lapis-engine/src/error.rs`.
+- **Notes:** From `CoreError::InvalidManifest`, `ExtensionError::InvalidManifest`. Since 0.1.0-beta.7 also a `configSchema` outside core's subset (the message names the schema path, like `configSchema/properties/port: unsupported keyword 'oneOf'`), a `configSchema` in a schema version 1 manifest, and an overlay `emulates` that isn't `^[a-z0-9-]{1,64}$`. Source: `lapis-engine/src/error.rs`.
+
+### extension.invalidConfig
+
+- **Since:** 0.1.0-beta.7
+- **Meaning:** The config doesn't fit the extension's `configSchema`; the message lists each failing JSON pointer with why (at most 20, `; `-separated), like `/port: must be at most 65535; /host: is required`.
+- **Returned by:** `set_extension_config`
+- **Notes:** Nothing is stored and no event is emitted. The value must also be a JSON object of at most 64 KiB. From `ExtensionError::InvalidConfig`. Source: `lapis-engine/src/error.rs`.
 
 ### extension.invalidRepo
 
@@ -87,6 +94,13 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Meaning:** An extension failed to load at open or `reload`.
 - **Returned by:** a `diagnostic` log entry (`diagnostics`, `diagnostic` event); also in `StartupReport.extensionErrors`
 - **Notes:** Source: `lapis-engine/src/diagnostics.rs`.
+
+### extension.noConfig
+
+- **Since:** 0.1.0-beta.7
+- **Meaning:** The extension's manifest declares no `configSchema`, so it has no config to set.
+- **Returned by:** `set_extension_config`
+- **Notes:** `extension_config` of such an extension succeeds with `schema: null`, `value: {}`. From `ExtensionError::NoConfig`. Source: `lapis-engine/src/error.rs`.
 
 ### extension.notFound
 
@@ -226,7 +240,7 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 ### sidecar.spawn
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Meaning:** The sidecar could not be started.
+- **Meaning:** The sidecar could not be started (since 0.1.0-beta.7 also: its `config.json` could not be written; retryable).
 - **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
 - **Notes:** Source: `lapis-extensions/src/host.rs`, `lapis-extensions/src/host_search.rs`, `lapis-extensions/src/host_version.rs`, `lapis-extensions/src/session.rs`.
 

@@ -36,6 +36,11 @@ fn only_an_enabled_companion_is_started() {
     assert_eq!(target_now.program, folder.join("bin/hud.exe"));
     assert_eq!(data_dir, data.join("extension-data/hud"));
     assert!(data_dir.is_dir());
+    // Written before every start, read-only, `{}` without a schema.
+    let config = data_dir.join("config.json");
+    assert_eq!(std::fs::read_to_string(&config).unwrap().trim(), "{}");
+    assert!(std::fs::metadata(&config).unwrap().permissions().readonly());
+    assert!(target().is_some(), "a read-only config.json is replaced");
 
     fixture.manager.set_enabled("Hud", false).unwrap();
     assert!(!installed() && target().is_none());

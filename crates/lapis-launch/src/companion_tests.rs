@@ -125,6 +125,7 @@ pub(crate) fn source(f: &Fixture) -> Source {
             extension_id: "hud".to_owned(),
             program: f.path("hud/hud.exe"),
             data_dir: f.path("hud-data"),
+            config_file: f.path("hud-data").join("config.json"),
         })),
         held: Mutex::default(),
         asked: AtomicBool::new(false),
@@ -228,6 +229,7 @@ async fn a_companion_gets_the_runs_token_and_little_else() {
         TOKEN_VARIABLE,
         "LAPIS_EXTENSION_ID",
         "LAPIS_EXTENSION_DATA_DIR",
+        "LAPIS_EXTENSION_CONFIG",
     ];
     assert!(ours.iter().all(|n| PASSED.contains(n) || lapis.contains(n)));
 

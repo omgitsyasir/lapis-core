@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use lapis_domain::{ConnectivityState, DiagnosticLevel, DiagnosticSource, NewDiagnostic};
-use lapis_extensions::ExtensionManager;
+use lapis_extensions::{CONFIG_FILE, ExtensionManager};
 use lapis_launch::{CompanionProgram, CompanionSource};
 use tokio::sync::watch;
 use uuid::Uuid;
@@ -37,6 +37,7 @@ impl CompanionSource for Companions {
         Ok(found.map(|(target, data_dir)| CompanionProgram {
             extension_id: target.extension_id,
             program: target.program,
+            config_file: data_dir.join(CONFIG_FILE),
             data_dir,
         }))
     }

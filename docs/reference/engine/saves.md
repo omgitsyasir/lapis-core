@@ -76,6 +76,26 @@ Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates
 - **Example:** TODO
 - **Notes:** Forgets who the player is on a store, what games reported included.
 
+### store_identity
+
+- **Since:** 0.1.0-beta.7
+- **Params:** `platform: &str` (a canonical-id namespace, any case)
+- **Result:** `Result<Option<StoreIdentity>>`
+- **Errors:** `saves.invalidIdentity` when `platform` isn't letters, digits and `-`
+- **Events:** -
+- **Example:** `let steam = engine.store_identity("steam").await?;`
+- **Notes:** The identity the player set with `set_store_identity`, `None` when unset or after `clear_store_identity`. What a game reported about itself (over IPC) is never returned. Hosts read this instead of keeping their own `identity.json`.
+
+### store_identities
+
+- **Since:** 0.1.0-beta.7
+- **Params:** -
+- **Result:** `Result<Vec<StoreIdentity>>`
+- **Errors:** -
+- **Events:** -
+- **Example:** `for identity in engine.store_identities().await? { /* ... */ }`
+- **Notes:** Every identity the player set, one per platform, sorted by platform. Game-reported identities are left out.
+
 ## Emulator saves
 
 Guide: [engine-api.md](../../engine-api.md#emulator-saves). Source: `crates/lapis-engine/src/emulator_saves.rs`.

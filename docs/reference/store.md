@@ -78,6 +78,13 @@ and keys use Since · Shape · Owner · Notes.
 - **Owner:** `lapis-store`
 - **Notes:** The release each extension was installed from.
 
+### extension_configs
+
+- **Since:** 0.1.0-beta.7 (migration V14)
+- **Shape:** `id` (PK, case-insensitive), `value` (JSON text), `updated_at`
+- **Owner:** `lapis-store` (`Store::extension_config` / `set_extension_config`), written through `LapisEngine::set_extension_config`
+- **Notes:** Each extension's config, validated against its manifest's `configSchema`, with every `format: "secret"` field already stripped: secrets are never stored. Not in `settings`. Kept when the extension is uninstalled (like its data folder), so a reinstall finds it.
+
 ### diagnostics
 
 - **Since:** 0.1.0-beta.5 or earlier (migration V7)
@@ -164,7 +171,7 @@ Rows of the `settings` table. `*` stands for the id that follows the prefix.
 - **Since:** 0.1.0-beta.5 or earlier
 - **Shape:** `launch.storeIdentity.<platform>`: JSON `StoreIdentity`
 - **Owner:** lapis-domain (`STORE_IDENTITY_PREFIX`)
-- **Notes:** `set_store_identity` / `clear_store_identity`; one key per platform so two writers can't lose each other's.
+- **Notes:** `set_store_identity` / `clear_store_identity`, read back with `store_identity` / `store_identities` (since 0.1.0-beta.7, which skip the per-game keys); one key per platform so two writers can't lose each other's. `launch.storeIdentity.<platform>@<gameId>` holds what a game reported over IPC.
 
 ### launch.run.*
 

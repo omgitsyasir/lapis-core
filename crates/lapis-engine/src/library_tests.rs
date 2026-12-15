@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
-use lapis_domain::{ConnectivityState, GameSource, GameSourceKind, RomEntry};
+use lapis_domain::{ConnectivityState, ExtensionKind, GameSource, GameSourceKind, RomEntry};
 
 use super::*;
+use crate::test_sidecar::install_package;
 use crate::test_support::{Bed, request, until};
 
 #[tokio::test]
@@ -16,14 +17,15 @@ async fn capabilities_follow_the_connectivity() {
     let (engine, _) = bed.open().await;
     let mut events = engine.subscribe();
     let offline = engine.game(id).await.unwrap().unwrap().capabilities;
-    assert!(offline.can_play && offline.can_sync_saves);
+    assert!(offline.can_play && !offline.can_sync_saves);
     assert!(!offline.has_server_tools && !offline.can_share_p2p);
 
     let online = ConnectivityState::from_probe(Some("https://lapis.test"), true, true, 0);
     engine.set_connectivity(online.clone()).await.unwrap();
     engine.set_connectivity(online).await.unwrap();
+    // No Remote asks for the server, so no server flag.
     assert!(
-        engine.games().await.unwrap()[0]
+        !engine.games().await.unwrap()[0]
             .capabilities
             .has_server_tools
     );
@@ -129,5 +131,35 @@ async fn an_emulator_template_runs_the_systems_roms() {
     let spec = bed.runner.specs().pop().unwrap();
     assert!(spec.program.ends_with("emu.exe"));
     assert!(spec.args[0].ends_with("a.sfc"), "{:?}", spec.args);
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn save_sync_follows_an_enabled_remote() {
+    let bed = Bed::new();
+    bed.game(70);
+    install_package(&bed, "Sync", ExtensionKind::Remote, "remote:sync");
+    let (engine, _) = bed.open().await;
+    let syncs = |engine: &LapisEngine| {
+        let engine = engine.clone();
+        async move { engine.games().await.unwrap()[0].capabilities.can_sync_saves }
+    };
+    assert!(!syncs(&engine).await);
+
+    engine.set_enabled("Sync", true).await.unwrap();
+    assert!(syncs(&engine).await);
+    let game = engine.games().await.unwrap()[0].clone();
+    assert!(
+        engine
+            .game(game.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .capabilities
+            .can_sync_saves
+    );
+
+    engine.set_enabled("Sync", false).await.unwrap();
+    assert!(!syncs(&engine).await);
     engine.shutdown().await;
 }

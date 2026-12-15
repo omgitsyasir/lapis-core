@@ -22,13 +22,13 @@ Guides: [Overlay packs](../extensions.md#overlay-packs) (pack format) and
 
 ### overlay pack
 
-- **Since:** 0.1.0-beta.5 or earlier
-- **Params:** the manifest's `overlay` object: `replace` (`target`, `source`) and `add` (`path`, `source`, `beside`)
+- **Since:** 0.1.0-beta.5 or earlier (`role`, `emulates` since 0.1.0-beta.7)
+- **Params:** the manifest's `overlay` object: `replace` (`target`, `source`), `add` (`path`, `source`, `beside`), `role` (`emulator` | `patch` | `mod`, default `patch`) and `emulates` (optional canonical-id namespace, `^[a-z0-9-]{1,64}$`)
 - **Result:** -
 - **Errors:** `extension.nothingToReplace`, `extension.notOverlay`, `extension.sourceChanged`
 - **Events:** -
 - **Example:** see [Overlay packs](../extensions.md#overlay-packs)
-- **Notes:** Needs the `gameFiles` permission and to be enabled; its integrity is checked before it is applied. Can't add the program that is launched.
+- **Notes:** Needs the `gameFiles` permission and to be enabled; its integrity is checked before it is applied. Can't add the program that is launched. `role` and `emulates` only label the pack for hosts (shown on `RegistryDto.overlay[]` as `role` / `emulates?`); core applies every role alike and never interprets `emulates`.
 
 ### overlay binding
 

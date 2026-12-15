@@ -27,7 +27,7 @@ fn upgrading_from_version_12_records_sources_and_drops_removed_kinds() {
     )
     .unwrap();
 
-    migrate(&mut conn).unwrap();
+    apply(&mut conn, &MIGRATIONS[..13]).unwrap();
 
     assert_eq!(
         rows(&conn, "SELECT id, source FROM extensions ORDER BY id"),

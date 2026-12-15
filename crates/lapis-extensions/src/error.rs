@@ -107,4 +107,12 @@ pub enum ExtensionError {
 
     #[error("extension '{0}' was not installed from a release")]
     NotFromRelease(String),
+
+    /// Its manifest declares no `configSchema`.
+    #[error("extension '{0}' has no config")]
+    NoConfig(String),
+
+    /// The config doesn't fit the extension's schema; each problem names a JSON pointer.
+    #[error("invalid config for extension '{id}': {}", problems.join("; "))]
+    InvalidConfig { id: String, problems: Vec<String> },
 }

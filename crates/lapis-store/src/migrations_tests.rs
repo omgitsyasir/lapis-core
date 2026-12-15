@@ -29,6 +29,7 @@ fn creates_the_schema_once() {
             "achievement_unlocks",
             "achievements",
             "diagnostics",
+            "extension_configs",
             "extension_errors",
             "extension_origins",
             "extensions",

@@ -36,8 +36,9 @@ fn install_pack(bed: &Bed, id: &str) {
                 target: "emu.dll".into(),
                 source: "files/emu.dll".into(),
             }],
-            add: Vec::new(),
+            ..Default::default()
         }),
+        config_schema: None,
     };
     let folder = bed.path(&format!("data/extensions/{id}/1.0.0"));
     fs::create_dir_all(folder.join("files")).unwrap();

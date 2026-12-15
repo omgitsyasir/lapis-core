@@ -133,6 +133,15 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 - **Example:** TODO
 - **Notes:** A failed `set_enabled(id, true)`, install, folder install or uninstall sends none. Bundled installs on `open` send none: they are in `StartupReport.bundled`.
 
+### extensionConfigChanged
+
+- **Since:** 0.1.0-beta.7
+- **Payload:** `id` (String): the extension's recorded id
+- **Emitted when:** An extension's config was replaced.
+- **Emitted by:** `set_extension_config`, on success only
+- **Example:** `{"type":"extensionConfigChanged","id":"example-provider"}`
+- **Notes:** Once per successful call; a refused config emits nothing. Read the new value with `extension_config`. A running sidecar is not told; the next start gets the new `config.json`.
+
 ### connectivityChanged
 
 - **Since:** 0.1.0-beta.5 or earlier

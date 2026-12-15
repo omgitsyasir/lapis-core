@@ -54,6 +54,7 @@ fn probe() -> GameProbe {
                 ..Default::default()
             },
             feature_source: FeatureSource::Game,
+            libraries: vec!["steam_api64.dll".into(), "bin/steam_api.dll".into()],
         }),
         anti_cheat: vec!["BattlEye".into()],
         launchers: vec!["EA app".into()],

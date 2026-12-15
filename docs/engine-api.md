@@ -114,9 +114,12 @@ future does not leave the work half done. Every call can fail with `engine.shutt
 | `save_history(game_id, limit)` | `Vec<SaveLineageEntry>` |
 | `set_save_label(game_id, save_id, label)` | `()` |
 | `set_store_identity(StoreIdentity)`, `clear_store_identity(platform)` | `()` |
+| `store_identity(platform)`, `store_identities()` | `Option<StoreIdentity>`, `Vec<StoreIdentity>` |
 | `reload()` | `()` |
 | `extensions()`, `registry()` | `ExtensionsOverview`, `RegistryDto` |
 | `set_enabled(id, enabled)` | `()` |
+| `extension_config(id)` | `ExtensionConfigDto { schema, value }` |
+| `set_extension_config(id, value)` | `()` |
 | `install_extension(repo, InstallOptions)` | `InstalledExtension` |
 | `install_extension_file(path)` | `InstalledExtension` |
 | `install_extension_folder(path)` | `InstalledExtension` |
@@ -131,7 +134,11 @@ The extension calls are described in [extensions.md](extensions.md), including
 folder](extensions.md#installing-a-package-folder) and [uninstalling](extensions.md#uninstalling).
 `RegistryDto` has one list per kind of capability (`acquisition`, `overlay`, `metadata`,
 `companion`, `remote`, `service`); `companion` holds the [companions](extensions.md#companions),
-and `remote` and `service` are listed, not run yet.
+and `remote` and `service` are listed, not run yet. Each `overlay` entry also carries `role`
+(`emulator`, `patch` or `mod`; `patch` when the manifest names none) and `emulates` when the pack
+declares a namespace; other entries carry neither. `extension_config` and
+`set_extension_config` read and set an extension's [config](extensions.md#config); a set emits
+`extensionConfigChanged { id }`.
 `shutdown` does not wait for a
 download or an update check: the call fails with `engine.shuttingDown`.
 
@@ -224,6 +231,14 @@ the ledger's value. **Show `effective`; edit `user`.**
 `Running`, `Suspended` or `Broken`. `capabilities.setup` sums it up for a UI: `notInstalled`
 (no folder, or `Catalog` to `Transferring`), `ready` (running, or `Installed` with an action or
 ROM) or `needsSetup` (installed with nothing to run, `Staged` or `Broken`).
+
+Capabilities are truthful (since 0.1.0-beta.7): `canSyncSaves` needs the game installed here and
+an enabled, configured `Remote` extension, and the server flags (`showsServerCloudStatus`,
+`canReportIssue`, `canManageServerLibrary`, `hasServerTools`) need a matching server source and
+an enabled `Remote` asking for the `server` permission (all but `showsServerCloudStatus` also
+need the server online). Until Remotes run, "configured" means the Remote is in `registry()`, so
+with no Remote installed `canSyncSaves` is always `false`. Installing from the server still
+needs only the online server source. See [GameCapabilities](reference/dtos.md#gamecapabilities).
 
 ### Artwork
 
@@ -790,7 +805,9 @@ without `include` takes the whole tree. If they stand for different folders (two
 first one that resolves wins. `%LOCALLOW%` is a known folder.
 
 `{StoreUserId}` and `{StoreAccountId}` expand anywhere in `path` and `workingDir` from
-`set_store_identity` (`{platform, userId, accountId?, displayName?}`, one per platform). An id is
+`set_store_identity` (`{platform, userId, accountId?, displayName?}`, one per platform), read back
+with `store_identity(platform)` and `store_identities()` (only what the player set, never what a
+game reported, so hosts need no `identity.json` of their own). An id is
 1 to 128 ASCII letters, digits or `-_.@`, without `..` or a `.` at either end
 (`saves.invalidIdentity`). A rule whose id isn't known is skipped, as are the other rules that
 can't be used here: a launch says so with the `skippedSaveRules` notice.

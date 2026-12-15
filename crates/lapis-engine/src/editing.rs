@@ -3,15 +3,14 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use lapis_domain::{
-    CapabilityContext, GameEntity, GameMetadata, GameState, GameVersion, LaunchAction, SavePathRule,
-};
+use lapis_domain::{GameEntity, GameMetadata, GameState, GameVersion, LaunchAction, SavePathRule};
 use lapis_fs::safe_relative_path;
 use lapis_store::{NEEDS_ACTION, StoreError};
 use uuid::Uuid;
 
 use crate::engine::Inner;
 use crate::error::LibraryError;
+use crate::library::capability_context;
 use crate::saves::is_platform;
 use crate::{LapisEngine, Result};
 
@@ -130,10 +129,7 @@ impl Inner {
     }
 
     pub(crate) fn viewed(&self, mut game: GameEntity) -> GameEntity {
-        game.refresh_capabilities(&CapabilityContext {
-            connectivity: self.connectivity.borrow().clone(),
-            ..CapabilityContext::default()
-        });
+        game.refresh_capabilities(&capability_context(self));
         game
     }
 }

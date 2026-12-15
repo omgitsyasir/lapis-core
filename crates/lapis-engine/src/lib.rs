@@ -15,6 +15,7 @@ mod emulator_saves;
 mod engine;
 mod error;
 mod events;
+mod extension_config;
 mod extensions;
 mod forward;
 mod fs_codes;
@@ -49,6 +50,7 @@ mod saves;
 mod scripts;
 mod search;
 mod search_dto;
+mod store_identity;
 mod transfers;
 mod uninstall;
 mod user_details;
@@ -92,8 +94,9 @@ pub use probe_dto::{
 };
 pub use processor::GameProcessorConfig;
 pub use report::{
-    BundledFailure, BundledReport, CapabilityDto, ConflictDto, ExtensionsOverview, FailedCommit,
-    FailedRecovery, LaunchRecovery, RegistryDto, StartupReport, TransferRecovery,
+    BundledFailure, BundledReport, CapabilityDto, ConflictDto, ExtensionConfigDto,
+    ExtensionsOverview, FailedCommit, FailedRecovery, LaunchRecovery, RegistryDto, StartupReport,
+    TransferRecovery,
 };
 pub use search_dto::{LibraryCandidate, SearchResult, TagCatalog};
 pub use user_dto::{MediaOverrideInput, ScreenshotInput, TrailerInput, UserDetailsInput};
@@ -109,8 +112,8 @@ pub use lapis_domain::{
     GameCapabilities, GameEntity, GameLink, GameMetadata, GameProbe, GameProcessor, GameScripts,
     GameSource, GameSourceKind, GameState, GameVersion, InstallOrigin, InstalledExtension,
     KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MediaOverride,
-    MultiplayerMode, Os, OverlayBinding, OverlayTextFile, Permission, PlayInterval, PlaytimeDay,
-    PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
+    MultiplayerMode, Os, OverlayBinding, OverlayRole, OverlayTextFile, Permission, PlayInterval,
+    PlaytimeDay, PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
     ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, ScriptHook,
     ScriptShell, ScriptsSettings, SteamFeatures, SteamworksInfo, StoreIdentity, StreamKind,
     TransferJob, TransferKind, TransferState, TreeHash, UninstallCategory, UninstallItem,

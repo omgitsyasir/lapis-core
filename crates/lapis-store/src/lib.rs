@@ -7,6 +7,7 @@ mod db;
 mod diagnostics;
 mod editing;
 mod error;
+mod extension_configs;
 mod extension_origins;
 mod extension_scan;
 mod extensions;
