@@ -13,7 +13,7 @@ use tokio::sync::watch;
 use super::*;
 use crate::target::resolve_entry;
 use crate::test_support::{
-    CountingRunner, Fixture, PACK_FILES, PRESET_FILES, install, manifest, pack, preset, write,
+    CountingRunner, Fixture, LISTED_FILES, PACK_FILES, install, listed, manifest, pack, write,
 };
 use crate::{ExtensionError, SidecarConfig, SidecarTarget};
 
@@ -164,14 +164,15 @@ async fn a_package_without_a_program_is_not_started() {
 }
 
 #[tokio::test]
-async fn overlays_and_presets_are_not_started() {
+async fn overlays_and_remote_programs_are_not_started() {
     let setup = Setup::new(&depot(|_| {}));
     install(&setup.f.root, &pack("Pack", "1.0.0"), PACK_FILES);
-    install(&setup.f.root, &preset("Data"), PRESET_FILES);
+    install(&setup.f.root, &listed("Data"), LISTED_FILES);
     setup.f.reload();
     setup.f.enable("Pack");
+    setup.f.enable("Data");
 
-    for key in ["overlay:steam", "preset:data"] {
+    for key in ["overlay:steam", "remote:data"] {
         assert!(matches!(
             setup.target(key),
             Err(ExtensionError::NotRunnable(_))

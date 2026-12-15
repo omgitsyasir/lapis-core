@@ -27,6 +27,9 @@ fn pack_verify_round_trip() {
     assert_eq!(field(&checked, "ok"), "test.ext 0.0.1 linux");
     let json: serde_json::Value = serde_json::from_slice(&entries(&zip)[0].1).unwrap();
     assert!(json.get("publisherKey").is_none() && json.get("signature").is_none());
+    // The template says schema version 1; the package is written as 2.
+    assert!(template_json(&[], ENTRY).contains("\"schemaVersion\":1"));
+    assert_eq!(json["schemaVersion"], 2);
 
     // One platform listed, so none is needed.
     assert!(verify(&zip, &[]).status.success());

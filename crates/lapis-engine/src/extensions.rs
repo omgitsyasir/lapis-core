@@ -1,6 +1,8 @@
 //! Loading and enabling extensions. None of this runs an extension's code.
 
 use chrono::Utc;
+use lapis_domain::{ExtensionKind, ExtensionSource};
+use lapis_extensions::ExtensionError;
 
 use crate::diagnostics::extension_entries;
 use crate::engine::Inner;
@@ -44,6 +46,37 @@ impl LapisEngine {
         let id = id.to_owned();
         self.change(move |inner| Ok(inner.manager.set_enabled(&id, enabled)?))
             .await
+    }
+
+    /// Removes an extension's package and record; its data folder is kept. Refused for a
+    /// bundled one (`extension.bundled`: disable it instead), and while it is in use
+    /// (`extension.inUse`): a sidecar of it is running, or it is an overlay or companion and a
+    /// game is running.
+    pub async fn uninstall_extension(&self, id: &str) -> Result<()> {
+        let id = id.to_owned();
+        self.change(move |inner| {
+            let record = inner
+                .manager
+                .list()?
+                .into_iter()
+                .find(|r| r.id.eq_ignore_ascii_case(&id))
+                .ok_or_else(|| ExtensionError::NotFound(id.clone()))?;
+            if record.source == ExtensionSource::Bundled {
+                return Err(ExtensionError::Bundled(record.id).into());
+            }
+            let beside_games = matches!(
+                record.kind,
+                ExtensionKind::Overlay | ExtensionKind::Companion
+            );
+            let in_use = inner.sidecars.is_running(&record.id)
+                || (beside_games && inner.store.games()?.iter().any(|g| g.state.is_running()));
+            if in_use {
+                return Err(ExtensionError::InUse(record.id).into());
+            }
+            inner.manager.uninstall(&record.id, Utc::now())?;
+            Ok(())
+        })
+        .await
     }
 
     async fn change<T: Send + 'static>(

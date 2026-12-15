@@ -138,6 +138,20 @@ impl LapisEngine {
         .await
     }
 
+    /// Installs an unpacked package folder (one holding a `lapis-extension.json`) by copying
+    /// the manifest and exactly the files it lists. The same integrity checks as a zip apply,
+    /// and links are refused. A new install is never enabled by this.
+    pub async fn install_extension_folder(&self, path: &Path) -> Result<InstalledExtension> {
+        let path = path.to_path_buf();
+        self.run(|inner| async move {
+            let manager = Arc::clone(&inner.manager);
+            let fetched =
+                tokio::task::spawn_blocking(move || manager.fetch_folder(&path)).await??;
+            commit(inner, fetched).await
+        })
+        .await
+    }
+
     /// Asks after every extension that came from a release. One that can't be checked says
     /// why in its entry.
     pub async fn check_extension_updates(

@@ -15,6 +15,7 @@ fn extension(id: &str, kind: ExtensionKind, provides: &[&str]) -> InstalledExten
         is_executable: false,
         folder: String::new(),
         source_key: String::new(),
+        source: lapis_domain::ExtensionSource::Folder,
         installed_at: Utc::now(),
         provides: provides.iter().map(|&p| p.to_owned()).collect(),
         permissions: Vec::new(),

@@ -52,10 +52,17 @@ and keys use Since · Shape · Owner · Notes.
 
 ### extensions
 
-- **Since:** 0.1.0-beta.5 or earlier (migration V1, V4, V10, V12)
-- **Shape:** `id`, `version`, `kind`, `display_name`, `enabled`, `is_executable`, `folder`, `source_key`, `installed_at`, `provides`, `permissions`, `problem`
+- **Since:** 0.1.0-beta.5 or earlier (migration V1, V4, V10, V12, V13)
+- **Shape:** `id`, `version`, `kind`, `display_name`, `enabled`, `is_executable`, `folder`, `source_key`, `installed_at`, `provides`, `permissions`, `problem`, `source`
 - **Owner:** `lapis-store`
 - **Notes:** The recorded extensions, whether each is enabled, and why it can't be used. V12 (`0.1.0-beta.6`) dropped the `approval` and `publisher_key` columns and the `extension_approvals` and `trusted_publishers` tables.
+
+### extensions.source (V13)
+
+- **Since:** 0.1.0-beta.6
+- **Shape:** `source TEXT NOT NULL DEFAULT 'file'`: `bundled`, `github`, `file` or `folder` (`ExtensionSource`)
+- **Owner:** `lapis-store`
+- **Notes:** Migration V13 adds the column; existing rows become `github` when their `source_key` starts with `github:` or they have a row in `extension_origins`, else `file`. It also deletes the rows (and their origins) of the kinds only manifest v1 had (`Discover`, `ManifestSource`, `Preset`, `SaveSync`); their packages, still on disk, then report `unsupported kind '<Kind>'` as a load error on the next scan.
 
 ### extension_errors
 

@@ -6,7 +6,8 @@ says over the [local IPC](lapis-ipc.md). It does not speak the
 
 ## The package
 
-A [manifest](lapis-extension.schema.json) of kind `Companion` that provides `companion:hud`.
+A [manifest](lapis-extension.schema.json) (schema version 2; version 1 still loads) of kind
+`Companion` that provides `companion:hud`.
 The first of its `entryPoints` is what runs, without arguments. It is executable, so it starts
 disabled and runs once it is enabled and its files are intact (see
 [package and integrity](lapis-extension-package.md)). Its integrity is checked again before
@@ -15,6 +16,7 @@ the player turns it off.
 
 ```json
 {
+  "schemaVersion": 2,
   "kind": "Companion",
   "provides": ["companion:hud"],
   "entryPoints": ["bin/hud.exe"]

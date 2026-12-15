@@ -61,6 +61,7 @@ fn domain_code(error: &CoreError) -> &'static str {
         CoreError::InvalidTransferTransition { .. } => "transfer.invalidState",
         CoreError::InvalidCanonicalId(_) => "game.invalidId",
         CoreError::InvalidManifest(_) => "extension.invalidManifest",
+        CoreError::UnsupportedKind(_) => "extension.unsupportedKind",
     }
 }
 
@@ -210,6 +211,8 @@ fn extension_code(error: &ExtensionError) -> &'static str {
         ExtensionError::NothingToReplace(_) => "extension.nothingToReplace",
         ExtensionError::SourceChanged(_) => "extension.sourceChanged",
         ExtensionError::InvalidManifest(_) => "extension.invalidManifest",
+        ExtensionError::UnsupportedKind { .. } => "extension.unsupportedKind",
+        ExtensionError::Bundled(_) => "extension.bundled",
         ExtensionError::InvalidRepo => "extension.invalidRepo",
         ExtensionError::ReleaseNotFound => "extension.releaseNotFound",
         ExtensionError::AssetNotFound(_) => "extension.assetNotFound",

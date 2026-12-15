@@ -18,7 +18,9 @@ engine.shutdown().await;
 `open` locks the data folder, recovers what an earlier engine left behind and loads the
 extensions. A second engine on the same folder fails with `engine.alreadyRunning`.
 `StartupReport` (camelCase in JSON) carries `deviceId`, `runId` (marks this engine's
-[log entries](#diagnostics-log)), `extensionErrors` and what recovery did:
+[log entries](#diagnostics-log)), `extensionErrors`, `bundled` (the
+[bundled extensions](extensions.md#bundled-extensions) installed on this open: `installed`,
+`updated`, `failed` `{file, reason}`) and what recovery did:
 
 - `transfers`: `interrupted`, `committed` and `failed` (`{id, reason}`). Interrupted transfers
   are listed, not resumed: call `resume` yourself.
@@ -31,6 +33,7 @@ extensions. A second engine on the same folder fails with `engine.alreadyRunning
 | :--- | :--- |
 | `data_dir` | the argument of `new` |
 | `extension_roots` | empty, meaning `<data_dir>/extensions` |
+| `bundled_extensions_dir` | `None`: no [bundled extensions](extensions.md#bundled-extensions); else a folder of zips installed on open |
 | `device_id` | `None`: generated once and stored |
 | `host` | `None`: read from the process environment |
 | `transfer` | 2 concurrent, 10 s cancel grace, keeps 50 completed jobs |
@@ -116,14 +119,19 @@ future does not leave the work half done. Every call can fail with `engine.shutt
 | `set_enabled(id, enabled)` | `()` |
 | `install_extension(repo, InstallOptions)` | `InstalledExtension` |
 | `install_extension_file(path)` | `InstalledExtension` |
+| `install_extension_folder(path)` | `InstalledExtension` |
+| `uninstall_extension(id)` | `()` |
 | `check_extension_updates(UpdateOptions)` | `Vec<ExtensionUpdate>` |
 | `update_extension(id, UpdateOptions)` | `Option<InstalledExtension>` |
 
 The extension calls are described in [extensions.md](extensions.md), including
 [installing from GitHub Releases](extensions.md#installing-from-github-releases) and the
-`enabled`, `problem` and `sourceKey` of an
-[installed extension](extensions.md#where-an-extension-stands). `RegistryDto` has one list per
-kind of capability; `companion` holds the [companions](extensions.md#companions).
+`enabled`, `problem`, `source` (`bundled`, `github`, `file` or `folder`) and `sourceKey` of an
+[installed extension](extensions.md#where-an-extension-stands), [installing a package
+folder](extensions.md#installing-a-package-folder) and [uninstalling](extensions.md#uninstalling).
+`RegistryDto` has one list per kind of capability (`acquisition`, `overlay`, `metadata`,
+`companion`, `remote`, `service`); `companion` holds the [companions](extensions.md#companions),
+and `remote` and `service` are listed, not run yet.
 `shutdown` does not wait for a
 download or an update check: the call fails with `engine.shuttingDown`.
 
@@ -869,7 +877,7 @@ The full list of codes `LapisEngine` calls return:
 | `script.` | `invalid` |
 | `processor.` | `invalidTool`, `invalidConfig`, `notConfigured` |
 | `wiki.` | `unavailable`, `badResponse`, `notFound` |
-| `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `integrity`, `wrongPlatform`, `tooLarge`, `notRunnable`, `notOverlay`, `nothingToReplace`, `invalidManifest`, `invalidRepo`, `releaseNotFound`, `assetNotFound`, `assetAmbiguous`, `unauthorized`, `rateLimited`, `downloadFailed`, `badArchive`, `sourceConflict`, `idMismatch`, `inUse`, `notFromRelease` |
+| `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `integrity`, `wrongPlatform`, `tooLarge`, `notRunnable`, `notOverlay`, `nothingToReplace`, `invalidManifest`, `unsupportedKind`, `invalidRepo`, `releaseNotFound`, `assetNotFound`, `assetAmbiguous`, `unauthorized`, `rateLimited`, `downloadFailed`, `badArchive`, `sourceConflict`, `idMismatch`, `inUse`, `notFromRelease`, `bundled` |
 | `overlay.` | `invalidBinding`, `protectedTitle`, `needsConfirmation`, `pathConflict`, `blocked`, `stripIncomplete` |
 | `playtime.` | `invalidOffset` |
 | other | `store.unsupportedSchema`, `store.notFound`, `internal` |

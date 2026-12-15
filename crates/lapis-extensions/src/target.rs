@@ -39,11 +39,12 @@ impl ExtensionManager {
         let package = self.require_sound(state.as_mut(), &extension_id)?;
 
         let manifest = package.manifest;
-        let data_only = matches!(
+        // An overlay is data; remote and service programs are listed, not run yet.
+        let not_run = matches!(
             manifest.kind,
-            ExtensionKind::Overlay | ExtensionKind::Preset
+            ExtensionKind::Overlay | ExtensionKind::Remote | ExtensionKind::Service
         );
-        let Some(entry) = manifest.entry_points.first().filter(|_| !data_only) else {
+        let Some(entry) = manifest.entry_points.first().filter(|_| !not_run) else {
             return Err(ExtensionError::NotRunnable(extension_id));
         };
         let program =

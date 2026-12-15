@@ -18,6 +18,10 @@ pub struct EngineConfig {
     pub data_dir: PathBuf,
     /// Extension folders in priority order; empty means `<data_dir>/extensions`.
     pub extension_roots: Vec<PathBuf>,
+    /// A folder of extension zips the host ships. On open each one for this platform is
+    /// installed (`source: bundled`, enabled when new) unless the same or a newer version
+    /// already is. `None` installs nothing.
+    pub bundled_extensions_dir: Option<PathBuf>,
     /// `None` uses the one kept in the data folder, made on first use.
     pub device_id: Option<String>,
     /// `None` reads this process's environment.
@@ -49,6 +53,7 @@ impl EngineConfig {
         Self {
             data_dir: data_dir.into(),
             extension_roots: Vec::new(),
+            bundled_extensions_dir: None,
             device_id: None,
             host: None,
             transfer: TransferConfig::default(),

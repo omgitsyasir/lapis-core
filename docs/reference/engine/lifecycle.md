@@ -14,7 +14,7 @@ Guide: [engine-api.md](../../engine-api.md#open-and-shut-down). Source: `crates/
 - **Errors:** `engine.alreadyRunning`
 - **Events:** TODO
 - **Example:** `let (engine, report) = LapisEngine::open(EngineConfig::new(data_dir)).await?;`
-- **Notes:** Takes the data folder's lock, recovers what an earlier engine left and loads the extensions. Opening runs on its own task, so dropping the returned future never cuts a recovery short; the engine it then opens is shut down again.
+- **Notes:** Takes the data folder's lock, recovers what an earlier engine left and loads the extensions. With [`EngineConfig.bundled_extensions_dir`](../dtos.md#engineconfigbundled_extensions_dir) set (since 0.1.0-beta.6), it then installs or updates the [bundled extensions](../../extensions.md#bundled-extensions) and reports them in `StartupReport.bundled` ([`BundledReport`](../dtos.md#bundledreport)); a bundled zip never makes opening fail. Opening runs on its own task, so dropping the returned future never cuts a recovery short; the engine it then opens is shut down again.
 
 ### subscribe
 

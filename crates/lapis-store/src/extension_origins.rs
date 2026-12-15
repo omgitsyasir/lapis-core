@@ -65,7 +65,7 @@ fn insert_origin(tx: &Transaction<'_>, id: &str, origin: &ReleaseOrigin) -> Resu
 
 #[cfg(test)]
 mod tests {
-    use lapis_domain::ExtensionKind;
+    use lapis_domain::{ExtensionKind, ExtensionSource};
 
     use super::*;
     use crate::test_support::at;
@@ -74,12 +74,13 @@ mod tests {
         InstalledExtension {
             id: id.into(),
             version: "1.0.0".into(),
-            kind: ExtensionKind::Preset,
+            kind: ExtensionKind::Acquisition,
             display_name: id.into(),
             enabled: false,
-            is_executable: false,
+            is_executable: true,
             folder: "f".into(),
             source_key: "github:o/r".into(),
+            source: ExtensionSource::Github,
             installed_at: at(1),
             provides: Vec::new(),
             permissions: Vec::new(),

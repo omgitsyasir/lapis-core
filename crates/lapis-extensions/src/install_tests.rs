@@ -6,7 +6,9 @@ use zip::write::SimpleFileOptions;
 use super::*;
 use crate::MANIFEST_NAME;
 use crate::release::tests::{FakeSource, WINDOWS_ASSET, package, zip_with};
-use crate::test_support::{Fixture, PACK_FILES, PRESET_FILES, at, install, pack, preset, write};
+use crate::test_support::{
+    Fixture, INI_FILES, LISTED_FILES, PACK_FILES, at, ini_pack, install, listed, pack, write,
+};
 
 fn request(repo: &str, tag: Option<&str>) -> InstallRequest {
     InstallRequest {
@@ -38,9 +40,9 @@ fn released(tag: &str, second: u32, asset: Vec<u8>) -> FakeSource {
 }
 
 fn data(version: &str) -> Vec<u8> {
-    let mut manifest = preset("data");
+    let mut manifest = listed("data");
     manifest.version = version.into();
-    package(&manifest, PRESET_FILES)
+    package(&manifest, LISTED_FILES)
 }
 
 /// Nothing of `id` was installed, and nothing is left of the attempt.
@@ -68,6 +70,7 @@ fn an_install_is_recorded_but_never_enabled() {
     assert!(!record.enabled);
     assert_eq!(record.problem, None);
     assert_eq!(record.source_key, "github:o/r");
+    assert_eq!(record.source, lapis_domain::ExtensionSource::Github);
     assert!(
         fixture
             .root
@@ -115,7 +118,7 @@ fn an_update_of_an_enabled_executable_stays_enabled() {
 }
 
 #[test]
-fn a_data_update_keeps_the_players_flag() {
+fn an_update_keeps_the_players_flag() {
     let fixture = Fixture::new();
     let source = released("1.0.0", 1, data("1.0.0"));
     add(&fixture, &source, &request("o/r", None)).unwrap();
@@ -130,13 +133,14 @@ fn a_data_update_keeps_the_players_flag() {
     }
 
     // A data package that now can run code is disabled until the player enables it.
-    fixture.manager.set_enabled("data", true).unwrap();
-    let mut scripted = preset("data");
-    scripted.version = "4.0.0".into();
-    scripted.entry_points = vec![PRESET_FILES[0].0.into()];
-    let scripted = package(&scripted, PRESET_FILES);
-    source.publish("o/r", "4.0.0", 3, &[(WINDOWS_ASSET, scripted)]);
-    let record = add(&fixture, &source, &request("o/r", None)).unwrap();
+    let source = FakeSource::default();
+    let ini = package(&ini_pack("ini", "1.0.0"), INI_FILES);
+    source.publish("o/ini", "1.0.0", 1, &[(WINDOWS_ASSET, ini)]);
+    add(&fixture, &source, &request("o/ini", None)).unwrap();
+    fixture.record_data_only("ini");
+    let scripted = package(&pack("ini", "4.0.0"), PACK_FILES);
+    source.publish("o/ini", "4.0.0", 3, &[(WINDOWS_ASSET, scripted)]);
+    let record = add(&fixture, &source, &request("o/ini", None)).unwrap();
     assert!(record.is_executable && !record.enabled);
 }
 
@@ -217,7 +221,7 @@ fn another_source_is_never_replaced() {
         matches!(added, Err(ExtensionError::SourceConflict(_)))
     };
 
-    install(&fixture.root, &preset("Data"), PRESET_FILES);
+    install(&fixture.root, &listed("Data"), LISTED_FILES);
     fixture.reload();
     assert!(conflicts("o/r"));
 
@@ -248,7 +252,7 @@ fn files_in_use_leave_everything_as_it_was() {
         .manager
         .fetch(&source, &request("o/r", None), &AtomicBool::new(false))
         .unwrap();
-    let held = fixture.root.join("data/1.0.0").join(PRESET_FILES[0].0);
+    let held = fixture.root.join("data/1.0.0").join(LISTED_FILES[0].0);
     let held = fs::OpenOptions::new()
         .read(true)
         .share_mode(0)

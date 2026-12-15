@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -223,6 +223,17 @@ ALTER TABLE extensions DROP COLUMN approval;
 ALTER TABLE extensions DROP COLUMN publisher_key;
 ";
 
+/// Where each extension came from. Rows of kinds only manifest v1 had are dropped: the
+/// package then reports `extension.unsupportedKind` on the next scan.
+const V13: &str = "
+ALTER TABLE extensions ADD COLUMN source TEXT NOT NULL DEFAULT 'file';
+UPDATE extensions SET source = 'github'
+    WHERE source_key LIKE 'github:%' OR id IN (SELECT id FROM extension_origins);
+DELETE FROM extension_origins WHERE id IN (SELECT id FROM extensions
+    WHERE kind IN ('Discover', 'ManifestSource', 'Preset', 'SaveSync'));
+DELETE FROM extensions WHERE kind IN ('Discover', 'ManifestSource', 'Preset', 'SaveSync');
+";
+
 pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {
     apply(conn, MIGRATIONS)
 }
@@ -257,3 +268,7 @@ mod tests;
 #[cfg(test)]
 #[path = "migrations_v12_tests.rs"]
 mod v12_tests;
+
+#[cfg(test)]
+#[path = "migrations_v13_tests.rs"]
+mod v13_tests;

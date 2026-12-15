@@ -16,59 +16,20 @@ use crate::test_support::{Bed, until, wait_until};
 const TOKEN: &str = "ghp_neverkeepme";
 const ASSET: &str = "lapis-extension-windows.zip";
 
-/// An archive of stored entries.
-fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
-    let crc = |bytes: &[u8]| {
-        !bytes.iter().fold(!0u32, |crc, &byte| {
-            (0..8).fold(crc ^ u32::from(byte), |c, _| {
-                (c >> 1) ^ (0xEDB8_8320 & (c & 1).wrapping_neg())
-            })
-        })
-    };
-    let (mut files, mut directory) = (Vec::new(), Vec::new());
-    for (name, bytes) in entries {
-        let offset = files.len() as u32;
-        // Version, flags, method, time and date; then checksum, sizes and name length.
-        let mut common = vec![20, 0, 0, 0, 0, 0, 0, 0, 33, 0];
-        common.extend(crc(bytes).to_le_bytes());
-        common.extend((bytes.len() as u32).to_le_bytes());
-        common.extend((bytes.len() as u32).to_le_bytes());
-        common.extend((name.len() as u16).to_le_bytes());
-        common.extend([0, 0]);
-
-        files.extend(*b"PK\x03\x04");
-        files.extend(&common);
-        files.extend(name.as_bytes());
-        files.extend(*bytes);
-
-        directory.extend(*b"PK\x01\x02\x14\x00");
-        directory.extend(&common);
-        directory.extend([0; 10]);
-        directory.extend(offset.to_le_bytes());
-        directory.extend(name.as_bytes());
-    }
-    let count = (entries.len() as u16).to_le_bytes();
-    let mut archive = files;
-    let start = archive.len() as u32;
-    let size = directory.len() as u32;
-    archive.extend(directory);
-    archive.extend(*b"PK\x05\x06\x00\x00\x00\x00");
-    archive.extend(count);
-    archive.extend(count);
-    archive.extend(size.to_le_bytes());
-    archive.extend(start.to_le_bytes());
-    archive.extend([0, 0]);
-    archive
+/// A `Remote` package of `data@version`: listed, never run.
+fn package(version: &str) -> Vec<u8> {
+    let manifest = serde_json::to_vec(&manifest(version)).unwrap();
+    zip(&[("lapis-extension.json", &manifest), ("data.json", b"{}")])
 }
 
-/// A data-only package of `data@version`.
-fn package(version: &str) -> Vec<u8> {
+/// The manifest of [`package`], which lists `data.json` holding `{}`.
+fn manifest(version: &str) -> ExtensionManifest {
     let data = b"{}";
-    let manifest = ExtensionManifest {
-        schema_version: 1,
+    ExtensionManifest {
+        schema_version: 2,
         id: "data".into(),
         version: version.into(),
-        kind: ExtensionKind::Preset,
+        kind: ExtensionKind::Remote,
         display_name: "Data".into(),
         files: vec![ExtensionFile {
             path: "data.json".into(),
@@ -77,12 +38,10 @@ fn package(version: &str) -> Vec<u8> {
         }],
         entry_points: Vec::new(),
         platforms: Vec::new(),
-        provides: Vec::new(),
+        provides: vec!["remote:data".into()],
         permissions: Vec::new(),
         overlay: None,
-    };
-    let manifest = serde_json::to_vec(&manifest).unwrap();
-    zip(&[("lapis-extension.json", &manifest), ("data.json", data)])
+    }
 }
 
 /// `o/r` holds what was published; any other repository refuses the token.
@@ -304,5 +263,15 @@ async fn shutdown_does_not_wait_for_a_download() {
     source.hold(false);
 }
 
+#[path = "installs_zip_tests.rs"]
+mod zip_support;
+use zip_support::zip;
+
 #[path = "installs_file_tests.rs"]
 mod file;
+
+#[path = "installs_folder_tests.rs"]
+mod folder;
+
+#[path = "bundled_tests.rs"]
+mod bundled;

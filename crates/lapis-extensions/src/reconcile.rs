@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{ExtensionLoadError, InstalledExtension, ReleaseOrigin};
+use lapis_domain::{ExtensionLoadError, ExtensionSource, InstalledExtension, ReleaseOrigin};
 
 use crate::load::Package;
 use crate::verify::{Problem, Verification};
@@ -97,6 +97,19 @@ pub(crate) fn reconcile(
             Some(old) => old.enabled,
         };
 
+        let origin = origins
+            .iter()
+            .find(|(id, _)| same_id(id, &manifest.id))
+            .map(|(_, origin)| origin);
+        // A package with no record was put into a root by hand, unless a release is recorded.
+        let source = old.map_or(
+            match origin {
+                Some(_) => ExtensionSource::Github,
+                None => ExtensionSource::Folder,
+            },
+            |r| r.source,
+        );
+
         records.push(InstalledExtension {
             id: old.map_or_else(|| manifest.id.clone(), |r| r.id.clone()),
             version: manifest.version.clone(),
@@ -105,12 +118,8 @@ pub(crate) fn reconcile(
             enabled,
             is_executable: executable,
             folder,
-            source_key: source_key(
-                origins
-                    .iter()
-                    .find(|(id, _)| same_id(id, &manifest.id))
-                    .map(|(_, origin)| origin),
-            ),
+            source_key: source_key(origin),
+            source,
             installed_at: old.map_or(scan.at, |r| r.installed_at),
             provides: manifest.provides.clone(),
             permissions: manifest.permissions.clone(),

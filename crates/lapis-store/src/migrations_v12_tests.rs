@@ -25,7 +25,7 @@ fn upgrading_from_version_11_drops_trust_and_keeps_extensions() {
     )
     .unwrap();
 
-    migrate(&mut conn).unwrap();
+    apply(&mut conn, &MIGRATIONS[..12]).unwrap();
 
     let tables = names(
         &conn,

@@ -7,7 +7,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{ExtensionLoadError, ExtensionManifest, Os};
+use lapis_domain::{CoreError, ExtensionLoadError, ExtensionManifest, Os};
 
 use crate::verify::Problem;
 
@@ -85,7 +85,7 @@ pub(crate) fn discover(roots: &[PathBuf], os: Os, now: DateTime<Utc>) -> Discove
 }
 
 /// Semver order; anything else sorts below it, by its text.
-fn version_order(version: &str) -> (Option<semver::Version>, String) {
+pub(crate) fn version_order(version: &str) -> (Option<semver::Version>, String) {
     (semver::Version::parse(version).ok(), version.to_owned())
 }
 
@@ -139,8 +139,12 @@ pub(crate) fn load(folder: &Path, os: Os) -> Result<Package, Rejected> {
         return Err(other("the folder name is not UTF-8".into()));
     }
     let bytes = read_manifest(&folder.join(MANIFEST_NAME)).map_err(unknown)?;
-    let manifest: ExtensionManifest =
-        serde_json::from_slice(&bytes).map_err(|e| other(format!("unreadable manifest: {e}")))?;
+    let manifest = ExtensionManifest::from_json(&bytes).map_err(|e| match e {
+        // A v1-only kind: said as it is, `unsupported kind '<Kind>'`.
+        CoreError::UnsupportedKind(_) => other(e.to_string()),
+        CoreError::InvalidManifest(reason) => other(format!("unreadable manifest: {reason}")),
+        e => other(format!("unreadable manifest: {e}")),
+    })?;
 
     match check(folder, &manifest, os) {
         Ok(()) => Ok(Package {
@@ -151,7 +155,7 @@ pub(crate) fn load(folder: &Path, os: Os) -> Result<Package, Rejected> {
     }
 }
 
-fn read_manifest(path: &Path) -> Result<Vec<u8>, Problem> {
+pub(crate) fn read_manifest(path: &Path) -> Result<Vec<u8>, Problem> {
     let unreadable = |e: io::Error| Problem::Other(format!("can't read {MANIFEST_NAME}: {e}"));
     if !fs::symlink_metadata(path).map_err(unreadable)?.is_file() {
         return Err(Problem::Other(format!(
@@ -186,6 +190,12 @@ fn check(folder: &Path, manifest: &ExtensionManifest, os: Os) -> Result<(), Prob
         )));
     }
 
+    check_platform(manifest, os)?;
+    check_size(manifest)
+}
+
+/// The manifest names this platform, or none.
+pub(crate) fn check_platform(manifest: &ExtensionManifest, os: Os) -> Result<(), Problem> {
     let platform = match os {
         Os::Windows => "windows",
         Os::Linux => "linux",
@@ -195,8 +205,7 @@ fn check(folder: &Path, manifest: &ExtensionManifest, os: Os) -> Result<(), Prob
     if !platforms.is_empty() && !platforms.iter().any(|p| p.eq_ignore_ascii_case(platform)) {
         return Err(Problem::WrongPlatform(platform.to_owned()));
     }
-
-    check_size(manifest)
+    Ok(())
 }
 
 /// At most [`MAX_FILES`] files and [`MAX_TOTAL_BYTES`] in all, as listed.

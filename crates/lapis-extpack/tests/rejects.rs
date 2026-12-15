@@ -104,18 +104,33 @@ fn a_template_for_other_platforms_fails_the_pack() {
 }
 
 #[test]
-fn a_data_only_package_passes() {
+fn a_package_without_entry_points_passes() {
     let output = altered(
         |all| {
             let mut manifest = manifest_of(all);
             manifest.entry_points.clear();
-            manifest.kind = lapis_domain::ExtensionKind::Preset;
-            manifest.provides = vec!["preset:test".into()];
+            manifest.kind = lapis_domain::ExtensionKind::Remote;
+            manifest.provides = vec!["remote:test".into()];
             all[0].1 = serde_json::to_vec(&manifest).unwrap();
         },
         &[],
     );
     assert!(output.status.success(), "{}", stderr(&output));
+}
+
+#[test]
+fn a_removed_v1_kind_fails() {
+    let output = altered(
+        |all| {
+            let mut manifest = serde_json::to_value(manifest_of(all)).unwrap();
+            manifest["schemaVersion"] = 1.into();
+            manifest["kind"] = "Preset".into();
+            manifest["provides"] = serde_json::json!(["preset:test"]);
+            all[0].1 = serde_json::to_vec(&manifest).unwrap();
+        },
+        &["--platform", "linux"],
+    );
+    assert_fails(&output, "unsupported kind 'Preset'");
 }
 
 #[cfg(unix)]

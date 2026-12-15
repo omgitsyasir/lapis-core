@@ -57,6 +57,9 @@ The current release is `0.1.0-beta.5`. The API may still change between betas.
 - Extensions without trust: publishers, signatures, approvals and fingerprints are gone. An
   extension runs when it is enabled and passes integrity checks (`extension.integrity`,
   `wrongPlatform`, `tooLarge`, `badArchive`). `lapis-extpack` packs and verifies without a key.
+- Extension sources and manifest v2: every extension records where it came from (`bundled`,
+  `github`, `file`, `folder`). The `Discover`, `ManifestSource`, `SaveSync` and `Preset` kinds
+  are removed (`extension.unsupportedKind`).
 
 ## Not built
 
@@ -64,8 +67,7 @@ There is no plan or date for any of these; see also
 [what `lapis-core` leaves out](engine-api.md#not-in-lapis-core).
 
 - Built-in acquisition providers, store logins and an updater.
-- Running the `Discover`, `ManifestSource`, `SaveSync` and `Preset` extension kinds, which are
-  loaded and listed only.
+- Running the `Remote` and `Service` extension kinds, which are loaded and listed only.
 - Syncing saves, playtime or achievements between devices; a network server.
 - `lapis-cored`, a background daemon.
 - Editing the ROMs of an existing game.

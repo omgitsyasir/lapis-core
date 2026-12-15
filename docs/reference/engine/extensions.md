@@ -1,6 +1,6 @@
 # Engine methods: Extensions
 
-Loading, enabling, installing and updating extensions. Entry format: [README](../README.md#doc-standard).
+Loading, enabling, installing, updating and uninstalling extensions. Entry format: [README](../README.md#doc-standard).
 
 ## Extensions
 
@@ -44,7 +44,17 @@ Guide: [extensions.md](../../extensions.md#integrity). Source: `crates/lapis-eng
 - **Errors:** `extension.notFound`; when enabling, `extension.integrity`, `extension.wrongPlatform`, `extension.tooLarge`, `extension.notUsable`
 - **Events:** `extensionsChanged` on success
 - **Example:** `engine.set_enabled("example-provider", true).await?;`
-- **Notes:** Enabling checks the package's integrity again; an enabled, sound extension runs, with no approval. Disabling always works.
+- **Notes:** Enabling checks the package's integrity again; an enabled, sound extension runs, with no approval. Disabling always works, also for a bundled extension (which can't be uninstalled).
+
+### uninstall_extension
+
+- **Since:** 0.1.0-beta.6
+- **Params:** `id: &str`
+- **Result:** `Result<()>`
+- **Errors:** `extension.notFound` (no such id); `extension.bundled` (bundled: disable it instead); `extension.inUse` (a sidecar of it is alive, it is an `Overlay` or `Companion` while a game runs, or its folder can't be moved); `extension.notUsable` (its package is not in the first extension folder)
+- **Events:** `extensionsChanged` on success
+- **Example:** `engine.uninstall_extension("example-provider").await?;`
+- **Notes:** Moves `<root>/<id>` aside, forgets the record and its release origin, rescans, then deletes the moved folder. Nothing changes when it fails. The extension's data folder (`<data_dir>/extension-data/<id>`) is kept. Guide: [Uninstalling](../../extensions.md#uninstalling).
 
 ## Extension installs
 
@@ -58,17 +68,27 @@ Guide: [extensions.md](../../extensions.md#installing-from-github-releases). Sou
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Downloads an extension from the releases of `owner/repo` and puts it in the first extension folder. A new install is never enabled by this; an update keeps the player's choice unless a data-only package now can run code.
+- **Notes:** Downloads an extension from the releases of `owner/repo` and puts it in the first extension folder. A new install is never enabled by this; an update keeps the player's choice. The record has `source: github`.
 
 ### install_extension_file
 
 - **Since:** 0.1.0-beta.5 or earlier
 - **Params:** `archive: &Path`
 - **Result:** `Result<InstalledExtension>`
-- **Errors:** `extension.sourceConflict`
+- **Errors:** `extension.sourceConflict`, `extension.unsupportedKind`
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Installs a `lapis-extension-<platform>.zip` that is on disk, such as one a friend sent. A new install is never enabled by this, and an id that came from a GitHub release is refused (`extension.sourceConflict`).
+- **Notes:** Installs a `lapis-extension-<platform>.zip` that is on disk, such as one a friend sent. A new install is never enabled by this, and an id that came from a GitHub release or is bundled is refused (`extension.sourceConflict`). The record has `source: file` (since 0.1.0-beta.6).
+
+### install_extension_folder
+
+- **Since:** 0.1.0-beta.6
+- **Params:** `path: &Path`
+- **Result:** `Result<InstalledExtension>`
+- **Errors:** `extension.badArchive` (not a folder); `extension.invalidManifest` (no or a bad `lapis-extension.json`); `extension.unsupportedKind`; `extension.integrity` (a missing, changed or unlisted file, or a link); `extension.wrongPlatform`; `extension.tooLarge`; `extension.sourceConflict` (the id is bundled or from GitHub); `extension.idMismatch`; `extension.inUse`
+- **Events:** `extensionsChanged` once on success
+- **Example:** `let installed = engine.install_extension_folder(Path::new("dev/my-ext")).await?;`
+- **Notes:** Copies the manifest and exactly the files it lists from an unpacked package folder into the first extension folder, checking the copy like any package; the source folder is left as it is. A new install is never enabled by this. The record has `source: folder`. Guide: [Installing a package folder](../../extensions.md#installing-a-package-folder).
 
 ### check_extension_updates
 

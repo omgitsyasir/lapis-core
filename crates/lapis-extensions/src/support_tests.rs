@@ -22,8 +22,9 @@ use crate::{
     SpawnError, SpawnSpec,
 };
 
-pub(crate) const PRESET_FILES: &[(&str, &[u8])] = &[("data/saves.json", b"{}")];
+pub(crate) const LISTED_FILES: &[(&str, &[u8])] = &[("data/saves.json", b"{}")];
 pub(crate) const PACK_FILES: &[(&str, &[u8])] = &[("files/steam_api64.dll", b"emulator")];
+pub(crate) const INI_FILES: &[(&str, &[u8])] = &[("files/steam_api.ini", b"[emu]")];
 
 pub(crate) fn at(second: u32) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, second).unwrap()
@@ -36,7 +37,7 @@ pub(crate) fn manifest(
     files: &[(&str, &[u8])],
 ) -> ExtensionManifest {
     ExtensionManifest {
-        schema_version: 1,
+        schema_version: lapis_domain::SCHEMA_VERSION,
         id: id.into(),
         version: "1.0.0".into(),
         kind,
@@ -79,11 +80,12 @@ pub(crate) fn install(
     folder
 }
 
-/// A data-only package.
-pub(crate) fn preset(id: &str) -> ExtensionManifest {
-    let mut preset = manifest(id, ExtensionKind::Preset, PRESET_FILES);
-    preset.provides = vec![format!("preset:{}", id.to_lowercase())];
-    preset
+/// A `Remote` package: listed in the registry, never run. Like every v2 kind it counts as
+/// executable, so it is disabled when first found.
+pub(crate) fn listed(id: &str) -> ExtensionManifest {
+    let mut listed = manifest(id, ExtensionKind::Remote, LISTED_FILES);
+    listed.provides = vec![format!("remote:{}", id.to_lowercase())];
+    listed
 }
 
 /// An (executable) overlay pack replacing `steam_api64.dll`.
@@ -100,6 +102,20 @@ pub(crate) fn pack(id: &str, version: &str) -> ExtensionManifest {
         add: Vec::new(),
     });
     pack
+}
+
+/// An overlay with no executable file: it only replaces `steam_api.ini`.
+pub(crate) fn ini_pack(id: &str, version: &str) -> ExtensionManifest {
+    let mut ini = pack(id, version);
+    ini.files = manifest(id, ExtensionKind::Overlay, INI_FILES).files;
+    ini.overlay = Some(OverlayRules {
+        replace: vec![ReplaceRule {
+            target: "steam_api.ini".into(),
+            source: "files/steam_api.ini".into(),
+        }],
+        add: Vec::new(),
+    });
+    ini
 }
 
 pub(crate) struct Fixture {
@@ -138,6 +154,15 @@ impl Fixture {
             .filter(|e| e.extension_id.as_deref() == Some(id))
             .map(|e| e.message)
             .collect()
+    }
+
+    /// Records `id` as an enabled package that can't run code, as a record from before every
+    /// kind counted as a program (an Overlay always does now) says.
+    pub fn record_data_only(&self, id: &str) {
+        let mut record = self.record(id);
+        record.is_executable = false;
+        record.enabled = true;
+        self.manager.store.save_extension(&record).unwrap();
     }
 
     /// Enables `id` after a reload.

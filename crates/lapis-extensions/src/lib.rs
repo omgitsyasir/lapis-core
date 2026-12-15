@@ -1,4 +1,4 @@
-//! `lapis-extension.json` v1 packages: discovery, integrity, the capability registry, overlay
+//! `lapis-extension.json` packages (schema v2; v1 still reads): discovery, integrity, the capability registry, overlay
 //! packs and sidecars. An extension runs when it is enabled and its files are intact.
 //!
 //! Packages can also be installed and updated from GitHub Releases, described in
@@ -13,6 +13,7 @@
 //! `protocol/v1/lapis-extension-sidecar.md`.
 
 mod acquisition;
+mod bundled;
 mod companion;
 mod describe;
 mod error;
@@ -23,6 +24,8 @@ mod host_version;
 mod http;
 mod install;
 mod install_file;
+mod install_folder;
+mod install_source;
 mod lines;
 mod load;
 mod manager;
@@ -32,11 +35,13 @@ mod publish;
 mod reconcile;
 mod registry;
 mod release;
+mod running;
 mod search;
 mod search_check;
 mod select;
 mod session;
 mod target;
+mod uninstall;
 mod unpack;
 mod updates;
 mod verify;
@@ -49,6 +54,7 @@ mod wire_lenient;
 mod test_support;
 
 pub use acquisition::{ExtensionProviders, SidecarAcquisition};
+pub use bundled::BundledOutcome;
 pub use describe::{
     DescribeRequest, DescribedAchievement, DescribedDlc, DescribedImage, DescribedMedia,
     DescribedScreenshot, DescribedTrailer, Description,

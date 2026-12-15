@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use lapis_domain::{ExtensionLoadError, InstalledExtension, Permission};
-use lapis_extensions::{CapabilityDescriptor, Registry};
+use lapis_extensions::{BundledOutcome, CapabilityDescriptor, Registry};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -17,6 +17,39 @@ pub struct StartupReport {
     pub transfers: TransferRecovery,
     pub launches: LaunchRecovery,
     pub extension_errors: Vec<ExtensionLoadError>,
+    /// What installing `EngineConfig::bundled_extensions_dir` did.
+    pub bundled: BundledReport,
+}
+
+/// The bundled extensions installed or updated on open, by id, and the zips that failed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BundledReport {
+    pub installed: Vec<String>,
+    pub updated: Vec<String>,
+    pub failed: Vec<BundledFailure>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BundledFailure {
+    /// The zip's file name.
+    pub file: String,
+    pub reason: String,
+}
+
+impl From<BundledOutcome> for BundledReport {
+    fn from(outcome: BundledOutcome) -> Self {
+        Self {
+            installed: outcome.installed,
+            updated: outcome.updated,
+            failed: outcome
+                .failed
+                .into_iter()
+                .map(|(file, reason)| BundledFailure { file, reason })
+                .collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -114,12 +147,12 @@ pub struct ExtensionsOverview {
 pub struct RegistryDto {
     pub acquisition: Vec<CapabilityDto>,
     pub overlay: Vec<CapabilityDto>,
-    pub manifest_source: Vec<CapabilityDto>,
-    pub discover: Vec<CapabilityDto>,
-    pub save_sync: Vec<CapabilityDto>,
-    pub preset: Vec<CapabilityDto>,
     pub metadata: Vec<CapabilityDto>,
     pub companion: Vec<CapabilityDto>,
+    /// Listed, not run yet.
+    pub remote: Vec<CapabilityDto>,
+    /// Listed, not run yet.
+    pub service: Vec<CapabilityDto>,
     pub conflicts: Vec<ConflictDto>,
 }
 
@@ -165,12 +198,10 @@ impl From<Registry> for RegistryDto {
         Self {
             acquisition: list(registry.acquisition),
             overlay: list(registry.overlay),
-            manifest_source: list(registry.manifest_source),
-            discover: list(registry.discover),
-            save_sync: list(registry.save_sync),
-            preset: list(registry.preset),
             metadata: list(registry.metadata),
             companion: list(registry.companion),
+            remote: list(registry.remote),
+            service: list(registry.service),
             conflicts: registry
                 .conflicts
                 .into_iter()

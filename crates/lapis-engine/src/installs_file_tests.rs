@@ -69,10 +69,10 @@ async fn a_bad_file_installs_nothing_and_announces_nothing() {
 /// `data@1.0.0` listing `data.json` as `{}` for `platforms`, holding `entries` beside it.
 fn shaped(platforms: &[&str], entries: &[(&str, &[u8])]) -> Vec<u8> {
     let manifest = serde_json::json!({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "id": "data",
         "version": "1.0.0",
-        "kind": "Preset",
+        "kind": "Remote",
         "displayName": "Data",
         "files": [{ "path": "data.json", "size": 2, "blake3": blake3::hash(b"{}").to_hex().to_string() }],
         "platforms": platforms,

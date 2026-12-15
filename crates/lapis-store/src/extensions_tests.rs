@@ -1,4 +1,6 @@
-use lapis_domain::{ExtensionKind, ExtensionLoadError, InstalledExtension, Permission};
+use lapis_domain::{
+    ExtensionKind, ExtensionLoadError, ExtensionSource, InstalledExtension, Permission,
+};
 
 use crate::Store;
 use crate::test_support::at;
@@ -7,14 +9,15 @@ fn extension(id: &str) -> InstalledExtension {
     InstalledExtension {
         id: id.into(),
         version: "1.0.0".into(),
-        kind: ExtensionKind::Preset,
+        kind: ExtensionKind::Companion,
         display_name: id.into(),
         enabled: true,
         is_executable: false,
         folder: format!("extensions/{id}/1.0.0"),
         source_key: "folder".into(),
+        source: ExtensionSource::Folder,
         installed_at: at(1),
-        provides: vec!["preset:saves".into()],
+        provides: vec!["companion:hud".into()],
         permissions: vec![Permission::Network, Permission::GameFiles],
         problem: None,
     }
@@ -43,6 +46,22 @@ fn replaces_by_id_and_removes() {
     assert_eq!(store.extensions().unwrap(), [record]);
     assert!(store.remove_extension("lapis.presets").unwrap());
     assert!(!store.remove_extension("lapis.presets").unwrap());
+}
+
+#[test]
+fn every_source_round_trips() {
+    let store = Store::open_in_memory().unwrap();
+    for source in [
+        ExtensionSource::Bundled,
+        ExtensionSource::Github,
+        ExtensionSource::File,
+        ExtensionSource::Folder,
+    ] {
+        let mut record = extension("x");
+        record.source = source;
+        store.save_extension(&record).unwrap();
+        assert_eq!(store.extensions().unwrap(), [record]);
+    }
 }
 
 #[test]

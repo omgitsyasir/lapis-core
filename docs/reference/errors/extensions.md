@@ -25,6 +25,13 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Returned by:** TODO
 - **Notes:** From `ExtensionError::BadArchive`. Source: `lapis-engine/src/error.rs`.
 
+### extension.bundled
+
+- **Since:** 0.1.0-beta.6
+- **Meaning:** Extension '…' came with the app and can't be uninstalled; disable it instead.
+- **Returned by:** `uninstall_extension` on an extension whose `source` is `bundled`
+- **Notes:** Nothing changes. `set_enabled(id, false)` still works. From `ExtensionError::Bundled`. Source: `lapis-engine/src/error.rs`.
+
 ### extension.disabled
 
 - **Since:** 0.1.0-beta.5 or earlier
@@ -56,9 +63,9 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 ### extension.inUse
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Meaning:** Extension '…' has files in use.
-- **Returned by:** TODO
-- **Notes:** From `ExtensionError::InUse`. Source: `lapis-engine/src/error.rs`.
+- **Meaning:** Extension '…' has files in use, or runs right now.
+- **Returned by:** `install_extension*` and `update_extension` (an old version can't be moved aside); `uninstall_extension` (since 0.1.0-beta.6: a sidecar of it is alive, it is an `Overlay` or `Companion` while a game runs, or its folder can't be moved)
+- **Notes:** Nothing changes. From `ExtensionError::InUse`. Source: `lapis-engine/src/error.rs`.
 
 ### extension.invalidManifest
 
@@ -148,8 +155,8 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 
 - **Since:** 0.1.0-beta.5 or earlier
 - **Meaning:** Extension '…' is already installed from somewhere else.
-- **Returned by:** `install_extension_file`
-- **Notes:** From `ExtensionError::SourceConflict`. Source: `lapis-engine/src/error.rs`.
+- **Returned by:** `install_extension`, `install_extension_file`, `install_extension_folder`, `update_extension`; and in `StartupReport.bundled.failed` for a bundled zip
+- **Notes:** Which source may replace which (since 0.1.0-beta.6): `bundled` only by `bundled`, and a bundled zip never replaces a `github`, `file` or `folder` install of the id (the player's package is kept and the zip is reported failed); `github` only by the same repository; `file` and `folder` by each other. From `ExtensionError::SourceConflict`. Source: `lapis-engine/src/error.rs`.
 
 ### extension.tooLarge
 
@@ -164,6 +171,13 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Meaning:** The token holds spaces or control characters; GitHub refused the token.
 - **Returned by:** TODO
 - **Notes:** From `ExtensionError::InvalidToken`, `ExtensionError::Unauthorized`. Source: `lapis-engine/src/error.rs`.
+
+### extension.unsupportedKind
+
+- **Since:** 0.1.0-beta.6
+- **Meaning:** Unsupported kind '…': the manifest names a kind only schema version 1 had (`Discover`, `ManifestSource`, `Preset`, `SaveSync`).
+- **Returned by:** `install_extension`, `install_extension_file`, `install_extension_folder`, `update_extension`
+- **Notes:** Such a package in an extension folder is a load error (`extension.loadError`) whose message starts `unsupported kind '<Kind>'`, and gets no record. From `ExtensionError::UnsupportedKind`, `CoreError::UnsupportedKind`. Source: `lapis-engine/src/error.rs`.
 
 ### extension.unusable
 

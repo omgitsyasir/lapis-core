@@ -5,6 +5,8 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::Path;
 
+use lapis_domain::ExtensionSource;
+
 use crate::install::Fetched;
 use crate::unpack::{MAX_ARCHIVE_BYTES, Staging, unpack};
 use crate::{ExtensionError, ExtensionManager, Result};
@@ -47,6 +49,7 @@ impl ExtensionManager {
             folder,
             manifest,
             origin: None,
+            source: ExtensionSource::File,
             _staging: staging,
         })
     }

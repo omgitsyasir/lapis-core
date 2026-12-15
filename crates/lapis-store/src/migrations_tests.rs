@@ -49,7 +49,7 @@ fn upgrading_from_version_3_keeps_extensions() {
     let mut conn = Connection::open_in_memory().unwrap();
     apply(&mut conn, &MIGRATIONS[..3]).unwrap();
     conn.execute(
-        "INSERT INTO extensions VALUES ('a', '1', 'Preset', 'A', 1, 0, 'f', 's', NULL, 't')",
+        "INSERT INTO extensions VALUES ('a', '1', 'Companion', 'A', 1, 1, 'f', 's', NULL, 't')",
         [],
     )
     .unwrap();

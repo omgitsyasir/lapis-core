@@ -20,7 +20,8 @@ before this start, the package is:
 
 - enabled, and won the capability key;
 - intact: every file unchanged, as listed (this is checked again for every start);
-- not of kind `overlay` or `preset`, and has an entry point;
+- not of kind `Overlay`, `Remote` or `Service` (the latter two are listed, not run yet), and
+  has an entry point;
 - reachable: a package with the `server` permission is not started while the server is offline.
 
 The entry point must be a regular file inside the package folder, not a link. It is started

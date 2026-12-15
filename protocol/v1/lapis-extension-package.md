@@ -1,6 +1,26 @@
 # Lapis extensions, v1: package layout and integrity
 
-The manifest's shape is in `lapis-extension.schema.json`. This file holds what a schema can't say.
+The manifest's shape is in `lapis-extension.schema.json` (manifest schema version 2;
+version 1 is kept as `lapis-extension.v1.schema.json`). This file holds what a schema can't say.
+
+## Manifest versions and kinds
+
+`schemaVersion` is `2`; a manifest without it reads as `1`, and any other value is refused
+(`extension.invalidManifest`). `kind` is one of:
+
+| Kind | `provides` prefix | Runs |
+| :--- | :--- | :--- |
+| `Overlay` | `overlay:` | never started; applied to a game's files at launch |
+| `Acquisition` | `acquisition:` | sidecar (`acquire`) |
+| `MetadataProvider` | `metadata:` | sidecar (`describe`, `search`, `discover`, `version`) |
+| `Companion` | `companion:` | beside a game ([companions](lapis-companion.md)) |
+| `Remote` | `remote:` | listed, not run yet |
+| `Service` | `service:` | listed, not run yet |
+
+A version 1 manifest still loads, with these differences: `publisherKey` and `signature` are
+ignored, and the kinds only version 1 had (`Discover`, `ManifestSource`, `Preset`, `SaveSync`)
+are refused: in a root such a package is a load error starting `unsupported kind '<Kind>'`;
+installing one fails with `extension.unsupportedKind`.
 
 An extension runs when it is **enabled** and its package passes the **integrity** checks below.
 There are no publishers, signatures or approvals: consent is the host's job when it installs an
@@ -36,18 +56,26 @@ pack is applied).
 A file that is larger than listed while it is extracted fails with `extension.integrity`.
 
 `publisherKey` and `signature` in a v1 manifest are ignored since `0.1.0-beta.6`: a manifest
-carrying them, with any values, loads like one without them.
+carrying them, with any values, loads like one without them. A v2 manifest has neither.
+
+An unpacked package folder (`install_extension_folder`) is checked the same way before it is
+copied: exactly the listed files, no links anywhere (`extension.integrity`); only the manifest
+and the listed files are copied, and the copy is checked again.
 
 ## What can run
 
-A package is executable when it has entry points, is of kind `Overlay`, `Acquisition`,
-`MetadataProvider` or `Companion`, or lists a file ending in `.dll`, `.exe`, `.so`, `.dylib`, `.ps1`, `.sh`, `.bat`, `.cmd`, `.py` or `.com`.
+A package is executable when it has entry points, is of any version 2 kind (`Overlay`,
+`Acquisition`, `MetadataProvider`, `Companion`, `Remote`, `Service`), or lists a file ending in
+`.dll`, `.exe`, `.so`, `.dylib`, `.ps1`, `.sh`, `.bat`, `.cmd`, `.py` or `.com`. So every package
+that loads is executable.
 
-- A newly found data-only package starts enabled; an executable one starts disabled.
-- A package installed from [a release](lapis-extension-releases.md) or a file starts disabled.
-  Installing never enables.
-- An update keeps the player's choice: an enabled extension stays enabled across versions. The
-  one exception is a data-only package that becomes executable, which is disabled.
+- A newly found package starts disabled.
+- A package installed from [a release](lapis-extension-releases.md), a file or a folder starts
+  disabled. Installing never enables. The exception is a **bundled** package (installed on open
+  from the host's bundled folder): it starts enabled, because the host chose to ship it.
+- An update keeps the player's choice: an enabled extension stays enabled across versions, and
+  a disabled bundled one stays disabled. (A data-only package that became executable was
+  disabled; no version 2 kind is data-only.)
 - Enabling checks integrity again; disabling always works.
 
 ## Permissions are not a sandbox

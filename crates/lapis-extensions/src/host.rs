@@ -15,6 +15,7 @@ use crate::describe::{
     DescribeRequest, Description, MAX_DESCRIBE_LINE, describe_line, description,
 };
 use crate::process::{SidecarProcess, SidecarRunner, SpawnSpec, sidecar_env};
+use crate::running::Running;
 use crate::session::{drive, drive_as};
 use crate::wire::{AcquireParams, PROTOCOL_VERSION, acquire_line};
 use crate::{ExtensionManager, SidecarTarget};
@@ -46,6 +47,7 @@ pub struct SidecarHost {
     data_root: PathBuf,
     connectivity: watch::Receiver<ConnectivityState>,
     pub(crate) config: SidecarConfig,
+    running: Running,
 }
 
 impl SidecarHost {
@@ -63,7 +65,13 @@ impl SidecarHost {
             data_root,
             connectivity,
             config,
+            running: Running::default(),
         }
+    }
+
+    /// Whether a sidecar process of extension `id` is alive right now.
+    pub fn is_running(&self, id: &str) -> bool {
+        self.running.is_running(id)
     }
 
     pub(crate) fn manager(&self) -> &ExtensionManager {
@@ -144,14 +152,16 @@ impl SidecarHost {
         let env = sidecar_env(&target.extension_id, &data_dir, |name| {
             std::env::var_os(name)
         });
-        self.runner
+        let process = self
+            .runner
             .spawn(SpawnSpec {
                 program: target.program,
                 args: Vec::new(),
                 cwd: data_dir,
                 env,
             })
-            .map_err(|e| failed("sidecar.spawn", e, true))
+            .map_err(|e| failed("sidecar.spawn", e, true))?;
+        Ok(self.running.track(&target.extension_id, process))
     }
 
     /// The checks that must pass before a spawn, and the folder it runs in.

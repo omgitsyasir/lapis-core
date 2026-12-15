@@ -18,7 +18,7 @@ An overlay pack changes a game's files while it runs. This page is the guide; th
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "example-provider",
   "version": "1.0.0",
   "kind": "Acquisition",
@@ -34,13 +34,16 @@ An overlay pack changes a game's files while it runs. This page is the guide; th
 - The two folder names must equal `id` and `version`.
 - **Every** file except the manifest is listed, with its size and BLAKE3. An extra, missing or
   changed file refuses the package, so never write into your own package folder.
-- `kind` is `Acquisition`, `MetadataProvider`, `Overlay`, `Discover`, `ManifestSource`,
-  `SaveSync`, `Preset` or `Companion`.
+- `kind` is `Acquisition`, `MetadataProvider`, `Overlay`, `Companion`, `Remote` or `Service`
+  ([Remote and Service](#remote-and-service) are listed, not run yet).
 - A `provides` entry uses the kind's prefix, e.g. `acquisition:<key>`.
 - `permissions` are `network`, `server` and `gameFiles`. **They are not a sandbox:** an
   enabled program runs with the player's rights.
 - `platforms` is `windows`, `linux`, `macos`, or empty for all.
-- `publisherKey` and `signature`, which older manifests carry, are ignored.
+- `schemaVersion` is `2` ([schema](../protocol/v1/lapis-extension.schema.json)). Version 1
+  manifests still load (a missing `schemaVersion` reads as 1; any other version is refused),
+  see [Manifest versions](#manifest-versions).
+- `publisherKey` and `signature`, which version 1 manifests carry, are ignored.
 
 `ExtensionManifest` is `lapis_domain::ExtensionManifest`; call `validate()` on it before
 shipping. [`lapis-extpack`](#packaging-and-publishing) fills in `files` for you.
@@ -59,7 +62,8 @@ lapis-extpack verify --zip dist/lapis-extension-linux.zip [--platform linux]
 
 - `pack`: the `--manifest`
   template holds `id`, `version`, `kind`, `displayName`, `entryPoints`, `provides` and so on;
-  `files` and `platforms` are filled in. `--root` is the staging
+  `files` and `platforms` are filled in, and `schemaVersion` is always written as `2`, whatever
+  the template says. `--root` is the staging
   tree: every file below it is listed, and links, a root-level `lapis-extension.json` and
   unsafe names are refused. Each entry point must be one of those files. A template whose
   `platforms` is not empty must list `--platform`. The zip is
@@ -143,23 +147,41 @@ is used: a sidecar is started or an overlay pack applied. `extensions().errors` 
 record's `problem` say why a package is not usable. The exact rules are in
 [package and integrity](../protocol/v1/lapis-extension-package.md).
 
-An executable package (entry points, `Acquisition`, `MetadataProvider`, `Overlay` or
-`Companion` kind, or program-like files) starts disabled. Enabling it is all it takes:
+An executable package starts disabled: every version 2 kind counts as one (so does any package
+with entry points or program-like files). Enabling it is all it takes:
 
 ```rust
 engine.reload().await?;                                      // scan the folders
 engine.set_enabled("example-provider", true).await?;
 ```
 
-Data-only packages found in a folder start enabled. An update keeps the player's choice; only a
-data-only package that becomes executable is disabled again.
+An update keeps the player's choice. (A data-only package, which only version 1 kinds could be,
+started enabled; one that became executable was disabled again. The rule is kept for any such
+package, but no version 2 kind is data-only.)
 
-## Official vs added
+## Where an extension came from
 
-The core has no notion of an "official" extension, of publishers or of approval. It will record
-only where an extension came from (`source`, coming in the next `0.1.0-beta.6` change), and a
-host labels bundled ones as it likes. Consent is the host's job: it asks the player once, when
-the extension is installed, and then calls `set_enabled(id, true)`.
+The core has no notion of publishers or of approval, and gives no source special standing
+beyond the rules below. Each record carries `source`
+([`ExtensionSource`](reference/dtos.md#extensionsource), since `0.1.0-beta.6`):
+
+| `source` | Installed by |
+| :--- | :--- |
+| `bundled` | the host's [bundled extensions](#bundled-extensions), on open |
+| `github` | `install_extension` / `update_extension` |
+| `file` | `install_extension_file` |
+| `folder` | `install_extension_folder`, or a package put into an extension folder by hand |
+
+A host may label `bundled` as it likes. Consent is the host's job: it asks the player once, when
+the extension is installed, and then calls `set_enabled(id, true)`. Bundled installs are the
+exception: the host chose to ship them, so a new one starts enabled.
+
+Which source may replace an installed id:
+
+- `bundled` only by `bundled`, and a `bundled` package never replaces another source;
+- `github` only by a release of the same repository;
+- `file` and `folder` by each other (both are local);
+- anything else is `extension.sourceConflict`, and nothing changes.
 
 ## Installing from GitHub Releases
 
@@ -175,8 +197,8 @@ let updated = engine.update_extension(&installed.id, UpdateOptions::default()).a
 `UpdateOptions` is `{githubToken}`. The token is only for that call. The three calls need no
 reload, and install and update publish `ExtensionsChanged`.
 
-- A new install is **disabled**, data-only packages too. An update keeps the player's choice,
-  unless a data-only package now can run code; then it is disabled.
+- A new install is **disabled**. An update keeps the player's choice.
+- The record has `source` `github`.
 - Packages go into the first extension folder, as `{id}/{version}`. The versions they replace are
   moved to `.replaced/{id}/` there, which keeps the previous copy only.
 - An id that is on disk from a folder or from another repository is not replaced.
@@ -206,19 +228,67 @@ on disk, such as one a friend sent. The file goes through the same checks as a r
 (layout, manifest, hashes, platform, the 2 GiB limit; a link or folder is refused) and
 the same commit, and publishes `ExtensionsChanged` once.
 
-- The record has source `folder`, and a new extension is **disabled**.
+- The record has `source` `file` (its `sourceKey` stays `folder`), and a new extension is
+  **disabled**.
 - Installing the same id again from a file replaces it as an update does: the old version goes to
   `.replaced/{id}/`, and the player's choice is kept.
 - It is not updatable: `update_extension` answers `extension.notFromRelease`.
-- An id installed from a GitHub release is refused with `extension.sourceConflict`, and so is a
-  release install over an id installed from a file. A file only replaces an id in the first
-  extension folder.
+- An id installed from a GitHub release or bundled is refused with `extension.sourceConflict`,
+  and so is a release install over an id installed from a file. A file only replaces an id in
+  the first extension folder.
+- A manifest of a [removed kind](#manifest-versions) is `extension.unsupportedKind`.
+
+### Installing a package folder
+
+`engine.install_extension_folder(path)` installs an unpacked package: a folder holding a
+`lapis-extension.json` and the files it lists, such as one being developed. The manifest and
+exactly the listed files are copied into the first extension folder; the source folder is left
+as it is. It publishes `ExtensionsChanged` once.
+
+- A path that is not a folder is `extension.badArchive`; a folder without
+  `lapis-extension.json` is `extension.invalidManifest`.
+- The same integrity checks as a zip apply: a missing, changed or unlisted file, or a link
+  anywhere in the folder, is `extension.integrity`; then platform and size.
+- The record has `source` `folder` and starts **disabled**. It replaces a `file` or `folder`
+  install of the same id as an update does, keeping the player's choice.
+
+### Uninstalling
+
+`engine.uninstall_extension(id)` removes the package folder and the record (with its release
+origin) and publishes `ExtensionsChanged`. The extension's data folder
+(`<data_dir>/extension-data/<id>`) is kept, so a reinstall finds its data.
+
+- A bundled extension can't be uninstalled (`extension.bundled`); disable it instead.
+- `extension.inUse` while it runs: a sidecar of it is alive, or it is an `Overlay` or
+  `Companion` and a game is running. Also when its folder can't be moved; nothing changes then.
+- A package outside the first extension folder is not removed (`extension.notUsable`); an
+  unknown id is `extension.notFound`.
+
+## Bundled extensions
+
+A host can ship extensions: set `EngineConfig.bundled_extensions_dir` to a folder of package
+zips. On every open, after the first scan, each `*.zip` directly in it (by name) is installed:
+
+- with `source` `bundled`, when the id is not installed, or the installed bundled version is
+  older (semver; a non-semver version sorts below any semver one) or its package is not sound;
+- a new bundled install is **enabled**; an update keeps the player's choice, so one the player
+  disabled stays disabled;
+- the same or an older version changes nothing;
+- a zip for another platform is skipped without a word, so a host may ship every platform's
+  zips in one folder;
+- a bundled zip never replaces the same id installed from GitHub, a file or a folder: the
+  player's package is kept and the zip is reported failed with the `sourceConflict` message.
+
+`StartupReport.bundled` says what happened: `installed` and `updated` (ids) and `failed`
+(`{file, reason}`, each also logged as an `extension.loadError` warning). A bundled extension
+can be disabled with `set_enabled`, not uninstalled. Opening never fails because of a bundled
+zip; a missing folder installs nothing.
 
 ## Where an extension stands
 
 Each record in `extensions()` says so as data: `enabled`, `isExecutable`, and `problem`, the
 reason in words why it can't be used (bad files, wrong platform, the package is gone), when
-there is one. `sourceKey` is `folder` or
+there is one. `source` says how it was installed; `sourceKey` is `folder` or
 `github:<owner>/<repo>`.
 
 ## Provider lookup
@@ -365,11 +435,23 @@ Overlays go on after the launch action has been resolved, so its executable must
 already: **a pack can't add the program that is launched.** What the game or an emulator writes
 by itself is not part of the overlay and stays.
 
-## Other kinds
+## Remote and Service
 
-Packages of the kinds `Discover`, `ManifestSource`, `SaveSync` and `Preset` are loaded,
-verified and listed in `registry()`. The engine does not run them yet. In particular the
-`discover` sidecar method belongs to `MetadataProvider` packages, not to the `Discover` kind.
+`Remote` (`provides: remote:<key>`) and `Service` (`provides: service:<key>`) packages are
+programs. From `0.1.0-beta.6` they are accepted, verified, listed in `registry()` (`remote`,
+`service`) and start disabled like any program, but the engine does not run them yet
+(`extension.notRunnable`).
+
+## Manifest versions
+
+Version 2 (`"schemaVersion": 2`) is current; `lapis-extpack pack` writes it. A version 1
+manifest still loads: `publisherKey` and `signature` are ignored, and the kinds only version 1
+had (`Discover`, `ManifestSource`, `Preset`, `SaveSync`) are refused: such a package in an
+extension folder is a load error starting `unsupported kind '<Kind>'`, and installing one is
+`extension.unsupportedKind`. Records of those kinds were dropped when `records.db` moved to
+schema 13. The version 1 schema is kept as
+[`lapis-extension.v1.schema.json`](../protocol/v1/lapis-extension.v1.schema.json). The
+`discover` sidecar method belongs to `MetadataProvider` packages and is unchanged.
 
 The [executable processor](engine-api.md#executable-processor) runs tools the player names in
 settings; it is not an extension kind.

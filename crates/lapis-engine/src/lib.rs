@@ -92,8 +92,8 @@ pub use probe_dto::{
 };
 pub use processor::GameProcessorConfig;
 pub use report::{
-    CapabilityDto, ConflictDto, ExtensionsOverview, FailedCommit, FailedRecovery, LaunchRecovery,
-    RegistryDto, StartupReport, TransferRecovery,
+    BundledFailure, BundledReport, CapabilityDto, ConflictDto, ExtensionsOverview, FailedCommit,
+    FailedRecovery, LaunchRecovery, RegistryDto, StartupReport, TransferRecovery,
 };
 pub use search_dto::{LibraryCandidate, SearchResult, TagCatalog};
 pub use user_dto::{MediaOverrideInput, ScreenshotInput, TrailerInput, UserDetailsInput};
@@ -105,16 +105,17 @@ pub use lapis_domain::{
     CompatibilityLevel, CompletionStatus, ConfigFileSwap, ConfigProfile, ConfigTarget,
     ConnectivityMode, ConnectivityState, ControllerSupport, DeliveredContent, DepotRef, Diagnostic,
     DiagnosticFilter, DiagnosticLevel, DiagnosticSource, DlcEntry, EffectiveDetails, EmulatorSaves,
-    ExeCandidate, ExtensionKind, ExtensionLoadError, FeatureSource, GameCapabilities, GameEntity,
-    GameLink, GameMetadata, GameProbe, GameProcessor, GameScripts, GameSource, GameSourceKind,
-    GameState, GameVersion, InstallOrigin, InstalledExtension, KeptItem, KeptReason, Language,
-    LaunchAction, LogoPin, LogoPosition, MediaOverride, MultiplayerMode, Os, OverlayBinding,
-    OverlayTextFile, Permission, PlayInterval, PlaytimeDay, PrefixTarget, ProcessorRecord,
-    ProcessorSettings, ProcessorStatus, ProcessorTool, ProtectionInfo, Rating, RomEntry,
-    SaveLineageEntry, SavePathKind, SavePathRule, ScriptHook, ScriptShell, ScriptsSettings,
-    SteamFeatures, SteamworksInfo, StoreIdentity, StreamKind, TransferJob, TransferKind,
-    TransferState, TreeHash, UninstallCategory, UninstallItem, UninstallOptions, UninstallPlan,
-    UninstallReport, UserDetails, UserDetailsError, VersionCheck, VersionSource,
+    ExeCandidate, ExtensionKind, ExtensionLoadError, ExtensionSource, FeatureSource,
+    GameCapabilities, GameEntity, GameLink, GameMetadata, GameProbe, GameProcessor, GameScripts,
+    GameSource, GameSourceKind, GameState, GameVersion, InstallOrigin, InstalledExtension,
+    KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MediaOverride,
+    MultiplayerMode, Os, OverlayBinding, OverlayTextFile, Permission, PlayInterval, PlaytimeDay,
+    PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
+    ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, ScriptHook,
+    ScriptShell, ScriptsSettings, SteamFeatures, SteamworksInfo, StoreIdentity, StreamKind,
+    TransferJob, TransferKind, TransferState, TreeHash, UninstallCategory, UninstallItem,
+    UninstallOptions, UninstallPlan, UninstallReport, UserDetails, UserDetailsError, VersionCheck,
+    VersionSource,
 };
 pub use lapis_extensions::{
     CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases, LatestVersion,

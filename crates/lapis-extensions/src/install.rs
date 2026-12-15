@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{ExtensionManifest, InstalledExtension, ReleaseOrigin};
+use lapis_domain::{ExtensionManifest, ExtensionSource, InstalledExtension, ReleaseOrigin};
 
 use crate::reconcile::{same_id, source_key};
 use crate::select::Selector;
@@ -17,7 +17,7 @@ use crate::{
     Result,
 };
 
-const REPLACED: &str = ".replaced";
+pub(crate) const REPLACED: &str = ".replaced";
 
 /// What to install. Without a `tag` the newest release that fits is taken.
 #[derive(Debug, Clone)]
@@ -36,6 +36,8 @@ pub struct Fetched {
     pub(crate) manifest: ExtensionManifest,
     /// None for a file on disk.
     pub(crate) origin: Option<ReleaseOrigin>,
+    /// Where it is being installed from.
+    pub(crate) source: ExtensionSource,
     pub(crate) _staging: Staging,
 }
 
@@ -91,13 +93,14 @@ impl ExtensionManager {
             folder,
             manifest,
             origin: Some(origin),
+            source: ExtensionSource::Github,
             _staging: staging,
         })
     }
 
     /// Puts a fetched package in the place of any other version of it. A new install is never
-    /// enabled; an update keeps the player's choice, unless a data-only package now can run
-    /// code.
+    /// enabled, except a bundled one; an update keeps the player's choice, unless a data-only
+    /// package now can run code.
     pub fn commit(&self, fetched: Fetched, now: DateTime<Utc>) -> Result<InstalledExtension> {
         let mut state = self.lock();
         let manifest = &fetched.manifest;
@@ -109,21 +112,29 @@ impl ExtensionManager {
             .into_iter()
             .find(|r| same_id(&r.id, &id));
         let old_origin = self.store.extension_origin(&id)?;
-        self.check_source(&id, fetched.origin.as_ref(), old_origin.as_ref())?;
+        self.check_source(
+            &id,
+            (fetched.source, fetched.origin.as_ref()),
+            (old.as_ref().map(|o| o.source), old_origin.as_ref()),
+        )?;
 
         let executable = manifest.is_executable();
+        let enabled = match (fetched.source, old.as_ref()) {
+            // The host chose to ship it, which is the consent; the player's choice is kept.
+            (ExtensionSource::Bundled, old) => old.is_none_or(|o| o.enabled),
+            (_, old) => old.is_some_and(|o| o.enabled && (o.is_executable || !executable)),
+        };
         let dest = root.join(&id).join(&manifest.version);
         let record = InstalledExtension {
             id: id.clone(),
             version: manifest.version.clone(),
             kind: manifest.kind,
             display_name: manifest.display_name.clone(),
-            enabled: old
-                .as_ref()
-                .is_some_and(|o| o.enabled && (o.is_executable || !executable)),
+            enabled,
             is_executable: executable,
             folder: dest.to_string_lossy().into_owned(),
             source_key: source_key(fetched.origin.as_ref()),
+            source: fetched.source,
             installed_at: old.as_ref().map_or(now, |o| o.installed_at),
             provides: manifest.provides.clone(),
             permissions: manifest.permissions.clone(),
@@ -152,45 +163,6 @@ impl ExtensionManager {
             Some(root) => Ok(root),
             None => Err(io::Error::other("there is no extension folder").into()),
         }
-    }
-
-    /// An id already on disk may only be replaced from the repository (or the file) it came from.
-    fn check_source(
-        &self,
-        id: &str,
-        new: Option<&ReleaseOrigin>,
-        old: Option<&ReleaseOrigin>,
-    ) -> Result<()> {
-        let same_source = match (new, old) {
-            (Some(n), Some(o)) => o.repo.eq_ignore_ascii_case(&n.repo),
-            (None, None) => true,
-            _ => false,
-        };
-        for (index, root) in self.roots.iter().enumerate() {
-            let entries = match fs::read_dir(root) {
-                Ok(entries) => entries,
-                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(e.into()),
-            };
-            for entry in entries {
-                let name = entry?.file_name();
-                let Some(name) = name.to_str().filter(|n| same_id(n, id)) else {
-                    continue;
-                };
-                // A file may only replace what is in the first folder, where it would go.
-                if !same_source || (new.is_none() && index != 0) {
-                    return Err(ExtensionError::SourceConflict(id.to_owned()));
-                }
-                // The folder would keep its spelling, and the package would not load.
-                if index == 0 && name != id {
-                    return Err(ExtensionError::IdMismatch {
-                        expected: name.to_owned(),
-                        found: id.to_owned(),
-                    });
-                }
-            }
-        }
-        Ok(())
     }
 }
 

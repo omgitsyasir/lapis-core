@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lapis.invalid/protocol/v1/lapis-extension.schema.json",
   "title": "lapis-extension.json",
-  "description": "Manifest of a Lapis extension, schema version 1. See lapis-extension-package.md for the rules a schema can't express.",
+  "description": "Manifest of a Lapis extension, schema version 2. Version 1 manifests still load (see lapis-extension.v1.schema.json). See lapis-extension-package.md for the rules a schema can't express.",
   "type": "object",
-  "required": ["id", "version", "kind", "displayName"],
+  "required": ["schemaVersion", "id", "version", "kind", "displayName"],
   "properties": {
-    "schemaVersion": { "const": 1, "default": 1 },
+    "schemaVersion": { "const": 2 },
     "id": { "$ref": "#/$defs/name", "description": "Also the package's folder name." },
     "version": {
       "type": "string",
@@ -15,16 +15,8 @@
       "description": "Also the version folder's name. Semver recommended."
     },
     "kind": {
-      "enum": [
-        "Overlay",
-        "Discover",
-        "ManifestSource",
-        "Acquisition",
-        "SaveSync",
-        "Preset",
-        "MetadataProvider",
-        "Companion"
-      ]
+      "enum": ["Overlay", "Acquisition", "MetadataProvider", "Companion", "Remote", "Service"],
+      "description": "Remote and Service are accepted and listed; nothing runs them yet."
     },
     "displayName": { "$ref": "#/$defs/line" },
     "files": {
@@ -46,18 +38,12 @@
       "items": { "$ref": "#/$defs/line" },
       "description": "windows, linux, macos; empty for all."
     },
-    "publisherKey": {
-      "description": "Ignored since 0.1.0-beta.6: any value loads like none."
-    },
-    "signature": {
-      "description": "Ignored since 0.1.0-beta.6: any value loads like none."
-    },
     "provides": {
       "type": "array",
       "uniqueItems": true,
       "items": {
         "type": "string",
-        "pattern": "^(overlay|discover|manifest-source|acquisition|save-sync|preset|metadata|companion):[a-z0-9._-]{1,64}$"
+        "pattern": "^(overlay|acquisition|metadata|companion|remote|service):[a-z0-9._-]{1,64}$"
       }
     },
     "permissions": {
@@ -110,24 +96,8 @@
       "then": { "properties": { "provides": { "items": { "pattern": "^overlay:" } } } }
     },
     {
-      "if": { "required": ["kind"], "properties": { "kind": { "const": "Discover" } } },
-      "then": { "properties": { "provides": { "items": { "pattern": "^discover:" } } } }
-    },
-    {
-      "if": { "required": ["kind"], "properties": { "kind": { "const": "ManifestSource" } } },
-      "then": { "properties": { "provides": { "items": { "pattern": "^manifest-source:" } } } }
-    },
-    {
       "if": { "required": ["kind"], "properties": { "kind": { "const": "Acquisition" } } },
       "then": { "properties": { "provides": { "items": { "pattern": "^acquisition:" } } } }
-    },
-    {
-      "if": { "required": ["kind"], "properties": { "kind": { "const": "SaveSync" } } },
-      "then": { "properties": { "provides": { "items": { "pattern": "^save-sync:" } } } }
-    },
-    {
-      "if": { "required": ["kind"], "properties": { "kind": { "const": "Preset" } } },
-      "then": { "properties": { "provides": { "items": { "pattern": "^preset:" } } } }
     },
     {
       "if": { "required": ["kind"], "properties": { "kind": { "const": "MetadataProvider" } } },
@@ -136,6 +106,14 @@
     {
       "if": { "required": ["kind"], "properties": { "kind": { "const": "Companion" } } },
       "then": { "properties": { "provides": { "items": { "pattern": "^companion:" } } } }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "Remote" } } },
+      "then": { "properties": { "provides": { "items": { "pattern": "^remote:" } } } }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "Service" } } },
+      "then": { "properties": { "provides": { "items": { "pattern": "^service:" } } } }
     },
     {
       "if": { "required": ["overlay"], "properties": { "overlay": { "type": "object" } } },

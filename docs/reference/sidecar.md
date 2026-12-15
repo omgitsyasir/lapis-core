@@ -15,8 +15,9 @@ Codes the host itself produces (`extension.unusable`, `sidecar.*`) are in
 | `acquire`, `cancel` | `acquisition:<key>` / `Acquisition` |
 | `describe`, `search`, `discover`, `version` | `metadata:<namespace>` / `MetadataProvider` |
 
-Packages of kind `Overlay` and `Preset` are never started; `Discover`, `ManifestSource` and
-`SaveSync` are loaded and listed but not run yet.
+Packages of kind `Overlay` are never started; `Remote` and `Service` are loaded and listed but
+not run yet (`extension.notRunnable`). The manifest v1 kinds `Discover`, `ManifestSource`,
+`Preset` and `SaveSync` no longer load (`extension.unsupportedKind`).
 
 ## Methods
 
@@ -68,7 +69,7 @@ Packages of kind `Overlay` and `Preset` are never started; `Discover`, `Manifest
 - **Errors:** `-32601` becomes `metadata.unsupported`
 - **Events:** -
 - **Example:** TODO
-- **Notes:** Used by `discover_tags` and `list_by_tag`. Belongs to `MetadataProvider`, not to the `Discover` kind.
+- **Notes:** Used by `discover_tags` and `list_by_tag`. Belongs to `MetadataProvider` (the manifest v1 `Discover` kind, removed in 0.1.0-beta.6, never served it).
 
 ### version
 

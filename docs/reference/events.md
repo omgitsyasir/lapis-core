@@ -129,9 +129,9 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 - **Since:** 0.1.0-beta.5 or earlier
 - **Payload:** none
 - **Emitted when:** The extensions changed: read them again.
-- **Emitted by:** `reload`, `set_enabled`, installs and updates
+- **Emitted by:** `reload`, `set_enabled`, installs and updates (`install_extension`, `install_extension_file`, `install_extension_folder` since 0.1.0-beta.6, `update_extension`), `uninstall_extension` (since 0.1.0-beta.6)
 - **Example:** TODO
-- **Notes:** A failed `set_enabled(id, true)` sends none.
+- **Notes:** A failed `set_enabled(id, true)`, install, folder install or uninstall sends none. Bundled installs on `open` send none: they are in `StartupReport.bundled`.
 
 ### connectivityChanged
 

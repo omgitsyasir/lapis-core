@@ -280,8 +280,64 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 
 ### StartupReport
 
-- **Since:** 0.1.0-beta.5 or earlier
-- **Fields:** `deviceId`, `runId`, `extensionErrors`, `transfers`, `launches`
+- **Since:** 0.1.0-beta.5 or earlier (`bundled` since 0.1.0-beta.6)
+- **Fields:** `deviceId`, `runId`, `extensionErrors`, `transfers`, `launches`, `bundled` [`BundledReport`](#bundledreport)
 - **Used by:** `open`
 - **Example:** TODO
 - **Notes:** See [engine-api.md](../engine-api.md#open-and-shut-down). Defined in `crates/lapis-engine/src/report.rs`.
+
+### EngineConfig.bundled_extensions_dir
+
+- **Since:** 0.1.0-beta.6
+- **Fields:** `Option<PathBuf>`, default `None`
+- **Used by:** `open` (failures go to `StartupReport.bundled.failed`)
+- **Example:** `config.bundled_extensions_dir = Some(resources.join("extensions"));`
+- **Notes:** A folder of extension zips the host ships. On every `open` each `*.zip` directly in it is installed with `source: bundled` when its id is not installed or the bundled version is newer (semver); new ones start enabled, and a disabled one stays disabled across updates. Zips for another platform are skipped silently; an id installed from GitHub, a file or a folder is never replaced (reported failed with the `sourceConflict` message).
+
+### BundledReport
+
+- **Since:** 0.1.0-beta.6
+- **Fields:** `installed` `Vec<String>`: ids installed for the first time; `updated` `Vec<String>`: ids updated to a newer bundled version; `failed` `Vec<BundledFailure>`
+- **Used by:** inside [`StartupReport`](#startupreport) (`bundled`)
+- **Example:** `{"installed": ["example-hud"], "updated": [], "failed": [{"file": "broken.zip", "reason": "the archive can't be installed: …"}]}`
+- **Notes:** What installing `EngineConfig.bundled_extensions_dir` did on this open; all empty when it is not set. Zips for another platform appear nowhere. Defined in `crates/lapis-engine/src/report.rs`.
+
+### BundledFailure
+
+- **Since:** 0.1.0-beta.6
+- **Fields:** `file` `String`: the zip's file name; `reason` `String`: why, for people (a source conflict says the id is installed from somewhere else)
+- **Used by:** inside [`BundledReport`](#bundledreport)
+- **Example:** TODO
+- **Notes:** Each one is also logged as an `extension.loadError` warning. Defined in `crates/lapis-engine/src/report.rs`.
+
+### InstalledExtension
+
+- **Since:** 0.1.0-beta.5 or earlier (`source` since 0.1.0-beta.6)
+- **Fields:** `id`, `version`, `kind` `ExtensionKind`, `displayName`, `enabled`, `isExecutable`, `folder`, `sourceKey` (`folder` or `github:<owner>/<repo>`), `source` [`ExtensionSource`](#extensionsource), `installedAt`, `provides`, `permissions`, `problem`
+- **Used by:** `extensions`, `install_extension`, `install_extension_file`, `install_extension_folder`, `update_extension`
+- **Example:** `{"id": "example-provider", "source": "github", "sourceKey": "github:owner/repo", "enabled": false, ...}`
+- **Notes:** Defined in `lapis-domain`.
+
+### ExtensionSource
+
+- **Since:** 0.1.0-beta.6
+- **Variants:** `bundled` (from `bundled_extensions_dir` on open); `github` (`install_extension`, `update_extension`); `file` (`install_extension_file`); `folder` (`install_extension_folder`, or put into an extension folder by hand)
+- **Used by:** inside [`InstalledExtension`](#installedextension)
+- **Example:** `"bundled"`
+- **Notes:** Only `bundled` has rules of its own: installed on open, enabled when new, never replaced by another source and never uninstalled. Records from before `records.db` schema 13 read `github` when they came from a release, `file` otherwise. Defined in `lapis-domain`.
+
+### ExtensionKind
+
+- **Since:** 0.1.0-beta.5 or earlier (`Remote`, `Service` since 0.1.0-beta.6)
+- **Variants:** `Overlay`, `Acquisition`, `MetadataProvider`, `Companion`, `Remote`, `Service`
+- **Used by:** inside [`InstalledExtension`](#installedextension)
+- **Example:** `"Companion"`
+- **Notes:** `Discover`, `ManifestSource`, `Preset` and `SaveSync` were removed in 0.1.0-beta.6 (`extension.unsupportedKind`). Defined in `lapis-domain`.
+
+### RegistryDto
+
+- **Since:** 0.1.0-beta.5 or earlier (changed in 0.1.0-beta.6)
+- **Fields:** `acquisition`, `overlay`, `metadata`, `companion`, `remote`, `service` (each `Vec<CapabilityDto>`), `conflicts` `Vec<ConflictDto>`
+- **Used by:** `registry`
+- **Example:** `{"acquisition": [], "overlay": [], "metadata": [], "companion": [], "remote": [], "service": [], "conflicts": []}`
+- **Notes:** `remote` and `service` (since 0.1.0-beta.6) list enabled `Remote`/`Service` extensions, which are not run yet. `manifestSource`, `discover`, `saveSync` and `preset` were removed in 0.1.0-beta.6. Defined in `crates/lapis-engine/src/report.rs`.

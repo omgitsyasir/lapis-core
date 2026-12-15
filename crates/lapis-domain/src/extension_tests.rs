@@ -2,10 +2,10 @@ use super::*;
 use crate::{AddRule, OverlayRules, Permission, ReplaceRule};
 
 const JSON: &str = r#"{
-  "id": "lapis.presets",
+  "id": "lapis.fetch",
   "version": "1.0.0",
-  "kind": "Preset",
-  "displayName": "Presets",
+  "kind": "Acquisition",
+  "displayName": "Fetch",
   "files": [{ "path": "data/saves.json", "size": 2, "blake3": "HASH" }],
   "entryPoints": [],
   "platforms": []
@@ -19,9 +19,9 @@ fn manifest() -> ExtensionManifest {
 fn reads_v1_and_round_trips() {
     let manifest = manifest();
     assert_eq!(manifest.schema_version, 1);
-    assert_eq!(manifest.kind, ExtensionKind::Preset);
+    assert_eq!(manifest.kind, ExtensionKind::Acquisition);
     manifest.validate().unwrap();
-    assert!(!manifest.is_executable());
+    assert!(manifest.is_executable());
 
     let json = serde_json::to_string(&manifest).unwrap();
     assert!(json.contains("\"schemaVersion\":1"));
@@ -36,6 +36,12 @@ fn anything_that_can_run_is_executable() {
     let mut script = manifest();
     script.files[0].path = "hook.PS1".into();
     assert!(script.is_executable());
+
+    for kind in [ExtensionKind::Remote, ExtensionKind::Service] {
+        let mut program = manifest();
+        program.kind = kind;
+        assert!(program.is_executable(), "{kind:?}");
+    }
 
     let mut overlay = manifest();
     overlay.kind = ExtensionKind::Overlay;
@@ -53,7 +59,7 @@ fn anything_that_can_run_is_executable() {
 #[test]
 fn refuses_unsafe_or_malformed_manifests() {
     let breakers: [fn(&mut ExtensionManifest); 8] = [
-        |m| m.schema_version = 2,
+        |m| m.schema_version = 3,
         |m| m.id = "..".into(),
         |m| m.version = "1/2".into(),
         |m| m.files[0].path = "../escape".into(),
@@ -117,14 +123,14 @@ fn an_unknown_permission_does_not_parse() {
 #[test]
 fn refuses_bad_capabilities_rules_and_line_breaks() {
     let breakers: [fn(&mut ExtensionManifest); 15] = [
-        |m| m.provides = vec!["preset:steam".into()],
+        |m| m.provides = vec!["remote:steam".into()],
         |m| m.provides = vec!["overlay".into()],
         |m| m.provides = vec!["overlay:Steam".into()],
         |m| m.provides = vec!["overlay:".into()],
         |m| m.provides.push("overlay:steam".into()),
         |m| m.permissions.push(Permission::GameFiles),
         |m| m.permissions.clear(),
-        |m| m.kind = ExtensionKind::Preset,
+        |m| m.kind = ExtensionKind::Acquisition,
         |m| rules(m)[0].source = "data/other.dll".into(),
         |m| rules(m)[0].target = "bin/steam_api64.dll".into(),
         |m| rules(m)[0].target = "..".into(),
@@ -230,4 +236,33 @@ fn a_companion_is_a_program_with_its_own_capability_prefix() {
 
     companion.provides = vec!["overlay:hud".into()];
     assert!(companion.validate().is_err());
+}
+
+#[test]
+fn the_source_is_a_camel_case_string_on_the_record() {
+    for (source, text) in [
+        (ExtensionSource::Bundled, "\"bundled\""),
+        (ExtensionSource::Github, "\"github\""),
+        (ExtensionSource::File, "\"file\""),
+        (ExtensionSource::Folder, "\"folder\""),
+    ] {
+        assert_eq!(serde_json::to_string(&source).unwrap(), text);
+    }
+    let record = InstalledExtension {
+        id: "x".into(),
+        version: "1.0.0".into(),
+        kind: ExtensionKind::Companion,
+        display_name: "X".into(),
+        enabled: false,
+        is_executable: true,
+        folder: "f".into(),
+        source_key: "folder".into(),
+        source: ExtensionSource::Folder,
+        installed_at: chrono::DateTime::UNIX_EPOCH,
+        provides: Vec::new(),
+        permissions: Vec::new(),
+        problem: None,
+    };
+    let json = serde_json::to_string(&record).unwrap();
+    assert!(json.contains("\"source\":\"folder\""), "{json}");
 }

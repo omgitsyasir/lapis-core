@@ -106,8 +106,7 @@ fn read_manifest<R: Read + Seek>(
         return Err(too_large(format!("{MANIFEST_NAME} is larger than 4 MiB")));
     }
     let invalid = ExtensionError::InvalidManifest;
-    let manifest: ExtensionManifest =
-        serde_json::from_slice(&bytes).map_err(|e| invalid(e.to_string()))?;
+    let manifest = ExtensionManifest::from_json(&bytes)?;
     manifest.validate().map_err(|e| invalid(e.to_string()))?;
 
     load::check_size(&manifest).map_err(|problem| problem.into_error(&manifest.id))?;
@@ -177,12 +176,12 @@ fn extract<R: Read + Seek>(
 }
 
 #[cfg(unix)]
-fn make_executable(path: &Path) -> io::Result<()> {
+pub(crate) fn make_executable(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(path, fs::Permissions::from_mode(0o755))
 }
 
 #[cfg(not(unix))]
-fn make_executable(_path: &Path) -> io::Result<()> {
+pub(crate) fn make_executable(_path: &Path) -> io::Result<()> {
     Ok(())
 }

@@ -3,9 +3,12 @@ use std::collections::HashSet;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::{CoreError, OverlayRules, Permission};
+use crate::{CoreError, ExtensionSource, OverlayRules, Permission};
 
-const SCHEMA_VERSION: u32 = 1;
+/// The schema version new manifests are written with.
+pub const SCHEMA_VERSION: u32 = 2;
+/// What a manifest without `schemaVersion` is read as.
+const DEFAULT_SCHEMA_VERSION: u32 = 1;
 const EXECUTABLE_SUFFIXES: &[&str] = &[
     ".dll", ".exe", ".so", ".dylib", ".ps1", ".sh", ".bat", ".cmd", ".py", ".com",
 ];
@@ -13,16 +16,15 @@ const EXECUTABLE_SUFFIXES: &[&str] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ExtensionKind {
     Overlay,
-    Discover,
-    ManifestSource,
     Acquisition,
-    SaveSync,
-    /// Data only: presets and source configs.
-    Preset,
     /// A program that describes games.
     MetadataProvider,
     /// A program that runs beside a game, such as its HUD.
     Companion,
+    /// A program reached over the network. Listed, not run yet.
+    Remote,
+    /// A long-running background program. Listed, not run yet.
+    Service,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,8 +37,8 @@ pub struct ExtensionFile {
     pub blake3: String,
 }
 
-/// `lapis-extension.json`, schema version 1. Unknown fields are ignored, so fields older
-/// manifests carry still read.
+/// `lapis-extension.json`, schema version 2 (version 1 still reads). Unknown fields are
+/// ignored, so fields older manifests carry (`publisherKey`, `signature`) still read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExtensionManifest {
@@ -63,7 +65,7 @@ pub struct ExtensionManifest {
 }
 
 fn schema_version() -> u32 {
-    SCHEMA_VERSION
+    DEFAULT_SCHEMA_VERSION
 }
 
 impl ExtensionManifest {
@@ -76,6 +78,8 @@ impl ExtensionManifest {
                     | ExtensionKind::Acquisition
                     | ExtensionKind::MetadataProvider
                     | ExtensionKind::Companion
+                    | ExtensionKind::Remote
+                    | ExtensionKind::Service
             )
             || self.files.iter().any(|f| {
                 let path = f.path.to_ascii_lowercase();
@@ -87,7 +91,7 @@ impl ExtensionManifest {
     pub fn validate(&self) -> Result<(), CoreError> {
         let fail = |reason: String| Err(CoreError::InvalidManifest(reason));
 
-        if self.schema_version != SCHEMA_VERSION {
+        if !(DEFAULT_SCHEMA_VERSION..=SCHEMA_VERSION).contains(&self.schema_version) {
             return fail(format!(
                 "unsupported schema version {}",
                 self.schema_version
@@ -219,6 +223,8 @@ pub struct InstalledExtension {
     /// Where its files are.
     pub folder: String,
     pub source_key: String,
+    /// Where it was installed from.
+    pub source: ExtensionSource,
     pub installed_at: DateTime<Utc>,
     #[serde(default)]
     pub provides: Vec<String>,

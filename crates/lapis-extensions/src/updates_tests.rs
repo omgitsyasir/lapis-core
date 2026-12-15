@@ -5,13 +5,13 @@ use lapis_domain::Os;
 
 use super::*;
 use crate::release::tests::{FakeSource, package};
-use crate::test_support::{Fixture, PRESET_FILES, at, install, preset};
+use crate::test_support::{Fixture, LISTED_FILES, at, install, listed};
 
 /// The asset of `id@version` as a release holds it.
 fn asset(id: &str, version: &str) -> (String, Vec<u8>) {
-    let mut manifest = preset(id);
+    let mut manifest = listed(id);
     manifest.version = version.into();
-    (format!("{id}.zip"), package(&manifest, PRESET_FILES))
+    (format!("{id}.zip"), package(&manifest, LISTED_FILES))
 }
 
 fn publish(source: &FakeSource, repo: &str, tag: &str, second: u32, id: &str, version: &str) {
@@ -102,9 +102,9 @@ fn a_version_put_there_by_hand_can_be_updated_over() {
     publish(&source, "o/r", "data-1.0.0", 1, "data", "1.0.0");
     add(&fixture, &source, "o/r", "data");
 
-    let mut by_hand = preset("data");
+    let mut by_hand = listed("data");
     by_hand.version = "5.0.0".into();
-    install(&fixture.root, &by_hand, PRESET_FILES);
+    install(&fixture.root, &by_hand, LISTED_FILES);
     fixture.reload();
 
     assert_eq!(check(&fixture.manager, &source), ["data data-1.0.0 true"]);
@@ -120,7 +120,7 @@ fn a_failure_is_one_extensions_and_an_update_keeps_its_id() {
     publish(&source, "x/y", "more-1.0.0", 1, "more", "1.0.0");
     add(&fixture, &source, "o/r", "data");
     add(&fixture, &source, "x/y", "more");
-    install(&fixture.root, &preset("folder"), PRESET_FILES);
+    install(&fixture.root, &listed("folder"), LISTED_FILES);
     fixture.reload();
 
     let (_, other) = asset("other", "2.0.0");

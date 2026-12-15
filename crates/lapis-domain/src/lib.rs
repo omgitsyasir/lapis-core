@@ -17,7 +17,9 @@ mod exe_processor_args;
 mod exe_processor_check;
 mod extension;
 mod extension_capability;
+mod extension_parse;
 mod extension_record;
+mod extension_source;
 mod game;
 mod glob;
 mod installed_version;
@@ -73,9 +75,12 @@ pub use exe_processor_args::{
     ArgValues, MAX_ARGS, MAX_ARGS_BYTES, expand_args, expand_pattern, split_args,
 };
 pub use exe_processor_check::ProcessorError;
-pub use extension::{ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension};
+pub use extension::{
+    ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension, SCHEMA_VERSION,
+};
 pub use extension_capability::{AddRule, OverlayRules, Permission, ReplaceRule};
 pub use extension_record::{ExtensionLoadError, ReleaseOrigin};
+pub use extension_source::ExtensionSource;
 pub use game::{GameEntity, InstallOrigin};
 pub use glob::glob_matches;
 pub use installed_version::{

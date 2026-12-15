@@ -35,12 +35,12 @@ pub struct CapabilityConflict {
 pub struct Registry {
     pub acquisition: Vec<CapabilityDescriptor>,
     pub overlay: Vec<CapabilityDescriptor>,
-    pub manifest_source: Vec<CapabilityDescriptor>,
-    pub discover: Vec<CapabilityDescriptor>,
-    pub save_sync: Vec<CapabilityDescriptor>,
-    pub preset: Vec<CapabilityDescriptor>,
     pub metadata: Vec<CapabilityDescriptor>,
     pub companion: Vec<CapabilityDescriptor>,
+    /// Listed, not run yet.
+    pub remote: Vec<CapabilityDescriptor>,
+    /// Listed, not run yet.
+    pub service: Vec<CapabilityDescriptor>,
     pub conflicts: Vec<CapabilityConflict>,
 }
 
@@ -49,12 +49,10 @@ impl Registry {
         [
             &self.acquisition,
             &self.overlay,
-            &self.manifest_source,
-            &self.discover,
-            &self.save_sync,
-            &self.preset,
             &self.metadata,
             &self.companion,
+            &self.remote,
+            &self.service,
         ]
         .into_iter()
         .flatten()
@@ -65,12 +63,10 @@ impl Registry {
         match kind {
             ExtensionKind::Acquisition => &mut self.acquisition,
             ExtensionKind::Overlay => &mut self.overlay,
-            ExtensionKind::ManifestSource => &mut self.manifest_source,
-            ExtensionKind::Discover => &mut self.discover,
-            ExtensionKind::SaveSync => &mut self.save_sync,
-            ExtensionKind::Preset => &mut self.preset,
             ExtensionKind::MetadataProvider => &mut self.metadata,
             ExtensionKind::Companion => &mut self.companion,
+            ExtensionKind::Remote => &mut self.remote,
+            ExtensionKind::Service => &mut self.service,
         }
     }
 }

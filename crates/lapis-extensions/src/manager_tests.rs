@@ -5,7 +5,9 @@ use lapis_domain::ExtensionManifest;
 
 use super::*;
 use crate::MANIFEST_NAME;
-use crate::test_support::{Fixture, PACK_FILES, PRESET_FILES, at, install, pack, preset, write};
+use crate::test_support::{
+    Fixture, INI_FILES, LISTED_FILES, PACK_FILES, at, ini_pack, install, listed, pack, write,
+};
 
 /// Whether the pack is offered anywhere.
 fn offered(fixture: &Fixture) -> bool {
@@ -20,13 +22,13 @@ fn offered(fixture: &Fixture) -> bool {
 #[test]
 fn bad_packages_do_not_stop_the_good_ones() {
     let fixture = Fixture::new();
-    install(&fixture.root, &preset("one"), PRESET_FILES);
-    install(&fixture.root, &preset("two"), PRESET_FILES);
+    install(&fixture.root, &listed("one"), LISTED_FILES);
+    install(&fixture.root, &listed("two"), LISTED_FILES);
     write(
         &fixture.root.join("corrupt/1.0.0").join(MANIFEST_NAME),
         b"x",
     );
-    let moved = install(&fixture.root, &preset("three"), PRESET_FILES);
+    let moved = install(&fixture.root, &listed("three"), LISTED_FILES);
     fs::rename(moved.parent().unwrap(), fixture.root.join("other")).unwrap();
 
     fixture.reload();
@@ -34,11 +36,10 @@ fn bad_packages_do_not_stop_the_good_ones() {
     let records = fixture.manager.list().unwrap();
     let ids: Vec<_> = records.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, ["one", "two"]);
-    assert!(
-        records
-            .iter()
-            .all(|r| r.enabled && r.source_key == "folder")
-    );
+    // Put there by hand: a folder source, and (as everything that runs) not enabled yet.
+    assert!(records.iter().all(|r| !r.enabled
+        && r.source_key == "folder"
+        && r.source == lapis_domain::ExtensionSource::Folder));
     assert_eq!(fixture.manager.errors().unwrap().len(), 2);
     assert!(fixture.reasons("three").contains("folders don't match"));
 }
@@ -81,11 +82,11 @@ fn a_new_version_of_an_enabled_executable_package_stays_enabled() {
 #[test]
 fn a_package_for_another_platform_is_refused_as_such() {
     let fixture = Fixture::new();
-    install(&fixture.root, &preset("one"), PRESET_FILES);
+    install(&fixture.root, &listed("one"), LISTED_FILES);
     fixture.reload();
-    let mut elsewhere = preset("one");
+    let mut elsewhere = listed("one");
     elsewhere.platforms = vec!["linux".into()];
-    install(&fixture.root, &elsewhere, PRESET_FILES);
+    install(&fixture.root, &elsewhere, LISTED_FILES);
     fixture.reload();
 
     assert!(fixture.reasons("one").contains("not made for windows"));
@@ -96,10 +97,11 @@ fn a_package_for_another_platform_is_refused_as_such() {
 }
 
 #[test]
-fn a_disabled_data_package_stays_disabled() {
+fn a_disabled_package_stays_disabled() {
     let fixture = Fixture::new();
-    install(&fixture.root, &preset("one"), PRESET_FILES);
+    install(&fixture.root, &listed("one"), LISTED_FILES);
     fixture.reload();
+    fixture.enable("one");
     fixture.manager.set_enabled("one", false).unwrap();
     fixture.reload();
     assert!(!fixture.record("one").enabled);
@@ -108,8 +110,9 @@ fn a_disabled_data_package_stays_disabled() {
 #[test]
 fn a_record_whose_folder_is_gone_is_kept_with_an_error() {
     let fixture = Fixture::new();
-    install(&fixture.root, &preset("one"), PRESET_FILES);
+    install(&fixture.root, &listed("one"), LISTED_FILES);
     fixture.reload();
+    fixture.enable("one");
     fs::remove_dir_all(fixture.root.join("one")).unwrap();
     fixture.reload();
 
@@ -167,21 +170,23 @@ fn anything_off_keeps_a_package_out_with_a_reason() {
 #[test]
 fn a_data_package_that_starts_to_run_code_is_disabled() {
     let fixture = Fixture::new();
-    install(&fixture.root, &preset("one"), PRESET_FILES);
+    install(&fixture.root, &ini_pack("one", "1.0.0"), INI_FILES);
+    fixture.reload();
+    fixture.record_data_only("one");
+
+    // The next version adds a `.dll`.
+    install(&fixture.root, &pack("one", "2.0.0"), PACK_FILES);
     fixture.reload();
 
-    let mut scripted = preset("one");
-    scripted.entry_points = vec![PRESET_FILES[0].0.into()];
-    install(&fixture.root, &scripted, PRESET_FILES);
-    fixture.reload();
-
-    assert!(!fixture.record("one").enabled);
+    let record = fixture.record("one");
+    assert_eq!(record.version, "2.0.0");
+    assert!(record.is_executable && !record.enabled);
 }
 
 #[test]
 fn a_record_says_why_it_cannot_be_used() {
     let fixture = Fixture::new();
-    install(&fixture.root, &preset("data"), PRESET_FILES);
+    install(&fixture.root, &listed("data"), LISTED_FILES);
     let folder = install(&fixture.root, &pack("pack", "1.0.0"), PACK_FILES);
     fixture.reload();
     assert_eq!(fixture.record("data").problem, None);
@@ -196,8 +201,8 @@ fn a_record_says_why_it_cannot_be_used() {
 #[test]
 fn a_package_the_scan_did_not_load_is_refused_with_the_reason() {
     let fixture = Fixture::new();
-    install(&fixture.root, &preset("gone"), PRESET_FILES);
-    let broken = install(&fixture.root, &preset("broken"), PRESET_FILES);
+    install(&fixture.root, &listed("gone"), LISTED_FILES);
+    let broken = install(&fixture.root, &listed("broken"), LISTED_FILES);
     fixture.reload();
     let before = fixture.record("broken");
 

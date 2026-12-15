@@ -61,13 +61,11 @@ impl ExtensionKind {
     pub fn capability_prefix(self) -> &'static str {
         match self {
             Self::Overlay => "overlay",
-            Self::Discover => "discover",
-            Self::ManifestSource => "manifest-source",
             Self::Acquisition => "acquisition",
-            Self::SaveSync => "save-sync",
-            Self::Preset => "preset",
             Self::MetadataProvider => "metadata",
             Self::Companion => "companion",
+            Self::Remote => "remote",
+            Self::Service => "service",
         }
     }
 }

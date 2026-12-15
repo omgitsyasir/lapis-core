@@ -1,7 +1,19 @@
+use lapis_domain::CoreError;
 use lapis_fs::FsError;
 use lapis_store::StoreError;
 
 pub type Result<T, E = ExtensionError> = std::result::Result<T, E>;
+
+impl From<CoreError> for ExtensionError {
+    /// What reading or checking a manifest found.
+    fn from(error: CoreError) -> Self {
+        match error {
+            CoreError::UnsupportedKind(kind) => Self::UnsupportedKind { kind },
+            CoreError::InvalidManifest(reason) => Self::InvalidManifest(reason),
+            other => Self::InvalidManifest(other.to_string()),
+        }
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum ExtensionError {
@@ -48,6 +60,13 @@ pub enum ExtensionError {
 
     #[error("invalid lapis-extension.json: {0}")]
     InvalidManifest(String),
+
+    /// A kind only manifest schema version 1 had, which nothing runs.
+    #[error("unsupported kind '{kind}'")]
+    UnsupportedKind { kind: String },
+
+    #[error("extension '{0}' came with the app and can't be uninstalled; disable it instead")]
+    Bundled(String),
 
     /// Without what was given, which may be an address with a token in it.
     #[error("the repository must be given as owner/repo")]

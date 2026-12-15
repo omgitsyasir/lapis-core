@@ -22,7 +22,7 @@ use crate::forward::Forwarder;
 use crate::overlays::ManagerOverlays;
 use crate::probe::WikiClient;
 use crate::refresh::STAGING_FOLDER;
-use crate::{EngineConfig, EngineEvent, Result, StartupReport};
+use crate::{BundledReport, EngineConfig, EngineEvent, Result, StartupReport};
 
 const DATABASE: &str = "records.db";
 const DEVICE_ID_KEY: &str = "engine.deviceId";
@@ -65,6 +65,7 @@ struct Prepared {
     host: HostEnv,
     manager: Arc<ExtensionManager>,
     extension_errors: Vec<ExtensionLoadError>,
+    bundled: BundledReport,
     endpoint_name: String,
 }
 
@@ -89,6 +90,11 @@ fn prepare(config: EngineConfig) -> Result<Prepared> {
     // What a download left behind. Discovery skips it, so failing only leaves it there.
     let _ = manager.clean_incoming();
     manager.reload(Utc::now())?;
+    // Never a reason not to open: what failed is in the report.
+    let bundled = match &config.bundled_extensions_dir {
+        Some(dir) => manager.install_bundled(dir, Utc::now()).into(),
+        None => BundledReport::default(),
+    };
     let extension_errors = manager.errors()?;
     let endpoint_name = endpoint_name(&store)?;
     Ok(Prepared {
@@ -99,6 +105,7 @@ fn prepare(config: EngineConfig) -> Result<Prepared> {
         host,
         manager,
         extension_errors,
+        bundled,
         endpoint_name,
     })
 }
@@ -137,6 +144,7 @@ pub(crate) async fn open(
         host,
         manager,
         extension_errors,
+        bundled,
         endpoint_name,
     } = tokio::task::spawn_blocking(move || prepare(config)).await??;
 
@@ -204,6 +212,7 @@ pub(crate) async fn open(
         transfers: transfer_report.into(),
         launches: launch_report.into(),
         extension_errors,
+        bundled,
     };
     let (noted, records, writer) = (report.clone(), Arc::clone(&store), Arc::clone(&log));
     // The log is no reason not to open.

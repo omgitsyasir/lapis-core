@@ -6,13 +6,13 @@ use std::sync::atomic::AtomicBool;
 use super::*;
 use crate::install::InstallRequest;
 use crate::release::tests::{FakeSource, WINDOWS_ASSET, package, zip_with};
-use crate::test_support::{Fixture, PACK_FILES, PRESET_FILES, at, pack, preset};
+use crate::test_support::{Fixture, LISTED_FILES, PACK_FILES, at, listed, pack};
 use crate::{MANIFEST_NAME, RepoRef};
 
 fn data(version: &str) -> Vec<u8> {
-    let mut manifest = preset("data");
+    let mut manifest = listed("data");
     manifest.version = version.into();
-    package(&manifest, PRESET_FILES)
+    package(&manifest, LISTED_FILES)
 }
 
 fn file(fixture: &Fixture, bytes: &[u8]) -> PathBuf {
@@ -54,6 +54,7 @@ fn a_data_package_installs_from_a_file_disabled() {
     let fixture = Fixture::new();
     let record = add(&fixture, &data("1.0.0")).unwrap();
     assert_eq!(record.source_key, "folder");
+    assert_eq!(record.source, lapis_domain::ExtensionSource::File);
     assert!(!record.enabled);
     assert_eq!(record.problem, None);
     assert!(
@@ -65,6 +66,25 @@ fn a_data_package_installs_from_a_file_disabled() {
     );
     let origin = fixture.manager.store.extension_origin("data").unwrap();
     assert!(origin.is_none());
+}
+
+#[test]
+fn a_removed_kind_is_refused_by_name() {
+    let fixture = Fixture::new();
+    let mut manifest = serde_json::to_value(listed("data")).unwrap();
+    manifest["schemaVersion"] = 1.into();
+    manifest["kind"] = "Preset".into();
+    manifest["provides"] = serde_json::json!(["preset:data"]);
+    let manifest = serde_json::to_vec(&manifest).unwrap();
+    let mut entries = vec![(MANIFEST_NAME, manifest.as_slice())];
+    entries.extend_from_slice(LISTED_FILES);
+
+    let error = add(&fixture, &zip_with(&entries, |_| {})).unwrap_err();
+    assert!(
+        matches!(&error, ExtensionError::UnsupportedKind { kind } if kind == "Preset"),
+        "{error}"
+    );
+    nothing_installed(&fixture, "data");
 }
 
 #[test]

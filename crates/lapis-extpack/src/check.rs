@@ -3,7 +3,7 @@
 use std::fs::File;
 use std::io::Read;
 
-use lapis_domain::ExtensionManifest;
+use lapis_domain::{CoreError, ExtensionManifest};
 use lapis_extensions::{MANIFEST_NAME, check_archive};
 
 use crate::args::{Platform, VerifyRequest};
@@ -52,7 +52,12 @@ pub fn read_manifest(file: File) -> Result<ExtensionManifest> {
     if bytes.len() as u64 > MAX_MANIFEST_BYTES {
         return Err(bad("it is larger than 4 MiB".into()));
     }
-    serde_json::from_slice(&bytes).map_err(|e| bad(e.to_string()))
+    ExtensionManifest::from_json(&bytes).map_err(|e| match e {
+        // A kind only schema version 1 had, said as it is.
+        CoreError::UnsupportedKind(_) => PackError::Verify(e.to_string()),
+        CoreError::InvalidManifest(reason) => bad(reason),
+        other => bad(other.to_string()),
+    })
 }
 
 fn only_platform(manifest: &ExtensionManifest) -> Result<Platform> {

@@ -17,4 +17,8 @@ pub enum CoreError {
 
     #[error("invalid extension manifest: {0}")]
     InvalidManifest(String),
+
+    /// A kind only schema version 1 had; nothing runs it.
+    #[error("unsupported kind '{0}'")]
+    UnsupportedKind(String),
 }

@@ -229,6 +229,15 @@ pub(crate) fn startup_entries(report: &StartupReport, store: &Store) -> Vec<NewD
     }
 
     entries.extend(extension_entries(&report.extension_errors));
+    for failed in &report.bundled.failed {
+        entries.push(entry(
+            Warning,
+            DiagnosticSource::Extension,
+            "extension.loadError",
+            format!("bundled {}: {}", failed.file, failed.reason),
+            None,
+        ));
+    }
     entries
 }
 

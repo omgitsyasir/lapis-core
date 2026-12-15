@@ -5,7 +5,7 @@ use std::fs;
 use std::io::Read;
 use std::path::PathBuf;
 
-use lapis_domain::{ExtensionFile, ExtensionManifest};
+use lapis_domain::{ExtensionFile, ExtensionManifest, SCHEMA_VERSION};
 use sha2::{Digest, Sha256};
 
 use crate::args::{PackRequest, VerifyRequest};
@@ -22,8 +22,10 @@ pub struct Packed {
 
 pub fn pack(request: &PackRequest) -> Result<Packed> {
     let template = fs::read(&request.manifest).map_err(PackError::io(&request.manifest))?;
-    let mut manifest: ExtensionManifest = serde_json::from_slice(&template)
+    let mut manifest = ExtensionManifest::from_json(&template)
         .map_err(|e| PackError::Manifest(format!("{}: {e}", request.manifest.display())))?;
+    // Whatever the template says, the package is written with the current schema.
+    manifest.schema_version = SCHEMA_VERSION;
     refuse_out_in_root(&request.root, &request.out)?;
     let files = walk(&request.root)?;
 

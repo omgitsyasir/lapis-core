@@ -33,8 +33,9 @@ impl Store {
 pub(crate) fn upsert_extension(tx: &Transaction<'_>, extension: &InstalledExtension) -> Result<()> {
     tx.execute(
         "INSERT OR REPLACE INTO extensions (id, version, kind, display_name, enabled,
-             is_executable, folder, source_key, installed_at, provides, permissions, problem)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+             is_executable, folder, source_key, installed_at, provides, permissions, problem,
+             source)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             extension.id,
             extension.version,
@@ -48,6 +49,7 @@ pub(crate) fn upsert_extension(tx: &Transaction<'_>, extension: &InstalledExtens
             serde_json::to_string(&extension.provides)?,
             serde_json::to_string(&extension.permissions)?,
             extension.problem,
+            enum_to_text("extensions.source", &extension.source)?,
         ],
     )?;
     Ok(())
@@ -63,6 +65,7 @@ fn read_extension(row: &Row<'_>) -> Result<InstalledExtension> {
         is_executable: row.get("is_executable")?,
         folder: row.get("folder")?,
         source_key: row.get("source_key")?,
+        source: enum_from_text("extensions.source", &row.get::<_, String>("source")?)?,
         installed_at: time_from_text(
             "extensions.installed_at",
             &row.get::<_, String>("installed_at")?,
