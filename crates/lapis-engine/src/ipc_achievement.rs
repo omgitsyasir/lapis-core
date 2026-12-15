@@ -4,13 +4,13 @@ use std::fs;
 use std::path::{Component, Path, absolute};
 
 use lapis_domain::{AchievementDefinition, AchievementRarity, ArtworkImage};
-use lapis_rpc::AchievementDetails;
+use lapis_rpc::types::AchievementDetails;
 use uuid::Uuid;
 
 use crate::engine::Inner;
 use crate::{LapisEngine, Result};
 
-const MAX_NAME_BYTES: usize = 256;
+pub(crate) const MAX_NAME_BYTES: usize = 256;
 const MAX_DESCRIPTION_BYTES: usize = 1024;
 const MAX_PATH_BYTES: usize = 4096;
 
@@ -29,7 +29,10 @@ fn look_up(inner: &Inner, game_id: Uuid, api_name: &str) -> Result<AchievementDe
     Ok(definition.map_or_else(Default::default, |d| describe(&d, &inner.media_root())))
 }
 
-fn describe(definition: &AchievementDefinition, media_root: &Path) -> AchievementDetails {
+pub(crate) fn describe(
+    definition: &AchievementDefinition,
+    media_root: &Path,
+) -> AchievementDetails {
     AchievementDetails {
         name: clipped(&definition.name, MAX_NAME_BYTES),
         description: definition
@@ -45,7 +48,7 @@ fn describe(definition: &AchievementDefinition, media_root: &Path) -> Achievemen
 }
 
 /// At most `limit` bytes, cut between characters; `None` when empty.
-fn clipped(text: &str, limit: usize) -> Option<String> {
+pub(crate) fn clipped(text: &str, limit: usize) -> Option<String> {
     let mut end = text.len().min(limit);
     while !text.is_char_boundary(end) {
         end -= 1;

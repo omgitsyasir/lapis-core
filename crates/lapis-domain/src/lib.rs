@@ -43,6 +43,7 @@ mod save_path;
 mod script;
 mod setup;
 mod source;
+mod stat;
 mod state;
 mod store_identity;
 mod transfer;
@@ -117,6 +118,7 @@ pub use script::{
 };
 pub use setup::SetupStatus;
 pub use source::{GameSource, GameSourceKind};
+pub use stat::GameStat;
 pub use state::GameState;
 pub use store_identity::{STORE_IDENTITY_PREFIX, StoreIdentity, is_store_id, store_identity_key};
 pub use transfer::{TransferError, TransferJob, TransferKind, TransferStep};

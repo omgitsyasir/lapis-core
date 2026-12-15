@@ -10,6 +10,7 @@ members = [
     "crates/lapis-launch",
     "crates/lapis-extensions",
     "crates/lapis-extpack",
+    "crates/lapis-ipc-types",
     "crates/lapis-engine",
     "crates/lapis-rpc",
     "xtask/docs-check",
@@ -26,6 +27,7 @@ license = "MIT OR Apache-2.0"
 lapis-domain = { path = "crates/lapis-domain" }
 lapis-extensions = { path = "crates/lapis-extensions" }
 lapis-fs = { path = "crates/lapis-fs" }
+lapis-ipc-types = { path = "crates/lapis-ipc-types" }
 lapis-launch = { path = "crates/lapis-launch" }
 lapis-proc = { path = "crates/lapis-proc" }
 lapis-rpc = { path = "crates/lapis-rpc" }

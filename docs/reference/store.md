@@ -24,10 +24,10 @@ and keys use Since · Shape · Owner · Notes.
 
 ### play_sessions
 
-- **Since:** 0.1.0-beta.5 or earlier (migration V1, V3, V7)
-- **Shape:** `id`, `game_id`, `device_id`, `started_at`, `ended_at`, `pid`, `process_started`, `last_seen`, `estimated`
+- **Since:** 0.1.0-beta.5 or earlier (migration V1, V3, V7; `app_id` since 0.1.0-beta.7, V15)
+- **Shape:** `id`, `game_id`, `device_id`, `started_at`, `ended_at`, `pid`, `process_started`, `last_seen`, `estimated`, `app_id`
 - **Owner:** `lapis-store`
-- **Notes:** One row per run; V3 added the process so a restart can tell whether it still runs, V7 when it was last seen and whether its end is a guess.
+- **Notes:** One row per run; V3 added the process so a restart can tell whether it still runs, V7 when it was last seen and whether its end is a guess. V15 added `app_id`: the game's id on its platform as the running game said it over IPC (`userIdentity.appId`), `NULL` until it does.
 
 ### play_intervals
 
@@ -84,6 +84,13 @@ and keys use Since · Shape · Owner · Notes.
 - **Shape:** `id` (PK, case-insensitive), `value` (JSON text), `updated_at`
 - **Owner:** `lapis-store` (`Store::extension_config` / `set_extension_config`), written through `LapisEngine::set_extension_config`
 - **Notes:** Each extension's config, validated against its manifest's `configSchema`, with every `format: "secret"` field already stripped: secrets are never stored. Not in `settings`. Kept when the extension is uninstalled (like its data folder), so a reinstall finds it.
+
+### game_stats
+
+- **Since:** 0.1.0-beta.7 (migration V15)
+- **Shape:** `game_id`, `platform`, `name` (PK together), `value` (the JSON number's text), `updated_at`
+- **Owner:** `lapis-store` (`stats.rs`), written by the engine's IPC `statsUpdated`
+- **Notes:** The latest value of each stat a game reports; rows go with the game (`ON DELETE CASCADE`). At most 10000 names per game and platform (`StoreError::TooManyStats`, `ipc.tooManyStats`). Read through `LapisEngine::game_stats`.
 
 ### diagnostics
 

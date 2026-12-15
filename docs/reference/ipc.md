@@ -5,9 +5,16 @@ named pipe or Unix socket (`crates/lapis-rpc`). The normative source is
 [lapis-ipc.md](../../protocol/v1/lapis-ipc.md) with
 [lapis-ipc.schema.json](../../protocol/v1/lapis-ipc.schema.json); this page is the per-item index.
 Entry format: [README](README.md#doc-standard). `just docs-check` compares `## Methods` with
-`ClientMessage` and `## Notifications` with `Notification` in `crates/lapis-rpc/src/protocol.rs`.
+`Method` and `## Notifications` with `NotificationMethod` in `crates/lapis-ipc-types/src/method.rs`.
 
-Every method but `hello` takes `platform` (1 to 32 of `a-z`, `0-9`, `-`). Engine errors come back as
+The wire types (params, results, notifications, error codes and the stateless checks) are the
+serde-only crate `crates/lapis-ipc-types`, which games, HUDs and emulators can depend on by git tag.
+Conformance fixtures for every method are in
+[protocol/v1/fixtures/](../../protocol/v1/fixtures/README.md). IPC 1.1 (0.1.0-beta.7) only adds:
+`protocolVersion` stays `1`.
+
+Every method but `hello`, `sessionInfo`, `achievementSummary` and `takeSnapshot` takes `platform`
+(1 to 32 of `a-z`, `0-9`, `-`). Engine errors come back as
 `-32000` with `data.code` (see [errors/ipc.md](errors/ipc.md)).
 
 ## Methods
@@ -16,21 +23,21 @@ Every method but `hello` takes `platform` (1 to 32 of `a-z`, `0-9`, `-`). Engine
 
 - **Since:** 0.1.0-beta.5 or earlier
 - **Params:** `token` (required, this run's `LAPIS_IPC_TOKEN`), `protocolVersion` (optional)
-- **Result:** `{protocolVersion, gameId}`
-- **Errors:** a wrong or missing token, or any other first line, closes the connection without a reply; a second `hello` is `-32600`
+- **Result:** `{protocolVersion, gameId, platform?}`
+- **Errors:** a wrong or missing token, or any other first line, closes the connection without a reply; a second `hello` is `-32600`; `ipc.tooManyConnections`
 - **Events:** -
 - **Example:** `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"token":"<64 hex>","protocolVersion":1}}`
-- **Notes:** Must be the first line, within 5 seconds. [Handshake](../../protocol/v1/lapis-ipc.md#handshake).
+- **Notes:** Must be the first line, within 5 seconds. [Handshake](../../protocol/v1/lapis-ipc.md#handshake). `platform` (since 0.1.0-beta.7) is the namespace of the game's canonical id, lower-cased, when it is a valid `platform`; otherwise it is left out.
 
 ### userIdentity
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Params:** `platform`, `userId` (required), `accountId`, `displayName`
+- **Params:** `platform`, `userId` (required), `accountId`, `displayName`, `appId` (since 0.1.0-beta.7: 1–64 of `A-Za-z0-9-_.`)
 - **Result:** `{}`
 - **Errors:** `ipc.platformUnknown`, `-32602`
-- **Events:** -
-- **Example:** `{"jsonrpc":"2.0","id":2,"method":"userIdentity","params":{"platform":"steam","userId":"76561198000000000"}}`
-- **Notes:** Fills `{StoreUserId}`/`{StoreAccountId}` in this game's save paths from the next launch, while the host has set no identity for the platform.
+- **Events:** `diagnostic` with `ipc.appIdMismatch` (at most once a run)
+- **Example:** `{"jsonrpc":"2.0","id":2,"method":"userIdentity","params":{"platform":"steam","userId":"76561198000000000","appId":"70"}}`
+- **Notes:** Fills `{StoreUserId}`/`{StoreAccountId}` in this game's save paths from the next launch, while the host has set no identity for the platform. `appId` is stored on the run's open play session (`PlaySession.appId`); one that differs from the key of the canonical id, on the canonical id's own platform, is logged as `ipc.appIdMismatch` and never refused.
 
 ### achievementUnlocked
 
@@ -71,6 +78,46 @@ Every method but `hello` takes `platform` (1 to 32 of `a-z`, `0-9`, `-`). Engine
 - **Events:** `gameSuspended`
 - **Example:** `{"jsonrpc":"2.0","id":7,"method":"suspendRequest","params":{"platform":"steam"}}`
 - **Notes:** Refused like any suspend (multiplayer-only, kernel anti-cheat, unsupported OS).
+
+### statsUpdated
+
+- **Since:** 0.1.0-beta.7
+- **Params:** `platform`, `stats` (required: `{"<name>": number}`, at most 100 entries, names 1–256 bytes)
+- **Result:** `{}`
+- **Errors:** `-32602` (too many entries, a name too long, a value that is not a number), `ipc.tooManyStats`
+- **Events:** `statsUpdated`
+- **Example:** `{"jsonrpc":"2.0","id":8,"method":"statsUpdated","params":{"platform":"steam","stats":{"kills":42,"accuracy":0.75}}}`
+- **Notes:** The latest value per game, platform and name is stored ([`game_stats`](engine/progress.md#game_stats)); an integer stays an integer. Like `richPresence`, at most once a second per run: the first call is written at once, later ones within the second merge (the newer value of a name wins) and are written when it is over. At most 10000 different names per game and platform.
+
+### sessionInfo
+
+- **Since:** 0.1.0-beta.7
+- **Params:** none (`{}` or absent)
+- **Result:** `{startedAt, playtimeSeconds, totalPlaytimeSeconds, gameName?}`
+- **Errors:** `ipc.runOver` when the game has no open play session
+- **Events:** -
+- **Example:** `{"jsonrpc":"2.0","id":9,"method":"sessionInfo"}`
+- **Notes:** `playtimeSeconds` counts this session as it would be counted if it ended now (time suspended left out); `totalPlaytimeSeconds` adds every device's recorded total. `gameName` is the game's display title.
+
+### achievementSummary
+
+- **Since:** 0.1.0-beta.7
+- **Params:** none (`{}` or absent)
+- **Result:** `{unlocked, total, recent, inProgress}`
+- **Errors:** `ipc.runOver`, `game.notFound`
+- **Events:** -
+- **Example:** `{"jsonrpc":"2.0","id":10,"method":"achievementSummary","params":{}}`
+- **Notes:** `recent`: the latest unlocks, newest first, at most 10, each `{apiName, name?, unlockedAt, rarity?, iconPath?}` built like the `achievementUnlocked` notification. `inProgress`: not unlocked, with `current` and `max` known and `max > 0`, ordered by `apiName`, at most 100, each `{apiName, name?, current, max}`.
+
+### takeSnapshot
+
+- **Since:** 0.1.0-beta.7
+- **Params:** `label` (optional, at most 128 bytes)
+- **Result:** `{scheduled: true}`
+- **Errors:** `-32602` (label too long); as for `saveFlush`
+- **Events:** -
+- **Example:** `{"jsonrpc":"2.0","id":11,"method":"takeSnapshot","params":{"label":"Before the boss"}}`
+- **Notes:** A save flush due now, with no delay, under the same rules as `saveFlush` (skips are logged as `ipc.flushSkipped`). The save it records, or the latest one when nothing changed, gets the reason `manual` unless it has one, and the label when one was given. Nothing is marked when the flush is skipped.
 
 ## Notifications
 

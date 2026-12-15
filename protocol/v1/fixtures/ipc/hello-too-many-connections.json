@@ -1,0 +1,32 @@
+{
+  "description": "The run already has 4 connections: the hello is refused and the connection closes.",
+  "direction": "game-engine",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "hello",
+        "params": {
+          "token": "fixture-token"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "error": {
+          "code": -32000,
+          "message": "ipc.tooManyConnections",
+          "data": {
+            "code": "ipc.tooManyConnections"
+          }
+        }
+      }
+    },
+    {
+      "expectClosed": true
+    }
+  ]
+}

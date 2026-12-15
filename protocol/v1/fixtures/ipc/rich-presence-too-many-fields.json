@@ -1,0 +1,71 @@
+{
+  "description": "More than 20 fields is -32602.",
+  "direction": "game-engine",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "hello",
+        "params": {
+          "token": "fixture-token",
+          "protocolVersion": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": 1,
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "platform": "steam"
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "richPresence",
+        "params": {
+          "platform": "steam",
+          "fields": {
+            "k0": "v",
+            "k1": "v",
+            "k2": "v",
+            "k3": "v",
+            "k4": "v",
+            "k5": "v",
+            "k6": "v",
+            "k7": "v",
+            "k8": "v",
+            "k9": "v",
+            "k10": "v",
+            "k11": "v",
+            "k12": "v",
+            "k13": "v",
+            "k14": "v",
+            "k15": "v",
+            "k16": "v",
+            "k17": "v",
+            "k18": "v",
+            "k19": "v",
+            "k20": "v"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32602,
+          "message": "invalid params"
+        }
+      }
+    }
+  ]
+}

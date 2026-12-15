@@ -33,6 +33,7 @@ fn creates_the_schema_once() {
             "extension_errors",
             "extension_origins",
             "extensions",
+            "game_stats",
             "games",
             "play_intervals",
             "play_sessions",

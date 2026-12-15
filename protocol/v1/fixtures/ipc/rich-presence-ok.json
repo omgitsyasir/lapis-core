@@ -1,0 +1,49 @@
+{
+  "description": "Rich presence with a status and fields.",
+  "direction": "game-engine",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "hello",
+        "params": {
+          "token": "fixture-token",
+          "protocolVersion": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": 1,
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "platform": "steam"
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "richPresence",
+        "params": {
+          "platform": "steam",
+          "status": "In the caves",
+          "fields": {
+            "level": "3"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {}
+      }
+    }
+  ]
+}

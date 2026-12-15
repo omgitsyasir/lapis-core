@@ -3,9 +3,12 @@
 
 use rusqlite::{Connection, TransactionBehavior};
 
+use crate::migrations_v15::V15;
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
+const MIGRATIONS: &[&str] = &[
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15,
+];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -286,3 +289,7 @@ mod v13_tests;
 #[cfg(test)]
 #[path = "migrations_v14_tests.rs"]
 mod v14_tests;
+
+#[cfg(test)]
+#[path = "migrations_v15_tests.rs"]
+mod v15_tests;

@@ -1,0 +1,39 @@
+{
+  "description": "A failure with a stable code, retryable, and what the player can do.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "acquire",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "acquisition:depot",
+          "jobId": "7f9c0000-0000-4000-8000-000000000001",
+          "canonicalId": "steam:70",
+          "title": "Half-Life",
+          "stagingDir": "/games/.staging/7f9c",
+          "dataDir": "/data/extension-data/example",
+          "driverState": null,
+          "attempt": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32000,
+          "message": "no seeds",
+          "data": {
+            "code": "torrent.no-seeds",
+            "retryable": true,
+            "action": "Try again later."
+          }
+        }
+      }
+    }
+  ]
+}

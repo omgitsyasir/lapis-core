@@ -1,0 +1,19 @@
+{
+  "description": "A hello with a token of no run closes the connection without a byte written.",
+  "direction": "game-engine",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "hello",
+        "params": {
+          "token": "not-a-run"
+        }
+      }
+    },
+    {
+      "expectClosed": true
+    }
+  ]
+}

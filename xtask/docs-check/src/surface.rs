@@ -99,8 +99,9 @@ pub fn dtos(file: &syn::File, out: &mut BTreeSet<String>) {
 
 /// The wire names of the variants of `name`.
 ///
-/// `lapis-rpc` parses methods by hand (`parse.rs`), always as the variant name with its first
-/// char lower-cased (`SuspendRequest` is `suspendRequest`); this mirrors that assumption.
+/// `lapis-ipc-types` names methods (`method.rs`) as the variant name with its first char
+/// lower-cased (`SuspendRequest` is `suspendRequest`), through serde's `camelCase`; this mirrors
+/// that.
 pub fn wire_names(file: &syn::File, name: &str) -> Result<BTreeSet<String>, CheckError> {
     Ok(find_enum(file, name)?
         .variants

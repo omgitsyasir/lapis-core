@@ -1,0 +1,33 @@
+{
+  "description": "A failure with a stable code.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "version",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "metadata:steam",
+          "canonicalId": "steam:70",
+          "branch": "beta",
+          "dataDir": "/data/extension-data/example"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32000,
+          "message": "unknown app",
+          "data": {
+            "code": "version.unknown-game"
+          }
+        }
+      }
+    }
+  ]
+}

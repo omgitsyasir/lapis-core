@@ -10,7 +10,7 @@ Common to all calls that return `Result`: `engine.shuttingDown` once `shutdown` 
 | :--- | :--- |
 | Open, shut down, subscribe, diagnostics | [engine/lifecycle.md](engine/lifecycle.md) |
 | Library, adding and editing games, identity, install folders, user details, media, DLC | [engine/library.md](engine/library.md) |
-| Versions, achievements, playtime | [engine/progress.md](engine/progress.md) |
+| Versions, achievements, playtime, stats | [engine/progress.md](engine/progress.md) |
 | Refresh/metadata, search, probe, save-path suggestions | [engine/metadata.md](engine/metadata.md) |
 | Installs/transfers, uninstall | [engine/transfers.md](engine/transfers.md) |
 | Launch, suspend, scripts, overlays, processor | [engine/launch.md](engine/launch.md) |

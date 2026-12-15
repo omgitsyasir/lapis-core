@@ -4,7 +4,7 @@
 //! [`bind`] takes the endpoint and [`Bound::serve`] starts answering on it. A connection
 //! speaks for one run, proven by the token in its first message, and everything it sends is
 //! bounded: line length, connections and request rate. The wire format is described in
-//! `protocol/v1/lapis-ipc.md`.
+//! `protocol/v1/lapis-ipc.md`, and its types are those of `lapis-ipc-types`.
 
 mod connection;
 mod endpoint;
@@ -32,10 +32,14 @@ mod doc_tests;
 #[path = "fuzz_tests.rs"]
 mod fuzz_tests;
 
+#[cfg(test)]
+#[path = "fixture_tests.rs"]
+mod fixture_tests;
+
 pub use endpoint::{Bound, bind};
 pub use error::{Error, Result};
-pub use protocol::{
-    AchievementDetails, AchievementReport, ClientMessage, Notification, PROTOCOL_VERSION, Refusal,
-    Reply, RichPresence, Token, UserIdentity,
-};
+/// The wire types, so that a host needs only this crate.
+pub use lapis_ipc_types as types;
+pub use lapis_ipc_types::PROTOCOL_VERSION;
+pub use protocol::{Admitted, ClientMessage, Notification, Refusal, Reply, Token};
 pub use server::{HandlerFuture, IpcServer, RunHandler};

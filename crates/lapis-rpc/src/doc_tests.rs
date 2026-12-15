@@ -4,7 +4,8 @@ use serde_json::Value;
 
 use crate::parse::parse;
 use crate::protocol::notification;
-use crate::{AchievementDetails, ClientMessage, Notification, PROTOCOL_VERSION};
+use crate::types::{AchievementDetails, AchievementUnlockedNotice};
+use crate::{ClientMessage, Notification, PROTOCOL_VERSION};
 
 const DOCUMENT: &str = include_str!("../../../protocol/v1/lapis-ipc.md");
 const SCHEMA: &str = include_str!("../../../protocol/v1/lapis-ipc.schema.json");
@@ -25,17 +26,22 @@ fn every_example_of_a_client_parses() {
             ClientMessage::UserIdentity(_) => "userIdentity",
             ClientMessage::AchievementUnlocked(_) => "achievementUnlocked",
             ClientMessage::RichPresence(_) => "richPresence",
-            ClientMessage::SaveFlush { .. } => "saveFlush",
-            ClientMessage::SuspendRequest { .. } => "suspendRequest",
+            ClientMessage::SaveFlush(_) => "saveFlush",
+            ClientMessage::SuspendRequest(_) => "suspendRequest",
+            ClientMessage::StatsUpdated(_) => "statsUpdated",
+            ClientMessage::SessionInfo => "sessionInfo",
+            ClientMessage::AchievementSummary => "achievementSummary",
+            ClientMessage::TakeSnapshot(_) => "takeSnapshot",
         });
     }
+    methods.sort_unstable();
     methods.dedup();
-    assert_eq!(methods.len(), 6, "{methods:?}");
+    assert_eq!(methods.len(), 10, "{methods:?}");
 }
 
 #[test]
 fn the_enriched_notification_is_what_the_engine_writes() {
-    let told = Notification::AchievementUnlocked {
+    let told = Notification::AchievementUnlocked(AchievementUnlockedNotice {
         api_name: "ACH_FIRST_BLOOD".into(),
         unlocked_at: "2026-01-02T03:04:05Z".into(),
         details: AchievementDetails {
@@ -47,7 +53,7 @@ fn the_enriched_notification_is_what_the_engine_writes() {
                     .into(),
             ),
         },
-    };
+    });
     let written: Value = serde_json::from_slice(&notification(&told)).unwrap();
     let shown = DOCUMENT.lines().filter_map(|l| l.strip_prefix("< "));
     let shown = shown.filter_map(|l| serde_json::from_str::<Value>(l).ok());

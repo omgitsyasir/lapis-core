@@ -1,0 +1,42 @@
+{
+  "description": "The engine tells of a first unlock, with what it knows.",
+  "direction": "game-engine",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "hello",
+        "params": {
+          "token": "fixture-token",
+          "protocolVersion": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": 1,
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "platform": "steam"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "achievementUnlocked",
+        "params": {
+          "apiName": "ACH_FIRST_BLOOD",
+          "unlockedAt": "2026-01-02T03:04:05Z",
+          "name": "First blood",
+          "description": "Win a fight",
+          "rarity": "Rare",
+          "iconPath": "/home/ada/.lapis/media/00000000-0000-4000-8000-000000000001/achievements/icon.png"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "description": "A failure without data: the default code.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "search",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "metadata:steam",
+          "query": "half life",
+          "limit": 10,
+          "language": "en",
+          "dataDir": "/data/extension-data/example"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32000,
+          "message": "rate limited"
+        }
+      }
+    }
+  ]
+}

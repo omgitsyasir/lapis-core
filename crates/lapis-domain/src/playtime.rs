@@ -28,6 +28,9 @@ pub struct PlaySession {
     /// Nobody saw it end, so `ended_at` is a best guess.
     #[serde(default)]
     pub estimated: bool,
+    /// The game's id on the platform it told the engine over IPC (`userIdentity.appId`).
+    #[serde(default)]
+    pub app_id: Option<String>,
 }
 
 /// What one device has played. Only that device ever increases it.

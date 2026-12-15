@@ -1,0 +1,62 @@
+{
+  "description": "The host cancels a running acquire; the sidecar answers with an error and exits.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "acquire",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "acquisition:depot",
+          "jobId": "7f9c0000-0000-4000-8000-000000000001",
+          "canonicalId": "steam:70",
+          "title": "Half-Life",
+          "stagingDir": "/games/.staging/7f9c",
+          "dataDir": "/data/extension-data/example",
+          "driverState": null,
+          "attempt": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "progress",
+        "params": {
+          "bytesDone": 4096
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "cancel"
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "driverState",
+        "params": {
+          "state": "resume-at=4096"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32000,
+          "message": "cancelled",
+          "data": {
+            "code": "transfer.cancelled",
+            "retryable": true
+          }
+        }
+      }
+    }
+  ]
+}

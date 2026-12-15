@@ -94,17 +94,17 @@ fn ipc_variants_become_wire_names() {
     let file = parse_source(
         "t",
         r#"
-        pub enum ClientMessage { Hello { token: u8 }, UserIdentity(u8), SuspendRequest { p: u8 } }
-        pub enum Notification { AchievementUnlocked { a: u8 }, Suspended, Resumed }
+        pub enum Method { Hello, UserIdentity, SuspendRequest }
+        pub enum NotificationMethod { AchievementUnlocked, Suspended, Resumed }
         "#,
     )
     .unwrap();
     assert_eq!(
-        wire_names(&file, "ClientMessage").unwrap(),
+        wire_names(&file, "Method").unwrap(),
         set(&["hello", "suspendRequest", "userIdentity"])
     );
     assert_eq!(
-        wire_names(&file, "Notification").unwrap(),
+        wire_names(&file, "NotificationMethod").unwrap(),
         set(&["achievementUnlocked", "resumed", "suspended"])
     );
 }

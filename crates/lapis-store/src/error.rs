@@ -61,6 +61,9 @@ pub enum StoreError {
     #[error("transfer {0} stopped while swapping files in: resume or discard it first")]
     HalfApplied(Uuid),
 
+    #[error("game {game_id} has too many different stats on '{platform}'")]
+    TooManyStats { game_id: Uuid, platform: String },
+
     #[error("file error: {0}")]
     Io(#[from] std::io::Error),
 }

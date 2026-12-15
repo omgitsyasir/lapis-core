@@ -106,6 +106,15 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 - **Example:** TODO
 - **Notes:** At most one a second per game, and not kept.
 
+### statsUpdated
+
+- **Since:** 0.1.0-beta.7
+- **Payload:** `gameId`, `platform`, `stats` (map of name to JSON number)
+- **Emitted when:** Stats a running game reported were stored.
+- **Emitted by:** IPC `statsUpdated`
+- **Example:** `{"type": "statsUpdated", "gameId": "6f1c2f0e-8a57-4a1c-9b55-0d8f4a2b7c11", "platform": "steam", "stats": {"kills": 42}}`
+- **Notes:** At most one a second per run: calls within the second are merged, the newer value of a name winning. Read them all with `game_stats`.
+
 ### processorStarted
 
 - **Since:** 0.1.0-beta.5 or earlier

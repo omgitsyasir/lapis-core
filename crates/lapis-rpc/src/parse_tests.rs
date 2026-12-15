@@ -1,3 +1,4 @@
+use lapis_ipc_types::PlatformParams;
 use serde_json::{Value, json};
 
 use super::*;
@@ -50,9 +51,9 @@ fn what_is_not_a_request_is_named_so() {
 #[test]
 fn platforms_are_lowered_and_checked() {
     let flush = |platform: Value| call("saveFlush", json!({"platform": platform, "more": 1}));
-    let lowered = ClientMessage::SaveFlush {
+    let lowered = ClientMessage::SaveFlush(PlatformParams {
         platform: "gog-2".into(),
-    };
+    });
     assert_eq!(flush(json!("GOG-2")), Ok(lowered));
     let long = "a".repeat(33);
     let bad = [

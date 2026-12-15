@@ -12,14 +12,15 @@ use uuid::Uuid;
 use crate::endpoint::Listener;
 use crate::hub::{Hub, QUEUE};
 use crate::protocol::notification;
-use crate::{Bound, ClientMessage, Notification, Refusal, Reply, Token, connection};
+use crate::{Admitted, Bound, ClientMessage, Notification, Refusal, Reply, Token, connection};
 
 pub type HandlerFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// What the host makes of what games send.
 pub trait RunHandler: fmt::Debug + Send + Sync {
-    /// The game whose run `token` is, or `None` to close the connection without a word.
-    fn hello<'a>(&'a self, token: &'a Token) -> HandlerFuture<'a, Option<Uuid>>;
+    /// The game whose run `token` is, and its platform, or `None` to close the connection
+    /// without a word.
+    fn hello<'a>(&'a self, token: &'a Token) -> HandlerFuture<'a, Option<Admitted>>;
 
     /// Any message but `hello`, from a connection bound to `game_id`. The future is dropped
     /// if the connection is closed, so work that must finish belongs on its own task.

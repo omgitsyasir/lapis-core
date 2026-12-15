@@ -1,0 +1,151 @@
+{
+  "description": "More than 100 entries in one call is -32602.",
+  "direction": "game-engine",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "hello",
+        "params": {
+          "token": "fixture-token",
+          "protocolVersion": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": 1,
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "platform": "steam"
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "statsUpdated",
+        "params": {
+          "platform": "steam",
+          "stats": {
+            "STAT_000": 0,
+            "STAT_001": 1,
+            "STAT_002": 2,
+            "STAT_003": 3,
+            "STAT_004": 4,
+            "STAT_005": 5,
+            "STAT_006": 6,
+            "STAT_007": 7,
+            "STAT_008": 8,
+            "STAT_009": 9,
+            "STAT_010": 10,
+            "STAT_011": 11,
+            "STAT_012": 12,
+            "STAT_013": 13,
+            "STAT_014": 14,
+            "STAT_015": 15,
+            "STAT_016": 16,
+            "STAT_017": 17,
+            "STAT_018": 18,
+            "STAT_019": 19,
+            "STAT_020": 20,
+            "STAT_021": 21,
+            "STAT_022": 22,
+            "STAT_023": 23,
+            "STAT_024": 24,
+            "STAT_025": 25,
+            "STAT_026": 26,
+            "STAT_027": 27,
+            "STAT_028": 28,
+            "STAT_029": 29,
+            "STAT_030": 30,
+            "STAT_031": 31,
+            "STAT_032": 32,
+            "STAT_033": 33,
+            "STAT_034": 34,
+            "STAT_035": 35,
+            "STAT_036": 36,
+            "STAT_037": 37,
+            "STAT_038": 38,
+            "STAT_039": 39,
+            "STAT_040": 40,
+            "STAT_041": 41,
+            "STAT_042": 42,
+            "STAT_043": 43,
+            "STAT_044": 44,
+            "STAT_045": 45,
+            "STAT_046": 46,
+            "STAT_047": 47,
+            "STAT_048": 48,
+            "STAT_049": 49,
+            "STAT_050": 50,
+            "STAT_051": 51,
+            "STAT_052": 52,
+            "STAT_053": 53,
+            "STAT_054": 54,
+            "STAT_055": 55,
+            "STAT_056": 56,
+            "STAT_057": 57,
+            "STAT_058": 58,
+            "STAT_059": 59,
+            "STAT_060": 60,
+            "STAT_061": 61,
+            "STAT_062": 62,
+            "STAT_063": 63,
+            "STAT_064": 64,
+            "STAT_065": 65,
+            "STAT_066": 66,
+            "STAT_067": 67,
+            "STAT_068": 68,
+            "STAT_069": 69,
+            "STAT_070": 70,
+            "STAT_071": 71,
+            "STAT_072": 72,
+            "STAT_073": 73,
+            "STAT_074": 74,
+            "STAT_075": 75,
+            "STAT_076": 76,
+            "STAT_077": 77,
+            "STAT_078": 78,
+            "STAT_079": 79,
+            "STAT_080": 80,
+            "STAT_081": 81,
+            "STAT_082": 82,
+            "STAT_083": 83,
+            "STAT_084": 84,
+            "STAT_085": 85,
+            "STAT_086": 86,
+            "STAT_087": 87,
+            "STAT_088": 88,
+            "STAT_089": 89,
+            "STAT_090": 90,
+            "STAT_091": 91,
+            "STAT_092": 92,
+            "STAT_093": 93,
+            "STAT_094": 94,
+            "STAT_095": 95,
+            "STAT_096": 96,
+            "STAT_097": 97,
+            "STAT_098": 98,
+            "STAT_099": 99,
+            "STAT_100": 100
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32602,
+          "message": "invalid params"
+        }
+      }
+    }
+  ]
+}

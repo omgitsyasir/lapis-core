@@ -1,0 +1,88 @@
+{
+  "description": "A delivery with every kind of notification before the result.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "acquire",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "acquisition:depot",
+          "jobId": "7f9c0000-0000-4000-8000-000000000001",
+          "canonicalId": "steam:70",
+          "title": "Half-Life",
+          "stagingDir": "/games/.staging/7f9c",
+          "dataDir": "/data/extension-data/example",
+          "driverState": null,
+          "attempt": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "progress",
+        "params": {
+          "bytesDone": 0,
+          "bytesTotal": 1048576
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "log",
+        "params": {
+          "line": "fetching manifest"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "driverState",
+        "params": {
+          "state": "manifest=123"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "progress",
+        "params": {
+          "bytesDone": 1048576,
+          "bytesTotal": 1048576,
+          "bytesPerSecond": 524288
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "content": {
+            "actions": [
+              {
+                "name": "Play",
+                "executable": "hl.exe",
+                "isPrimary": true
+              }
+            ],
+            "savePaths": [
+              {
+                "path": "{InstallDir}/valve/SAVE"
+              }
+            ],
+            "version": {
+              "buildId": "12345678"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -2,7 +2,9 @@
 
 How a running game talks to the engine that started it: [JSON-RPC 2.0](https://www.jsonrpc.org/specification)
 over a local named pipe or Unix socket. Nothing listens on a network. The shapes of the
-messages are also in [`lapis-ipc.schema.json`](lapis-ipc.schema.json).
+messages are also in [`lapis-ipc.schema.json`](lapis-ipc.schema.json), and as Rust types in the
+serde-only crate [`lapis-ipc-types`](../../crates/lapis-ipc-types/README.md). Every method has
+conformance fixtures in [`fixtures/ipc/`](fixtures/README.md).
 
 In the examples, `> ` is what the game sends and `< ` what the engine sends.
 
@@ -50,17 +52,20 @@ connection **without a byte written**. A second `hello` is `-32600`.
 
 ```
 > {"jsonrpc":"2.0","id":1,"method":"hello","params":{"token":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","protocolVersion":1}}
-< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"gameId":"6f1c2f0e-8a57-4a1c-9b55-0d8f4a2b7c11"}}
+< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"gameId":"6f1c2f0e-8a57-4a1c-9b55-0d8f4a2b7c11","platform":"steam"}}
 ```
 
-`protocolVersion` is optional; the answer says which version the engine speaks.
+`protocolVersion` is optional; the answer says which version the engine speaks. `platform`
+(since IPC 1.1) is the namespace of the game's canonical id, lower-cased, when it is a valid
+`platform` (see below); it is left out otherwise.
 
 A connection speaks for its own game only. No parameter names a game.
 
 ## Methods
 
-Every method but `hello` takes `platform`: the store the game speaks for, 1 to 32 of
-`a-z`, `0-9` and `-` (upper case is lowered).
+Every method but `hello`, `sessionInfo`, `achievementSummary` and `takeSnapshot` takes
+`platform`: the store the game speaks for, 1 to 32 of `a-z`, `0-9` and `-` (upper case is
+lowered).
 
 ### `userIdentity`
 
@@ -74,9 +79,14 @@ host has set no identity for the platform, and takes effect from the next launch
 | `userId` | required | 1–128 of `A-Z a-z 0-9 - _ . @`, not starting or ending with `.`, no `..` |
 | `accountId` | optional | the same |
 | `displayName` | optional | at most 256 bytes |
+| `appId` | optional | the game's id on the platform, 1–64 of `A-Z a-z 0-9 - _ .` (since IPC 1.1) |
+
+`appId` is kept with the run's play session. When `platform` is the namespace of the game's
+canonical id and `appId` is not its key, the engine logs the diagnostic `ipc.appIdMismatch` (once
+a run); the request still succeeds.
 
 ```
-> {"jsonrpc":"2.0","id":2,"method":"userIdentity","params":{"platform":"steam","userId":"76561198000000000","accountId":"39734272","displayName":"Ada"}}
+> {"jsonrpc":"2.0","id":2,"method":"userIdentity","params":{"platform":"steam","userId":"76561198000000000","accountId":"39734272","displayName":"Ada","appId":"70"}}
 < {"jsonrpc":"2.0","id":2,"result":{}}
 ```
 
@@ -127,6 +137,62 @@ multiplayer-only game, kernel anti-cheat, or where processes can't be frozen.
 < {"jsonrpc":"2.0","id":7,"result":{}}
 ```
 
+## Methods added in IPC 1.1
+
+These came with 0.1.0-beta.7. `protocolVersion` stays `1`: a game can tell whether the engine has
+them only by trying, and an older engine answers `-32601`.
+
+### `statsUpdated`
+
+The latest value of each named stat. `stats` holds at most 100 entries; a name is 1 to 256 bytes
+and a value any JSON number (an integer stays an integer). The latest value per game, platform and
+name is stored, and the host is told. Like `richPresence`, at most once a second per run: the
+first call is written at once, later ones within the second merge (the newer value of a name
+wins) and are written when it is over. A game may have at most 10000 different names on a
+platform; one more is `ipc.tooManyStats` and nothing of that call is stored.
+
+```
+> {"jsonrpc":"2.0","id":8,"method":"statsUpdated","params":{"platform":"steam","stats":{"kills":42,"accuracy":0.75}}}
+< {"jsonrpc":"2.0","id":8,"result":{}}
+```
+
+### `sessionInfo`
+
+The run's play session. No params. `playtimeSeconds` is this session's time, as it would be
+counted if it ended now (time suspended left out); `totalPlaytimeSeconds` adds every device's
+recorded total; `gameName` is the game's display title. Without an open session the answer is
+`ipc.runOver`.
+
+```
+> {"jsonrpc":"2.0","id":9,"method":"sessionInfo"}
+< {"jsonrpc":"2.0","id":9,"result":{"startedAt":"2026-01-02T03:04:05Z","playtimeSeconds":754,"totalPlaytimeSeconds":36754,"gameName":"Half-Life"}}
+```
+
+### `achievementSummary`
+
+The game's achievements at a glance. No params. `unlocked` and `total` count the defined
+achievements. `recent` holds the latest unlocks, newest first, at most 10, each with `apiName`,
+`unlockedAt` and, when known, `name`, `rarity` and `iconPath` as in the `achievementUnlocked`
+notification. `inProgress` holds those not unlocked whose `current` and `max` are known (`max`
+above 0), ordered by `apiName`, at most 100.
+
+```
+> {"jsonrpc":"2.0","id":10,"method":"achievementSummary","params":{}}
+< {"jsonrpc":"2.0","id":10,"result":{"unlocked":1,"total":2,"recent":[{"apiName":"ACH_FIRST_BLOOD","name":"First blood","unlockedAt":"2026-01-02T03:04:05Z","rarity":"Rare"}],"inProgress":[{"apiName":"ACH_COLLECTOR","name":"Collector","current":3,"max":10}]}}
+```
+
+### `takeSnapshot`
+
+A save flush now, without the delay of `saveFlush` and under the same rules; no `platform`. The
+save it records, or the latest one when nothing changed, gets the reason `manual` unless it has
+one, and `label` (optional, at most 128 bytes) when one is given. When the flush is skipped,
+nothing is marked.
+
+```
+> {"jsonrpc":"2.0","id":11,"method":"takeSnapshot","params":{"label":"Before the boss"}}
+< {"jsonrpc":"2.0","id":11,"result":{"scheduled":true}}
+```
+
 ## Notifications from the engine
 
 ```
@@ -158,7 +224,7 @@ doesn't fit its queue of 64 lines is dropped, so none of these is guaranteed.
 ## Errors
 
 ```
-< {"jsonrpc":"2.0","id":8,"error":{"code":-32000,"message":"ipc.rateLimited","data":{"code":"ipc.rateLimited"}}}
+< {"jsonrpc":"2.0","id":12,"error":{"code":-32000,"message":"ipc.rateLimited","data":{"code":"ipc.rateLimited"}}}
 ```
 
 | `code` | Meaning |
@@ -179,6 +245,7 @@ A message never carries a path, a token or the engine's own error text. Codes un
 | `ipc.tooManyConnections` | The run already has 4; the connection closes |
 | `ipc.platformUnknown` | `userIdentity` for a platform the game has nothing to do with |
 | `ipc.tooManyAchievements` | Over 10000 different `apiName`s in one run |
+| `ipc.tooManyStats` | Over 10000 different stat names for the game on the platform |
 
 Others are the engine's codes, such as `game.suspendUnsupported` or `engine.shuttingDown`. An
 `achievementUnlocked` whose `apiName` is empty or over 256 bytes, that has `current` without
@@ -193,6 +260,9 @@ Others are the engine's codes, such as `game.suspendUnsupported` or `engine.shut
 | Connections per run | 4 |
 | Requests per run | 100 at once, then 20 a second; reconnecting buys none |
 | Over the limit | A request gets `ipc.rateLimited`; a notification is dropped |
+| `statsUpdated` | 100 entries a call, names of 1 to 256 bytes; 10000 names per game and platform |
+| `achievementSummary` | `recent` at most 10, `inProgress` at most 100 |
+| `takeSnapshot` | `label` at most 128 bytes |
 
 A connection over the first limit is closed at once. The messages of one connection are
 handled one at a time, in order.

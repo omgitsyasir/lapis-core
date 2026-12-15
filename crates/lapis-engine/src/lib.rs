@@ -26,7 +26,12 @@ mod installs;
 mod ipc;
 mod ipc_achievement;
 mod ipc_flush;
+mod ipc_identity;
 mod ipc_pump;
+mod ipc_query;
+mod ipc_runs;
+mod ipc_snapshot;
+mod ipc_stats;
 mod launch;
 mod library;
 mod library_dto;
@@ -50,6 +55,7 @@ mod saves;
 mod scripts;
 mod search;
 mod search_dto;
+mod stats;
 mod store_identity;
 mod transfers;
 mod uninstall;
@@ -110,15 +116,15 @@ pub use lapis_domain::{
     DiagnosticFilter, DiagnosticLevel, DiagnosticSource, DlcEntry, EffectiveDetails, EmulatorSaves,
     ExeCandidate, ExtensionKind, ExtensionLoadError, ExtensionSource, FeatureSource,
     GameCapabilities, GameEntity, GameLink, GameMetadata, GameProbe, GameProcessor, GameScripts,
-    GameSource, GameSourceKind, GameState, GameVersion, InstallOrigin, InstalledExtension,
-    KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MediaOverride,
-    MultiplayerMode, Os, OverlayBinding, OverlayRole, OverlayTextFile, Permission, PlayInterval,
-    PlaytimeDay, PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
-    ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule, ScriptHook,
-    ScriptShell, ScriptsSettings, SteamFeatures, SteamworksInfo, StoreIdentity, StreamKind,
-    TransferJob, TransferKind, TransferState, TreeHash, UninstallCategory, UninstallItem,
-    UninstallOptions, UninstallPlan, UninstallReport, UserDetails, UserDetailsError, VersionCheck,
-    VersionSource,
+    GameSource, GameSourceKind, GameStat, GameState, GameVersion, InstallOrigin,
+    InstalledExtension, KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition,
+    MediaOverride, MultiplayerMode, Os, OverlayBinding, OverlayRole, OverlayTextFile, Permission,
+    PlayInterval, PlaytimeDay, PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus,
+    ProcessorTool, ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule,
+    ScriptHook, ScriptShell, ScriptsSettings, SteamFeatures, SteamworksInfo, StoreIdentity,
+    StreamKind, TransferJob, TransferKind, TransferState, TreeHash, UninstallCategory,
+    UninstallItem, UninstallOptions, UninstallPlan, UninstallReport, UserDetails, UserDetailsError,
+    VersionCheck, VersionSource,
 };
 pub use lapis_extensions::{
     CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases, LatestVersion,

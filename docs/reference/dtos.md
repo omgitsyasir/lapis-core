@@ -278,6 +278,22 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Example:** TODO
 - **Notes:** The library record of a game with what can be done with it right now. Defined in `lapis-domain`.
 
+### GameStat
+
+- **Since:** 0.1.0-beta.7
+- **Fields:** `gameId` Uuid, `platform` (lower case), `name` (1 to 256 bytes), `value` (a JSON number, as the game sent it), `updatedAt`
+- **Used by:** `game_stats`
+- **Example:** `{"gameId": "6f1c2f0e-8a57-4a1c-9b55-0d8f4a2b7c11", "platform": "steam", "name": "kills", "value": 42, "updatedAt": "2026-01-02T03:04:05Z"}`
+- **Notes:** The latest value of one stat a game reported over IPC (`statsUpdated`). An integer stays an integer. Defined in `lapis-domain` (`stat.rs`).
+
+### PlaySession
+
+- **Since:** 0.1.0-beta.5 or earlier (`appId` since 0.1.0-beta.7)
+- **Fields:** `id`, `gameId`, `deviceId`, `startedAt`, `endedAt?`, `pid?`, `processStarted?`, `lastSeen?`, `estimated`, `appId?`
+- **Used by:** the store's session calls; the launcher's run records
+- **Example:** `{"id": "...", "gameId": "...", "deviceId": "pc", "startedAt": "2026-01-02T03:04:05Z", "endedAt": null, "estimated": false, "appId": "70"}`
+- **Notes:** `appId` is the game's id on its platform as the running game said it (IPC `userIdentity.appId`); `null` when it said none, and for sessions recorded before 0.1.0-beta.7. Defined in `lapis-domain` (`playtime.rs`).
+
 ### StartupReport
 
 - **Since:** 0.1.0-beta.5 or earlier (`bundled` since 0.1.0-beta.6)

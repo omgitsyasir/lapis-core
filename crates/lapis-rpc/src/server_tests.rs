@@ -7,7 +7,8 @@ use crate::frame::MAX_LINE;
 use crate::hub::{MAX_CONNECTIONS, MAX_PER_TOKEN, MAX_UNPROVEN};
 use crate::limit::BURST;
 use crate::test_support::{Client, PATIENCE, game, name, request, server, server_named, token};
-use crate::{AchievementDetails, ClientMessage, Notification, bind};
+use crate::types::{AchievementDetails, AchievementUnlockedNotice};
+use crate::{ClientMessage, Notification, bind};
 
 fn flush(id: u64, platform: &str) -> String {
     request(id, "saveFlush", json!({"platform": platform}))
@@ -175,11 +176,11 @@ async fn notifications_reach_their_run_until_it_is_dropped() {
     let mut two = Client::hello(&endpoint, 2).await;
 
     server.notify(&token(1), &Notification::Suspended);
-    let unlocked = Notification::AchievementUnlocked {
+    let unlocked = Notification::AchievementUnlocked(AchievementUnlockedNotice {
         api_name: "A".into(),
         unlocked_at: "2026-01-01T00:00:00Z".into(),
         details: Default::default(),
-    };
+    });
     server.notify(&token(2), &unlocked);
     let told = one.receive().await.unwrap();
     assert_eq!(told["method"], "suspended");
@@ -207,11 +208,11 @@ async fn a_client_that_never_reads_holds_nothing_up() {
     for id in 0..50 {
         deaf.send(&flush(id, "steam")).await;
     }
-    let big = Notification::AchievementUnlocked {
+    let big = Notification::AchievementUnlocked(AchievementUnlockedNotice {
         api_name: "a".repeat(4096),
         unlocked_at: String::new(),
         details: Default::default(),
-    };
+    });
     let started = Instant::now();
     for _ in 0..5000 {
         server.notify(&token(1), &big);
@@ -234,7 +235,7 @@ async fn dropping_the_server_ends_its_connections() {
     assert_eq!(answer["id"], Value::from(1));
     assert!(matches!(
         handler.seen.lock().unwrap().first(),
-        Some((_, ClientMessage::SaveFlush { .. }))
+        Some((_, ClientMessage::SaveFlush(_)))
     ));
 
     drop(server);
@@ -244,11 +245,11 @@ async fn dropping_the_server_ends_its_connections() {
 #[test]
 fn an_unlock_carries_only_what_is_known_about_it() {
     let line = |details| {
-        let told = Notification::AchievementUnlocked {
+        let told = Notification::AchievementUnlocked(AchievementUnlockedNotice {
             api_name: "A".into(),
             unlocked_at: "2026-01-01T00:00:00Z".into(),
             details,
-        };
+        });
         String::from_utf8(crate::protocol::notification(&told)).unwrap()
     };
     let bare = json!({"jsonrpc": "2.0", "method": "achievementUnlocked",

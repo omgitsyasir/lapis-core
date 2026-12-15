@@ -1,6 +1,6 @@
-# Engine methods: Versions, achievements and playtime
+# Engine methods: Versions, achievements, playtime and stats
 
-Installed builds, achievements and play history. Entry format: [README](../README.md#doc-standard).
+Installed builds, achievements, play history and the stats games report. Entry format: [README](../README.md#doc-standard).
 
 ## Versions
 
@@ -83,3 +83,17 @@ Guide: [engine-api.md](../../engine-api.md#play-history). Source: `crates/lapis-
 - **Events:** TODO
 - **Example:** TODO
 - **Notes:** Time played within `[from, to)` per day and game, days turning at midnight `utc_offset_minutes` from UTC. No time zone is stored: pass the one to show.
+
+## Stats
+
+Guide: [engine-api.md](../../engine-api.md#stats). Source: `crates/lapis-engine/src/stats.rs`.
+
+### game_stats
+
+- **Since:** 0.1.0-beta.7
+- **Params:** `id: Uuid`
+- **Result:** `Result<Vec<GameStat>>`
+- **Errors:** `game.notFound`
+- **Events:** -
+- **Example:** `[{"gameId": "6f1c2f0e-8a57-4a1c-9b55-0d8f4a2b7c11", "platform": "steam", "name": "kills", "value": 42, "updatedAt": "2026-01-02T03:04:05Z"}]`
+- **Notes:** The latest value of each stat the game reported over IPC (`statsUpdated`), by platform, then name. A value is the JSON number the game sent: an integer stays an integer. Kept until the game's record is removed.

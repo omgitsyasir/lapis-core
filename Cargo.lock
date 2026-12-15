@@ -713,6 +713,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lapis-ipc-types"
+version = "0.1.0-beta.6"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lapis-launch"
 version = "0.1.0-beta.6"
 dependencies = [
@@ -747,8 +755,10 @@ dependencies = [
 name = "lapis-rpc"
 version = "0.1.0-beta.6"
 dependencies = [
+ "lapis-ipc-types",
  "lapis-proc",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",

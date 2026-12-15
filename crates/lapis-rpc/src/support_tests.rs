@@ -8,7 +8,9 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, ReadHal
 use tokio::time::timeout;
 use uuid::Uuid;
 
-use crate::{ClientMessage, HandlerFuture, IpcServer, Refusal, Reply, RunHandler, Token, bind};
+use crate::{
+    Admitted, ClientMessage, HandlerFuture, IpcServer, Refusal, Reply, RunHandler, Token, bind,
+};
 
 /// The longest a test waits for anything.
 pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
@@ -54,9 +56,12 @@ pub(crate) fn token(n: u32) -> Token {
 }
 
 impl RunHandler for Fake {
-    fn hello<'a>(&'a self, token: &'a Token) -> HandlerFuture<'a, Option<Uuid>> {
+    fn hello<'a>(&'a self, token: &'a Token) -> HandlerFuture<'a, Option<Admitted>> {
         let n = token.expose().strip_prefix("token-");
-        let found = n.and_then(|n| n.parse().ok()).map(game);
+        let found = n.and_then(|n| n.parse().ok()).map(|n| Admitted {
+            game_id: game(n),
+            platform: None,
+        });
         Box::pin(async move { found })
     }
 
@@ -68,8 +73,9 @@ impl RunHandler for Fake {
     ) -> HandlerFuture<'a, Result<Reply, Refusal>> {
         Box::pin(async move {
             let platform = match &message {
-                ClientMessage::SaveFlush { platform }
-                | ClientMessage::SuspendRequest { platform } => platform.clone(),
+                ClientMessage::SaveFlush(params) | ClientMessage::SuspendRequest(params) => {
+                    params.platform.clone()
+                }
                 _ => String::new(),
             };
             self.seen.lock().unwrap().push((game_id, message));

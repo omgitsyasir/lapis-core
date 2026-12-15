@@ -1,18 +1,11 @@
 //! One line into a typed message. Nothing here indexes or slices what a game sent.
 
-use std::collections::BTreeMap;
-
+use lapis_ipc_types::{EmptyParams, HelloParams, Method, Validate};
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::protocol::ErrorKind;
-use crate::{AchievementReport, ClientMessage, RichPresence, Token, UserIdentity};
-
-const MAX_PLATFORM: usize = 32;
-const MAX_STATUS: usize = 256;
-const MAX_FIELDS: usize = 20;
-const MAX_FIELD_KEY: usize = 64;
-const MAX_FIELD_VALUE: usize = 256;
-const MAX_DISPLAY_NAME: usize = 256;
+use crate::{ClientMessage, Token};
 
 /// A request, or a notification when `id` is `None`.
 #[derive(Debug)]
@@ -60,124 +53,44 @@ pub(crate) fn parse(line: &[u8]) -> Incoming {
 }
 
 fn message(method: &str, params: Option<Value>) -> Result<ClientMessage, ErrorKind> {
-    let known = [
-        "hello",
-        "userIdentity",
-        "achievementUnlocked",
-        "richPresence",
-        "saveFlush",
-        "suspendRequest",
-    ];
-    if !known.contains(&method) {
-        return Err(ErrorKind::MethodNotFound);
-    }
+    let method = Method::from_name(method).ok_or(ErrorKind::MethodNotFound)?;
     let params = match params {
-        None => Map::new(),
-        Some(Value::Object(params)) => params,
+        None => Value::Object(Map::new()),
+        Some(params @ Value::Object(_)) => params,
         Some(_) => return Err(ErrorKind::InvalidParams),
     };
-    let params = Params(params);
     Ok(match method {
-        "hello" => ClientMessage::Hello {
-            token: Token::new(params.required("token")?),
-            protocol_version: params.number("protocolVersion")?,
-        },
-        "userIdentity" => ClientMessage::UserIdentity(UserIdentity {
-            platform: params.platform()?,
-            user_id: params.required("userId")?,
-            account_id: params.string("accountId")?,
-            display_name: params.bounded("displayName", MAX_DISPLAY_NAME)?,
-        }),
-        "achievementUnlocked" => ClientMessage::AchievementUnlocked(AchievementReport {
-            platform: params.platform()?,
-            api_name: params.required("apiName")?,
-            unlocked_at: params.string("unlockedAt")?,
-            current: params.count("current")?,
-            max: params.count("max")?,
-        }),
-        "richPresence" => ClientMessage::RichPresence(RichPresence {
-            platform: params.platform()?,
-            status: params.bounded("status", MAX_STATUS)?,
-            fields: params.fields()?,
-        }),
-        "saveFlush" => ClientMessage::SaveFlush {
-            platform: params.platform()?,
-        },
-        _ => ClientMessage::SuspendRequest {
-            platform: params.platform()?,
-        },
+        Method::Hello => {
+            let hello: HelloParams = checked(params)?;
+            ClientMessage::Hello {
+                token: Token::new(hello.token),
+                protocol_version: hello.protocol_version,
+            }
+        }
+        Method::UserIdentity => ClientMessage::UserIdentity(checked(params)?),
+        Method::AchievementUnlocked => ClientMessage::AchievementUnlocked(checked(params)?),
+        Method::RichPresence => ClientMessage::RichPresence(checked(params)?),
+        Method::SaveFlush => ClientMessage::SaveFlush(checked(params)?),
+        Method::SuspendRequest => ClientMessage::SuspendRequest(checked(params)?),
+        Method::StatsUpdated => ClientMessage::StatsUpdated(checked(params)?),
+        Method::SessionInfo => {
+            checked::<EmptyParams>(params)?;
+            ClientMessage::SessionInfo
+        }
+        Method::AchievementSummary => {
+            checked::<EmptyParams>(params)?;
+            ClientMessage::AchievementSummary
+        }
+        Method::TakeSnapshot => ClientMessage::TakeSnapshot(checked(params)?),
     })
 }
 
-/// The params object. A member that is `null` counts as absent; unknown ones are ignored.
-struct Params(Map<String, Value>);
-
-impl Params {
-    fn get(&self, name: &str) -> Option<&Value> {
-        self.0.get(name).filter(|value| !value.is_null())
-    }
-
-    fn string(&self, name: &str) -> Result<Option<String>, ErrorKind> {
-        match self.get(name) {
-            None => Ok(None),
-            Some(Value::String(text)) => Ok(Some(text.clone())),
-            Some(_) => Err(ErrorKind::InvalidParams),
-        }
-    }
-
-    fn required(&self, name: &str) -> Result<String, ErrorKind> {
-        self.string(name)?.ok_or(ErrorKind::InvalidParams)
-    }
-
-    fn bounded(&self, name: &str, max: usize) -> Result<Option<String>, ErrorKind> {
-        let text = self.string(name)?;
-        if text.as_ref().is_some_and(|t| t.len() > max) {
-            return Err(ErrorKind::InvalidParams);
-        }
-        Ok(text)
-    }
-
-    fn number(&self, name: &str) -> Result<Option<u64>, ErrorKind> {
-        match self.get(name) {
-            None => Ok(None),
-            Some(value) => value.as_u64().map(Some).ok_or(ErrorKind::InvalidParams),
-        }
-    }
-
-    fn count(&self, name: &str) -> Result<Option<u32>, ErrorKind> {
-        let number = self.number(name)?;
-        number
-            .map(u32::try_from)
-            .transpose()
-            .map_err(|_| ErrorKind::InvalidParams)
-    }
-
-    fn platform(&self) -> Result<String, ErrorKind> {
-        let name = self.required("platform")?.to_ascii_lowercase();
-        let allowed = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
-        if (1..=MAX_PLATFORM).contains(&name.len()) && name.bytes().all(allowed) {
-            Ok(name)
-        } else {
-            Err(ErrorKind::InvalidParams)
-        }
-    }
-
-    fn fields(&self) -> Result<BTreeMap<String, String>, ErrorKind> {
-        let fields = match self.get("fields") {
-            None => return Ok(BTreeMap::new()),
-            Some(Value::Object(fields)) if fields.len() <= MAX_FIELDS => fields,
-            Some(_) => return Err(ErrorKind::InvalidParams),
-        };
-        fields
-            .iter()
-            .map(|(key, value)| match value.as_str() {
-                Some(value) if key.len() <= MAX_FIELD_KEY && value.len() <= MAX_FIELD_VALUE => {
-                    Ok((key.clone(), value.to_owned()))
-                }
-                _ => Err(ErrorKind::InvalidParams),
-            })
-            .collect()
-    }
+/// The params read into their type and checked. A member that is `null` counts as absent;
+/// unknown ones are ignored.
+fn checked<T: DeserializeOwned + Validate>(params: Value) -> Result<T, ErrorKind> {
+    let mut params: T = serde_json::from_value(params).map_err(|_| ErrorKind::InvalidParams)?;
+    params.validate().map_err(|_| ErrorKind::InvalidParams)?;
+    Ok(params)
 }
 
 #[cfg(test)]

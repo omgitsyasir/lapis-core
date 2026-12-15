@@ -3,12 +3,13 @@
 use std::sync::{Arc, Weak};
 
 use chrono::SecondsFormat;
+use lapis_rpc::types::AchievementUnlockedNotice;
 use lapis_rpc::{IpcServer, Notification, Token};
 use tokio::sync::broadcast::{self, error::RecvError};
 use uuid::Uuid;
 
 use crate::engine::Inner;
-use crate::ipc_flush::Runs;
+use crate::ipc_runs::Runs;
 use crate::{EngineEvent, LapisEngine, ipc_achievement};
 
 /// Reads its own subscription, so that it never holds up a publisher.
@@ -43,11 +44,11 @@ pub(crate) async fn pump(
                     }
                     None => Default::default(),
                 };
-                let told = Notification::AchievementUnlocked {
+                let told = Notification::AchievementUnlocked(AchievementUnlockedNotice {
                     api_name,
                     unlocked_at,
                     details,
-                };
+                });
                 server.notify(&token, &told);
             }
             EngineEvent::GameSuspended { game_id } => {

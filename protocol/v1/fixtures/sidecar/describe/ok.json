@@ -1,0 +1,52 @@
+{
+  "description": "A description: metadata, an image file and achievements.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "describe",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "metadata:steam",
+          "canonicalId": "steam:70",
+          "title": "Half-Life",
+          "language": "en",
+          "stagingDir": "/data/staging/describe-1",
+          "dataDir": "/data/extension-data/example"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "metadata": {
+            "description": "A scientist fights his way out.",
+            "developers": [
+              "Valve"
+            ],
+            "genres": [
+              "Action"
+            ]
+          },
+          "artwork": [
+            {
+              "kind": "Poster",
+              "remoteUrl": "https://example.com/poster.jpg"
+            }
+          ],
+          "achievements": [
+            {
+              "apiName": "ACH_FIRST_BLOOD",
+              "name": "First blood",
+              "globalPercent": 12.5
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

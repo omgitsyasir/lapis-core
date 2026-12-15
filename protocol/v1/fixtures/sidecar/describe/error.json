@@ -1,0 +1,36 @@
+{
+  "description": "A failure with a stable code.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "describe",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "metadata:steam",
+          "canonicalId": "steam:70",
+          "title": "Half-Life",
+          "language": "en",
+          "stagingDir": "/data/staging/describe-1",
+          "dataDir": "/data/extension-data/example"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32000,
+          "message": "the store is down",
+          "data": {
+            "code": "store.unavailable",
+            "retryable": true
+          }
+        }
+      }
+    }
+  ]
+}

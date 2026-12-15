@@ -29,6 +29,7 @@ impl Store {
             process_started: None,
             last_seen: Some(started_at),
             estimated: false,
+            app_id: None,
         };
         self.write(|tx| {
             tx.execute(
@@ -87,6 +88,20 @@ impl Store {
             let changed = tx.execute(
                 "UPDATE play_sessions SET pid = ?2, process_started = ?3 WHERE id = ?1",
                 params![id.to_string(), pid, started],
+            )?;
+            if changed == 0 {
+                return Err(StoreError::not_found("play session", id));
+            }
+            Ok(())
+        })
+    }
+
+    /// Records the game's id on its platform, as the game said it over IPC.
+    pub fn set_session_app_id(&self, id: Uuid, app_id: Option<&str>) -> Result<()> {
+        self.write(|tx| {
+            let changed = tx.execute(
+                "UPDATE play_sessions SET app_id = ?2 WHERE id = ?1",
+                params![id.to_string(), app_id],
             )?;
             if changed == 0 {
                 return Err(StoreError::not_found("play session", id));
@@ -270,6 +285,7 @@ fn read_session(row: &Row<'_>) -> Result<PlaySession> {
             .transpose()?,
         last_seen: opt_time_from_text("play_sessions.last_seen", row.get("last_seen")?)?,
         estimated: row.get("estimated")?,
+        app_id: row.get("app_id")?,
     })
 }
 

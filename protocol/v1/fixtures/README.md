@@ -1,0 +1,69 @@
+# Conformance fixtures
+
+Recorded exchanges for the two line protocols of v1, so that the other side of each can test
+itself against exactly what core speaks:
+
+| Folder | Protocol | Initiator (`send`) | Responder (`expect`) |
+| :--- | :--- | :--- | :--- |
+| `ipc/*.json` | [lapis-ipc.md](../lapis-ipc.md) | the game or its companion | the engine |
+| `sidecar/<method>/*.json` | [lapis-extension-sidecar.md](../lapis-extension-sidecar.md) | the host (engine) | the sidecar |
+
+Core replays them in its own tests: `lapis-ipc-types` reads every IPC message into its type and
+writes it back unchanged, `lapis-rpc` replays every IPC fixture through the real server, and
+`lapis-extensions` checks every sidecar fixture against the host's own request builders and
+readers.
+
+## Shape
+
+Every file has the same shape:
+
+```json
+{
+  "description": "What the exchange shows.",
+  "direction": "game-engine",
+  "exchange": [
+    {"send": {"jsonrpc": "2.0", "id": 0, "method": "hello", "params": {"token": "fixture-token"}}},
+    {"expect": {"jsonrpc": "2.0", "id": 0, "result": {"protocolVersion": 1, "gameId": "00000000-0000-4000-8000-000000000001"}}},
+    {"expectClosed": true}
+  ]
+}
+```
+
+- `direction`: `game-engine` for `ipc/`, `host-sidecar` for `sidecar/`.
+- `exchange`: the steps in order. Each is exactly one of:
+  - `{"send": <message>}`: a line from the initiator. A JSON string is written as it is (only to
+    show a line that is not JSON); anything else is written as one line of JSON.
+  - `{"expect": <message>}`: the next line from the responder, the responder's notifications
+    included.
+  - `{"expectClosed": true}`: the responder closes the connection, with nothing more written.
+- Messages are whole JSON-RPC objects, compared as JSON values: member order and whitespace do
+  not matter. A request without `id` is never answered, so it has no `expect`.
+
+## IPC conventions
+
+- The run's token is `fixture-token`, its game `00000000-0000-4000-8000-000000000001` and its
+  platform `steam`. A token that is not `fixture-token` belongs to no run.
+- Every fixture that is not about the handshake starts with the `hello` send/expect pair.
+- Some answers depend on the engine's state (`ipc.runOver`, `ipc.rateLimited`,
+  `ipc.tooManyAchievements`, `ipc.tooManyStats`, `ipc.tooManyConnections`): the fixture shows the
+  exchange once that state is reached. For `hello-too-many-connections`, the run already has 4
+  other connections.
+- An `expect` without `id` is a notification from the engine; it may come at any time after the
+  handshake.
+- Companions (a HUD, for example) speak this same protocol with the run's token: there are no
+  companion methods of their own, and [lapis-companion.md](../lapis-companion.md) defines none.
+
+## Using them
+
+From Rust, depend on [`lapis-ipc-types`](../../../crates/lapis-ipc-types/README.md) by the same tag
+and read the fixtures from that tag's checkout: a cargo git dependency is checked out under
+`$CARGO_HOME/git/checkouts/lapis-core-*/<rev>/protocol/v1/fixtures`. A git submodule or a sparse
+checkout of `protocol/v1/fixtures` at the tag works for any language.
+
+- **A client** (a game, HUD or emulator) replays each IPC fixture against a fake engine that writes
+  the `expect` lines and checks that the client's own lines, built from the same values, equal the
+  `send` lines; or it reads each `expect` through its own parser.
+- **A fake engine** for a client's tests replays the fixtures as a server: on each `send` it reads a
+  line and compares, on each `expect` it writes the line, on `expectClosed` it closes.
+- **A sidecar** reads each `send` of `sidecar/` from stdin and must write lines that its own tests
+  compare with the `expect` lines.

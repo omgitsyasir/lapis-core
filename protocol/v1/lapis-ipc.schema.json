@@ -1,26 +1,52 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lapis.invalid/protocol/v1/lapis-ipc.schema.json",
-  "title": "Lapis local IPC, version 1: one line",
+  "title": "Lapis local IPC, version 1 (1.1): one line",
   "anyOf": [
-    { "$ref": "#/$defs/request" },
-    { "$ref": "#/$defs/response" },
-    { "$ref": "#/$defs/notification" }
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/response"
+    },
+    {
+      "$ref": "#/$defs/notification"
+    }
   ],
   "$defs": {
-    "id": { "type": ["string", "number", "null"] },
-    "platform": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,32}$" },
+    "id": {
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "platform": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,32}$"
+    },
     "storeId": {
       "type": "string",
       "pattern": "^(?!\\.)(?!.*\\.\\.)(?!.*\\.$)[A-Za-z0-9._@-]{1,128}$"
     },
-    "count": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
     "request": {
       "type": "object",
-      "required": ["jsonrpc", "method", "params"],
+      "required": [
+        "jsonrpc",
+        "method"
+      ],
       "properties": {
-        "jsonrpc": { "const": "2.0" },
-        "id": { "$ref": "#/$defs/id" },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
         "method": {
           "enum": [
             "hello",
@@ -28,78 +54,229 @@
             "achievementUnlocked",
             "richPresence",
             "saveFlush",
-            "suspendRequest"
+            "suspendRequest",
+            "statsUpdated",
+            "sessionInfo",
+            "achievementSummary",
+            "takeSnapshot"
           ]
         },
-        "params": { "type": "object" }
+        "params": {
+          "type": "object"
+        }
       },
       "allOf": [
         {
-          "if": { "properties": { "method": { "const": "hello" } } },
-          "then": {
+          "if": {
             "properties": {
-              "params": {
-                "required": ["token"],
-                "properties": {
-                  "token": { "type": "string" },
-                  "protocolVersion": { "type": "integer", "minimum": 0 }
-                }
+              "method": {
+                "const": "hello"
               }
             }
           },
-          "else": {
-            "properties": {
-              "params": {
-                "required": ["platform"],
-                "properties": { "platform": { "$ref": "#/$defs/platform" } }
-              }
-            }
-          }
-        },
-        {
-          "if": { "properties": { "method": { "const": "userIdentity" } } },
           "then": {
             "properties": {
               "params": {
-                "required": ["userId"],
+                "required": [
+                  "token"
+                ],
                 "properties": {
-                  "userId": { "$ref": "#/$defs/storeId" },
-                  "accountId": { "$ref": "#/$defs/storeId" },
-                  "displayName": { "type": "string", "maxLength": 256 }
+                  "token": {
+                    "type": "string"
+                  },
+                  "protocolVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
                 }
               }
             }
           }
         },
         {
-          "if": { "properties": { "method": { "const": "achievementUnlocked" } } },
+          "if": {
+            "properties": {
+              "method": {
+                "enum": [
+                  "userIdentity",
+                  "achievementUnlocked",
+                  "richPresence",
+                  "saveFlush",
+                  "suspendRequest",
+                  "statsUpdated"
+                ]
+              }
+            }
+          },
           "then": {
             "properties": {
               "params": {
-                "required": ["apiName"],
+                "required": [
+                  "platform"
+                ],
                 "properties": {
-                  "apiName": { "type": "string", "minLength": 1, "maxLength": 256 },
-                  "unlockedAt": { "type": "string", "format": "date-time" },
-                  "current": { "$ref": "#/$defs/count" },
-                  "max": { "$ref": "#/$defs/count" }
-                },
-                "dependentRequired": { "current": ["max"], "max": ["current"] }
+                  "platform": {
+                    "$ref": "#/$defs/platform"
+                  }
+                }
               }
             }
           }
         },
         {
-          "if": { "properties": { "method": { "const": "richPresence" } } },
+          "if": {
+            "properties": {
+              "method": {
+                "const": "userIdentity"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "required": [
+                  "userId"
+                ],
+                "properties": {
+                  "userId": {
+                    "$ref": "#/$defs/storeId"
+                  },
+                  "accountId": {
+                    "$ref": "#/$defs/storeId"
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "appId": {
+                    "$ref": "#/$defs/appId"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "achievementUnlocked"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "required": [
+                  "apiName"
+                ],
+                "properties": {
+                  "apiName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "unlockedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "current": {
+                    "$ref": "#/$defs/count"
+                  },
+                  "max": {
+                    "$ref": "#/$defs/count"
+                  }
+                },
+                "dependentRequired": {
+                  "current": [
+                    "max"
+                  ],
+                  "max": [
+                    "current"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "richPresence"
+              }
+            }
+          },
           "then": {
             "properties": {
               "params": {
                 "properties": {
-                  "status": { "type": "string", "maxLength": 256 },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
                   "fields": {
                     "type": "object",
                     "maxProperties": 20,
-                    "propertyNames": { "maxLength": 64 },
-                    "additionalProperties": { "type": "string", "maxLength": 256 }
+                    "propertyNames": {
+                      "maxLength": 64
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 256
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "statsUpdated"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "required": [
+                  "stats"
+                ],
+                "properties": {
+                  "stats": {
+                    "type": "object",
+                    "maxProperties": 100,
+                    "propertyNames": {
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "additionalProperties": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "takeSnapshot"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "maxLength": 128
                   }
                 }
               }
@@ -110,55 +287,229 @@
     },
     "response": {
       "type": "object",
-      "required": ["jsonrpc", "id"],
+      "required": [
+        "jsonrpc",
+        "id"
+      ],
       "properties": {
-        "jsonrpc": { "const": "2.0" },
-        "id": { "$ref": "#/$defs/id" },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
         "result": {
           "type": "object",
           "properties": {
-            "protocolVersion": { "const": 1 },
-            "gameId": { "type": "string", "format": "uuid" },
-            "firstUnlock": { "type": "boolean" },
-            "unlockedAt": { "type": "string", "format": "date-time" },
-            "current": { "$ref": "#/$defs/count" },
-            "max": { "$ref": "#/$defs/count" },
-            "scheduled": { "type": "boolean" }
+            "protocolVersion": {
+              "const": 1
+            },
+            "gameId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "firstUnlock": {
+              "type": "boolean"
+            },
+            "unlockedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "current": {
+              "$ref": "#/$defs/count"
+            },
+            "max": {
+              "$ref": "#/$defs/count"
+            },
+            "scheduled": {
+              "type": "boolean"
+            },
+            "platform": {
+              "$ref": "#/$defs/platform"
+            },
+            "startedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "playtimeSeconds": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "totalPlaytimeSeconds": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "gameName": {
+              "type": "string"
+            },
+            "unlocked": {
+              "$ref": "#/$defs/count"
+            },
+            "total": {
+              "$ref": "#/$defs/count"
+            },
+            "recent": {
+              "type": "array",
+              "maxItems": 10,
+              "items": {
+                "$ref": "#/$defs/achievementBrief"
+              }
+            },
+            "inProgress": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "$ref": "#/$defs/achievementBrief"
+              }
+            }
           }
         },
         "error": {
           "type": "object",
-          "required": ["code", "message"],
+          "required": [
+            "code",
+            "message"
+          ],
           "properties": {
-            "code": { "enum": [-32700, -32600, -32601, -32602, -32000] },
-            "message": { "type": "string" },
+            "code": {
+              "enum": [
+                -32700,
+                -32600,
+                -32601,
+                -32602,
+                -32000
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
             "data": {
               "type": "object",
-              "required": ["code"],
-              "properties": { "code": { "type": "string" } }
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                }
+              }
             }
           }
         }
       },
-      "oneOf": [{ "required": ["result"] }, { "required": ["error"] }]
+      "oneOf": [
+        {
+          "required": [
+            "result"
+          ]
+        },
+        {
+          "required": [
+            "error"
+          ]
+        }
+      ]
     },
     "notification": {
       "type": "object",
-      "required": ["jsonrpc", "method", "params"],
-      "not": { "required": ["id"] },
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "not": {
+        "required": [
+          "id"
+        ]
+      },
       "properties": {
-        "jsonrpc": { "const": "2.0" },
-        "method": { "enum": ["achievementUnlocked", "suspended", "resumed"] },
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "enum": [
+            "achievementUnlocked",
+            "suspended",
+            "resumed"
+          ]
+        },
         "params": {
           "type": "object",
           "properties": {
-            "apiName": { "type": "string" },
-            "unlockedAt": { "type": "string", "format": "date-time" },
-            "name": { "type": "string", "minLength": 1, "maxLength": 256 },
-            "description": { "type": "string", "minLength": 1, "maxLength": 1024 },
-            "rarity": { "enum": ["Common", "Uncommon", "Rare", "UltraRare"] },
-            "iconPath": { "type": "string", "minLength": 1, "maxLength": 4096 }
+            "apiName": {
+              "type": "string"
+            },
+            "unlockedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "rarity": {
+              "enum": [
+                "Common",
+                "Uncommon",
+                "Rare",
+                "UltraRare"
+              ]
+            },
+            "iconPath": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
           }
+        }
+      }
+    },
+    "appId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "achievementBrief": {
+      "type": "object",
+      "required": [
+        "apiName"
+      ],
+      "properties": {
+        "apiName": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "unlockedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "rarity": {
+          "enum": [
+            "Common",
+            "Uncommon",
+            "Rare",
+            "UltraRare"
+          ]
+        },
+        "iconPath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "current": {
+          "$ref": "#/$defs/count"
+        },
+        "max": {
+          "$ref": "#/$defs/count"
         }
       }
     }

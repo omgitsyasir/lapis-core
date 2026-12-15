@@ -4,17 +4,21 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use lapis_domain::{StoreIdentity, is_store_id};
-use lapis_launch::game_identity_key;
+use lapis_rpc::types::{
+    AchievementUnlockedParams as Reported, AchievementUnlockedResult, TOO_MANY_ACHIEVEMENTS,
+    normalize_platform,
+};
 use lapis_rpc::{
-    AchievementReport as Reported, Bound, ClientMessage, HandlerFuture, IpcServer, Refusal, Reply,
-    RunHandler, Token, UserIdentity,
+    Admitted, Bound, ClientMessage, HandlerFuture, IpcServer, Refusal, Reply, RunHandler, Token,
 };
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::engine::Inner;
-use crate::ipc_flush::Runs;
+use crate::ipc_identity::identify;
+use crate::ipc_query::{achievement_summary, session_info};
+use crate::ipc_runs::Runs;
+use crate::ipc_stats::stats_updated;
 use crate::{AchievementReport, EngineError, LapisEngine, ipc_pump};
 
 /// The longest api name worth remembering; a longer one is refused anyway.
@@ -66,10 +70,21 @@ struct Handler {
 }
 
 impl RunHandler for Handler {
-    fn hello<'a>(&'a self, token: &'a Token) -> HandlerFuture<'a, Option<Uuid>> {
+    fn hello<'a>(&'a self, token: &'a Token) -> HandlerFuture<'a, Option<Admitted>> {
         Box::pin(async move {
             let inner = self.inner.upgrade()?;
-            inner.launcher.ipc_run(token.expose()).await.ok().flatten()
+            let game_id = inner
+                .launcher
+                .ipc_run(token.expose())
+                .await
+                .ok()
+                .flatten()?;
+            // A game that can't be read now still talks, without a platform.
+            let engine = LapisEngine::of(inner);
+            let game = engine.blocking(move |inner| Ok(inner.store.game(game_id)?));
+            let game = game.await.ok().flatten();
+            let platform = game.and_then(|game| normalize_platform(game.canonical_id.namespace()));
+            Some(Admitted { game_id, platform })
         })
     }
 
@@ -103,12 +118,12 @@ impl Handler {
         if run.map_err(refusal)? != Some(game_id) {
             return Err(Refusal::RUN_OVER);
         }
-        let engine = LapisEngine::of(inner);
+        let engine = LapisEngine::of(Arc::clone(&inner));
         match message {
             // The connection refuses a second one itself.
             ClientMessage::Hello { .. } => Err(Refusal::INVALID_PARAMS),
             ClientMessage::UserIdentity(identity) => {
-                identify(&engine, game_id, identity).await?;
+                identify(&engine, &self.runs, game_id, token, identity).await?;
                 Ok(Reply::Empty)
             }
             ClientMessage::AchievementUnlocked(report) => {
@@ -118,13 +133,25 @@ impl Handler {
                 self.runs.presence(&self.inner, game_id, token, presence);
                 Ok(Reply::Empty)
             }
-            ClientMessage::SaveFlush { .. } => {
+            ClientMessage::SaveFlush(_) => {
                 self.runs.request_flush(&self.inner, game_id, token);
                 Ok(Reply::Scheduled)
             }
-            ClientMessage::SuspendRequest { .. } => {
+            ClientMessage::SuspendRequest(_) => {
                 engine.suspend_game(game_id).await.map_err(refusal)?;
                 Ok(Reply::Empty)
+            }
+            ClientMessage::StatsUpdated(stats) => {
+                stats_updated(&self.runs, &inner, game_id, token, stats).await?;
+                Ok(Reply::Empty)
+            }
+            ClientMessage::SessionInfo => session_info(&engine, game_id).await,
+            ClientMessage::AchievementSummary => achievement_summary(&engine, game_id).await,
+            ClientMessage::TakeSnapshot(snapshot) => {
+                let label = snapshot.label;
+                self.runs
+                    .request_snapshot(&self.inner, game_id, token, label);
+                Ok(Reply::Scheduled)
             }
         }
     }
@@ -146,7 +173,7 @@ impl Handler {
         };
         let name = &report.api_name;
         if name.len() <= MAX_API_NAME_BYTES && !self.runs.admit_name(game_id, token, name) {
-            return Err(Refusal::new("ipc.tooManyAchievements"));
+            return Err(Refusal::new(TOO_MANY_ACHIEVEMENTS));
         }
         let report = AchievementReport {
             api_name: report.api_name,
@@ -157,49 +184,12 @@ impl Handler {
         let done = engine.unlock_achievement(game_id, report).await;
         let done = done.map_err(refusal)?;
         let text = |t: DateTime<Utc>| t.to_rfc3339_opts(SecondsFormat::AutoSi, true);
-        Ok(Reply::Achievement {
+        Ok(Reply::Achievement(AchievementUnlockedResult {
             first_unlock: done.first_unlock,
             unlocked_at: done.progress.unlocked_at.map(text),
             current: done.progress.current,
             max: done.progress.max,
-        })
-    }
-}
-
-/// Keeps what the game says the player is called on a store, for this game alone. The host's
-/// own setting is never written.
-async fn identify(
-    engine: &LapisEngine,
-    game_id: Uuid,
-    identity: UserIdentity,
-) -> Result<(), Refusal> {
-    let account = identity.account_id.as_deref();
-    if !is_store_id(&identity.user_id) || !account.is_none_or(is_store_id) {
-        return Err(Refusal::INVALID_PARAMS);
-    }
-    let kept = engine.blocking(move |inner| {
-        let Some(game) = inner.store.game(game_id)? else {
-            return Ok(false);
-        };
-        let platform = identity.platform;
-        let stores = game.save_paths.iter().filter_map(|r| r.store.as_deref());
-        let mut known = std::iter::once(game.canonical_id.namespace()).chain(stores);
-        if !known.any(|name| name.eq_ignore_ascii_case(&platform)) {
-            return Ok(false);
-        }
-        let key = game_identity_key(&platform, game_id);
-        let identity = StoreIdentity {
-            platform,
-            user_id: identity.user_id,
-            account_id: identity.account_id,
-            display_name: identity.display_name,
-        };
-        inner.store.set_setting(&key, &identity)?;
-        Ok(true)
-    });
-    match kept.await.map_err(refusal)? {
-        true => Ok(()),
-        false => Err(Refusal::new("ipc.platformUnknown")),
+        }))
     }
 }
 

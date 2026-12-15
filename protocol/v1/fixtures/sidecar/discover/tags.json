@@ -1,0 +1,45 @@
+{
+  "description": "The provider's tag groups.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "discover",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "metadata:steam",
+          "mode": "tags",
+          "language": "en",
+          "dataDir": "/data/extension-data/example"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "groups": [
+            {
+              "id": "moods",
+              "title": "Moods",
+              "kind": "mood",
+              "tags": [
+                {
+                  "id": "cozy",
+                  "name": "Cozy",
+                  "gameCount": 120,
+                  "artUrls": [
+                    "https://example.com/cozy.jpg"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

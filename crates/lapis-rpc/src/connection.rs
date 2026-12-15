@@ -4,6 +4,7 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use lapis_ipc_types::{RATE_LIMITED, TOO_MANY_CONNECTIONS};
 use serde_json::Value;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
@@ -92,17 +93,18 @@ async fn converse(
     let Some((token, hello_id)) = hello(reader, &mut line).await else {
         return End::Now;
     };
-    let Some(game_id) = handler.hello(&token).await else {
+    let Some(admitted) = handler.hello(&token).await else {
         return End::Now;
     };
+    let game_id = admitted.game_id;
     if !hub.prove(id, game_id, &token) {
-        let refused = Err(ErrorKind::Refused("ipc.tooManyConnections"));
+        let refused = Err(ErrorKind::Refused(TOO_MANY_CONNECTIONS));
         return match answer(queue, hello_id.as_ref(), refused).await {
             true => End::AfterWriting,
             false => End::Now,
         };
     }
-    if !answer(queue, hello_id.as_ref(), Ok(&Reply::Hello { game_id })).await {
+    if !answer(queue, hello_id.as_ref(), Ok(&Reply::Hello(admitted))).await {
         return End::Now;
     }
     loop {
@@ -111,7 +113,7 @@ async fn converse(
         }
         let Incoming { id, message } = parse(&line);
         if !hub.allow(&token) {
-            let limited = Err(ErrorKind::Refused("ipc.rateLimited"));
+            let limited = Err(ErrorKind::Refused(RATE_LIMITED));
             if !answer(queue, id.as_ref(), limited).await {
                 return End::Now;
             }

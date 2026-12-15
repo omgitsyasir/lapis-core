@@ -87,6 +87,7 @@ fn store_code(error: &StoreError) -> &'static str {
         StoreError::InstallAdopted(_) => "transfer.adoptedInstall",
         StoreError::Busy(_) => "game.busy",
         StoreError::HalfApplied(_) => "transfer.halfApplied",
+        StoreError::TooManyStats { .. } => "ipc.tooManyStats",
         StoreError::Sqlite(_)
         | StoreError::Json(_)
         | StoreError::Corrupt { .. }

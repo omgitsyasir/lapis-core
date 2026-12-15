@@ -40,9 +40,10 @@ pub fn gather(root: &Path) -> Result<Vec<Check>, CheckError> {
     }
 
     let events = surface::events(&read_and_parse(&engine.join("events.rs"))?)?;
-    let protocol = read_and_parse(&root.join("crates/lapis-rpc/src/protocol.rs"))?;
-    let ipc_methods = surface::wire_names(&protocol, "ClientMessage")?;
-    let notifications = surface::wire_names(&protocol, "Notification")?;
+    let methods_file = root.join("crates/lapis-ipc-types/src/method.rs");
+    let protocol = read_and_parse(&methods_file)?;
+    let ipc_methods = surface::wire_names(&protocol, "Method")?;
+    let notifications = surface::wire_names(&protocol, "NotificationMethod")?;
 
     Ok(vec![
         check("engine-methods.md", Some("engine"), Scope::Any, methods),

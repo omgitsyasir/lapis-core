@@ -322,6 +322,29 @@ Progress is kept per device and merged: the earliest `unlocked_at` and the highe
 one with its `api_name`, and replacing the definitions never deletes it.
 [`AchievementUnlocked`](#events) is sent only for the first unlock of an achievement.
 
+## Stats
+
+A running game may report stats over IPC (`statsUpdated`, since 0.1.0-beta.7): named numbers such
+as `kills` or `accuracy`, per platform. The engine keeps the latest value of each and sends
+[`statsUpdated`](#events) when it stores them, at most once a second per run (calls within the
+second merge, the newer value of a name winning). `game_stats(id)` returns them as `GameStat`
+`{gameId, platform, name, value, updatedAt}`, by platform and then name; `value` is the JSON number
+the game sent, so an integer stays an integer. An unknown game is `game.notFound`. A game may have
+at most 10000 different names on a platform; the IPC call that would pass that is refused with
+`ipc.tooManyStats`. Stats go with the game's record.
+
+## Local IPC for running games
+
+Running games (and their companions) talk to the engine over the
+[local IPC](../protocol/v1/lapis-ipc.md) when `ipc` is on. Its wire types are the serde-only crate
+`lapis-ipc-types`, which `lapis-rpc` uses and games, HUDs and emulators can depend on by git tag;
+[conformance fixtures](../protocol/v1/fixtures/README.md) cover every method. IPC 1.1
+(0.1.0-beta.7, `protocolVersion` still `1`) added `userIdentity.appId` (kept on the run's play
+session as `PlaySession.appId`; one that is not the canonical id's key is logged as
+`ipc.appIdMismatch`), `statsUpdated`, the quick-menu queries `sessionInfo` and
+`achievementSummary`, `takeSnapshot` (a save flush now whose save gets the reason `manual` and an
+optional label) and `platform` in the `hello` result.
+
 ## Refreshing metadata
 
 `refresh_metadata` asks an enabled [metadata provider](extensions.md#metadata-providers) about a
@@ -777,7 +800,7 @@ The engine keeps what went wrong, and what it recovered, across restarts. A `Dia
 (an `EngineError` or transfer error code, `launch.notice.<type>`, `script.failed`,
 `script.timedOut`, `script.skipped`, `processor.*`, `recovery.*`, `extension.loadError`,
 `launch.exitFailed`, `companion.failed`, `ipc.unavailable`, `ipc.flushSkipped`,
-`ipc.flushFailed`, `transfer.failed`, `events.lost`).
+`ipc.flushFailed`, `ipc.appIdMismatch`, `transfer.failed`, `events.lost`).
 `companion.failed` is a warning: a [companion](extensions.md#companions) didn't start beside a
 game, which ran without it. `diagnostics` reads it newest first;
 `DiagnosticFilter` narrows by `runId`, `game`, `minLevel`, `source` and `limit`. Only the newest
@@ -863,6 +886,7 @@ events unchanged.
 | `saveConflict` | `gameId`, `reason` (`conflictCopy`, `changedOutside`, `diverged`), `saveId` |
 | `achievementUnlocked` | `gameId`, `apiName`, `unlockedAt`: the [first unlock](#achievements) only |
 | `richPresence` | `gameId`, `platform`, `status`, `fields`: what a game reported over IPC; at most one a second, not kept |
+| `statsUpdated` | `gameId`, `platform`, `stats` (name to number): [stats](#stats) a game reported and the engine stored; at most one a second per run |
 | `processorStarted` | `gameId`, `toolId`, `trigger` (`auto`, `launch`, `rerun`) |
 | `processorFinished` | `gameId`, `record`; followed by `gameChanged` |
 | `extensionsChanged`, `connectivityChanged` | none: read again (`connectivityChanged` also follows a real change of `set_p2p_available`) |

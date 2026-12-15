@@ -1,0 +1,19 @@
+{
+  "description": "Any first line but hello closes the connection without a byte written.",
+  "direction": "game-engine",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "saveFlush",
+        "params": {
+          "platform": "steam"
+        }
+      }
+    },
+    {
+      "expectClosed": true
+    }
+  ]
+}

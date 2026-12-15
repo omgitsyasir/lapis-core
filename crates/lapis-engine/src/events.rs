@@ -6,6 +6,7 @@ use chrono::{DateTime, Utc};
 use lapis_domain::{Diagnostic, GameState, ProcessorRecord, TransferJob};
 use lapis_launch::{ExitSummary, LaunchNotice, ProcessorTrigger};
 use serde::Serialize;
+use serde_json::Number;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -68,6 +69,13 @@ pub enum EngineEvent {
         platform: String,
         status: Option<String>,
         fields: BTreeMap<String, String>,
+    },
+    /// A running game reported stats (IPC `statsUpdated`); they are stored, newest value per
+    /// name. At most one a second for each run.
+    StatsUpdated {
+        game_id: Uuid,
+        platform: String,
+        stats: BTreeMap<String, Number>,
     },
     /// The executable processor started on the game's executable.
     ProcessorStarted {

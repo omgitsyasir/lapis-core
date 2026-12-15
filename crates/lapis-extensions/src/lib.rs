@@ -56,6 +56,10 @@ mod wire_lenient;
 #[path = "support_tests.rs"]
 mod test_support;
 
+#[cfg(test)]
+#[path = "fixture_tests.rs"]
+mod fixture_tests;
+
 pub use acquisition::{ExtensionProviders, SidecarAcquisition};
 pub use bundled::BundledOutcome;
 pub use config::ExtensionConfig;

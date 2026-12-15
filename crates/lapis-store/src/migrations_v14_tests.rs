@@ -9,7 +9,7 @@ fn upgrading_from_version_13_adds_extension_configs_and_keeps_data() {
     conn.execute_batch("INSERT INTO settings (key, value, updated_at) VALUES ('k', '1', 't');")
         .unwrap();
 
-    migrate(&mut conn).unwrap();
+    apply(&mut conn, &MIGRATIONS[..14]).unwrap();
 
     conn.execute_batch(
         "INSERT INTO extension_configs (id, value, updated_at) VALUES ('Ext', '{}', 't');",

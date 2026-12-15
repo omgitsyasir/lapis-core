@@ -1,0 +1,36 @@
+{
+  "description": "The games of one tag, shaped like a search result.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "discover",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "metadata:steam",
+          "mode": "byTag",
+          "tagId": "cozy",
+          "limit": 20,
+          "language": "en",
+          "dataDir": "/data/extension-data/example"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "candidates": [
+            {
+              "canonicalId": "steam:70",
+              "title": "Half-Life"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
