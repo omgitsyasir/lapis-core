@@ -99,6 +99,9 @@ fn without_a_schema_there_is_no_config() {
 async fn a_sidecar_start_gets_its_config_file() {
     let f = fixture(Some(schema()));
     f.enable("Depot");
+    let data_dir = f.dir.path().join("data/extension-data/depot");
+    fs::create_dir_all(&data_dir).unwrap();
+    fs::write(data_dir.join("config.json"), b"mine").unwrap();
     let given = json!({"host": "nas", "token": SECRET});
     f.manager.set_extension_config("Depot", &given).unwrap();
     let runner = Arc::new(CountingRunner::default());
@@ -130,10 +133,21 @@ async fn a_sidecar_start_gets_its_config_file() {
         .find(|(name, _)| name == "LAPIS_EXTENSION_CONFIG")
         .unwrap();
     let expected = std::path::absolute(f.dir.path().join("data/extension-data/depot")).unwrap();
-    assert_eq!(std::path::Path::new(path), expected.join("config.json"));
+    assert_eq!(
+        std::path::Path::new(path),
+        expected.join(".lapis/extension-config.json")
+    );
     let text = fs::read_to_string(path).unwrap();
     assert!(!text.contains(SECRET), "{text}");
     let written: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(written, json!({"host": "nas", "port": 8080}));
     assert!(fs::metadata(path).unwrap().permissions().readonly());
+    assert_eq!(fs::read(data_dir.join("config.json")).unwrap(), b"mine");
+    let (_, secrets) = spec
+        .env
+        .iter()
+        .find(|(name, _)| name == "LAPIS_EXTENSION_SECRETS")
+        .unwrap();
+    let secrets: Value = serde_json::from_str(secrets.to_str().unwrap()).unwrap();
+    assert_eq!(secrets, json!({"/token": SECRET}));
 }

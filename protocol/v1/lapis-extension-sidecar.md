@@ -49,18 +49,21 @@ Long-lived daemons are out of scope for v1.
   | `HOME`, `TMPDIR` | the host's, Unix only |
   | `LAPIS_EXTENSION_ID` | the id in the manifest |
   | `LAPIS_EXTENSION_DATA_DIR` | the data folder |
-  | `LAPIS_EXTENSION_CONFIG` | the path of `config.json` in the data folder (since 0.1.0-beta.7) |
+  | `LAPIS_EXTENSION_CONFIG` | the path of `.lapis/extension-config.json` in the data folder (since 0.1.0-beta.7) |
+  | `LAPIS_EXTENSION_SECRETS` | a JSON object `{"<json pointer>": "<value>"}` of the stored secrets, like `{"/webApiKey": "..."}`; only when at least one is stored (since 0.1.0-beta.7) |
   | `LAPIS_PROTOCOL_VERSION` | `1` |
 
   A host variable that is not set is not passed.
-- `config.json` (since 0.1.0-beta.7): the engine writes it into the data folder before **every**
-  start and makes it read-only. It holds the extension's config (see `configSchema` in
-  [lapis-extension-package.md](lapis-extension-package.md#config)): what the player stored,
-  with the schema's defaults filled in and every `format: "secret"` field left out; `{}` when
-  the manifest declares no `configSchema` or nothing is stored. Read it, never write it. Secrets
-  are never persisted by the engine: they reach the extension through a setup call it answers
-  itself, and it keeps them. Apart from `config.json`, hosts never write into a sidecar's data
-  folder.
+- `.lapis/extension-config.json` (since 0.1.0-beta.7): the engine writes it into the data folder
+  before **every** start and makes it read-only. It holds the extension's config (see
+  `configSchema` in [lapis-extension-package.md](lapis-extension-package.md#config)): what the
+  player stored, with the schema's defaults filled in and every `format: "secret"` field left
+  out; `{}` when the manifest declares no `configSchema` or nothing is stored. Read it, never
+  write it. The data folder belongs to the extension (a `config.json` of its own is never
+  touched); `.lapis/` inside it is the engine's and must not be written.
+- Secrets (since 0.1.0-beta.7) are kept only in the OS keychain (service `lapis-extension/<id>`,
+  account = the field's JSON pointer) and passed in `LAPIS_EXTENSION_SECRETS` at each start, never
+  in a file. When the keychain can't be read the sidecar starts without them.
 - The sidecar and everything it starts are killed together (a job object on Windows, a process
   group on Unix) when the operation finishes, is abandoned or times out. A Unix child that
   leaves the process group escapes this, and must not.

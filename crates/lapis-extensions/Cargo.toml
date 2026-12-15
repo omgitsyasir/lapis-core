@@ -13,6 +13,7 @@ lapis-fs.workspace = true
 lapis-store.workspace = true
 lapis-transfers.workspace = true
 chrono.workspace = true
+keyring.workspace = true
 process-wrap.workspace = true
 rustls.workspace = true
 semver.workspace = true

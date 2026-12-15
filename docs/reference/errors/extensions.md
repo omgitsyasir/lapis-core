@@ -158,6 +158,13 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Returned by:** TODO
 - **Notes:** From `ExtensionError::ReleaseNotFound`. Source: `lapis-engine/src/error.rs`.
 
+### extension.secretStoreUnavailable
+
+- **Since:** 0.1.0-beta.7
+- **Meaning:** The OS keychain (`EngineConfig.secret_store`) can't be used: missing, locked, or refused access. Secrets never fall back to plaintext.
+- **Returned by:** `set_extension_config` when the call sets or clears a secret (nothing is stored then); a warning `diagnostic` log entry when a sidecar or companion starts without its secrets (once per engine run per extension) and when `uninstall_extension` could not delete the secrets (it uninstalls anyway)
+- **Notes:** `extension_config` still answers, with `secretsSet: []` and `secretStoreAvailable: false`. An extension whose schema declares no secret never touches the keychain. The message names the extension and the keychain's failure, never a secret. From `ExtensionError::SecretStoreUnavailable`. Source: `lapis-engine/src/error.rs`, `lapis-extensions/src/secrets.rs`.
+
 ### extension.sourceChanged
 
 - **Since:** 0.1.0-beta.5 or earlier
@@ -240,7 +247,7 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 ### sidecar.spawn
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Meaning:** The sidecar could not be started (since 0.1.0-beta.7 also: its `config.json` could not be written; retryable).
+- **Meaning:** The sidecar could not be started (since 0.1.0-beta.7 also: its `.lapis/extension-config.json` could not be written; retryable).
 - **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
 - **Notes:** Source: `lapis-extensions/src/host.rs`, `lapis-extensions/src/host_search.rs`, `lapis-extensions/src/host_version.rs`, `lapis-extensions/src/session.rs`.
 

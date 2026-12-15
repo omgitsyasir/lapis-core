@@ -64,8 +64,8 @@ Every method but `hello`, `sessionInfo`, `achievementSummary` and `takeSnapshot`
 - **Since:** 0.1.0-beta.5 or earlier
 - **Params:** `platform`
 - **Result:** `{scheduled: true}`
-- **Errors:** TODO
-- **Events:** -
+- **Errors:** `ipc.runOver` (the run has ended), `engine.shuttingDown`; failures of the flush itself come later as log entries
+- **Events:** `gameChanged` (when a save is recorded)
 - **Example:** `{"jsonrpc":"2.0","id":6,"method":"saveFlush","params":{"platform":"steam"}}`
 - **Notes:** The snapshot is taken after a short delay; bursts merge. Failures are logged as `ipc.flushFailed` / `ipc.flushSkipped`.
 
@@ -115,7 +115,7 @@ Every method but `hello`, `sessionInfo`, `achievementSummary` and `takeSnapshot`
 - **Params:** `label` (optional, at most 128 bytes)
 - **Result:** `{scheduled: true}`
 - **Errors:** `-32602` (label too long); as for `saveFlush`
-- **Events:** -
+- **Events:** `gameChanged` (when a save is recorded or marked)
 - **Example:** `{"jsonrpc":"2.0","id":11,"method":"takeSnapshot","params":{"label":"Before the boss"}}`
 - **Notes:** A save flush due now, with no delay, under the same rules as `saveFlush` (skips are logged as `ipc.flushSkipped`). The save it records, or the latest one when nothing changed, gets the reason `manual` unless it has one, and the label when one was given. Nothing is marked when the flush is skipped.
 

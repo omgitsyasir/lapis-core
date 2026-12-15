@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::companion::Companions;
 use crate::diagnostics::{Log, entry, startup_entries};
+use crate::extension_notices::LogNotices;
 use crate::forward::Forwarder;
 use crate::overlays::ManagerOverlays;
 use crate::probe::WikiClient;
@@ -86,7 +87,9 @@ fn prepare(config: EngineConfig) -> Result<Prepared> {
         fs::create_dir_all(&root).map_err(StoreError::from)?;
         roots.push(root);
     }
-    let manager = Arc::new(ExtensionManager::new(Arc::clone(&store), roots, host.os));
+    let manager = ExtensionManager::new(Arc::clone(&store), roots, host.os)
+        .with_secret_store(Arc::clone(&config.secret_store));
+    let manager = Arc::new(manager);
     // What a download left behind. Discovery skips it, so failing only leaves it there.
     let _ = manager.clean_incoming();
     manager.reload(Utc::now())?;
@@ -196,6 +199,7 @@ pub(crate) async fn open(
     .await?;
     let (edits, edited) = mpsc::unbounded_channel();
     let log = Arc::new(Log::new(Arc::clone(&store), events.clone(), &host));
+    manager.set_notices(Arc::new(LogNotices(Arc::clone(&log))));
     let forwarder = Forwarder::start(
         Arc::clone(&store),
         Arc::clone(&log),

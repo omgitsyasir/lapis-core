@@ -117,7 +117,10 @@ async fn a_usable_package_is_started_once() {
         match name.to_str().unwrap() {
             "LAPIS_EXTENSION_ID" => assert_eq!(value, "Depot"),
             "LAPIS_EXTENSION_DATA_DIR" => assert_eq!(value, spec.cwd.as_os_str()),
-            "LAPIS_EXTENSION_CONFIG" => assert_eq!(value, spec.cwd.join("config.json").as_os_str()),
+            "LAPIS_EXTENSION_CONFIG" => {
+                let config = crate::config_file_path(&spec.cwd);
+                assert_eq!(value, config.as_os_str());
+            }
             "LAPIS_PROTOCOL_VERSION" => assert_eq!(value, "1"),
             "PATH" | "SystemRoot" | "TEMP" | "TMP" | "HOME" | "TMPDIR" => {}
             other => panic!("unexpected variable {other}"),

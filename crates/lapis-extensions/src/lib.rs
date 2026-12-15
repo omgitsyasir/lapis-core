@@ -41,6 +41,9 @@ mod release;
 mod running;
 mod search;
 mod search_check;
+mod secret_keyring;
+mod secret_store;
+mod secrets;
 mod select;
 mod session;
 mod target;
@@ -62,8 +65,9 @@ mod fixture_tests;
 
 pub use acquisition::{ExtensionProviders, SidecarAcquisition};
 pub use bundled::BundledOutcome;
+pub use companion::CompanionStart;
 pub use config::ExtensionConfig;
-pub use config_file::{CONFIG_FILE, CONFIG_VARIABLE};
+pub use config_file::{CONFIG_FILE, CONFIG_VARIABLE, ENGINE_FOLDER, config_file_path};
 pub use describe::{
     DescribeRequest, DescribedAchievement, DescribedDlc, DescribedImage, DescribedMedia,
     DescribedScreenshot, DescribedTrailer, Description,
@@ -85,6 +89,9 @@ pub use search::{
     SearchCandidate, SearchRequest, TagGroup, TagKind,
 };
 pub use search_check::is_tag_id;
+pub use secret_keyring::KeyringSecretStore;
+pub use secret_store::{MemorySecretStore, SecretStore, SecretStoreError};
+pub use secrets::{ExtensionNotices, SECRET_STORE_UNAVAILABLE, SECRETS_VARIABLE};
 pub use target::SidecarTarget;
 pub use updates::{LatestRelease, UpdateCheck, UpdateTarget};
 pub use version::{LatestVersion, VersionRequest};

@@ -56,6 +56,10 @@ rustix = { version = "1.1", default-features = false, features = ["process", "st
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
 # 0.40 needs a newer rustc than the workspace rust-version.
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
+# OS keychain for extension secrets (lapis-extensions only). v1 = Windows Credential Manager,
+# macOS Keychain, Linux Secret Service via zbus (pure Rust, no libdbus; zbus runs its own
+# async-io thread, not tokio; the API is sync). MSRV 1.88, below ours.
+keyring = { version = "4.2", default-features = false, features = ["v1"] }
 tempfile = "3"
 thiserror = "2"
 # GitHub Releases downloads. ureq's `rustls` feature would pull aws-lc-rs, so the provider is ring's.

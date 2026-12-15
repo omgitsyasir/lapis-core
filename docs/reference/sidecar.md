@@ -24,12 +24,12 @@ not run yet (`extension.notRunnable`). The manifest v1 kinds `Discover`, `Manife
 ### config
 
 - **Since:** 0.1.0-beta.7
-- **Params:** `LAPIS_EXTENSION_CONFIG`: the absolute path of `config.json` in the extension's data folder (`<data_dir>/extension-data/<id>/config.json`)
+- **Params:** `LAPIS_EXTENSION_CONFIG`: the absolute path of `.lapis/extension-config.json` in the extension's data folder (`<data_dir>/extension-data/<id>/.lapis/extension-config.json`); `LAPIS_EXTENSION_SECRETS`: a JSON object of the extension's stored secrets, `{"<json pointer>": "<value>"}` like `{"/webApiKey": "..."}`, set only when at least one is stored
 - **Result:** -
 - **Errors:** `sidecar.spawn` (retryable) when the file can't be written; nothing is started then
 - **Events:** -
 - **Example:** `{"host": "nas", "port": 8080}`
-- **Notes:** Written by the engine before **every** start (`acquire`, `describe`, `search`, `discover`, `version`, and a companion), then made read-only: the extension reads it and never writes it. It holds the stored config with the schema's defaults filled in and every `format: "secret"` field stripped, `{}` when the manifest declares no `configSchema` or nothing is stored. Secrets are never persisted by the engine: they reach the extension through a setup call it answers itself, and it keeps them. Apart from `config.json` the engine never writes into a sidecar's data folder. The other variables are `LAPIS_EXTENSION_ID`, `LAPIS_EXTENSION_DATA_DIR` and `LAPIS_PROTOCOL_VERSION`.
+- **Notes:** Written by the engine before **every** start (`acquire`, `describe`, `search`, `discover`, `version`, and a companion), then made read-only: the extension reads it and never writes it. It holds the stored config with the schema's defaults filled in and every `format: "secret"` field stripped, `{}` when the manifest declares no `configSchema` or nothing is stored. The data folder belongs to the extension (a `config.json` of its own is never touched); only `.lapis/` inside it is the engine's, and the extension must not write there. Secrets come only in `LAPIS_EXTENSION_SECRETS`, read from the OS keychain at each start and never written to a file; when the keychain can't be read the start goes on without it (a warning `extension.secretStoreUnavailable` is logged once per engine run). The other variables are `LAPIS_EXTENSION_ID`, `LAPIS_EXTENSION_DATA_DIR` and `LAPIS_PROTOCOL_VERSION`.
 
 ## Methods
 

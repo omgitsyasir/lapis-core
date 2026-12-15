@@ -6,8 +6,8 @@ use sysinfo::{Pid, ProcessStatus, ProcessesToUpdate, System};
 use tokio::time::{Instant, sleep, timeout};
 
 use super::*;
-use crate::SidecarConfig;
 use crate::session::drive;
+use crate::{SidecarConfig, config_file_path};
 
 /// How long the killed tree has to die; generous, because CI machines are loaded.
 const TREE_DEADLINE: Duration = Duration::from_secs(30);
@@ -23,7 +23,7 @@ fn shell(dir: &Path, script: &str) -> SpawnSpec {
         program: program.into(),
         args: flags.iter().chain([&script]).map(Into::into).collect(),
         cwd: dir.to_path_buf(),
-        env: sidecar_env("test", dir, &dir.join("config.json"), |name| {
+        env: sidecar_env("test", dir, &config_file_path(dir), None, |name| {
             std::env::var_os(name)
         }),
     }
@@ -145,8 +145,10 @@ async fn a_sidecar_gets_its_own_console() {
 
 #[test]
 fn only_the_documented_variables_are_passed() {
-    let config = Path::new("data/config.json");
-    let env = sidecar_env("Depot", Path::new("data"), config, |name| Some(name.into()));
+    let config = Path::new("data/.lapis/extension-config.json");
+    let env = sidecar_env("Depot", Path::new("data"), config, None, |name| {
+        Some(name.into())
+    });
     let names: Vec<_> = env.iter().map(|(name, _)| name.to_str().unwrap()).collect();
     let mut expected = if cfg!(windows) {
         vec!["PATH", "SystemRoot", "TEMP", "TMP"]
@@ -164,4 +166,32 @@ fn only_the_documented_variables_are_passed() {
         .iter()
         .find(|(name, _)| name == "LAPIS_EXTENSION_CONFIG");
     assert_eq!(config_var.unwrap().1, config.as_os_str());
+}
+
+#[test]
+fn secrets_are_passed_only_when_stored_and_never_shown() {
+    let config = Path::new("data/.lapis/extension-config.json");
+    let secrets = r#"{"/webApiKey":"hunter2"}"#;
+    let env = sidecar_env("Depot", Path::new("data"), config, Some(secrets), |_| None);
+    let (_, value) = env
+        .iter()
+        .find(|(name, _)| name == SECRETS_VARIABLE)
+        .unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(value.to_str().unwrap()).unwrap();
+    assert_eq!(parsed, serde_json::json!({"/webApiKey": "hunter2"}));
+
+    let spec = SpawnSpec {
+        program: "tool".into(),
+        args: Vec::new(),
+        cwd: "data".into(),
+        env,
+    };
+    let shown = format!("{spec:?}");
+    assert!(
+        !shown.contains("hunter2") && shown.contains("<redacted>"),
+        "{shown}"
+    );
+
+    let without = sidecar_env("Depot", Path::new("data"), config, None, |_| None);
+    assert!(!without.iter().any(|(name, _)| name == SECRETS_VARIABLE));
 }

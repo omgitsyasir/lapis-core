@@ -6,8 +6,10 @@ use crate::{EngineEvent, ExtensionConfigDto, LapisEngine, Result};
 
 impl LapisEngine {
     /// The schema extension `id` (any case) declares, `null` when none, and its config: what
-    /// is stored with the schema's defaults filled in, `{}` when there is nothing. Unknown id:
-    /// `extension.notFound`.
+    /// is stored with the schema's defaults filled in, `{}` when there is nothing. Secret
+    /// values are never returned: `secretsSet` lists the JSON pointers of those stored in the
+    /// keychain. When the keychain can't be read it still answers, with `secretsSet: []` and
+    /// `secretStoreAvailable: false`. Unknown id: `extension.notFound`.
     pub async fn extension_config(&self, id: &str) -> Result<ExtensionConfigDto> {
         let id = id.to_owned();
         self.blocking(move |inner| Ok(inner.manager.extension_config(&id)?.into()))
@@ -19,9 +21,11 @@ impl LapisEngine {
     /// declares no schema), `extension.invalidConfig` (the message lists each failing JSON
     /// pointer, like `/port`); nothing is stored or emitted then.
     ///
-    /// Fields with `format: "secret"` are stripped: they are never persisted to records.db or
-    /// written to `config.json`. Secrets reach the extension through a setup call it answers
-    /// itself (`extension_call`, P4), and the extension keeps them.
+    /// Fields with `format: "secret"` go to the OS keychain (`EngineConfig::secret_store`),
+    /// never to records.db or a file: a string sets the secret, `null` clears it, and an
+    /// absent field leaves it as it is. A call that sets or clears a secret while the
+    /// keychain can't be used fails with `extension.secretStoreUnavailable` and changes
+    /// nothing. Sidecars and companions get the stored secrets in `LAPIS_EXTENSION_SECRETS`.
     pub async fn set_extension_config(&self, id: &str, value: Value) -> Result<()> {
         let id = id.to_owned();
         self.blocking(move |inner| {
@@ -36,3 +40,7 @@ impl LapisEngine {
 #[cfg(test)]
 #[path = "extension_config_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "extension_secrets_tests.rs"]
+mod secrets_tests;

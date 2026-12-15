@@ -18,8 +18,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, 
 use tokio::sync::watch;
 
 use crate::{
-    ExitFuture, ExtensionManager, MANIFEST_NAME, SidecarPipes, SidecarProcess, SidecarRunner,
-    SpawnError, SpawnSpec,
+    ExitFuture, ExtensionManager, ExtensionNotices, MANIFEST_NAME, MemorySecretStore, SidecarPipes,
+    SidecarProcess, SidecarRunner, SpawnError, SpawnSpec,
 };
 
 pub(crate) const LISTED_FILES: &[(&str, &[u8])] = &[("data/saves.json", b"{}")];
@@ -108,6 +108,19 @@ pub(crate) struct Fixture {
     pub dir: TempDir,
     pub root: PathBuf,
     pub manager: Arc<ExtensionManager>,
+    pub secrets: Arc<MemorySecretStore>,
+    pub notices: Arc<Notes>,
+}
+
+/// The warnings a manager wrote, as `(id, code, message)`.
+#[derive(Debug, Default)]
+pub(crate) struct Notes(pub Mutex<Vec<(String, String, String)>>);
+
+impl ExtensionNotices for Notes {
+    fn warn(&self, extension_id: &str, code: &str, message: &str) {
+        let note = (extension_id.into(), code.into(), message.into());
+        self.0.lock().unwrap().push(note);
+    }
 }
 
 impl Fixture {
@@ -115,12 +128,18 @@ impl Fixture {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("extensions");
         let store = Arc::new(Store::open_in_memory().unwrap());
-        let manager = Arc::new(ExtensionManager::new(
-            store,
-            vec![root.clone()],
-            Os::Windows,
-        ));
-        Self { dir, root, manager }
+        let secrets = Arc::new(MemorySecretStore::default());
+        let manager = ExtensionManager::new(store, vec![root.clone()], Os::Windows)
+            .with_secret_store(secrets.clone());
+        let notices = Arc::new(Notes::default());
+        manager.set_notices(notices.clone());
+        Self {
+            dir,
+            root,
+            manager: Arc::new(manager),
+            secrets,
+            notices,
+        }
     }
 
     pub fn reload(&self) {

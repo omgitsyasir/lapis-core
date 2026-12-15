@@ -12,9 +12,10 @@ use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
 
+use crate::companion::SECRETS_VARIABLE;
 use crate::ipc::TOKEN_VARIABLE;
 
-/// Its `Debug` shows everything but the run's IPC token.
+/// Its `Debug` shows everything but the run's IPC token and an extension's secrets.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct ProcessSpec {
     pub program: String,
@@ -44,7 +45,8 @@ impl fmt::Debug for ProcessSpec {
             capture,
         } = self;
         let shown = env.iter().map(|(name, value)| {
-            let secret = name.eq_ignore_ascii_case(TOKEN_VARIABLE);
+            let secret = name.eq_ignore_ascii_case(TOKEN_VARIABLE)
+                || name.eq_ignore_ascii_case(SECRETS_VARIABLE);
             let value = if secret { "<redacted>" } else { value };
             (name.as_str(), value)
         });

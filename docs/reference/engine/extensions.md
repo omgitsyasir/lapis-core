@@ -54,27 +54,27 @@ Guide: [extensions.md](../../extensions.md#integrity). Source: `crates/lapis-eng
 - **Errors:** `extension.notFound` (no such id); `extension.bundled` (bundled: disable it instead); `extension.inUse` (a sidecar of it is alive, it is an `Overlay` or `Companion` while a game runs, or its folder can't be moved); `extension.notUsable` (its package is not in the first extension folder)
 - **Events:** `extensionsChanged` on success
 - **Example:** `engine.uninstall_extension("example-provider").await?;`
-- **Notes:** Moves `<root>/<id>` aside, forgets the record and its release origin, rescans, then deletes the moved folder. Nothing changes when it fails. The extension's data folder (`<data_dir>/extension-data/<id>`) is kept. Guide: [Uninstalling](../../extensions.md#uninstalling).
+- **Notes:** Moves `<root>/<id>` aside, forgets the record and its release origin, rescans, then deletes the moved folder. Nothing changes when it fails. The extension's data folder (`<data_dir>/extension-data/<id>`) is kept. Since 0.1.0-beta.7 it also deletes the extension's secrets from the OS keychain (service `lapis-extension/<id>`: every account of its schema's secret fields, and any other the store can list); an extension without secret fields never touches the keychain. When the keychain can't be used it still uninstalls and writes a warning diagnostic `extension.secretStoreUnavailable` that the secrets could not be deleted. Guide: [Uninstalling](../../extensions.md#uninstalling).
 
 ### extension_config
 
 - **Since:** 0.1.0-beta.7
 - **Params:** `id: &str` (any case)
-- **Result:** `Result<ExtensionConfigDto>`: `{ schema, value }`
+- **Result:** `Result<ExtensionConfigDto>`: `{ schema, value, secretsSet, secretStoreAvailable }`
 - **Errors:** `extension.notFound`
 - **Events:** -
 - **Example:** `let config = engine.extension_config("example-provider").await?;`
-- **Notes:** `schema` is the manifest's `configSchema` (`null` when it declares none or its package isn't loaded); `value` is the stored config with the schema's defaults filled in and secret fields left out, `{}` when nothing is stored (and always without a schema). Source: `crates/lapis-engine/src/extension_config.rs`. Guide: [Config](../../extensions.md#config).
+- **Notes:** `schema` is the manifest's `configSchema` (`null` when it declares none or its package isn't loaded); `value` is the stored config with the schema's defaults filled in and secret fields left out, `{}` when nothing is stored (and always without a schema). Secret values are never returned: `secretsSet` lists the JSON pointers (like `/webApiKey`) of the secrets stored in the OS keychain, sorted. When the keychain can't be read it still answers, with `secretsSet: []` and `secretStoreAvailable: false`; without secret fields the keychain isn't read. Source: `crates/lapis-engine/src/extension_config.rs`. Guide: [Config](../../extensions.md#config).
 
 ### set_extension_config
 
 - **Since:** 0.1.0-beta.7
 - **Params:** `id: &str` (any case), `value: serde_json::Value` (a JSON object)
 - **Result:** `Result<()>`
-- **Errors:** `extension.notFound`; `extension.noConfig` (no `configSchema`); `extension.invalidConfig` (the message lists each failing JSON pointer, like `/port: must be at most 65535`)
-- **Events:** `extensionConfigChanged { id }` once, on success only
+- **Errors:** `extension.notFound`; `extension.noConfig` (no `configSchema`); `extension.invalidConfig` (the message lists each failing JSON pointer, like `/port: must be at most 65535`); `extension.secretStoreUnavailable` (since 0.1.0-beta.7: the call sets or clears a secret and the OS keychain can't be used)
+- **Events:** `extensionConfigChanged { id }` once, on success only (also when only a secret changed)
 - **Example:** `engine.set_extension_config("example-provider", json!({"host": "nas", "port": 8080})).await?;`
-- **Notes:** Replaces the whole stored config; nothing is stored when it fails. Fields with `format: "secret"` are stripped and never persisted to `records.db` (`extension_configs`) or `config.json`: secrets reach the extension through a setup call it answers itself, and it keeps them. The next start of the extension gets the new `config.json`; a running one is not told. Source: `crates/lapis-engine/src/extension_config.rs`.
+- **Notes:** Replaces the whole stored config; nothing is stored when it fails. Fields with `format: "secret"` go to the OS keychain (`EngineConfig.secret_store`, service `lapis-extension/<id>`, account = the field's JSON pointer) and never to `records.db` (`extension_configs`) or a file: a string sets the secret (an empty string too, unless the schema's `minLength` refuses it), `null` clears it, and an absent field leaves it as it is. A secret is checked against its schema like any other field; any other type is `extension.invalidConfig`. When the keychain refuses a change nothing is stored. The next start of the extension gets the new `.lapis/extension-config.json` and `LAPIS_EXTENSION_SECRETS`; a running one is not told. Source: `crates/lapis-engine/src/extension_config.rs`.
 
 ## Extension installs
 

@@ -4,7 +4,7 @@ use lapis_domain::{ExtensionSource, InstalledExtension};
 
 use crate::release::tests::package;
 use crate::test_support::{Fixture, LISTED_FILES, at, install, listed};
-use crate::{ExtensionError, ExtensionManager, Result};
+use crate::{ExtensionError, ExtensionManager, Result, SecretStore};
 
 fn add_file(fixture: &Fixture, id: &str) -> Result<InstalledExtension> {
     let zip = fixture.dir.path().join(format!("{id}.zip"));
@@ -69,4 +69,56 @@ fn a_record_whose_folder_is_gone_is_still_forgotten() {
     fs::remove_dir_all(fixture.root.join("data")).unwrap();
     fixture.manager.uninstall("data", at(10)).unwrap();
     assert!(fixture.manager.list().unwrap().is_empty());
+}
+
+fn add_with_secret(fixture: &Fixture, id: &str) {
+    let mut manifest = listed(id);
+    manifest.config_schema = Some(serde_json::json!({"type": "object", "properties": {
+        "key": {"type": "string", "format": "secret"}
+    }}));
+    let zip = fixture.dir.path().join(format!("{id}.zip"));
+    fs::write(&zip, package(&manifest, LISTED_FILES)).unwrap();
+    let fetched = fixture.manager.fetch_file(&zip).unwrap();
+    fixture.manager.commit(fetched, at(9)).unwrap();
+    let value = serde_json::json!({"key": format!("{id}-secret")});
+    fixture.manager.set_extension_config(id, &value).unwrap();
+}
+
+#[test]
+fn uninstalling_deletes_its_secrets_only() {
+    let fixture = Fixture::new();
+    add_with_secret(&fixture, "data");
+    add_with_secret(&fixture, "keep");
+    // An account no longer in the schema, which only listing finds.
+    let secrets = &fixture.secrets;
+    secrets.set("lapis-extension/data", "/old", "x").unwrap();
+
+    fixture.manager.uninstall("data", at(10)).unwrap();
+    assert_eq!(secrets.list("lapis-extension/data").unwrap(), Some(vec![]));
+    let kept = secrets.get("lapis-extension/keep", "/key").unwrap();
+    assert_eq!(kept.as_deref(), Some("keep-secret"));
+    assert!(fixture.notices.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn an_unavailable_keychain_still_uninstalls_with_a_warning() {
+    let fixture = Fixture::new();
+    add_with_secret(&fixture, "data");
+    fixture.secrets.set_unavailable(true);
+
+    fixture.manager.uninstall("data", at(10)).unwrap();
+    assert!(fixture.manager.list().unwrap().is_empty());
+    let notes = fixture.notices.0.lock().unwrap();
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].1, crate::SECRET_STORE_UNAVAILABLE);
+    assert!(!notes[0].2.contains("data-secret"));
+}
+
+#[test]
+fn without_secret_fields_uninstalling_never_calls_the_keychain() {
+    let fixture = Fixture::new();
+    add_file(&fixture, "data").unwrap();
+    fixture.secrets.set_unavailable(true);
+    fixture.manager.uninstall("data", at(10)).unwrap();
+    assert!(fixture.notices.0.lock().unwrap().is_empty());
 }

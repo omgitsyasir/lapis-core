@@ -1,7 +1,7 @@
 //! Each extension's config: what its manifest's `configSchema` allows, stored in
-//! `records.db` with secrets stripped.
+//! `records.db` with secrets stripped. Secrets are in the keychain (see `secrets.rs`).
 
-use lapis_domain::{validate_config, with_defaults, without_secrets};
+use lapis_domain::{split_secrets, validate_config, with_defaults, without_secrets};
 use serde_json::{Map, Value};
 
 use crate::{ExtensionError, ExtensionManager, Result};
@@ -17,6 +17,11 @@ pub struct ExtensionConfig {
     /// The stored config with the schema's defaults filled in and secrets left out; `{}`
     /// without a schema.
     pub value: Value,
+    /// The JSON pointers of the secrets that are stored, sorted; `[]` without secret fields
+    /// or when the keychain can't be read.
+    pub secrets_set: Vec<String>,
+    /// `false` when the schema declares a secret and the keychain couldn't be read.
+    pub secret_store_available: bool,
 }
 
 impl ExtensionManager {
@@ -25,17 +30,32 @@ impl ExtensionManager {
         let record = self.record(id)?;
         let schema = self.config_schema(&record.id);
         let value = self.effective_config(&record.id, schema.as_ref())?;
-        Ok(ExtensionConfig { schema, value })
+        let (secrets_set, secret_store_available) =
+            match self.stored_secrets(&record.id, schema.as_ref()) {
+                Ok(stored) => (stored.into_keys().collect(), true),
+                Err(ExtensionError::SecretStoreUnavailable(_)) => (Vec::new(), false),
+                Err(other) => return Err(other),
+            };
+        Ok(ExtensionConfig {
+            schema,
+            value,
+            secrets_set,
+            secret_store_available,
+        })
     }
 
     /// Checks `value` against the extension's schema and stores it without its secrets.
-    /// Returns the extension's recorded id. Nothing is stored when it fails.
+    /// A secret given as a string is set in the keychain, one given as `null` is cleared,
+    /// and an absent one is left as it is. Returns the extension's recorded id. Nothing is
+    /// stored when the check fails, nor when the keychain refuses a change
+    /// ([`ExtensionError::SecretStoreUnavailable`]).
     pub fn set_extension_config(&self, id: &str, value: &Value) -> Result<String> {
         let record = self.record(id)?;
         let Some(schema) = self.config_schema(&record.id) else {
             return Err(ExtensionError::NoConfig(record.id));
         };
-        let mut problems = validate_config(&schema, value);
+        let (checked, changes) = split_secrets(&schema, value);
+        let mut problems = validate_config(&schema, &checked);
         if problems.is_empty() && !value.is_object() {
             problems.push("/: must be an object".to_owned());
         }
@@ -45,7 +65,8 @@ impl ExtensionManager {
                 problems: listed(problems),
             });
         }
-        let kept = without_secrets(&schema, value);
+        self.apply_secrets(&record.id, &changes)?;
+        let kept = without_secrets(&schema, &checked);
         self.store.set_extension_config(&record.id, &kept)?;
         Ok(record.id)
     }

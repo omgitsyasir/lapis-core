@@ -185,6 +185,12 @@ pub struct ExtensionConfigDto {
     /// The stored config with the schema's defaults filled in and secrets left out; `{}`
     /// when there is none.
     pub value: serde_json::Value,
+    /// The JSON pointers of the secrets stored in the keychain (like `/webApiKey`), sorted;
+    /// their values are never returned. `[]` without secret fields or when the keychain
+    /// can't be read.
+    pub secrets_set: Vec<String>,
+    /// `false` when the schema declares a secret and the keychain couldn't be read.
+    pub secret_store_available: bool,
 }
 
 impl From<ExtensionConfig> for ExtensionConfigDto {
@@ -192,6 +198,8 @@ impl From<ExtensionConfig> for ExtensionConfigDto {
         Self {
             schema: config.schema,
             value: config.value,
+            secrets_set: config.secrets_set,
+            secret_store_available: config.secret_store_available,
         }
     }
 }

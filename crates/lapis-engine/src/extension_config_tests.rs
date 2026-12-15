@@ -85,7 +85,10 @@ async fn without_a_schema_or_an_extension_there_is_no_config() {
     let config = engine.extension_config(ID).await.unwrap();
     assert_eq!(config.value, json!({}));
     let json = serde_json::to_value(&config).unwrap();
-    assert_eq!(json, json!({"schema": null, "value": {}}));
+    assert_eq!(
+        json,
+        json!({"schema": null, "value": {}, "secretsSet": [], "secretStoreAvailable": true})
+    );
 
     let none = engine
         .set_extension_config(ID, json!({}))
@@ -123,7 +126,7 @@ async fn a_secret_reaches_neither_the_records_nor_the_config_file() {
     .await;
     engine.shutdown().await;
 
-    let file = bed.path("data/extension-data/depot/config.json");
+    let file = bed.path("data/extension-data/depot/.lapis/extension-config.json");
     let text = fs::read_to_string(&file).unwrap();
     assert!(!text.contains(SECRET) && !text.contains("token"), "{text}");
     let written: Value = serde_json::from_str(&text).unwrap();

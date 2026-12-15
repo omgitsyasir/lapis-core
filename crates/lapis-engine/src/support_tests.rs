@@ -21,7 +21,8 @@ use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
 use crate::{
-    EngineConfig, EngineEvent, LapisEngine, LaunchRequestDto, StartupReport, TransferRequestDto,
+    EngineConfig, EngineEvent, LapisEngine, LaunchRequestDto, MemorySecretStore, StartupReport,
+    TransferRequestDto,
 };
 
 /// `game.exe` runs until [`FakeRunner::exit`]; every other program exits with 0 at once.
@@ -196,6 +197,8 @@ impl Bed {
         config.transfer.progress_save_interval = Duration::from_millis(10);
         config.transfer.cancel_grace = Duration::from_secs(5);
         config.sidecar.cancel_grace = Duration::from_millis(50);
+        // No test touches the OS keychain.
+        config.secret_store = Arc::new(MemorySecretStore::default());
         config
     }
 

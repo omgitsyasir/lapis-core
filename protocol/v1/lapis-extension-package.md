@@ -97,10 +97,10 @@ path (`configSchema/properties/port: unsupported keyword 'oneOf'`):
 
 Hosts render the schema as a form and set values with `set_extension_config`, which checks
 them. The engine stores the value without its secrets and writes it, with defaults filled in,
-to `config.json` in the extension's data folder before every start
+to `.lapis/extension-config.json` in the extension's data folder before every start
 ([sidecar](lapis-extension-sidecar.md#process-model), [companion](lapis-companion.md)).
-**Secrets are never persisted**: the extension gets them through a setup call it answers
-itself, and keeps them.
+**Secrets live only in the OS keychain**: never in `records.db` or a file; each start gets them
+in `LAPIS_EXTENSION_SECRETS`.
 
 `overlay` may also carry `role` (`emulator`, `patch` or `mod`; default `patch`) and `emulates`
 (a canonical-id namespace, `^[a-z0-9-]{1,64}$`). Both only label the pack for hosts; core never

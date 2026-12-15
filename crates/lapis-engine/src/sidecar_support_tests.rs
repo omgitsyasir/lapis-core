@@ -4,8 +4,8 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::process::ExitStatus;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use lapis_domain::{ExtensionFile, ExtensionKind, ExtensionManifest};
 use lapis_extensions::{
@@ -62,11 +62,14 @@ pub(crate) struct FakeSidecars {
     /// Requests read.
     pub requests: Arc<AtomicUsize>,
     pub killed: Arc<AtomicBool>,
+    /// What each start was given.
+    pub specs: Mutex<Vec<SpawnSpec>>,
 }
 
 impl SidecarRunner for FakeSidecars {
-    fn spawn(&self, _spec: SpawnSpec) -> Result<Box<dyn SidecarProcess>, SpawnError> {
+    fn spawn(&self, spec: SpawnSpec) -> Result<Box<dyn SidecarProcess>, SpawnError> {
         self.spawns.fetch_add(1, Ordering::SeqCst);
+        self.specs.lock().unwrap().push(spec);
         let (process, remote) = fake_process(Arc::clone(&self.killed));
         let Remote {
             stdin: their_stdin,

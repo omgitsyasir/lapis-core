@@ -66,7 +66,7 @@ Every `ipc.*` code is a constant of `lapis-ipc-types` (`crates/lapis-ipc-types/s
 
 - **Since:** 0.1.0-beta.7
 - **Meaning:** A `statsUpdated` would give the game more than 10000 different stat names on the platform.
-- **Returned by:** IPC `-32000` errors, `data.code`
+- **Returned by:** IPC `-32000` errors, `data.code`; also a warning `diagnostic` log entry for the game when stats held back by the once-a-second limit are refused by the store once their second is over (the message names the platform and how many were dropped)
 - **Notes:** Counted over what the run used and what is stored; nothing of the call is stored. Source: `lapis-engine/src/ipc_stats.rs`, `lapis-store` (`StoreError::TooManyStats`, mapped in `lapis-engine/src/error.rs`).
 
 ### ipc.tooManyConnections

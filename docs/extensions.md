@@ -254,7 +254,9 @@ as it is. It publishes `ExtensionsChanged` once.
 
 `engine.uninstall_extension(id)` removes the package folder and the record (with its release
 origin) and publishes `ExtensionsChanged`. The extension's data folder
-(`<data_dir>/extension-data/<id>`) is kept, so a reinstall finds its data.
+(`<data_dir>/extension-data/<id>`) is kept, so a reinstall finds its data. Its secrets are
+deleted from the OS keychain; when the keychain can't be used it uninstalls anyway and logs a
+warning `extension.secretStoreUnavailable`.
 
 - A bundled extension can't be uninstalled (`extension.bundled`); disable it instead.
 - `extension.inUse` while it runs: a sidecar of it is alive, or it is an `Overlay` or
@@ -306,10 +308,17 @@ and download attempt, so enabling or disabling needs no restart. Nothing found i
 
 - One process per operation, started from `entryPoints[0]` with no arguments, after the package's
   integrity is checked again. On Windows ship an `.exe`; on Unix set the execute bit.
-- It runs in `<data_dir>/extension-data/<id in lower case>/`, which persists. The environment
-  is cleared apart from `PATH`, temp and home variables and `LAPIS_EXTENSION_ID`,
-  `LAPIS_EXTENSION_DATA_DIR`, `LAPIS_EXTENSION_CONFIG` (see [Config](#config)),
-  `LAPIS_PROTOCOL_VERSION`.
+- It runs in `<data_dir>/extension-data/<id in lower case>/`, which persists and belongs to the
+  extension; only `.lapis/` inside it is the engine's and must not be written. The environment
+  is cleared apart from `PATH`, temp and home variables and these:
+
+  | Variable | Value |
+  | :--- | :--- |
+  | `LAPIS_EXTENSION_ID` | the extension's id |
+  | `LAPIS_EXTENSION_DATA_DIR` | its data folder (also the working folder) |
+  | `LAPIS_EXTENSION_CONFIG` | the path of `<data folder>/.lapis/extension-config.json` (see [Config](#config)) |
+  | `LAPIS_EXTENSION_SECRETS` | since 0.1.0-beta.7: a JSON object of its stored secrets, `{"/webApiKey": "..."}`; only when one is stored |
+  | `LAPIS_PROTOCOL_VERSION` | `1` |
 - It dies with the operation, along with its children. There are no long-running daemons.
 - It is killed after 5 minutes without any output, so keep sending `progress`.
 
@@ -463,11 +472,23 @@ path.
 - `set_extension_config(id, value)` checks the value (`extension.invalidConfig` lists each
   failing JSON pointer, like `/port`), stores it and emits `extensionConfigChanged { id }`.
   Without a schema it is `extension.noConfig`.
-- Before every start the engine writes `config.json` into the extension's data folder, read-only,
-  and passes its path as `LAPIS_EXTENSION_CONFIG` to sidecars and companions alike.
-- **Secrets are never persisted.** A `format: "secret"` field is stripped before the config is
-  stored in `records.db` and before `config.json` is written. The extension gets secrets through
-  a setup call it answers itself and keeps them in its own data folder.
+- Before every start the engine writes `.lapis/extension-config.json` into the extension's data
+  folder, read-only, and passes its path as `LAPIS_EXTENSION_CONFIG` to sidecars and companions
+  alike. The rest of the data folder, a `config.json` of the extension's own included, is never
+  touched; `.lapis/` is the engine's and the extension must not write there.
+- **Secrets live only in the OS keychain** (Windows Credential Manager, macOS Keychain, Linux
+  Secret Service; `EngineConfig.secret_store`), under service `lapis-extension/<id>` with the
+  field's JSON pointer as the account. They are never written to `records.db` or any file. In
+  `set_extension_config` a string sets a secret, `null` clears it and an absent field leaves it.
+  `extension_config` never returns them: `secretsSet` lists the pointers of the set ones. Each
+  sidecar and companion start gets them in `LAPIS_EXTENSION_SECRETS`, a JSON object of pointer to
+  value, set only when at least one is stored. Uninstalling deletes them.
+- **No keychain** (missing, locked or refused): a `set_extension_config` that sets or clears a
+  secret fails with `extension.secretStoreUnavailable` and stores nothing; everything else goes
+  on. `extension_config` answers with `secretsSet: []` and `secretStoreAvailable: false`, starts
+  go without `LAPIS_EXTENSION_SECRETS` and log a warning `extension.secretStoreUnavailable` (once
+  per engine run per extension), and uninstalling logs the same warning. Secrets never fall back
+  to plaintext. An extension without secret fields never touches the keychain.
 - The stored config survives uninstalling, so a reinstall finds it.
 - A `Remote` counts as **configured** for `canSyncSaves` once it is enabled and listed in
   `registry()`; that definition will tighten when Remotes run.

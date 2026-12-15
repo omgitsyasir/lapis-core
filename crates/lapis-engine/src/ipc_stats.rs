@@ -12,6 +12,7 @@ use tokio::time::{Instant, sleep_until};
 use uuid::Uuid;
 
 use crate::engine::Inner;
+use crate::ipc_flush::note;
 use crate::ipc_runs::{Owned, PRESENCE_EVERY, Runs, current, of};
 use crate::{EngineEvent, LapisEngine, Result};
 
@@ -92,8 +93,12 @@ async fn write_when_due(
             return;
         };
         for (platform, stats) in pending {
-            // A refusal here has no one left to answer; the newest values are what count.
-            let _ = write(&inner, game_id, platform, stats).await;
+            // A refusal here has no one left to answer, so it is logged instead.
+            let (named, count) = (platform.clone(), stats.len());
+            if let Err(error) = write(&inner, game_id, platform, stats).await {
+                let message = format!("{count} stats for {named} were dropped: {}", error.message);
+                note(&inner, game_id, error.code, message).await;
+            }
         }
     }
 }

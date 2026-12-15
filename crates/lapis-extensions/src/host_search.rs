@@ -22,12 +22,12 @@ impl SidecarHost {
         cancel: CancelSignal,
     ) -> Result<Vec<SearchCandidate>, ProviderError> {
         let namespace = namespace_of(capability_key)?;
-        let (target, data_dir) = self.prepare(capability_key).await?;
+        let (target, data_dir, secrets) = self.prepare(capability_key).await?;
         not_cancelled(&cancel)?;
 
         let line = search_line(capability_key, &request, &data_dir)
             .map_err(|e| failed("sidecar.spawn", e, false))?;
-        let process = self.spawn(target, data_dir)?;
+        let process = self.spawn(target, data_dir, secrets)?;
         let raw = drive_as(
             process,
             line,
@@ -50,12 +50,12 @@ impl SidecarHost {
         cancel: CancelSignal,
     ) -> Result<Discovery, ProviderError> {
         let namespace = namespace_of(capability_key)?;
-        let (target, data_dir) = self.prepare(capability_key).await?;
+        let (target, data_dir, secrets) = self.prepare(capability_key).await?;
         not_cancelled(&cancel)?;
 
         let line = discover_line(capability_key, &request, &data_dir)
             .map_err(|e| failed("sidecar.spawn", e, false))?;
-        let process = self.spawn(target, data_dir)?;
+        let process = self.spawn(target, data_dir, secrets)?;
         let progress = ProgressReporter::default();
         match request.mode {
             DiscoverMode::Tags => {

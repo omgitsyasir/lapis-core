@@ -33,6 +33,7 @@ extensions. A second engine on the same folder fails with `engine.alreadyRunning
 | :--- | :--- |
 | `data_dir` | the argument of `new` |
 | `extension_roots` | empty, meaning `<data_dir>/extensions` |
+| `secret_store` | `KeyringSecretStore` (the OS keychain): where extension secrets are kept; tests use `MemorySecretStore` |
 | `bundled_extensions_dir` | `None`: no [bundled extensions](extensions.md#bundled-extensions); else a folder of zips installed on open |
 | `device_id` | `None`: generated once and stored |
 | `host` | `None`: read from the process environment |
@@ -118,7 +119,7 @@ future does not leave the work half done. Every call can fail with `engine.shutt
 | `reload()` | `()` |
 | `extensions()`, `registry()` | `ExtensionsOverview`, `RegistryDto` |
 | `set_enabled(id, enabled)` | `()` |
-| `extension_config(id)` | `ExtensionConfigDto { schema, value }` |
+| `extension_config(id)` | `ExtensionConfigDto { schema, value, secretsSet, secretStoreAvailable }` |
 | `set_extension_config(id, value)` | `()` |
 | `install_extension(repo, InstallOptions)` | `InstalledExtension` |
 | `install_extension_file(path)` | `InstalledExtension` |
@@ -138,7 +139,10 @@ and `remote` and `service` are listed, not run yet. Each `overlay` entry also ca
 (`emulator`, `patch` or `mod`; `patch` when the manifest names none) and `emulates` when the pack
 declares a namespace; other entries carry neither. `extension_config` and
 `set_extension_config` read and set an extension's [config](extensions.md#config); a set emits
-`extensionConfigChanged { id }`.
+`extensionConfigChanged { id }`. `format: "secret"` values live only in the OS keychain
+(`EngineConfig.secret_store`): `extension_config` lists the set ones in `secretsSet`, never their
+values, and a set that changes a secret while the keychain can't be used fails with
+`extension.secretStoreUnavailable`. `uninstall_extension` deletes the extension's secrets.
 `shutdown` does not wait for a
 download or an update check: the call fails with `engine.shuttingDown`.
 

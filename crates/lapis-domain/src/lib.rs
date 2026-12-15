@@ -8,6 +8,7 @@ mod canonical_id;
 mod capabilities;
 mod config_profile;
 mod config_schema;
+mod config_secrets;
 mod config_value;
 mod connectivity;
 mod diagnostic;
@@ -63,6 +64,7 @@ pub use canonical_id::CanonicalId;
 pub use capabilities::{CapabilityContext, GameCapabilities};
 pub use config_profile::{ConfigFileSwap, ConfigProfile, ConfigTarget, select_profile};
 pub use config_schema::{MAX_CONFIG_BYTES, SECRET_FORMAT, check_config_schema, is_secret};
+pub use config_secrets::{SecretChange, secret_pointers, split_secrets};
 pub use config_value::{validate_config, with_defaults, without_secrets};
 pub use connectivity::{ConnectivityMode, ConnectivityState};
 pub use diagnostic::{

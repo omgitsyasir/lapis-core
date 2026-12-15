@@ -18,9 +18,12 @@ use crate::process::{SidecarProcess, SidecarRunner, SpawnSpec, sidecar_env};
 use crate::running::Running;
 use crate::session::{drive, drive_as};
 use crate::wire::{AcquireParams, PROTOCOL_VERSION, acquire_line};
-use crate::{CONFIG_FILE, ExtensionManager, SidecarTarget};
+use crate::{ExtensionManager, SidecarTarget, config_file_path};
 
 const DATA_FOLDER: &str = "extension-data";
+
+/// What a start needs: the program, its data folder and its secrets (a JSON object).
+pub(crate) type Prepared = (SidecarTarget, PathBuf, Option<String>);
 
 #[derive(Debug, Clone, Copy)]
 pub struct SidecarConfig {
@@ -89,7 +92,7 @@ impl SidecarHost {
         capability_key: &str,
         context: AcquisitionContext,
     ) -> Result<Delivery, ProviderError> {
-        let (target, data_dir) = self.prepare(capability_key).await?;
+        let (target, data_dir, secrets) = self.prepare(capability_key).await?;
         not_cancelled(&context.cancel)?;
 
         let request = acquire_line(&AcquireParams {
@@ -104,7 +107,7 @@ impl SidecarHost {
             attempt: context.attempt,
         })
         .map_err(|e| failed("sidecar.spawn", e, false))?;
-        let process = self.spawn(target, data_dir)?;
+        let process = self.spawn(target, data_dir, secrets)?;
 
         drive(
             process,
@@ -124,12 +127,12 @@ impl SidecarHost {
         request: DescribeRequest,
         cancel: CancelSignal,
     ) -> Result<Description, ProviderError> {
-        let (target, data_dir) = self.prepare(capability_key).await?;
+        let (target, data_dir, secrets) = self.prepare(capability_key).await?;
         not_cancelled(&cancel)?;
 
         let line = describe_line(capability_key, &request, &data_dir)
             .map_err(|e| failed("sidecar.spawn", e, false))?;
-        let process = self.spawn(target, data_dir)?;
+        let process = self.spawn(target, data_dir, secrets)?;
 
         drive_as(
             process,
@@ -148,11 +151,16 @@ impl SidecarHost {
         &self,
         target: SidecarTarget,
         data_dir: PathBuf,
+        secrets: Option<String>,
     ) -> Result<Box<dyn SidecarProcess>, ProviderError> {
-        let config_file = data_dir.join(CONFIG_FILE);
-        let env = sidecar_env(&target.extension_id, &data_dir, &config_file, |name| {
-            std::env::var_os(name)
-        });
+        let config_file = config_file_path(&data_dir);
+        let env = sidecar_env(
+            &target.extension_id,
+            &data_dir,
+            &config_file,
+            secrets.as_deref(),
+            |name| std::env::var_os(name),
+        );
         let process = self
             .runner
             .spawn(SpawnSpec {
@@ -165,12 +173,10 @@ impl SidecarHost {
         Ok(self.running.track(&target.extension_id, process))
     }
 
-    /// The checks that must pass before a spawn, and the folder it runs in, with the
-    /// extension's `config.json` written into it.
-    pub(crate) async fn prepare(
-        &self,
-        capability_key: &str,
-    ) -> Result<(SidecarTarget, PathBuf), ProviderError> {
+    /// The checks that must pass before a spawn, the folder it runs in, with the
+    /// extension's `.lapis/extension-config.json` written into it, and its secrets. A
+    /// keychain that can't be read only leaves the secrets out (and warns once).
+    pub(crate) async fn prepare(&self, capability_key: &str) -> Result<Prepared, ProviderError> {
         let manager = Arc::clone(&self.manager);
         let connectivity = self.connectivity();
         let key = capability_key.to_owned();
@@ -187,7 +193,10 @@ impl SidecarHost {
             manager
                 .write_config_file(&target.extension_id, &data_dir)
                 .map_err(|e| failed("sidecar.spawn", e, true))?;
-            Ok((target, data_dir))
+            let secrets = manager
+                .start_secrets(&target.extension_id)
+                .map_err(|e| failed("sidecar.spawn", e, true))?;
+            Ok((target, data_dir, secrets))
         });
         prepared
             .await

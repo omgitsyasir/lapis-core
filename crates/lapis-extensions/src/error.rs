@@ -115,4 +115,8 @@ pub enum ExtensionError {
     /// The config doesn't fit the extension's schema; each problem names a JSON pointer.
     #[error("invalid config for extension '{id}': {}", problems.join("; "))]
     InvalidConfig { id: String, problems: Vec<String> },
+
+    /// The system keychain can't be used; the text never holds a secret.
+    #[error("the system keychain is unavailable: {0}")]
+    SecretStoreUnavailable(String),
 }

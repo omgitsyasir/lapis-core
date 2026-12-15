@@ -149,7 +149,7 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 - **Emitted when:** An extension's config was replaced.
 - **Emitted by:** `set_extension_config`, on success only
 - **Example:** `{"type":"extensionConfigChanged","id":"example-provider"}`
-- **Notes:** Once per successful call; a refused config emits nothing. Read the new value with `extension_config`. A running sidecar is not told; the next start gets the new `config.json`.
+- **Notes:** Once per successful call; a refused config emits nothing. Read the new value with `extension_config`. A running sidecar is not told; the next start gets the new `.lapis/extension-config.json` (and `LAPIS_EXTENSION_SECRETS`).
 
 ### connectivityChanged
 

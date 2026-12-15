@@ -1,7 +1,8 @@
 //! The extensions of one engine: reload and enable.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use chrono::{DateTime, Utc};
 use lapis_domain::{ExtensionLoadError, InstalledExtension, Os};
@@ -9,8 +10,9 @@ use lapis_store::Store;
 
 use crate::load::{self, Package};
 use crate::reconcile::{Scan, Scanned, reconcile, same_id};
+use crate::secret_store::NoSecretStore;
 use crate::verify::{Verification, verify};
-use crate::{ExtensionError, Result};
+use crate::{ExtensionError, ExtensionNotices, Result, SecretStore};
 
 #[derive(Debug)]
 pub struct ExtensionManager {
@@ -19,6 +21,11 @@ pub struct ExtensionManager {
     pub(crate) os: Os,
     /// `None` until the first reload. Holding it serialises every change.
     scan: Mutex<Option<Scan>>,
+    /// Where secrets are kept; refuses everything unless one is given.
+    pub(crate) secrets: Arc<dyn SecretStore>,
+    pub(crate) notices: OnceLock<Arc<dyn ExtensionNotices>>,
+    /// The ids (lower case) already warned about the keychain.
+    pub(crate) warned: Mutex<BTreeSet<String>>,
 }
 
 impl ExtensionManager {
@@ -29,7 +36,24 @@ impl ExtensionManager {
             roots,
             os,
             scan: Mutex::new(None),
+            secrets: Arc::new(NoSecretStore),
+            notices: OnceLock::new(),
+            warned: Mutex::default(),
         }
+    }
+
+    /// Keeps secrets in `secrets`. Without it every secret is refused, never kept elsewhere.
+    #[must_use]
+    pub fn with_secret_store(mut self, secrets: Arc<dyn SecretStore>) -> Self {
+        self.secrets = secrets;
+        self
+    }
+
+    /// Where warnings go, such as a start without secrets. Only the first call counts;
+    /// before it they are dropped.
+    pub fn set_notices(&self, notices: Arc<dyn ExtensionNotices>) {
+        // A second call is ignored.
+        let _ = self.notices.set(notices);
     }
 
     /// Scans the folders, verifies every package and records the result.

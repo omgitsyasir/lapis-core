@@ -140,3 +140,49 @@ fn a_run_may_use_so_many_stat_names_on_a_platform_and_no_more() {
     assert!(runs.admit_stats(game, &token, "steam", more[..1].iter()));
     assert!(runs.admit_stats(game, &token, "gog", more.iter()));
 }
+
+#[tokio::test]
+async fn stats_the_store_refuses_later_are_logged() {
+    let rig = Rig::new();
+    let game = rig.bed.game(70);
+    let full: BTreeMap<String, Number> = (0..MAX_STAT_NAMES)
+        .map(|n| (n.to_string(), Number::from(n)))
+        .collect();
+    rig.bed
+        .store()
+        .upsert_stats(game, "steam", &full, Utc::now())
+        .unwrap();
+    let engine = rig.open().await;
+    let mut events = engine.subscribe();
+    let run = rig.launch(&engine, game).await;
+    let mut client = Client::hello(&run).await;
+
+    let answer = client
+        .call("statsUpdated", stats("steam", json!({"0": 1})))
+        .await;
+    assert_eq!(answer["result"], json!({}), "{answer}");
+    let pending = stats("steam", json!({"brandNew": 1}));
+    let answer = client.call("statsUpdated", pending).await;
+    assert_eq!(answer["result"], json!({}), "{answer}");
+
+    let refused = |e: &EngineEvent| matches!(e, EngineEvent::Diagnostic { diagnostic } if diagnostic.code == "ipc.tooManyStats");
+    let seen = until(&mut events, refused).await;
+    let Some(EngineEvent::Diagnostic { diagnostic }) = seen.last() else {
+        panic!("{seen:?}");
+    };
+    assert_eq!(diagnostic.game, Some(game));
+    assert_eq!(diagnostic.level, lapis_domain::DiagnosticLevel::Warning);
+    assert!(
+        diagnostic.message.contains("steam"),
+        "{}",
+        diagnostic.message
+    );
+    let told_new = seen.iter().any(
+        |e| matches!(e, EngineEvent::StatsUpdated { stats, .. } if stats.contains_key("brandNew")),
+    );
+    assert!(!told_new);
+    let held = engine.game_stats(game).await.unwrap();
+    assert!(held.iter().all(|s| s.name != "brandNew"));
+    rig.exit(70);
+    engine.shutdown().await;
+}

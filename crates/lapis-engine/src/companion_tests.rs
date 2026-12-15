@@ -1,10 +1,13 @@
+use std::sync::Arc;
+
 use lapis_domain::{DiagnosticFilter, ExtensionKind};
-use serde_json::json;
+use lapis_extensions::MANIFEST_NAME;
+use serde_json::{Value, json};
 
 use crate::test_ipc::{Client, Rig, Told};
 use crate::test_sidecar::install_package;
 use crate::test_support::{Bed, request, wait_until};
-use crate::{AchievementReport, LapisEngine};
+use crate::{AchievementReport, LapisEngine, MemorySecretStore};
 
 const HUD: &str = "Hud";
 
@@ -34,6 +37,9 @@ async fn an_allowed_hud_runs_beside_the_game_and_hears_what_it_hears() {
 
     let engine = rig.open().await;
     allow(&engine).await;
+    let data_dir = rig.bed.path("data/extension-data/hud");
+    std::fs::create_dir_all(&data_dir).unwrap();
+    std::fs::write(data_dir.join("config.json"), b"mine").unwrap();
     let listed = engine.registry().await.unwrap().companion;
     assert_eq!(listed[0].key, "companion:hud");
 
@@ -44,6 +50,14 @@ async fn an_allowed_hud_runs_beside_the_game_and_hears_what_it_hears() {
     assert_eq!(hud.env["LAPIS_IPC_ENDPOINT"], run.endpoint);
     assert_eq!(hud.env["LAPIS_EXTENSION_ID"], HUD);
     assert!(hud.working_dir.ends_with("extension-data/hud"));
+    let config = std::path::Path::new(&hud.env["LAPIS_EXTENSION_CONFIG"]);
+    assert_eq!(config, data_dir.join(".lapis/extension-config.json"));
+    assert!(config.is_file());
+    assert_eq!(
+        std::fs::read(data_dir.join("config.json")).unwrap(),
+        b"mine"
+    );
+    assert!(!hud.env.contains_key("LAPIS_EXTENSION_SECRETS"));
 
     let mut overlay = Client::hello(&Told {
         endpoint: hud.env["LAPIS_IPC_ENDPOINT"].clone(),
@@ -111,5 +125,68 @@ async fn a_hud_that_cannot_start_is_logged_and_the_game_runs_on() {
     assert!(!format!("{failed:?}").contains(&token));
 
     bed.runner.exit(0);
+    engine.shutdown().await;
+}
+
+/// The HUD with a secret `/key` in its schema.
+fn install_hud_with_secret(bed: &Bed) {
+    install_hud(bed);
+    let path = bed.path(&format!("data/extensions/{HUD}/1.0.0/{MANIFEST_NAME}"));
+    let mut manifest: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    manifest["schemaVersion"] = json!(2);
+    manifest["configSchema"] = json!({"type": "object", "properties": {
+        "key": {"type": "string", "format": "secret"}
+    }});
+    std::fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+}
+
+#[tokio::test]
+async fn a_hud_gets_its_secrets_or_starts_without_them_and_warns_once() {
+    let rig = Rig::new();
+    let game = rig.bed.game(70);
+    install_hud_with_secret(&rig.bed);
+    let secrets = Arc::new(MemorySecretStore::default());
+    let mut config = rig.config();
+    config.secret_store = secrets.clone();
+    let engine = LapisEngine::open(config).await.unwrap().0;
+    allow(&engine).await;
+    engine
+        .set_extension_config(HUD, json!({"key": "hunter2"}))
+        .await
+        .unwrap();
+
+    rig.launch(&engine, game).await;
+    wait_until(|| rig.runner.companions().len() == 1).await;
+    let hud = rig.runner.companions().remove(0);
+    let passed: Value = serde_json::from_str(&hud.env["LAPIS_EXTENSION_SECRETS"]).unwrap();
+    assert_eq!(passed, json!({"/key": "hunter2"}));
+    assert!(!format!("{hud:?}").contains("hunter2"));
+    rig.exit(70);
+
+    secrets.set_unavailable(true);
+    for started in [2, 3] {
+        // Once the last run is over.
+        for _ in 0..4000 {
+            let state = engine.game(game).await.unwrap().unwrap().state;
+            if !state.is_running() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        engine.launch(request(game)).await.unwrap();
+        wait_until(|| rig.runner.companions().len() == started).await;
+        let hud = rig.runner.companions().remove(started - 1);
+        assert!(!hud.env.contains_key("LAPIS_EXTENSION_SECRETS"));
+        rig.exit(70);
+    }
+    let entries = engine
+        .diagnostics(DiagnosticFilter::default())
+        .await
+        .unwrap();
+    let warned: Vec<_> = entries
+        .iter()
+        .filter(|d| d.code == "extension.secretStoreUnavailable")
+        .collect();
+    assert_eq!(warned.len(), 1, "{warned:?}");
     engine.shutdown().await;
 }

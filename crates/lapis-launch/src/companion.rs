@@ -25,15 +25,34 @@ pub trait CompanionSource: Send + Sync + fmt::Debug {
     fn resolve(&self) -> Result<Option<CompanionProgram>, String>;
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct CompanionProgram {
     pub extension_id: String,
     pub program: PathBuf,
     /// Its own folder for data, and its working folder.
     pub data_dir: PathBuf,
-    /// Its `config.json`, written before the start; passed as `LAPIS_EXTENSION_CONFIG`.
+    /// Its `.lapis/extension-config.json`, written before the start; passed as
+    /// `LAPIS_EXTENSION_CONFIG`.
     pub config_file: PathBuf,
+    /// Its secrets as a JSON object of pointer to value; passed as
+    /// `LAPIS_EXTENSION_SECRETS` only when `Some`. Never shown by `Debug`.
+    pub secrets: Option<String>,
 }
+
+impl fmt::Debug for CompanionProgram {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CompanionProgram")
+            .field("extension_id", &self.extension_id)
+            .field("program", &self.program)
+            .field("data_dir", &self.data_dir)
+            .field("config_file", &self.config_file)
+            .field("secrets", &self.secrets.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
+}
+
+/// The variable that holds a companion's secrets.
+pub(crate) const SECRETS_VARIABLE: &str = "LAPIS_EXTENSION_SECRETS";
 
 /// The host variables a program needs to run and to draw on the desktop.
 #[cfg(windows)]
@@ -201,6 +220,9 @@ pub(crate) fn spec(
         ("LAPIS_EXTENSION_CONFIG", text(&program.config_file)?),
     ];
     env.extend(ours.map(|(name, value)| (name.to_owned(), value)));
+    if let Some(secrets) = &program.secrets {
+        env.insert(SECRETS_VARIABLE.to_owned(), secrets.clone());
+    }
     Ok(ProcessSpec {
         program: text(&program.program)?,
         args: Vec::new(),
@@ -213,3 +235,7 @@ pub(crate) fn spec(
 #[cfg(test)]
 #[path = "companion_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "companion_env_tests.rs"]
+mod env_tests;

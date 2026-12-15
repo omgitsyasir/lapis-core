@@ -25,12 +25,12 @@ impl SidecarHost {
                 false,
             ));
         }
-        let (target, data_dir) = self.prepare(capability_key).await?;
+        let (target, data_dir, secrets) = self.prepare(capability_key).await?;
         not_cancelled(&cancel)?;
 
         let line = version_line(capability_key, &request, &data_dir)
             .map_err(|e| failed("sidecar.spawn", e, false))?;
-        let process = self.spawn(target, data_dir)?;
+        let process = self.spawn(target, data_dir, secrets)?;
         drive_as(
             process,
             line,

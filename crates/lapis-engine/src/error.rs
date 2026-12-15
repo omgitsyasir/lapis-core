@@ -228,6 +228,7 @@ fn extension_code(error: &ExtensionError) -> &'static str {
         ExtensionError::NotFromRelease(_) => "extension.notFromRelease",
         ExtensionError::NoConfig(_) => "extension.noConfig",
         ExtensionError::InvalidConfig { .. } => "extension.invalidConfig",
+        ExtensionError::SecretStoreUnavailable(_) => "extension.secretStoreUnavailable",
         ExtensionError::Fs(error) => fs_code(error),
         ExtensionError::Io(_) => INTERNAL,
     }

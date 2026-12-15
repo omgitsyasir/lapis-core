@@ -16,6 +16,7 @@ mod engine;
 mod error;
 mod events;
 mod extension_config;
+mod extension_notices;
 mod extensions;
 mod forward;
 mod fs_codes;
@@ -127,8 +128,9 @@ pub use lapis_domain::{
     VersionCheck, VersionSource,
 };
 pub use lapis_extensions::{
-    CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases, LatestVersion,
-    OsRunner, Release, ReleaseAsset, ReleaseSource, ReleaseToken, RepoRef, SearchCandidate,
+    CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases,
+    KeyringSecretStore, LatestVersion, MemorySecretStore, OsRunner, Release, ReleaseAsset,
+    ReleaseSource, ReleaseToken, RepoRef, SearchCandidate, SecretStore, SecretStoreError,
     SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec, TagGroup,
     TagKind,
 };

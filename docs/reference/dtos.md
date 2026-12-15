@@ -302,6 +302,14 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Example:** TODO
 - **Notes:** See [engine-api.md](../engine-api.md#open-and-shut-down). Defined in `crates/lapis-engine/src/report.rs`.
 
+### EngineConfig.secret_store
+
+- **Since:** 0.1.0-beta.7
+- **Fields:** `Arc<dyn SecretStore>`, default `KeyringSecretStore` (the OS keychain: Windows Credential Manager, macOS Keychain, Linux Secret Service)
+- **Used by:** `set_extension_config`, `extension_config`, `uninstall_extension`, every sidecar and companion start
+- **Example:** `config.secret_store = Arc::new(MemorySecretStore::default());`
+- **Notes:** Where extension secrets (`format: "secret"` config values) are kept: service `lapis-extension/<id>`, account = the field's JSON pointer. Making the default touches no keychain; it is opened on first use, on a blocking thread. Hosts and tests may replace it; tests use `MemorySecretStore` (whose `set_unavailable(true)` makes every call fail like a locked keychain). A `SecretStore` implements `get`, `set`, `delete` (a missing entry is `Ok`) and optionally `list` (`None` when it can't enumerate); every error is `SecretStoreError::Unavailable`, whose text never holds a secret. Nothing ever falls back to plaintext. Defined in `crates/lapis-engine/src/config.rs` and `crates/lapis-extensions/src/secret_store.rs`.
+
 ### EngineConfig.bundled_extensions_dir
 
 - **Since:** 0.1.0-beta.6
@@ -369,10 +377,10 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 ### ExtensionConfigDto
 
 - **Since:** 0.1.0-beta.7
-- **Fields:** `schema` `Value | null`: the manifest's `configSchema`, `null` when it declares none; `value` `Value`: the stored config with the schema's defaults filled in and secret fields left out, `{}` when nothing is stored and nothing has a default
+- **Fields:** `schema` `Value | null`: the manifest's `configSchema`, `null` when it declares none; `value` `Value`: the stored config with the schema's defaults filled in and secret fields left out, `{}` when nothing is stored and nothing has a default; `secretsSet` `string[]`: the JSON pointers of the secrets stored in the keychain, sorted, `[]` without secret fields or when the keychain can't be read; `secretStoreAvailable` `bool`: `false` when the schema declares a secret and the keychain couldn't be read
 - **Used by:** `extension_config`
-- **Example:** `{"schema": {"type": "object", "properties": {"port": {"type": "integer", "default": 8080}}}, "value": {"port": 8080}}`
-- **Notes:** Hosts render `schema` as a form. A field with `format: "secret"` never appears in `value`: secrets are not persisted. Defined in `crates/lapis-engine/src/report.rs`.
+- **Example:** `{"schema": {"type": "object", "properties": {"port": {"type": "integer", "default": 8080}, "webApiKey": {"type": "string", "format": "secret"}}}, "value": {"port": 8080}, "secretsSet": ["/webApiKey"], "secretStoreAvailable": true}`
+- **Notes:** Hosts render `schema` as a form. A field with `format: "secret"` never appears in `value`: its value lives only in the OS keychain, and `secretsSet` (since 0.1.0-beta.7) says which are set. Defined in `crates/lapis-engine/src/report.rs`.
 
 ### SteamworksInfo
 

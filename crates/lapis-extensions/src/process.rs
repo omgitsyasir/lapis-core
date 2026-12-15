@@ -16,8 +16,8 @@ use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use process_wrap::tokio::{CreationFlags, JobObject};
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use crate::CONFIG_VARIABLE;
 use crate::wire::PROTOCOL_VERSION;
+use crate::{CONFIG_VARIABLE, SECRETS_VARIABLE};
 
 pub type ExitFuture<'a> = Pin<Box<dyn Future<Output = io::Result<ExitStatus>> + Send + 'a>>;
 
@@ -55,7 +55,7 @@ pub trait SidecarRunner: fmt::Debug + Send + Sync {
     fn spawn(&self, spec: SpawnSpec) -> Result<Box<dyn SidecarProcess>, SpawnError>;
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SpawnSpec {
     pub program: PathBuf,
     pub args: Vec<OsString>,
@@ -64,16 +64,37 @@ pub struct SpawnSpec {
     pub env: Vec<(OsString, OsString)>,
 }
 
+impl fmt::Debug for SpawnSpec {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let redacted = OsString::from("<redacted>");
+        let env: Vec<_> = self
+            .env
+            .iter()
+            .map(|(name, value)| match name == SECRETS_VARIABLE {
+                true => (name, &redacted),
+                false => (name, value),
+            })
+            .collect();
+        f.debug_struct("SpawnSpec")
+            .field("program", &self.program)
+            .field("args", &self.args)
+            .field("cwd", &self.cwd)
+            .field("env", &env)
+            .finish()
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 #[error("can't start the sidecar: {0}")]
 pub struct SpawnError(#[from] pub io::Error);
 
-/// The few host variables a program needs to run, and the ones that tell it who it is and
-/// where its config is.
+/// The few host variables a program needs to run, and the ones that tell it who it is,
+/// where its config is and, when any are stored, its secrets (a JSON object).
 pub(crate) fn sidecar_env(
     extension_id: &str,
     data_dir: &Path,
     config_file: &Path,
+    secrets: Option<&str>,
     host: impl Fn(&str) -> Option<OsString>,
 ) -> Vec<(OsString, OsString)> {
     let passed: &[&str] = if cfg!(windows) {
@@ -88,6 +109,9 @@ pub(crate) fn sidecar_env(
     env.push(("LAPIS_EXTENSION_ID".into(), extension_id.into()));
     env.push(("LAPIS_EXTENSION_DATA_DIR".into(), data_dir.into()));
     env.push((CONFIG_VARIABLE.into(), config_file.into()));
+    if let Some(secrets) = secrets {
+        env.push((SECRETS_VARIABLE.into(), secrets.into()));
+    }
     let version = PROTOCOL_VERSION.to_string();
     env.push(("LAPIS_PROTOCOL_VERSION".into(), version.into()));
     env

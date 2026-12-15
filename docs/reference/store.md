@@ -83,7 +83,7 @@ and keys use Since · Shape · Owner · Notes.
 - **Since:** 0.1.0-beta.7 (migration V14)
 - **Shape:** `id` (PK, case-insensitive), `value` (JSON text), `updated_at`
 - **Owner:** `lapis-store` (`Store::extension_config` / `set_extension_config`), written through `LapisEngine::set_extension_config`
-- **Notes:** Each extension's config, validated against its manifest's `configSchema`, with every `format: "secret"` field already stripped: secrets are never stored. Not in `settings`. Kept when the extension is uninstalled (like its data folder), so a reinstall finds it.
+- **Notes:** Each extension's config, validated against its manifest's `configSchema`, with every `format: "secret"` field already stripped: secrets are never stored here (they live in the OS keychain; see [extensions.md](../extensions.md#config)). Not in `settings`. Kept when the extension is uninstalled (like its data folder), so a reinstall finds it.
 
 ### game_stats
 

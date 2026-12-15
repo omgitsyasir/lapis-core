@@ -4,7 +4,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use lapis_extensions::{GitHubReleases, OsRunner, ReleaseSource, SidecarConfig, SidecarRunner};
+use lapis_extensions::{
+    GitHubReleases, KeyringSecretStore, OsRunner, ReleaseSource, SecretStore, SidecarConfig,
+    SidecarRunner,
+};
 use lapis_launch::{ProcessRunner, TokioRunner};
 use lapis_saves::HostEnv;
 use lapis_transfers::{AcquisitionProvider, TransferConfig};
@@ -46,6 +49,9 @@ pub struct EngineConfig {
     pub release_source: Arc<dyn ReleaseSource>,
     /// Where save-path suggestions come from.
     pub wiki: Arc<dyn WikiClient>,
+    /// Where extension secrets (`format: "secret"` config values) are kept: the OS keychain
+    /// by default. Hosts and tests may replace it; nothing falls back to plaintext.
+    pub secret_store: Arc<dyn SecretStore>,
 }
 
 impl EngineConfig {
@@ -68,6 +74,8 @@ impl EngineConfig {
             sidecar_runner: Arc::new(OsRunner),
             release_source: Arc::new(GitHubReleases::new()),
             wiki: Arc::new(HttpWiki::new()),
+            // Touches no keychain until a secret is read or written.
+            secret_store: Arc::new(KeyringSecretStore),
         }
     }
 }
