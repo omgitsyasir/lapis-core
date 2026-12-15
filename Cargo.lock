@@ -613,7 +613,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-docs-check"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "proc-macro2",
  "syn 2.0.119",
@@ -622,7 +622,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-domain"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "chrono",
  "serde",
@@ -633,7 +633,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-engine"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "blake3",
  "chrono",
@@ -658,7 +658,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-extensions"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "chrono",
  "jsonschema",
@@ -682,7 +682,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-extpack"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "chrono",
  "lapis-domain",
@@ -699,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-fs"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "blake3",
  "chrono",
@@ -713,7 +713,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-launch"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "chrono",
  "lapis-domain",
@@ -732,7 +732,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-proc"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "rustix",
  "sysinfo",
@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-rpc"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "lapis-proc",
  "rustix",
@@ -757,7 +757,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-saves"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "chrono",
  "lapis-domain",
@@ -772,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-store"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "chrono",
  "lapis-domain",
@@ -787,7 +787,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-transfers"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "chrono",
  "lapis-domain",
