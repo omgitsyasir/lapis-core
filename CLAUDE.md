@@ -19,11 +19,12 @@ Headless Rust engine for Lapis (games, native saves/configs, transfers, overlays
 | Record-first `TransferManager`, download pipeline, recovery | `crates/lapis-transfers` |
 | `GameLauncher`, pre/post/exit scripts, playtime ledger | `crates/lapis-launch` |
 | Suspend/resume one process, user-only pipe (the only `unsafe` code) | `crates/lapis-proc` |
-| `lapis-extension.json` v1, GitHub Releases, BLAKE3/ed25519 trust | `crates/lapis-extensions` |
-| `lapis-extension.json` publisher tool: keygen, pack, verify, fingerprint | `crates/lapis-extpack` |
+| Extension manifest v2 (v1 read), sources (bundled/github/file/folder), GitHub Releases, BLAKE3 integrity; no signing or trust | `crates/lapis-extensions` |
+| Extension packer: `pack`, `verify` (file hashes, platform, size) | `crates/lapis-extpack` |
 | `LapisEngine` facade: open/shutdown, async API, DTOs, events | `crates/lapis-engine` |
 | Local IPC for running games: JSON-RPC 2.0 over named pipe / Unix socket | `crates/lapis-rpc` |
-| External JSON schemas (`v1`) for launcher, server, addons | `protocol/v1` |
+| External JSON schemas and protocol docs for launcher, server, addons | `protocol/v1` |
+| Per-item reference docs; `just docs-check` keeps them in step with code | `docs/reference`, `xtask/docs-check` |
 
 ## Workflow (`.lapis/`)
 - **Git:** Never run `git commit` or `git push` directly unless asked; `just ship` handles it.
