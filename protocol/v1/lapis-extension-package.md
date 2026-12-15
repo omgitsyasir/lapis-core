@@ -74,8 +74,7 @@ that loads is executable.
   disabled. Installing never enables. The exception is a **bundled** package (installed on open
   from the host's bundled folder): it starts enabled, because the host chose to ship it.
 - An update keeps the player's choice: an enabled extension stays enabled across versions, and
-  a disabled bundled one stays disabled. (A data-only package that became executable was
-  disabled; no version 2 kind is data-only.)
+  a disabled bundled one stays disabled.
 - Enabling checks integrity again; disabling always works.
 
 ## Permissions are not a sandbox

@@ -99,7 +99,7 @@ impl From<UpdateCheck> for ExtensionUpdate {
 impl LapisEngine {
     /// Downloads an extension from the releases of `owner/repo` and puts it in the first
     /// extension folder. A new install is never enabled by this; an update keeps the
-    /// player's choice unless a data-only package now can run code.
+    /// player's choice.
     pub async fn install_extension(
         &self,
         repo: &str,

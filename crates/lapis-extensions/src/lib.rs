@@ -18,6 +18,7 @@ mod companion;
 mod describe;
 mod error;
 mod github;
+mod github_wire;
 mod host;
 mod host_search;
 mod host_version;

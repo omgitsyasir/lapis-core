@@ -5,9 +5,7 @@ use lapis_domain::ExtensionManifest;
 
 use super::*;
 use crate::MANIFEST_NAME;
-use crate::test_support::{
-    Fixture, INI_FILES, LISTED_FILES, PACK_FILES, at, ini_pack, install, listed, pack, write,
-};
+use crate::test_support::{Fixture, LISTED_FILES, PACK_FILES, at, install, listed, pack, write};
 
 /// Whether the pack is offered anywhere.
 fn offered(fixture: &Fixture) -> bool {
@@ -165,22 +163,6 @@ fn anything_off_keeps_a_package_out_with_a_reason() {
             Err(ExtensionError::Integrity { .. })
         ));
     }
-}
-
-#[test]
-fn a_data_package_that_starts_to_run_code_is_disabled() {
-    let fixture = Fixture::new();
-    install(&fixture.root, &ini_pack("one", "1.0.0"), INI_FILES);
-    fixture.reload();
-    fixture.record_data_only("one");
-
-    // The next version adds a `.dll`.
-    install(&fixture.root, &pack("one", "2.0.0"), PACK_FILES);
-    fixture.reload();
-
-    let record = fixture.record("one");
-    assert_eq!(record.version, "2.0.0");
-    assert!(record.is_executable && !record.enabled);
 }
 
 #[test]

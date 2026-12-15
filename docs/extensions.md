@@ -155,9 +155,7 @@ engine.reload().await?;                                      // scan the folders
 engine.set_enabled("example-provider", true).await?;
 ```
 
-An update keeps the player's choice. (A data-only package, which only version 1 kinds could be,
-started enabled; one that became executable was disabled again. The rule is kept for any such
-package, but no version 2 kind is data-only.)
+An update keeps the player's choice.
 
 ## Where an extension came from
 

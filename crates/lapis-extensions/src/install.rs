@@ -99,8 +99,7 @@ impl ExtensionManager {
     }
 
     /// Puts a fetched package in the place of any other version of it. A new install is never
-    /// enabled, except a bundled one; an update keeps the player's choice, unless a data-only
-    /// package now can run code.
+    /// enabled, except a bundled one; an update keeps the player's choice.
     pub fn commit(&self, fetched: Fetched, now: DateTime<Utc>) -> Result<InstalledExtension> {
         let mut state = self.lock();
         let manifest = &fetched.manifest;
@@ -118,11 +117,10 @@ impl ExtensionManager {
             (old.as_ref().map(|o| o.source), old_origin.as_ref()),
         )?;
 
-        let executable = manifest.is_executable();
         let enabled = match (fetched.source, old.as_ref()) {
             // The host chose to ship it, which is the consent; the player's choice is kept.
             (ExtensionSource::Bundled, old) => old.is_none_or(|o| o.enabled),
-            (_, old) => old.is_some_and(|o| o.enabled && (o.is_executable || !executable)),
+            (_, old) => old.is_some_and(|o| o.enabled),
         };
         let dest = root.join(&id).join(&manifest.version);
         let record = InstalledExtension {
@@ -131,7 +129,7 @@ impl ExtensionManager {
             kind: manifest.kind,
             display_name: manifest.display_name.clone(),
             enabled,
-            is_executable: executable,
+            is_executable: manifest.is_executable(),
             folder: dest.to_string_lossy().into_owned(),
             source_key: source_key(fetched.origin.as_ref()),
             source: fetched.source,

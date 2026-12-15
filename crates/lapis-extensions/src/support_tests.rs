@@ -24,7 +24,6 @@ use crate::{
 
 pub(crate) const LISTED_FILES: &[(&str, &[u8])] = &[("data/saves.json", b"{}")];
 pub(crate) const PACK_FILES: &[(&str, &[u8])] = &[("files/steam_api64.dll", b"emulator")];
-pub(crate) const INI_FILES: &[(&str, &[u8])] = &[("files/steam_api.ini", b"[emu]")];
 
 pub(crate) fn at(second: u32) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, second).unwrap()
@@ -104,20 +103,6 @@ pub(crate) fn pack(id: &str, version: &str) -> ExtensionManifest {
     pack
 }
 
-/// An overlay with no executable file: it only replaces `steam_api.ini`.
-pub(crate) fn ini_pack(id: &str, version: &str) -> ExtensionManifest {
-    let mut ini = pack(id, version);
-    ini.files = manifest(id, ExtensionKind::Overlay, INI_FILES).files;
-    ini.overlay = Some(OverlayRules {
-        replace: vec![ReplaceRule {
-            target: "steam_api.ini".into(),
-            source: "files/steam_api.ini".into(),
-        }],
-        add: Vec::new(),
-    });
-    ini
-}
-
 pub(crate) struct Fixture {
     pub dir: TempDir,
     pub root: PathBuf,
@@ -154,15 +139,6 @@ impl Fixture {
             .filter(|e| e.extension_id.as_deref() == Some(id))
             .map(|e| e.message)
             .collect()
-    }
-
-    /// Records `id` as an enabled package that can't run code, as a record from before every
-    /// kind counted as a program (an Overlay always does now) says.
-    pub fn record_data_only(&self, id: &str) {
-        let mut record = self.record(id);
-        record.is_executable = false;
-        record.enabled = true;
-        self.manager.store.save_extension(&record).unwrap();
     }
 
     /// Enables `id` after a reload.

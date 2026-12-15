@@ -84,18 +84,8 @@ pub(crate) fn reconcile(
         }
 
         let old = existing.iter().find(|r| same_id(&r.id, &manifest.id));
-        let executable = manifest.is_executable();
-        // A broken data package gets no record yet, so it can still start enabled later.
-        if old.is_none() && !executable && scanned.verification != Verification::Sound {
-            continue;
-        }
-        let enabled = match old {
-            None => !executable,
-            // The player's choice was about a package that couldn't run code.
-            Some(old) if executable && !old.is_executable => false,
-            // Updates keep it: the player is not asked again.
-            Some(old) => old.enabled,
-        };
+        // A new package starts disabled; updates keep the player's choice.
+        let enabled = old.is_some_and(|r| r.enabled);
 
         let origin = origins
             .iter()
@@ -116,7 +106,7 @@ pub(crate) fn reconcile(
             kind: manifest.kind,
             display_name: manifest.display_name.clone(),
             enabled,
-            is_executable: executable,
+            is_executable: manifest.is_executable(),
             folder,
             source_key: source_key(origin),
             source,

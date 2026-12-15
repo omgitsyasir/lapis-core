@@ -245,3 +245,7 @@ impl From<tokio::task::JoinError> for EngineError {
 #[cfg(test)]
 #[path = "json_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "send_tests.rs"]
+mod send_tests;

@@ -6,9 +6,7 @@ use zip::write::SimpleFileOptions;
 use super::*;
 use crate::MANIFEST_NAME;
 use crate::release::tests::{FakeSource, WINDOWS_ASSET, package, zip_with};
-use crate::test_support::{
-    Fixture, INI_FILES, LISTED_FILES, PACK_FILES, at, ini_pack, install, listed, pack, write,
-};
+use crate::test_support::{Fixture, LISTED_FILES, PACK_FILES, at, install, listed, pack, write};
 
 fn request(repo: &str, tag: Option<&str>) -> InstallRequest {
     InstallRequest {
@@ -131,17 +129,6 @@ fn an_update_keeps_the_players_flag() {
             (version, enabled)
         );
     }
-
-    // A data package that now can run code is disabled until the player enables it.
-    let source = FakeSource::default();
-    let ini = package(&ini_pack("ini", "1.0.0"), INI_FILES);
-    source.publish("o/ini", "1.0.0", 1, &[(WINDOWS_ASSET, ini)]);
-    add(&fixture, &source, &request("o/ini", None)).unwrap();
-    fixture.record_data_only("ini");
-    let scripted = package(&pack("ini", "4.0.0"), PACK_FILES);
-    source.publish("o/ini", "4.0.0", 3, &[(WINDOWS_ASSET, scripted)]);
-    let record = add(&fixture, &source, &request("o/ini", None)).unwrap();
-    assert!(record.is_executable && !record.enabled);
 }
 
 #[test]

@@ -1,11 +1,11 @@
 # Developing against a local lapis-core
 
 lapis-core is the producer. Downstream repositories depend on its crates through git, pinned to
-a release tag (currently `v0.1.0-beta.5`), for example:
+a release tag (currently `v0.1.0-beta.6`), for example:
 
 ```toml
 [dependencies]
-lapis-engine = { git = "https://github.com/omgitsyasir/lapis-core", tag = "v0.1.0-beta.5" }
+lapis-engine = { git = "https://github.com/omgitsyasir/lapis-core", tag = "v0.1.0-beta.6" }
 ```
 
 To build a downstream repository against a lapis-core checkout next to it (`../lapis-core`)
