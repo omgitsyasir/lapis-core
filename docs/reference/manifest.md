@@ -6,8 +6,8 @@
 Normative sources:
 
 - [lapis-extension.schema.json](../../protocol/v1/lapis-extension.schema.json): the v1 schema.
-- [lapis-extension-signing.md](../../protocol/v1/lapis-extension-signing.md): layout, canonical
-  bytes, signatures, publisher fingerprints, trust and approval.
+- [lapis-extension-package.md](../../protocol/v1/lapis-extension-package.md): layout, integrity
+  checks, what can run. `publisherKey` and `signature` are ignored since `0.1.0-beta.6`.
 - [lapis-extension-releases.md](../../protocol/v1/lapis-extension-releases.md): the release asset
   and how a release is chosen and updated.
 - [extensions.md](../extensions.md): the guide for extension authors.

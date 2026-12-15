@@ -34,11 +34,7 @@ lapis-store = { path = "crates/lapis-store" }
 lapis-transfers = { path = "crates/lapis-transfers" }
 
 blake3 = "1"
-base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
-ed25519-dalek = "2"
-# Both were already in the lock; getrandom 0.2 seeds `lapis-extpack` keys.
-getrandom = "0.2"
 sha2 = "0.10"
 # Test-only: checks manifests against protocol/v1. Default features would add HTTP and file resolving.
 jsonschema = { version = "0.66", default-features = false }

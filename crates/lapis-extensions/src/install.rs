@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{ApprovalState, ExtensionManifest, InstalledExtension, ReleaseOrigin};
+use lapis_domain::{ExtensionManifest, InstalledExtension, ReleaseOrigin};
 
 use crate::reconcile::{same_id, source_key};
 use crate::select::Selector;
@@ -95,8 +95,9 @@ impl ExtensionManager {
         })
     }
 
-    /// Puts a fetched package in the place of any other version of it. The player's trust,
-    /// approval and enabling are never given by this.
+    /// Puts a fetched package in the place of any other version of it. A new install is never
+    /// enabled; an update keeps the player's choice, unless a data-only package now can run
+    /// code.
     pub fn commit(&self, fetched: Fetched, now: DateTime<Utc>) -> Result<InstalledExtension> {
         let mut state = self.lock();
         let manifest = &fetched.manifest;
@@ -117,19 +118,15 @@ impl ExtensionManager {
             version: manifest.version.clone(),
             kind: manifest.kind,
             display_name: manifest.display_name.clone(),
-            enabled: !executable && old.as_ref().is_some_and(|o| !o.is_executable && o.enabled),
+            enabled: old
+                .as_ref()
+                .is_some_and(|o| o.enabled && (o.is_executable || !executable)),
             is_executable: executable,
             folder: dest.to_string_lossy().into_owned(),
             source_key: source_key(fetched.origin.as_ref()),
-            publisher_key: manifest.publisher_key.clone(),
             installed_at: old.as_ref().map_or(now, |o| o.installed_at),
             provides: manifest.provides.clone(),
             permissions: manifest.permissions.clone(),
-            approval: if executable {
-                ApprovalState::Needed
-            } else {
-                ApprovalState::NotRequired
-            },
             problem: None,
         };
         // Recorded first, so that a crash after the move can't leave it enabled.

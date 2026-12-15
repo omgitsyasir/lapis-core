@@ -52,6 +52,12 @@ The current release is `0.1.0-beta.5`. The API may still change between betas.
 - Checked installed versions, `check_latest_version`, `snapshot_before_update` and per-DLC
   active overrides.
 
+## Next: `0.1.0-beta.6`
+
+- Extensions without trust: publishers, signatures, approvals and fingerprints are gone. An
+  extension runs when it is enabled and passes integrity checks (`extension.integrity`,
+  `wrongPlatform`, `tooLarge`, `badArchive`). `lapis-extpack` packs and verifies without a key.
+
 ## Not built
 
 There is no plan or date for any of these; see also

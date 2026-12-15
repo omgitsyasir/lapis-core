@@ -1,7 +1,7 @@
 # Lapis extensions, v1: releases
 
 How an extension is published as a GitHub Release so that an engine can install and update it.
-The package itself is described in [signing and trust](lapis-extension-signing.md).
+The package itself is described in [package and integrity](lapis-extension-package.md).
 
 ## The asset
 
@@ -14,10 +14,10 @@ bin/sidecar.exe
 
 - Entries are stored or deflated. Encrypted archives are refused.
 - Besides the manifest, the zip holds exactly the files in `files`, under those paths. Folder
-  entries are ignored. Any other entry, a link, or a file larger than listed refuses the archive.
-- An executable package must carry a valid signature, and any signature present must be valid.
-  Whether the publisher is trusted is the player's decision, after installing.
-- A package whose `platforms` leaves out the player's is refused.
+  entries are ignored. Any other entry or a link refuses the archive (`extension.badArchive`); a
+  file whose size or BLAKE3 differs from its listing refuses it too (`extension.integrity`).
+- A package whose `platforms` leaves out the player's is refused (`extension.wrongPlatform`).
+- `publisherKey` and `signature` are ignored.
 - On Unix, entry points and entries with an execute bit are made executable.
 
 `lapis-extpack` produces this layout deterministically, and the reusable `extension-release.yml`
@@ -64,8 +64,8 @@ repository's contents. Without one GitHub answers `404` for a private repository
 ## Local files
 
 `install_extension_file` takes the same zip from disk, whatever its name. The asset rules above
-apply unchanged; the result has source `folder`, is disabled and unapproved, and is never
-updated from a release.
+apply unchanged; the result has source `folder`, is disabled when new, and is never updated
+from a release.
 
 ## Limits
 

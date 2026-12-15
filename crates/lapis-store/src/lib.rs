@@ -8,7 +8,7 @@ mod diagnostics;
 mod editing;
 mod error;
 mod extension_origins;
-mod extension_trust;
+mod extension_scan;
 mod extensions;
 mod folders;
 mod games;

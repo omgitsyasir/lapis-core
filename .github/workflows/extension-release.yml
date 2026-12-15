@@ -1,4 +1,4 @@
-# Reusable: packs, verifies and publishes signed extension zips. See docs/extensions.md.
+# Reusable: packs, verifies and publishes extension zips. See docs/extensions.md.
 name: Extension release
 
 on:
@@ -25,11 +25,6 @@ on:
         type: string
         required: false
         default: ''
-      publisher-key:
-        description: Base64 public key every zip must be signed with.
-        type: string
-        required: false
-        default: ''
       core-ref:
         description: Tag or commit of lapis-core that lapis-extpack is built from.
         type: string
@@ -43,12 +38,6 @@ on:
         description: Repository that lapis-extpack is built from.
         type: string
         default: omgitsyasir/lapis-core
-    secrets:
-      # Optional because the `release` environment's own secret of the caller repo takes
-      # precedence over what the caller passes.
-      LAPIS_SIGNING_KEY:
-        description: Base64 of the 32-byte signing seed.
-        required: false
 
 permissions:
   contents: read
@@ -90,12 +79,10 @@ jobs:
 
       - name: Pack and verify
         env:
-          LAPIS_SIGNING_KEY: ${{ secrets.LAPIS_SIGNING_KEY }}
           PLATFORMS: ${{ inputs.platforms }}
           MANIFEST: ${{ inputs.manifest }}
           ARTIFACT: ${{ inputs.artifact }}
           VERSION: ${{ inputs.version }}
-          PUBLISHER_KEY: ${{ inputs.publisher-key }}
         run: |
           set -euo pipefail
           tool="$PWD/lapis-core/target/release/lapis-extpack"
@@ -108,9 +95,6 @@ jobs:
               echo "::error::manifest and artifact must contain {platform}"; exit 1
             fi
           done
-          if [[ -z "${LAPIS_SIGNING_KEY:-}" ]]; then
-            echo "::error::LAPIS_SIGNING_KEY is not set (add it to the release environment)"; exit 1
-          fi
           if [[ -z "${PLATFORMS// /}" ]]; then
             echo "::error::no platforms given"; exit 1
           fi
@@ -130,9 +114,7 @@ jobs:
             [[ -z "$VERSION" ]] || pack+=(--version "$VERSION")
             "${pack[@]}"
 
-            verify=("$tool" verify --zip "dist/lapis-extension-$p.zip" --platform "$p")
-            [[ -z "$PUBLISHER_KEY" ]] || verify+=(--publisher-key "$PUBLISHER_KEY")
-            "${verify[@]}"
+            "$tool" verify --zip "dist/lapis-extension-$p.zip" --platform "$p"
           done
           (cd dist && sha256sum lapis-extension-*.zip > SHA256SUMS && cat SHA256SUMS)
 

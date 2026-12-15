@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use lapis_domain::{ConnectivityState, ExtensionKind};
 
-use crate::test_support::{Fixture, install, manifest, sign};
+use crate::test_support::{Fixture, install, manifest};
 
 const FILES: &[(&str, &[u8])] = &[("bin/hud.exe", b"program")];
 
@@ -10,14 +10,13 @@ fn installed_hud(fixture: &Fixture) -> PathBuf {
     let mut hud = manifest("Hud", ExtensionKind::Companion, FILES);
     hud.entry_points = vec!["bin/hud.exe".into()];
     hud.provides = vec!["companion:hud".into()];
-    sign(&mut hud);
     let folder = install(&fixture.root, &hud, FILES);
     fixture.reload();
     folder
 }
 
 #[test]
-fn only_an_approved_and_enabled_companion_is_started() {
+fn only_an_enabled_companion_is_started() {
     let fixture = Fixture::new();
     let state = ConnectivityState::default();
     let data = fixture.dir.path().join("data");
@@ -26,10 +25,10 @@ fn only_an_approved_and_enabled_companion_is_started() {
     assert!(!installed() && target().is_none());
 
     let folder = installed_hud(&fixture);
-    assert!(!installed() && target().is_none(), "it needs approval");
+    assert!(!installed() && target().is_none(), "it needs enabling");
     assert!(fixture.record("Hud").is_executable);
 
-    fixture.enable("Hud", "1.0.0");
+    fixture.enable("Hud");
     let registry = fixture.manager.registry(&state).unwrap();
     assert_eq!(registry.companion[0].key, "companion:hud");
     assert!(installed());
@@ -46,7 +45,7 @@ fn only_an_approved_and_enabled_companion_is_started() {
 fn a_changed_program_is_refused_when_it_is_to_start() {
     let fixture = Fixture::new();
     let folder = installed_hud(&fixture);
-    fixture.enable("Hud", "1.0.0");
+    fixture.enable("Hud");
     std::fs::write(folder.join("bin/hud.exe"), b"tampered").unwrap();
 
     let state = ConnectivityState::default();

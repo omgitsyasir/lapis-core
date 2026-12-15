@@ -1,5 +1,5 @@
-//! `lapis-extension.json` v1 packages: discovery, trust, the capability registry, overlay
-//! packs and sidecars.
+//! `lapis-extension.json` v1 packages: discovery, integrity, the capability registry, overlay
+//! packs and sidecars. An extension runs when it is enabled and its files are intact.
 //!
 //! Packages can also be installed and updated from GitHub Releases, described in
 //! `protocol/v1/lapis-extension-releases.md`.
@@ -8,12 +8,11 @@
 //! [`ExtensionProviders`] are what run it: the host is async, while
 //! [`ProviderSource::find`](lapis_transfers::ProviderSource::find) blocks like the manager.
 //!
-//! The package layout, signed bytes and trust rules are written down in
-//! `protocol/v1/lapis-extension-signing.md`, and the wire protocol in
+//! The package layout and integrity rules are written down in
+//! `protocol/v1/lapis-extension-package.md`, and the wire protocol in
 //! `protocol/v1/lapis-extension-sidecar.md`.
 
 mod acquisition;
-mod canonical;
 mod companion;
 mod describe;
 mod error;
@@ -50,7 +49,6 @@ mod wire_lenient;
 mod test_support;
 
 pub use acquisition::{ExtensionProviders, SidecarAcquisition};
-pub use canonical::canonical_bytes;
 pub use describe::{
     DescribeRequest, DescribedAchievement, DescribedDlc, DescribedImage, DescribedMedia,
     DescribedScreenshot, DescribedTrailer, Description,
@@ -64,7 +62,7 @@ pub use manager::ExtensionManager;
 pub use process::{
     ExitFuture, OsRunner, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec,
 };
-pub use publish::{check_archive, publisher_fingerprint};
+pub use publish::check_archive;
 pub use registry::{CapabilityConflict, CapabilityDescriptor, Registry};
 pub use release::{Release, ReleaseAsset, ReleaseSource, ReleaseToken, RepoRef};
 pub use search::{

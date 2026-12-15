@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use lapis_domain::{ExtensionLoadError, ExtensionManifest, Os};
 
+use crate::verify::Problem;
+
 /// The manifest's file name, at the root of a package folder.
 pub const MANIFEST_NAME: &str = "lapis-extension.json";
 
@@ -28,17 +30,20 @@ pub(crate) struct Discovery {
     /// At most one per id.
     pub packages: Vec<Package>,
     pub errors: Vec<ExtensionLoadError>,
+    /// The packages that were refused although their id is known, with why.
+    pub refused: Vec<(String, Problem)>,
     at: DateTime<Utc>,
 }
 
 /// Why a folder isn't a package, and the id if it got that far.
-pub(crate) type Rejected = (Option<String>, String);
+pub(crate) type Rejected = (Option<String>, Problem);
 
 /// `roots` are in priority order; a missing one yields nothing.
 pub(crate) fn discover(roots: &[PathBuf], os: Os, now: DateTime<Utc>) -> Discovery {
     let mut found = Discovery {
         packages: Vec::new(),
         errors: Vec::new(),
+        refused: Vec::new(),
         at: now,
     };
     // Lowercased id to the folder that has it.
@@ -50,7 +55,12 @@ pub(crate) fn discover(roots: &[PathBuf], os: Os, now: DateTime<Utc>) -> Discove
             for folder in found.subfolders(&id_folder) {
                 match load(&folder, os) {
                     Ok(package) => candidates.push(package),
-                    Err((id, message)) => found.fail(&folder, id, message),
+                    Err((id, problem)) => {
+                        if let Some(id) = &id {
+                            found.refused.push((id.clone(), problem.clone()));
+                        }
+                        found.fail(&folder, id, problem.reason());
+                    }
                 }
             }
             let newest = candidates
@@ -123,50 +133,57 @@ impl Discovery {
 }
 
 pub(crate) fn load(folder: &Path, os: Os) -> Result<Package, Rejected> {
-    let unknown = |message: String| (None, message);
+    let unknown = |problem: Problem| (None, problem);
+    let other = |message: String| unknown(Problem::Other(message));
     if folder.to_str().is_none() {
-        return Err(unknown("the folder name is not UTF-8".into()));
+        return Err(other("the folder name is not UTF-8".into()));
     }
     let bytes = read_manifest(&folder.join(MANIFEST_NAME)).map_err(unknown)?;
     let manifest: ExtensionManifest =
-        serde_json::from_slice(&bytes).map_err(|e| unknown(format!("unreadable manifest: {e}")))?;
+        serde_json::from_slice(&bytes).map_err(|e| other(format!("unreadable manifest: {e}")))?;
 
     match check(folder, &manifest, os) {
         Ok(()) => Ok(Package {
             manifest,
             folder: folder.to_path_buf(),
         }),
-        Err(message) => Err((Some(manifest.id), message)),
+        Err(problem) => Err((Some(manifest.id), problem)),
     }
 }
 
-fn read_manifest(path: &Path) -> Result<Vec<u8>, String> {
-    let unreadable = |e: io::Error| format!("can't read {MANIFEST_NAME}: {e}");
+fn read_manifest(path: &Path) -> Result<Vec<u8>, Problem> {
+    let unreadable = |e: io::Error| Problem::Other(format!("can't read {MANIFEST_NAME}: {e}"));
     if !fs::symlink_metadata(path).map_err(unreadable)?.is_file() {
-        return Err(format!("{MANIFEST_NAME} is not a regular file"));
+        return Err(Problem::Other(format!(
+            "{MANIFEST_NAME} is not a regular file"
+        )));
     }
     let mut bytes = Vec::new();
     File::open(path)
         .and_then(|file| file.take(MAX_MANIFEST_BYTES + 1).read_to_end(&mut bytes))
         .map_err(unreadable)?;
     if bytes.len() as u64 > MAX_MANIFEST_BYTES {
-        return Err(format!("{MANIFEST_NAME} is larger than 4 MiB"));
+        return Err(Problem::TooLarge(format!(
+            "{MANIFEST_NAME} is larger than 4 MiB"
+        )));
     }
     Ok(bytes)
 }
 
-fn check(folder: &Path, manifest: &ExtensionManifest, os: Os) -> Result<(), String> {
-    manifest.validate().map_err(|e| e.to_string())?;
+fn check(folder: &Path, manifest: &ExtensionManifest, os: Os) -> Result<(), Problem> {
+    manifest
+        .validate()
+        .map_err(|e| Problem::Other(e.to_string()))?;
 
     let named = |path: Option<&Path>, wanted: &str| {
         path.and_then(Path::file_name)
             .is_some_and(|name| name == wanted)
     };
     if !named(Some(folder), &manifest.version) || !named(folder.parent(), &manifest.id) {
-        return Err(format!(
+        return Err(Problem::Other(format!(
             "the folders don't match {}/{}",
             manifest.id, manifest.version
-        ));
+        )));
     }
 
     let platform = match os {
@@ -176,15 +193,20 @@ fn check(folder: &Path, manifest: &ExtensionManifest, os: Os) -> Result<(), Stri
     };
     let platforms = &manifest.platforms;
     if !platforms.is_empty() && !platforms.iter().any(|p| p.eq_ignore_ascii_case(platform)) {
-        return Err(format!("not made for {platform}"));
+        return Err(Problem::WrongPlatform(platform.to_owned()));
     }
 
+    check_size(manifest)
+}
+
+/// At most [`MAX_FILES`] files and [`MAX_TOTAL_BYTES`] in all, as listed.
+pub(crate) fn check_size(manifest: &ExtensionManifest) -> Result<(), Problem> {
     let total = manifest
         .files
         .iter()
         .fold(0u64, |sum, file| sum.saturating_add(file.size));
     if manifest.files.len() > MAX_FILES || total > MAX_TOTAL_BYTES {
-        return Err("more than 5000 files or 2 GiB".into());
+        return Err(Problem::TooLarge("more than 5000 files or 2 GiB".into()));
     }
     Ok(())
 }

@@ -20,8 +20,8 @@ pub struct SidecarTarget {
 }
 
 impl ExtensionManager {
-    /// Verifies the package that provides `capability_key` again, files, signature and
-    /// approval, and returns what to start. Fails unless it may run right now.
+    /// Verifies the integrity of the package that provides `capability_key` again, and
+    /// returns what to start. Fails unless it may run right now.
     pub fn sidecar_target(
         &self,
         capability_key: &str,
@@ -36,7 +36,7 @@ impl ExtensionManager {
         if !self.record(&extension_id)?.enabled {
             return Err(ExtensionError::Disabled(extension_id));
         }
-        let package = self.require_trusted(state.as_mut(), &extension_id)?;
+        let package = self.require_sound(state.as_mut(), &extension_id)?;
 
         let manifest = package.manifest;
         let data_only = matches!(

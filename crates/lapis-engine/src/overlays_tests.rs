@@ -1,25 +1,22 @@
 use std::fs;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use ed25519_dalek::{Signer, SigningKey};
 use lapis_domain::{
     AddRule, DiagnosticFilter, ExtensionFile, ExtensionKind, ExtensionManifest, OverlayBinding,
     OverlayRules, OverlayTextFile, Permission, ProtectionInfo, ReplaceRule,
 };
-use lapis_extensions::{MANIFEST_NAME, canonical_bytes};
+use lapis_extensions::MANIFEST_NAME;
 use uuid::Uuid;
 
-use crate::test_sidecar::{install_depot, publisher_key};
+use crate::test_sidecar::install_depot;
 use crate::test_support::{Bed, request, wait_until};
 use crate::{GameState, LapisEngine};
 
 const PACK: &str = "Emu";
 
-/// Puts a signed pack that replaces `emu.dll` and adds `cfg/added.txt` beside it.
+/// Puts a pack that replaces `emu.dll` and adds `cfg/added.txt` beside it.
 fn install_pack(bed: &Bed) {
     let (path, bytes): (&str, &[u8]) = ("files/emu.dll", b"emulator");
-    let mut manifest = ExtensionManifest {
+    let manifest = ExtensionManifest {
         schema_version: 1,
         id: PACK.into(),
         version: "1.0.0".into(),
@@ -32,8 +29,6 @@ fn install_pack(bed: &Bed) {
         }],
         entry_points: Vec::new(),
         platforms: Vec::new(),
-        publisher_key: Some(publisher_key()),
-        signature: None,
         provides: vec!["overlay:emu".into()],
         permissions: vec![Permission::GameFiles],
         overlay: Some(OverlayRules {
@@ -48,9 +43,6 @@ fn install_pack(bed: &Bed) {
             }],
         }),
     };
-    let key = SigningKey::from_bytes(&[7; 32]);
-    let signature = key.sign(&canonical_bytes(&manifest));
-    manifest.signature = Some(STANDARD.encode(signature.to_bytes()));
 
     let folder = bed.path(&format!("data/extensions/{PACK}/1.0.0"));
     fs::create_dir_all(folder.join("files")).unwrap();
@@ -62,11 +54,6 @@ fn install_pack(bed: &Bed) {
 async fn enabled(bed: &Bed) -> LapisEngine {
     install_pack(bed);
     let (engine, _) = bed.open().await;
-    engine
-        .trust_publisher(&publisher_key(), "Tester")
-        .await
-        .unwrap();
-    engine.approve(PACK, "1.0.0").await.unwrap();
     engine.set_enabled(PACK, true).await.unwrap();
     engine
 }

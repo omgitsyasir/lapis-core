@@ -6,7 +6,7 @@ use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use chrono::DateTime;
-use lapis_domain::{ApprovalState, ExtensionFile, ExtensionKind, ExtensionManifest};
+use lapis_domain::{ExtensionFile, ExtensionKind, ExtensionManifest};
 use lapis_extensions::{Release, ReleaseAsset, ReleaseSource};
 
 use super::*;
@@ -77,8 +77,6 @@ fn package(version: &str) -> Vec<u8> {
         }],
         entry_points: Vec::new(),
         platforms: Vec::new(),
-        publisher_key: None,
-        signature: None,
         provides: Vec::new(),
         permissions: Vec::new(),
         overlay: None,
@@ -205,7 +203,7 @@ async fn installs_checks_and_updates() {
         .await
         .unwrap();
     assert!(!installed.enabled);
-    assert_eq!(installed.approval, ApprovalState::NotRequired);
+    assert_eq!(installed.problem, None);
     assert_eq!(installed.source_key, "github:o/r");
     until(&mut events, |e| matches!(e, EngineEvent::ExtensionsChanged)).await;
 

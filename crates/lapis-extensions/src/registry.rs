@@ -76,7 +76,7 @@ impl Registry {
 }
 
 impl ExtensionManager {
-    /// Only enabled, trusted packages that are still there. Ones asking for the `server`
+    /// Only enabled, sound packages that are still there. Ones asking for the `server`
     /// permission are left out while the server can't be reached; nothing else depends on
     /// connectivity.
     pub fn registry(&self, connectivity: &ConnectivityState) -> Result<Registry> {
@@ -98,7 +98,7 @@ impl ExtensionManager {
         let mut usable: Vec<_> = scan
             .packages
             .iter()
-            .filter(|s| s.verification == Verification::Trusted && s.package.folder.is_dir())
+            .filter(|s| s.verification == Verification::Sound && s.package.folder.is_dir())
             .map(|s| &s.package)
             .filter(|p| {
                 records

@@ -65,7 +65,7 @@ fn insert_origin(tx: &Transaction<'_>, id: &str, origin: &ReleaseOrigin) -> Resu
 
 #[cfg(test)]
 mod tests {
-    use lapis_domain::{ApprovalState, ExtensionKind};
+    use lapis_domain::ExtensionKind;
 
     use super::*;
     use crate::test_support::at;
@@ -80,11 +80,9 @@ mod tests {
             is_executable: false,
             folder: "f".into(),
             source_key: "github:o/r".into(),
-            publisher_key: None,
             installed_at: at(1),
             provides: Vec::new(),
             permissions: Vec::new(),
-            approval: ApprovalState::NotRequired,
             problem: None,
         }
     }

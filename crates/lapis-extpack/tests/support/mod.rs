@@ -1,4 +1,4 @@
-//! A staging tree, a template manifest, a fixed seed, a fake release source and a way to
+//! A staging tree, a template manifest, a fake release source and a way to
 //! run the real binary. Shared by every test file, so not all of it is used by each.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
@@ -8,28 +8,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::AtomicBool;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, Utc};
-use ed25519_dalek::SigningKey;
 use lapis_extensions::{
     ExtensionError, Release, ReleaseAsset, ReleaseSource, ReleaseToken, RepoRef,
 };
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
-pub const SEED: [u8; 32] = [42; 32];
-pub const OTHER_SEED: [u8; 32] = [9; 32];
 pub const ENTRY: &str = "bin/sidecar";
 pub const DATA: &str = "data/sub/readme.txt";
-
-pub fn seed_b64(seed: &[u8; 32]) -> String {
-    STANDARD.encode(seed)
-}
-
-pub fn public_key(seed: &[u8; 32]) -> String {
-    STANDARD.encode(SigningKey::from_bytes(seed).verifying_key().as_bytes())
-}
 
 /// An entry point and a data file in a subfolder.
 pub fn staging(dir: &Path) -> PathBuf {
@@ -65,14 +52,13 @@ pub fn template(dir: &Path, platforms: &[&str], entry: &str) -> PathBuf {
     path
 }
 
-/// Runs the real binary; `seed` becomes `LAPIS_SIGNING_KEY`.
-pub fn run(args: &[&str], seed: Option<&str>) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lapis-extpack"));
-    command.args(args).env_remove("LAPIS_SIGNING_KEY");
-    if let Some(seed) = seed {
-        command.env("LAPIS_SIGNING_KEY", seed);
-    }
-    command.output().unwrap()
+/// Runs the real binary, with no `LAPIS_SIGNING_KEY` in its environment.
+pub fn run(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_lapis-extpack"))
+        .args(args)
+        .env_remove("LAPIS_SIGNING_KEY")
+        .output()
+        .unwrap()
 }
 
 pub fn stdout(output: &Output) -> String {
@@ -92,17 +78,10 @@ pub fn field(output: &Output, label: &str) -> String {
         .to_owned()
 }
 
-/// Packs for `platform` into `out` with `seed`; the output as it came.
+/// Packs for `platform` into `out`; the output as it came.
 pub fn pack(dir: &Path, root: &Path, platforms: &[&str], platform: &str, out: &str) -> Output {
     let manifest = template(dir, platforms, ENTRY);
-    pack_with(
-        &manifest,
-        root,
-        platform,
-        &dir.join(out),
-        &seed_b64(&SEED),
-        &[],
-    )
+    pack_with(&manifest, root, platform, &dir.join(out), &[])
 }
 
 pub fn pack_with(
@@ -110,7 +89,6 @@ pub fn pack_with(
     root: &Path,
     platform: &str,
     out: &Path,
-    seed: &str,
     extra: &[&str],
 ) -> Output {
     let (m, r, o) = (path(manifest), path(root), path(out));
@@ -126,7 +104,7 @@ pub fn pack_with(
         &o,
     ];
     args.extend_from_slice(extra);
-    run(&args, Some(seed))
+    run(&args)
 }
 
 pub fn path(path: &Path) -> String {
@@ -141,7 +119,7 @@ pub fn verify(zip: &Path, extra: &[&str]) -> Output {
     let z = path(zip);
     let mut args = vec!["verify", "--zip", &z];
     args.extend_from_slice(extra);
-    run(&args, None)
+    run(&args)
 }
 
 /// Every entry of a zip, in order.

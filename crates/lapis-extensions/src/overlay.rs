@@ -19,7 +19,7 @@ use crate::{ExtensionError, ExtensionManager, Result};
 const SKIPPED: &[&str] = &[".lapis-vanilla", ".lancommander"];
 
 impl ExtensionManager {
-    /// Puts the binding's pack, enabled and trusted, over the game in `game_root`, after
+    /// Puts the binding's pack, enabled and sound, over the game in `game_root`, after
     /// verifying it again. Every file named like one of its targets is replaced, keeping the
     /// original, and its added files and the binding's extra files are written.
     pub fn apply_overlay(
@@ -34,7 +34,7 @@ impl ExtensionManager {
         if !record.enabled {
             return Err(ExtensionError::Disabled(record.id));
         }
-        let package = self.require_trusted(state.as_mut(), &record.id)?;
+        let package = self.require_sound(state.as_mut(), &record.id)?;
 
         let rules = Rules::of(&package)?;
         let files = pack_files(game_root, &rules)?;
@@ -90,7 +90,7 @@ impl ExtensionManager {
 #[derive(Clone)]
 struct Source {
     path: PathBuf,
-    /// What the signed manifest says it holds.
+    /// What the manifest says it holds.
     blake3: String,
 }
 

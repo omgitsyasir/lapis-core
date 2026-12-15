@@ -325,11 +325,7 @@ fn futures_are_send(engine: &LapisEngine, transfer: TransferRequestDto, local: L
     send(engine.reload());
     send(engine.extensions());
     send(engine.registry());
-    send(engine.approve("a", "1"));
-    send(engine.revoke_approval("a", "1"));
     send(engine.set_enabled("a", true));
-    send(engine.trust_publisher("k", "n"));
-    send(engine.untrust_publisher("k"));
     send(engine.install_extension("o/r", Default::default()));
     send(engine.check_extension_updates(Default::default()));
     send(engine.update_extension("a", Default::default()));

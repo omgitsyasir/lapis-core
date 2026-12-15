@@ -1,26 +1,22 @@
 use std::fs;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use ed25519_dalek::{Signer, SigningKey};
 use lapis_domain::{
     ExtensionFile, ExtensionKind, ExtensionManifest, OverlayBinding, OverlayRules, Permission,
     ReplaceRule,
 };
-use lapis_extensions::{MANIFEST_NAME, canonical_bytes};
+use lapis_extensions::MANIFEST_NAME;
 use uuid::Uuid;
 
 use crate::LapisEngine;
 use crate::probe_dto::ProbeTarget;
-use crate::test_sidecar::publisher_key;
 use crate::test_support::Bed;
 
 const EMU: &str = "lapis-emu-test";
 
-/// Puts a signed overlay pack named `id` in the default extension folder.
+/// Puts an overlay pack named `id` in the default extension folder.
 fn install_pack(bed: &Bed, id: &str) {
     let bytes: &[u8] = b"emulator";
-    let mut manifest = ExtensionManifest {
+    let manifest = ExtensionManifest {
         schema_version: 1,
         id: id.into(),
         version: "1.0.0".into(),
@@ -33,8 +29,6 @@ fn install_pack(bed: &Bed, id: &str) {
         }],
         entry_points: Vec::new(),
         platforms: Vec::new(),
-        publisher_key: Some(publisher_key()),
-        signature: None,
         provides: vec!["overlay:emu".into()],
         permissions: vec![Permission::GameFiles],
         overlay: Some(OverlayRules {
@@ -45,9 +39,6 @@ fn install_pack(bed: &Bed, id: &str) {
             add: Vec::new(),
         }),
     };
-    let key = SigningKey::from_bytes(&[7; 32]);
-    let signature = key.sign(&canonical_bytes(&manifest));
-    manifest.signature = Some(STANDARD.encode(signature.to_bytes()));
     let folder = bed.path(&format!("data/extensions/{id}/1.0.0"));
     fs::create_dir_all(folder.join("files")).unwrap();
     fs::write(folder.join("files/emu.dll"), bytes).unwrap();
@@ -59,11 +50,6 @@ fn install_pack(bed: &Bed, id: &str) {
 }
 
 async fn enable(engine: &LapisEngine, id: &str) {
-    engine
-        .trust_publisher(&publisher_key(), "Tester")
-        .await
-        .unwrap();
-    engine.approve(id, "1.0.0").await.unwrap();
     engine.set_enabled(id, true).await.unwrap();
 }
 
@@ -144,7 +130,6 @@ async fn will_use_emu_needs_steam_api_and_an_enabled_emulator_binding() {
         .unwrap();
     assert!(!will(without_api).await);
     // An overlay that is not an emulator.
-    engine.approve("Plain", "1.0.0").await.unwrap();
     engine.set_enabled("Plain", true).await.unwrap();
     engine
         .set_game_overlays(with_api, bind("Plain"))

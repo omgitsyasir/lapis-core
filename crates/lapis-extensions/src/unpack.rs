@@ -11,8 +11,8 @@ use lapis_domain::{ExtensionManifest, Os};
 use uuid::Uuid;
 use zip::ZipArchive;
 
-use crate::load::{self, MANIFEST_NAME, MAX_FILES, MAX_MANIFEST_BYTES, MAX_TOTAL_BYTES};
-use crate::verify::{check_files, check_signed};
+use crate::load::{self, MANIFEST_NAME, MAX_FILES, MAX_MANIFEST_BYTES};
+use crate::verify::{Problem, check_files};
 use crate::{ExtensionError, Result};
 
 /// The most an archive may hold, as a release asset or a local file.
@@ -56,6 +56,14 @@ fn bad(reason: impl Into<String>) -> ExtensionError {
     ExtensionError::BadArchive(reason.into())
 }
 
+fn too_large(reason: impl Into<String>) -> ExtensionError {
+    ExtensionError::TooLarge(reason.into())
+}
+
+fn integrity(manifest: &ExtensionManifest, reason: String) -> ExtensionError {
+    Problem::Integrity(reason).into_error(&manifest.id)
+}
+
 /// Extracts into `{staging}/package/{id}/{version}` and returns that folder.
 pub(crate) fn unpack(
     archive: File,
@@ -64,7 +72,7 @@ pub(crate) fn unpack(
 ) -> Result<(PathBuf, ExtensionManifest)> {
     let mut archive = ZipArchive::new(archive).map_err(|e| bad(e.to_string()))?;
     if archive.len() > MAX_ENTRIES {
-        return Err(bad("too many entries"));
+        return Err(too_large("too many entries"));
     }
     let (bytes, manifest) = read_manifest(&mut archive)?;
     check_entries(&mut archive, &manifest)?;
@@ -78,17 +86,8 @@ pub(crate) fn unpack(
     fs::write(folder.join(MANIFEST_NAME), bytes)?;
     extract(&mut archive, &manifest, &folder)?;
 
-    let refused = |reason: String| ExtensionError::NotUsable {
-        id: manifest.id.clone(),
-        reason,
-    };
-    load::load(&folder, os).map_err(|(_, reason)| refused(reason))?;
-    check_files(&folder, &manifest).map_err(refused)?;
-    // Who signed it is for the player to judge; that the signature holds is not.
-    let signed = manifest.publisher_key.is_some() || manifest.signature.is_some();
-    if manifest.is_executable() || signed {
-        check_signed(&manifest).map_err(refused)?;
-    }
+    load::load(&folder, os).map_err(|(_, problem)| problem.into_error(&manifest.id))?;
+    check_files(&folder, &manifest).map_err(|reason| integrity(&manifest, reason))?;
     Ok((folder, manifest))
 }
 
@@ -104,20 +103,14 @@ fn read_manifest<R: Read + Seek>(
         .read_to_end(&mut bytes)
         .map_err(|e| bad(format!("{MANIFEST_NAME} can't be read: {e}")))?;
     if bytes.len() as u64 > MAX_MANIFEST_BYTES {
-        return Err(bad(format!("{MANIFEST_NAME} is larger than 4 MiB")));
+        return Err(too_large(format!("{MANIFEST_NAME} is larger than 4 MiB")));
     }
     let invalid = ExtensionError::InvalidManifest;
     let manifest: ExtensionManifest =
         serde_json::from_slice(&bytes).map_err(|e| invalid(e.to_string()))?;
     manifest.validate().map_err(|e| invalid(e.to_string()))?;
 
-    let total = manifest
-        .files
-        .iter()
-        .fold(0u64, |sum, file| sum.saturating_add(file.size));
-    if manifest.files.len() > MAX_FILES || total > MAX_TOTAL_BYTES {
-        return Err(bad("more than 5000 files or 2 GiB"));
-    }
+    load::check_size(&manifest).map_err(|problem| problem.into_error(&manifest.id))?;
     if manifest
         .files
         .iter()
@@ -160,7 +153,7 @@ fn extract<R: Read + Seek>(
         let name = &file.path;
         let entry = archive
             .by_name(name)
-            .map_err(|e| bad(format!("'{name}': {e}")))?;
+            .map_err(|e| integrity(manifest, format!("'{name}' can't be read: {e}")))?;
         let mode = entry.unix_mode().unwrap_or(0);
         let path = folder.join(name);
         let mut out = path
@@ -171,7 +164,10 @@ fn extract<R: Read + Seek>(
         let written = io::copy(&mut entry.take(file.size.saturating_add(1)), &mut out)
             .map_err(|e| bad(format!("'{name}' can't be extracted: {e}")))?;
         if written > file.size {
-            return Err(bad(format!("'{name}' is larger than listed")));
+            return Err(integrity(
+                manifest,
+                format!("'{name}' is larger than listed"),
+            ));
         }
         if mode & 0o111 != 0 || manifest.entry_points.contains(name) {
             make_executable(&path)?;

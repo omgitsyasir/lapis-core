@@ -1,13 +1,11 @@
 use std::fs;
 use std::path::Path;
 
-use lapis_domain::{ApprovalState, ExtensionManifest};
+use lapis_domain::ExtensionManifest;
 
 use super::*;
 use crate::MANIFEST_NAME;
-use crate::test_support::{
-    Fixture, PACK_FILES, PRESET_FILES, at, install, pack, preset, publisher, sign, write,
-};
+use crate::test_support::{Fixture, PACK_FILES, PRESET_FILES, at, install, pack, preset, write};
 
 /// Whether the pack is offered anywhere.
 fn offered(fixture: &Fixture) -> bool {
@@ -46,27 +44,15 @@ fn bad_packages_do_not_stop_the_good_ones() {
 }
 
 #[test]
-fn an_executable_package_needs_trust_and_approval_before_it_is_enabled() {
+fn an_executable_package_runs_once_it_is_enabled() {
     let fixture = Fixture::new();
     install(&fixture.root, &pack("pack", "1.0.0"), PACK_FILES);
     fixture.reload();
     assert!(!fixture.record("pack").enabled);
-
-    let manager = &fixture.manager;
-    assert!(manager.set_enabled("pack", true).is_err());
-    assert!(manager.approve("pack", "1.0.0", at(2)).is_err());
-    assert!(fixture.reasons("pack").contains("not trusted"));
-
-    manager.trust_publisher(&publisher()).unwrap();
-    assert!(manager.set_enabled("pack", true).is_err());
-    assert!(fixture.reasons("pack").contains("not been approved"));
-
-    manager.approve("pack", "1.0.0", at(2)).unwrap();
-    assert!(!fixture.record("pack").enabled);
     assert!(!offered(&fixture));
     assert_eq!(fixture.reasons("pack"), "");
 
-    manager.set_enabled("PACK", true).unwrap();
+    fixture.manager.set_enabled("PACK", true).unwrap();
     assert!(offered(&fixture));
 
     fixture.reload();
@@ -75,11 +61,11 @@ fn an_executable_package_needs_trust_and_approval_before_it_is_enabled() {
 }
 
 #[test]
-fn a_new_version_of_an_executable_package_comes_up_disabled() {
+fn a_new_version_of_an_enabled_executable_package_stays_enabled() {
     let fixture = Fixture::new();
     install(&fixture.root, &pack("pack", "1.0.0"), PACK_FILES);
     fixture.reload();
-    fixture.enable("pack", "1.0.0");
+    fixture.enable("pack");
     let first = fixture.record("pack");
 
     install(&fixture.root, &pack("pack", "1.1.0"), PACK_FILES);
@@ -87,8 +73,26 @@ fn a_new_version_of_an_executable_package_comes_up_disabled() {
 
     let updated = fixture.record("pack");
     assert_eq!(updated.version, "1.1.0");
-    assert!(!updated.enabled);
+    assert!(updated.enabled);
     assert_eq!(updated.installed_at, first.installed_at);
+    assert!(offered(&fixture));
+}
+
+#[test]
+fn a_package_for_another_platform_is_refused_as_such() {
+    let fixture = Fixture::new();
+    install(&fixture.root, &preset("one"), PRESET_FILES);
+    fixture.reload();
+    let mut elsewhere = preset("one");
+    elsewhere.platforms = vec!["linux".into()];
+    install(&fixture.root, &elsewhere, PRESET_FILES);
+    fixture.reload();
+
+    assert!(fixture.reasons("one").contains("not made for windows"));
+    assert!(matches!(
+        fixture.manager.set_enabled("one", true),
+        Err(ExtensionError::WrongPlatform { platform, .. }) if platform == "windows"
+    ));
 }
 
 #[test]
@@ -120,7 +124,7 @@ type Sabotage = fn(&Fixture, &Path, ExtensionManifest);
 
 #[test]
 fn anything_off_keeps_a_package_out_with_a_reason() {
-    let cases: [(Sabotage, &str); 8] = [
+    let cases: [(Sabotage, &str); 4] = [
         (
             |_, folder, _| write(&folder.join(PACK_FILES[0].0), b"tampered"),
             "has been changed",
@@ -137,33 +141,6 @@ fn anything_off_keeps_a_package_out_with_a_reason() {
             |_, folder, _| fs::remove_file(folder.join(PACK_FILES[0].0)).unwrap(),
             "is missing",
         ),
-        (
-            |fixture, _, mut changed| {
-                changed.display_name = "Renamed after signing".into();
-                install(&fixture.root, &changed, PACK_FILES);
-            },
-            "signature does not match",
-        ),
-        (
-            |fixture, _, _| {
-                fixture.manager.untrust_publisher(&publisher().key).unwrap();
-            },
-            "not trusted",
-        ),
-        (
-            |fixture, _, _| {
-                fixture.manager.revoke_approval("pack", "1.0.0").unwrap();
-            },
-            "not been approved",
-        ),
-        (
-            |fixture, _, mut changed| {
-                changed.display_name = "Another build".into();
-                sign(&mut changed);
-                install(&fixture.root, &changed, PACK_FILES);
-            },
-            "changed since it was approved",
-        ),
     ];
 
     for (sabotage, reason) in cases {
@@ -171,7 +148,7 @@ fn anything_off_keeps_a_package_out_with_a_reason() {
         let manifest = pack("pack", "1.0.0");
         let folder = install(&fixture.root, &manifest, PACK_FILES);
         fixture.reload();
-        fixture.enable("pack", "1.0.0");
+        fixture.enable("pack");
         assert!(offered(&fixture));
 
         sabotage(&fixture, &folder, manifest);
@@ -180,18 +157,11 @@ fn anything_off_keeps_a_package_out_with_a_reason() {
         assert!(!offered(&fixture), "{reason}");
         let recorded = fixture.reasons("pack");
         assert!(recorded.contains(reason), "{reason}: {recorded}");
+        assert!(matches!(
+            fixture.manager.set_enabled("pack", true),
+            Err(ExtensionError::Integrity { .. })
+        ));
     }
-}
-
-#[test]
-fn an_unsigned_package_that_can_run_is_refused() {
-    let fixture = Fixture::new();
-    let mut unsigned = pack("pack", "1.0.0");
-    unsigned.publisher_key = None;
-    unsigned.signature = None;
-    install(&fixture.root, &unsigned, PACK_FILES);
-    fixture.reload();
-    assert!(fixture.reasons("pack").contains("not signed"));
 }
 
 #[test]
@@ -202,7 +172,6 @@ fn a_data_package_that_starts_to_run_code_is_disabled() {
 
     let mut scripted = preset("one");
     scripted.entry_points = vec![PRESET_FILES[0].0.into()];
-    sign(&mut scripted);
     install(&fixture.root, &scripted, PRESET_FILES);
     fixture.reload();
 
@@ -210,41 +179,18 @@ fn a_data_package_that_starts_to_run_code_is_disabled() {
 }
 
 #[test]
-fn refuses_a_malformed_publisher_key() {
-    let fixture = Fixture::new();
-    let mut bad = publisher();
-    bad.key = "nonsense".into();
-    assert!(matches!(
-        fixture.manager.trust_publisher(&bad),
-        Err(ExtensionError::InvalidPublisherKey)
-    ));
-}
-
-#[test]
-fn a_record_says_where_it_stands_with_the_player() {
+fn a_record_says_why_it_cannot_be_used() {
     let fixture = Fixture::new();
     install(&fixture.root, &preset("data"), PRESET_FILES);
-    install(&fixture.root, &pack("pack", "1.0.0"), PACK_FILES);
+    let folder = install(&fixture.root, &pack("pack", "1.0.0"), PACK_FILES);
     fixture.reload();
-    let approval = |id| fixture.record(id).approval;
-    assert_eq!(approval("data"), ApprovalState::NotRequired);
     assert_eq!(fixture.record("data").problem, None);
-    assert_eq!(approval("pack"), ApprovalState::Refused);
-
-    let manager = &fixture.manager;
-    manager.trust_publisher(&publisher()).unwrap();
-    assert_eq!(approval("pack"), ApprovalState::Needed);
-    manager.approve("pack", "1.0.0", at(2)).unwrap();
-    assert_eq!(approval("pack"), ApprovalState::Approved);
     assert_eq!(fixture.record("pack").problem, None);
 
-    let mut rebuilt = pack("pack", "1.0.0");
-    rebuilt.display_name = "Another build".into();
-    sign(&mut rebuilt);
-    install(&fixture.root, &rebuilt, PACK_FILES);
+    write(&folder.join(PACK_FILES[0].0), b"tampered");
     fixture.reload();
-    assert_eq!(approval("pack"), ApprovalState::Changed);
-    assert!(fixture.record("pack").problem.is_some());
+    let problem = fixture.record("pack").problem.unwrap();
+    assert!(problem.contains("has been changed"), "{problem}");
 }
 
 #[test]
@@ -260,7 +206,6 @@ fn a_package_the_scan_did_not_load_is_refused_with_the_reason() {
     fixture.reload();
 
     let gone = fixture.record("gone");
-    assert_eq!(gone.approval, ApprovalState::Refused);
     assert!(gone.problem.unwrap().contains("missing"));
     let after = fixture.record("broken");
     assert!(
@@ -270,7 +215,6 @@ fn a_package_the_scan_did_not_load_is_refused_with_the_reason() {
             .unwrap()
             .contains("unreadable manifest")
     );
-    assert_eq!(after.approval, ApprovalState::Refused);
     assert_eq!(
         (after.enabled, after.version, after.folder),
         (before.enabled, before.version, before.folder)

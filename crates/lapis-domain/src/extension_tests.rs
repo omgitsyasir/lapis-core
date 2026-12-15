@@ -116,7 +116,7 @@ fn an_unknown_permission_does_not_parse() {
 
 #[test]
 fn refuses_bad_capabilities_rules_and_line_breaks() {
-    let breakers: [fn(&mut ExtensionManifest); 17] = [
+    let breakers: [fn(&mut ExtensionManifest); 15] = [
         |m| m.provides = vec!["preset:steam".into()],
         |m| m.provides = vec!["overlay".into()],
         |m| m.provides = vec!["overlay:Steam".into()],
@@ -136,8 +136,6 @@ fn refuses_bad_capabilities_rules_and_line_breaks() {
         |m| m.display_name = "a\nfile".into(),
         |m| m.display_name = "a\tfile".into(),
         |m| m.platforms = vec!["linux\n".into()],
-        |m| m.publisher_key = Some("a\nb".into()),
-        |m| m.signature = Some("a\rb".into()),
     ];
 
     for (index, breaker) in breakers.iter().enumerate() {
@@ -204,18 +202,20 @@ fn add_rules_are_checked_and_stay_out_when_there_are_none() {
 }
 
 #[test]
-fn approval_states_are_camel_case_and_default_to_needed() {
-    let states = [
-        (ApprovalState::NotRequired, "\"notRequired\""),
-        (ApprovalState::Approved, "\"approved\""),
-        (ApprovalState::Needed, "\"needed\""),
-        (ApprovalState::Changed, "\"changed\""),
-        (ApprovalState::Refused, "\"refused\""),
-    ];
-    for (state, text) in states {
-        assert_eq!(serde_json::to_string(&state).unwrap(), text);
-    }
-    assert_eq!(ApprovalState::default(), ApprovalState::Needed);
+fn a_v1_manifest_with_old_publisher_fields_still_reads_and_validates() {
+    let json = JSON.replace("HASH", &"a".repeat(64)).replace(
+        "\"platforms\": []",
+        "\"platforms\": [],\n  \"publisherKey\": \"not\\nbase64\",\n  \"signature\": \"\\u0001garbage\"",
+    );
+    assert!(json.contains("publisherKey"), "{json}");
+    let parsed: ExtensionManifest = serde_json::from_str(&json).unwrap();
+    parsed.validate().unwrap();
+    assert_eq!(parsed, manifest());
+    assert!(
+        !serde_json::to_string(&parsed)
+            .unwrap()
+            .contains("signature")
+    );
 }
 
 #[test]

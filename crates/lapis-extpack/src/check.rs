@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::Read;
 
 use lapis_domain::ExtensionManifest;
-use lapis_extensions::{MANIFEST_NAME, check_archive, publisher_fingerprint};
+use lapis_extensions::{MANIFEST_NAME, check_archive};
 
 use crate::args::{Platform, VerifyRequest};
 use crate::{PackError, Result};
@@ -17,12 +17,10 @@ pub struct Verified {
     pub id: String,
     pub version: String,
     pub platform: Platform,
-    pub publisher_key: String,
-    pub fingerprint: String,
 }
 
-/// Checks the zip like an install does, and that it is signed, and by `publisher_key` when
-/// that is given. `--platform` may be left out only when the package lists exactly one.
+/// Checks the zip like an install does: layout, the exact file list, sizes and hashes.
+/// `--platform` may be left out only when the package lists exactly one.
 pub fn verify(request: &VerifyRequest) -> Result<Verified> {
     let open = || File::open(&request.zip).map_err(PackError::io(&request.zip));
     let platform = match request.platform {
@@ -32,25 +30,10 @@ pub fn verify(request: &VerifyRequest) -> Result<Verified> {
 
     let scratch = tempfile::tempdir().map_err(|e| PackError::Verify(e.to_string()))?;
     let manifest = check_archive(open()?, scratch.path(), platform.os())?;
-
-    let (Some(key), Some(_)) = (&manifest.publisher_key, &manifest.signature) else {
-        return Err(PackError::Verify("the package is not signed".into()));
-    };
-    if let Some(expected) = &request.publisher_key
-        && expected != key
-    {
-        return Err(PackError::Verify(
-            "the package is signed by another publisher key than the one expected".into(),
-        ));
-    }
-    let fingerprint = publisher_fingerprint(key)
-        .ok_or_else(|| PackError::Verify("the publisher key is not valid".into()))?;
     Ok(Verified {
         id: manifest.id,
         version: manifest.version,
         platform,
-        publisher_key: key.clone(),
-        fingerprint,
     })
 }
 

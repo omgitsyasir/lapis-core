@@ -98,7 +98,8 @@ impl From<UpdateCheck> for ExtensionUpdate {
 
 impl LapisEngine {
     /// Downloads an extension from the releases of `owner/repo` and puts it in the first
-    /// extension folder. It is never trusted, approved or enabled by this.
+    /// extension folder. A new install is never enabled by this; an update keeps the
+    /// player's choice unless a data-only package now can run code.
     pub async fn install_extension(
         &self,
         repo: &str,
@@ -123,9 +124,9 @@ impl LapisEngine {
         .await
     }
 
-    /// Installs a signed `lapis-extension-<platform>.zip` that is on disk, such as one a
-    /// friend sent. It is never trusted, approved or enabled by this, and an id that came
-    /// from a GitHub release is refused (`extension.sourceConflict`).
+    /// Installs a `lapis-extension-<platform>.zip` that is on disk, such as one a friend
+    /// sent. A new install is never enabled by this, and an id that came from a GitHub
+    /// release is refused (`extension.sourceConflict`).
     pub async fn install_extension_file(&self, archive: &Path) -> Result<InstalledExtension> {
         let archive = archive.to_path_buf();
         self.run(|inner| async move {

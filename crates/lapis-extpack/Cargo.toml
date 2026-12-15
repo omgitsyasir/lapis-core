@@ -1,6 +1,6 @@
 [package]
 name = "lapis-extpack"
-description = "Publisher tool: keygen, pack, verify and fingerprint for lapis-extension.json v1 packages."
+description = "Publisher tool: pack and verify for lapis-extension.json v1 packages."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,9 +19,6 @@ path = "src/main.rs"
 lapis-domain.workspace = true
 lapis-extensions.workspace = true
 lapis-fs.workspace = true
-base64.workspace = true
-ed25519-dalek.workspace = true
-getrandom.workspace = true
 semver.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

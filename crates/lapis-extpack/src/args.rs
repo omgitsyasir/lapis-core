@@ -8,16 +8,13 @@ use lapis_domain::Os;
 use crate::{PackError, Result};
 
 pub const HELP: &str = "\
-lapis-extpack: pack and check signed Lapis extension packages
+lapis-extpack: pack and check Lapis extension packages
 
 usage:
-  lapis-extpack keygen --out <file>
   lapis-extpack pack --manifest <template.json> --platform <windows|linux|macos>
                      --root <staging dir> --out <dir> [--version <semver>]
-  lapis-extpack verify --zip <file> [--platform <p>] [--publisher-key <b64>]
-  lapis-extpack fingerprint (--publisher-key <b64> | --manifest <file>)
+  lapis-extpack verify --zip <file> [--platform <p>]
 
-pack reads the signing seed from the LAPIS_SIGNING_KEY environment variable.
 verify needs --platform unless the package lists exactly one platform.
 ";
 
@@ -77,22 +74,13 @@ pub struct PackRequest {
 pub struct VerifyRequest {
     pub zip: PathBuf,
     pub platform: Option<Platform>,
-    pub publisher_key: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FingerprintSource {
-    Key(String),
-    Manifest(PathBuf),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Help,
-    Keygen { out: PathBuf },
     Pack(PackRequest),
     Verify(VerifyRequest),
-    Fingerprint(FingerprintSource),
 }
 
 /// Reads the arguments after the program name.
@@ -103,12 +91,6 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command> {
     };
     match name.as_str() {
         "--help" | "-h" | "help" => Ok(Command::Help),
-        "keygen" => {
-            let mut flags = Flags::read(args, &["--out"])?;
-            Ok(Command::Keygen {
-                out: flags.required("--out")?.into(),
-            })
-        }
         "pack" => {
             let mut flags = Flags::read(
                 args,
@@ -123,28 +105,12 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command> {
             }))
         }
         "verify" => {
-            let mut flags = Flags::read(args, &["--zip", "--platform", "--publisher-key"])?;
+            let mut flags = Flags::read(args, &["--zip", "--platform"])?;
             let platform = flags.optional("--platform");
             Ok(Command::Verify(VerifyRequest {
                 zip: flags.required("--zip")?.into(),
                 platform: platform.as_deref().map(Platform::parse).transpose()?,
-                publisher_key: flags.optional("--publisher-key"),
             }))
-        }
-        "fingerprint" => {
-            let mut flags = Flags::read(args, &["--publisher-key", "--manifest"])?;
-            match (
-                flags.optional("--publisher-key"),
-                flags.optional("--manifest"),
-            ) {
-                (Some(key), None) => Ok(Command::Fingerprint(FingerprintSource::Key(key))),
-                (None, Some(path)) => Ok(Command::Fingerprint(FingerprintSource::Manifest(
-                    path.into(),
-                ))),
-                _ => Err(PackError::usage(
-                    "give exactly one of --publisher-key and --manifest",
-                )),
-            }
         }
         other => Err(PackError::usage(format!(
             "unknown command '{}'; see --help",

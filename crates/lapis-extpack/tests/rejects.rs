@@ -3,13 +3,10 @@
 mod support;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use ed25519_dalek::{Signer, SigningKey};
 use lapis_domain::ExtensionManifest;
-use lapis_extensions::{MANIFEST_NAME, canonical_bytes};
+use lapis_extensions::MANIFEST_NAME;
 use support::*;
 
 /// A good zip for `platform`, and its folder.
@@ -86,7 +83,7 @@ fn a_missing_entry_point_fails_the_pack() {
     let root = staging(dir.path());
     let manifest = template(dir.path(), &[], "bin/missing");
     let out = dir.path().join("out");
-    let output = pack_with(&manifest, &root, "linux", &out, &seed_b64(&SEED), &[]);
+    let output = pack_with(&manifest, &root, "linux", &out, &[]);
     assert_fails(&output, "entry point 'bin/missing'");
     assert!(!zip_path(&out, "linux").exists());
 }
@@ -107,35 +104,10 @@ fn a_template_for_other_platforms_fails_the_pack() {
 }
 
 #[test]
-fn another_publisher_key_is_refused() {
-    let (_dir, zip) = packed("linux");
-    let other = public_key(&OTHER_SEED);
-    let output = verify(&zip, &["--publisher-key", &other]);
-    assert_fails(&output, "another publisher key");
-}
-
-#[test]
-fn a_forged_signature_is_refused() {
+fn a_data_only_package_passes() {
     let output = altered(
         |all| {
             let mut manifest = manifest_of(all);
-            let forger = SigningKey::from_bytes(&OTHER_SEED);
-            let signature = forger.sign(&canonical_bytes(&manifest));
-            manifest.signature = Some(STANDARD.encode(signature.to_bytes()));
-            all[0].1 = serde_json::to_vec(&manifest).unwrap();
-        },
-        &[],
-    );
-    assert_fails(&output, "signature does not match");
-}
-
-#[test]
-fn an_unsigned_package_is_refused() {
-    let output = altered(
-        |all| {
-            let mut manifest = manifest_of(all);
-            manifest.signature = None;
-            manifest.publisher_key = None;
             manifest.entry_points.clear();
             manifest.kind = lapis_domain::ExtensionKind::Preset;
             manifest.provides = vec!["preset:test".into()];
@@ -143,7 +115,7 @@ fn an_unsigned_package_is_refused() {
         },
         &[],
     );
-    assert_fails(&output, "not signed");
+    assert!(output.status.success(), "{}", stderr(&output));
 }
 
 #[cfg(unix)]
@@ -177,22 +149,12 @@ fn an_empty_staging_tree_fails_the_pack() {
 }
 
 #[test]
-fn keygen_never_overwrites() {
-    let dir = tempfile::tempdir().unwrap();
-    let existing: &Path = &dir.path().join("publisher.key");
-    fs::write(existing, "precious").unwrap();
-    let output = run(&["keygen", "--out", &path(existing)], None);
-    assert_fails(&output, "already exists");
-    assert_eq!(fs::read_to_string(existing).unwrap(), "precious");
-}
-
-#[test]
 fn an_output_folder_inside_the_root_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let root = staging(dir.path());
     let manifest = template(dir.path(), &[], ENTRY);
     for out in [root.join("dist"), root.join("a").join("b"), root.clone()] {
-        let output = pack_with(&manifest, &root, "linux", &out, &seed_b64(&SEED), &[]);
+        let output = pack_with(&manifest, &root, "linux", &out, &[]);
         assert_fails(&output, "--out must not be inside --root");
     }
     assert!(!root.join("dist").exists());

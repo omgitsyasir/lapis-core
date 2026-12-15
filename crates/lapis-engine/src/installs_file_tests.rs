@@ -18,7 +18,7 @@ async fn a_file_installs_disabled_and_is_not_updatable() {
     let installed = engine.install_extension_file(&file).await.unwrap();
     assert_eq!(installed.source_key, "folder");
     assert!(!installed.enabled);
-    assert_eq!(installed.approval, ApprovalState::NotRequired);
+    assert_eq!(installed.problem, None);
     let seen = until(&mut events, |e| *e == EngineEvent::ExtensionsChanged).await;
     assert_eq!(seen.len(), 1);
     assert!(events.try_recv().is_err());
@@ -63,5 +63,50 @@ async fn a_bad_file_installs_nothing_and_announces_nothing() {
     while let Ok(event) = events.try_recv() {
         assert_ne!(event, EngineEvent::ExtensionsChanged);
     }
+    engine.shutdown().await;
+}
+
+/// `data@1.0.0` listing `data.json` as `{}` for `platforms`, holding `entries` beside it.
+fn shaped(platforms: &[&str], entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let manifest = serde_json::json!({
+        "schemaVersion": 1,
+        "id": "data",
+        "version": "1.0.0",
+        "kind": "Preset",
+        "displayName": "Data",
+        "files": [{ "path": "data.json", "size": 2, "blake3": blake3::hash(b"{}").to_hex().to_string() }],
+        "platforms": platforms,
+    });
+    let manifest = serde_json::to_vec(&manifest).unwrap();
+    let mut all = vec![("lapis-extension.json", manifest.as_slice())];
+    all.extend_from_slice(entries);
+    zip(&all)
+}
+
+#[tokio::test]
+async fn a_refused_file_says_why_with_its_code() {
+    let bed = Bed::new();
+    let source = Arc::new(Source::default());
+    let engine = open(&bed, &source).await;
+    let elsewhere = if cfg!(windows) { "linux" } else { "windows" };
+    let good: (&str, &[u8]) = ("data.json", b"{}");
+    let cases: [(Vec<u8>, &str); 4] = [
+        (shaped(&[], &[("data.json", b"{]")]), "extension.integrity"),
+        (shaped(&[elsewhere], &[good]), "extension.wrongPlatform"),
+        (
+            shaped(&[], &[good, ("../evil", b"x")]),
+            "extension.badArchive",
+        ),
+        (
+            shaped(&[], &[good, ("/evil", b"x")]),
+            "extension.badArchive",
+        ),
+    ];
+    for (index, (bytes, code)) in cases.iter().enumerate() {
+        let file = put_zip(&bed, &format!("in/bad{index}.zip"), bytes);
+        let refused = engine.install_extension_file(&file).await.unwrap_err();
+        assert_eq!(refused.code, *code, "{}", refused.message);
+    }
+    assert!(!bed.path("data/extensions/data").exists());
     engine.shutdown().await;
 }

@@ -28,7 +28,7 @@ Guides: [Overlay packs](../extensions.md#overlay-packs) (pack format) and
 - **Errors:** `extension.nothingToReplace`, `extension.notOverlay`, `extension.sourceChanged`
 - **Events:** -
 - **Example:** see [Overlay packs](../extensions.md#overlay-packs)
-- **Notes:** Needs the `gameFiles` permission, a signature and approval. Can't add the program that is launched.
+- **Notes:** Needs the `gameFiles` permission and to be enabled; its integrity is checked before it is applied. Can't add the program that is launched.
 
 ### overlay binding
 

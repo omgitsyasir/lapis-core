@@ -1,82 +1,69 @@
-//! Whether a package is what its publisher signed and the player allowed. Only reads files;
-//! nothing is ever executed.
+//! Whether a package is intact: exactly the files its manifest lists, with the listed sizes
+//! and hashes. Only reads files; nothing is ever executed.
 
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use ed25519_dalek::{Signature, VerifyingKey};
-use lapis_domain::{ApprovalState, ExtensionApproval, ExtensionManifest, TrustedPublisher};
+use lapis_domain::ExtensionManifest;
 
-use crate::canonical::canonical_bytes;
+use crate::ExtensionError;
 use crate::load::MANIFEST_NAME;
+
+/// Why a package can't be used, sorted by what went wrong.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Problem {
+    /// A file is missing, changed, of the wrong size, unlisted, or a link.
+    Integrity(String),
+    /// Not made for this platform, which is named.
+    WrongPlatform(String),
+    /// Over a file count or size limit.
+    TooLarge(String),
+    Other(String),
+}
+
+impl Problem {
+    /// For people.
+    pub fn reason(&self) -> String {
+        match self {
+            Self::WrongPlatform(platform) => format!("not made for {platform}"),
+            Self::Integrity(reason) | Self::TooLarge(reason) | Self::Other(reason) => {
+                reason.clone()
+            }
+        }
+    }
+
+    pub fn into_error(self, id: &str) -> ExtensionError {
+        let id = id.to_owned();
+        match self {
+            Self::Integrity(reason) => ExtensionError::Integrity { id, reason },
+            Self::WrongPlatform(platform) => ExtensionError::WrongPlatform { id, platform },
+            Self::TooLarge(reason) => ExtensionError::TooLarge(reason),
+            Self::Other(reason) => ExtensionError::NotUsable { id, reason },
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Verification {
-    Trusted,
-    /// Sound and signed by a trusted publisher; the player hasn't approved this build.
-    Needed(String),
-    /// The player approved another build of this version.
-    Changed(String),
-    Refused(String),
+    Sound,
+    Refused(Problem),
 }
 
 impl Verification {
     /// Why the package can't be used, if it can't.
-    pub fn problem(&self) -> Option<&str> {
+    pub fn problem(&self) -> Option<&Problem> {
         match self {
-            Self::Trusted => None,
-            Self::Needed(reason) | Self::Changed(reason) | Self::Refused(reason) => Some(reason),
-        }
-    }
-
-    pub fn state(&self, executable: bool) -> ApprovalState {
-        match self {
-            Self::Trusted if executable => ApprovalState::Approved,
-            Self::Trusted => ApprovalState::NotRequired,
-            Self::Needed(_) => ApprovalState::Needed,
-            Self::Changed(_) => ApprovalState::Changed,
-            Self::Refused(_) => ApprovalState::Refused,
+            Self::Sound => None,
+            Self::Refused(problem) => Some(problem),
         }
     }
 }
 
-/// What a good signature covers.
-#[derive(Debug)]
-pub(crate) struct Signed {
-    /// BLAKE3 hex of the signed bytes.
-    pub digest: String,
-    pub publisher_key: String,
-}
-
-pub(crate) fn verify(
-    folder: &Path,
-    manifest: &ExtensionManifest,
-    publishers: &[TrustedPublisher],
-    approval: Option<&ExtensionApproval>,
-) -> Verification {
-    if let Err(reason) = check_files(folder, manifest) {
-        return Verification::Refused(reason);
-    }
-    if !manifest.is_executable() {
-        return Verification::Trusted;
-    }
-    let signed = match check_signature(manifest, publishers) {
-        Ok(signed) => signed,
-        Err(reason) => return Verification::Refused(reason),
-    };
-
-    match approval {
-        None => Verification::Needed("this version has not been approved".into()),
-        Some(approval)
-            if approval.digest != signed.digest
-                || approval.publisher_key != signed.publisher_key =>
-        {
-            Verification::Changed("it changed since it was approved".into())
-        }
-        Some(_) => Verification::Trusted,
+pub(crate) fn verify(folder: &Path, manifest: &ExtensionManifest) -> Verification {
+    match check_files(folder, manifest) {
+        Ok(()) => Verification::Sound,
+        Err(reason) => Verification::Refused(Problem::Integrity(reason)),
     }
 }
 
@@ -128,45 +115,4 @@ fn list_files(folder: &Path) -> Result<HashMap<String, PathBuf>, String> {
         }
     }
     Ok(files)
-}
-
-/// The signature is good and its publisher trusted.
-pub(crate) fn check_signature(
-    manifest: &ExtensionManifest,
-    publishers: &[TrustedPublisher],
-) -> Result<Signed, String> {
-    let signed = check_signed(manifest)?;
-    if !publishers.iter().any(|p| p.key == signed.publisher_key) {
-        return Err("the publisher is not trusted".into());
-    }
-    Ok(signed)
-}
-
-/// The signature is good, whoever made it.
-pub(crate) fn check_signed(manifest: &ExtensionManifest) -> Result<Signed, String> {
-    let (Some(key), Some(signature)) = (&manifest.publisher_key, &manifest.signature) else {
-        return Err("it can run code but is not signed".into());
-    };
-    let verifying_key = parse_key(key).ok_or("the publisher key is not valid")?;
-    let signature = STANDARD
-        .decode(signature)
-        .ok()
-        .and_then(|bytes| Signature::from_slice(&bytes).ok())
-        .ok_or("the signature is not valid")?;
-
-    let bytes = canonical_bytes(manifest);
-    verifying_key
-        .verify_strict(&bytes, &signature)
-        .map_err(|_| "the signature does not match")?;
-
-    Ok(Signed {
-        digest: lapis_fs::hash_bytes(&bytes),
-        publisher_key: key.clone(),
-    })
-}
-
-/// Base64 of a 32-byte ed25519 public key. Only the canonical spelling decodes.
-pub(crate) fn parse_key(key: &str) -> Option<VerifyingKey> {
-    let bytes: [u8; 32] = STANDARD.decode(key).ok()?.try_into().ok()?;
-    VerifyingKey::from_bytes(&bytes).ok()
 }

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lapis.invalid/protocol/v1/lapis-extension.schema.json",
   "title": "lapis-extension.json",
-  "description": "Manifest of a Lapis extension, schema version 1. See lapis-extension-signing.md for the rules a schema can't express.",
+  "description": "Manifest of a Lapis extension, schema version 1. See lapis-extension-package.md for the rules a schema can't express.",
   "type": "object",
   "required": ["id", "version", "kind", "displayName"],
   "properties": {
@@ -47,14 +47,10 @@
       "description": "windows, linux, macos; empty for all."
     },
     "publisherKey": {
-      "type": ["string", "null"],
-      "pattern": "^[A-Za-z0-9+/]{43}=$",
-      "description": "Base64 ed25519 public key."
+      "description": "Ignored since 0.1.0-beta.6: any value loads like none."
     },
     "signature": {
-      "type": ["string", "null"],
-      "pattern": "^[A-Za-z0-9+/]{86}==$",
-      "description": "Base64 ed25519 signature over the canonical bytes."
+      "description": "Ignored since 0.1.0-beta.6: any value loads like none."
     },
     "provides": {
       "type": "array",

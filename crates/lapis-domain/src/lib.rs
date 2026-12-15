@@ -17,7 +17,7 @@ mod exe_processor_args;
 mod exe_processor_check;
 mod extension;
 mod extension_capability;
-mod extension_trust;
+mod extension_record;
 mod game;
 mod glob;
 mod installed_version;
@@ -75,9 +75,7 @@ pub use exe_processor_args::{
 pub use exe_processor_check::ProcessorError;
 pub use extension::{ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension};
 pub use extension_capability::{AddRule, OverlayRules, Permission, ReplaceRule};
-pub use extension_trust::{
-    ApprovalState, ExtensionApproval, ExtensionLoadError, ReleaseOrigin, TrustedPublisher,
-};
+pub use extension_record::{ExtensionLoadError, ReleaseOrigin};
 pub use game::{GameEntity, InstallOrigin};
 pub use glob::glob_matches;
 pub use installed_version::{

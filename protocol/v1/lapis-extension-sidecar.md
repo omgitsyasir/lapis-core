@@ -1,7 +1,7 @@
 # Lapis extension sidecar protocol, v1
 
-How the engine runs an extension's program and talks to it. Packaging, signing and trust are
-in [lapis-extension-signing.md](lapis-extension-signing.md).
+How the engine runs an extension's program and talks to it. Packaging and integrity are in
+[lapis-extension-package.md](lapis-extension-package.md).
 
 Version 1 covers five methods: `acquire`, served by `acquisition:<key>` capabilities, and
 [`describe`](#describe-host-to-sidecar), [`search`](#search-host-to-sidecar),
@@ -19,8 +19,7 @@ Only `entryPoints[0]` of the package that provides the capability, and only if, 
 before this start, the package is:
 
 - enabled, and won the capability key;
-- signed by a trusted publisher and approved by the player, with every file unchanged (this is
-  checked again for every start);
+- intact: every file unchanged, as listed (this is checked again for every start);
 - not of kind `overlay` or `preset`, and has an entry point;
 - reachable: a package with the `server` permission is not started while the server is offline.
 
@@ -29,7 +28,7 @@ directly, with no arguments. On Unix it needs its execute bit. On Windows, an en
 named `*.exe` is refused when `<entry point>.exe` also exists, because Windows would run that file.
 
 **Permissions are not a sandbox.** A started sidecar runs with the player's rights. The
-permissions tell the player what to expect before they approve; nothing enforces them.
+permissions tell the player what to expect before they enable it; nothing enforces them.
 
 Long-lived daemons are out of scope for v1.
 

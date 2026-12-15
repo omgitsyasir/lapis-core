@@ -1,4 +1,4 @@
-//! Installing a signed package from a file on disk, such as one a friend sent. The archive
+//! Installing a package from a file on disk, such as one a friend sent. The archive
 //! rules are those of a release asset; the result is committed the same way.
 
 use std::fs::{self, File};
@@ -21,7 +21,7 @@ pub(crate) fn copy_limited(
 ) -> Result<u64> {
     let copied = std::io::copy(&mut reader.take(limit.saturating_add(1)), writer)?;
     if copied > limit {
-        return Err(bad("larger than 2 GiB"));
+        return Err(ExtensionError::TooLarge("larger than 2 GiB".into()));
     }
     Ok(copied)
 }
@@ -35,7 +35,7 @@ impl ExtensionManager {
             return Err(bad("not a regular file"));
         }
         if meta.len() > MAX_ARCHIVE_BYTES {
-            return Err(bad("larger than 2 GiB"));
+            return Err(ExtensionError::TooLarge("larger than 2 GiB".into()));
         }
         let staging = Staging::new(self.install_root()?)?;
         let copy = staging.path().join("asset.zip");

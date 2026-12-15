@@ -29,7 +29,6 @@ fn creates_the_schema_once() {
             "achievement_unlocks",
             "achievements",
             "diagnostics",
-            "extension_approvals",
             "extension_errors",
             "extension_origins",
             "extensions",
@@ -40,7 +39,6 @@ fn creates_the_schema_once() {
             "save_lineage",
             "settings",
             "transfer_jobs",
-            "trusted_publishers",
             "uninstalls",
         ]
     );
@@ -204,7 +202,8 @@ fn upgrading_a_beta_1_database_records_where_extensions_stand() {
     )
     .unwrap();
 
-    migrate(&mut conn).unwrap();
+    // V12 drops the column again, so this stops just after V10.
+    apply(&mut conn, &MIGRATIONS[..10]).unwrap();
 
     let rows: Vec<(String, String, Option<String>)> = conn
         .prepare("SELECT id, approval, problem FROM extensions ORDER BY id")

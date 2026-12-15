@@ -1,4 +1,4 @@
-//! A signed package and a sidecar that only exists in memory.
+//! A program package and a sidecar that only exists in memory.
 
 use std::fs;
 use std::io;
@@ -7,13 +7,9 @@ use std::process::ExitStatus;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use ed25519_dalek::{Signer, SigningKey};
 use lapis_domain::{ExtensionFile, ExtensionKind, ExtensionManifest};
 use lapis_extensions::{
     ExitFuture, MANIFEST_NAME, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec,
-    canonical_bytes,
 };
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, duplex};
 use tokio::sync::watch;
@@ -24,23 +20,15 @@ pub(crate) const ID: &str = "Depot";
 pub(crate) const VERSION: &str = "1.0.0";
 const PROGRAM: (&str, &[u8]) = ("bin/tool.exe", b"program");
 
-fn signing_key() -> SigningKey {
-    SigningKey::from_bytes(&[7; 32])
-}
-
-pub(crate) fn publisher_key() -> String {
-    STANDARD.encode(signing_key().verifying_key().as_bytes())
-}
-
-/// Puts a signed package serving driver key `depot` in the default extension folder.
+/// Puts a package serving driver key `depot` in the default extension folder.
 pub(crate) fn install_depot(bed: &Bed) {
     install_package(bed, ID, ExtensionKind::Acquisition, "acquisition:depot");
 }
 
-/// Puts a signed program package providing `capability` in the default extension folder.
+/// Puts a program package providing `capability` in the default extension folder.
 pub(crate) fn install_package(bed: &Bed, id: &str, kind: ExtensionKind, capability: &str) {
     let (path, bytes) = PROGRAM;
-    let mut manifest = ExtensionManifest {
+    let manifest = ExtensionManifest {
         schema_version: 1,
         id: id.into(),
         version: VERSION.into(),
@@ -53,14 +41,10 @@ pub(crate) fn install_package(bed: &Bed, id: &str, kind: ExtensionKind, capabili
         }],
         entry_points: vec![path.into()],
         platforms: Vec::new(),
-        publisher_key: Some(publisher_key()),
-        signature: None,
         provides: vec![capability.into()],
         permissions: Vec::new(),
         overlay: None,
     };
-    let signature = signing_key().sign(&canonical_bytes(&manifest));
-    manifest.signature = Some(STANDARD.encode(signature.to_bytes()));
 
     let folder = bed.path(&format!("data/extensions/{id}/{VERSION}"));
     fs::create_dir_all(folder.join("bin")).unwrap();

@@ -1,6 +1,7 @@
 use lapis_domain::{ConnectivityMode, ConnectivityState, ExtensionKind, Permission};
 
-use crate::test_support::{Fixture, PRESET_FILES, install, manifest, preset, sign};
+use crate::ExtensionError;
+use crate::test_support::{Fixture, PRESET_FILES, install, manifest, preset, write};
 
 #[test]
 fn only_server_capabilities_depend_on_the_server() {
@@ -34,17 +35,40 @@ fn a_metadata_provider_has_a_list_of_its_own() {
     let mut provider = manifest("meta", ExtensionKind::MetadataProvider, files);
     provider.entry_points = vec!["bin/meta.exe".into()];
     provider.provides = vec!["metadata:steam".into()];
-    sign(&mut provider);
-    install(&fixture.root, &provider, files);
+    let folder = install(&fixture.root, &provider, files);
     fixture.reload();
+    let record = fixture.record("meta");
+    assert!(record.is_executable && !record.enabled);
+    assert_eq!(record.problem, None);
+    assert_eq!(fixture.reasons("meta"), "");
     let registry = || fixture.manager.registry(&Default::default()).unwrap();
-    assert!(registry().metadata.is_empty(), "it needs approval");
+    assert!(registry().metadata.is_empty(), "it needs enabling");
 
-    fixture.enable("meta", "1.0.0");
-    let registry = registry();
-    assert_eq!(registry.metadata[0].key, "metadata:steam");
-    assert!(registry.find("metadata:steam").is_some());
-    assert!(registry.preset.is_empty());
+    // Enabling is all it takes for a package that can run code.
+    fixture.enable("meta");
+    let listed = registry();
+    assert_eq!(listed.metadata[0].key, "metadata:steam");
+    assert!(listed.find("metadata:steam").is_some());
+    assert!(listed.preset.is_empty());
+    let target = fixture
+        .manager
+        .sidecar_target("metadata:steam", &Default::default())
+        .unwrap();
+    assert_eq!(target.extension_id, "meta");
+    assert!(target.program.ends_with("bin/meta.exe"));
+
+    // A listed file that changed fails the integrity check at the next use.
+    write(&folder.join("bin/meta.exe"), b"tampered");
+    let integrity = |e: ExtensionError| matches!(e, ExtensionError::Integrity { .. });
+    let error = fixture
+        .manager
+        .sidecar_target("metadata:steam", &Default::default())
+        .unwrap_err();
+    assert!(integrity(error));
+    assert!(integrity(
+        fixture.manager.set_enabled("meta", true).unwrap_err()
+    ));
+    assert!(registry().metadata.is_empty());
 }
 
 #[test]

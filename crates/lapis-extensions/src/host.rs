@@ -168,7 +168,7 @@ impl SidecarHost {
                 manager
                     .sidecar_target(&key, &connectivity)
                     .map_err(|e| ProviderError {
-                        action: Some("Enable and approve the extension, then try again.".into()),
+                        action: Some("Enable the extension, then try again.".into()),
                         ..failed("extension.unusable", e, false)
                     })?;
             let data_dir = data_folder(&data_root, &target)?;

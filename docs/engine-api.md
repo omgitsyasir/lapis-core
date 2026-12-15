@@ -113,9 +113,7 @@ future does not leave the work half done. Every call can fail with `engine.shutt
 | `set_store_identity(StoreIdentity)`, `clear_store_identity(platform)` | `()` |
 | `reload()` | `()` |
 | `extensions()`, `registry()` | `ExtensionsOverview`, `RegistryDto` |
-| `approve(id, version)`, `set_enabled(id, enabled)` | `()` |
-| `revoke_approval(id, version)` | `bool` |
-| `trust_publisher(key, name)`, `untrust_publisher(key)` | `()`, `bool` |
+| `set_enabled(id, enabled)` | `()` |
 | `install_extension(repo, InstallOptions)` | `InstalledExtension` |
 | `install_extension_file(path)` | `InstalledExtension` |
 | `check_extension_updates(UpdateOptions)` | `Vec<ExtensionUpdate>` |
@@ -123,7 +121,7 @@ future does not leave the work half done. Every call can fail with `engine.shutt
 
 The extension calls are described in [extensions.md](extensions.md), including
 [installing from GitHub Releases](extensions.md#installing-from-github-releases) and the
-`approval`, `problem` and `sourceKey` of an
+`enabled`, `problem` and `sourceKey` of an
 [installed extension](extensions.md#where-an-extension-stands). `RegistryDto` has one list per
 kind of capability; `companion` holds the [companions](extensions.md#companions).
 `shutdown` does not wait for a
@@ -347,7 +345,7 @@ there was one to stop; it then ends with `metadata.cancelled` and writes nothing
 unreachable. It is not kept across runs. While it is `true`, `canShareP2P` holds for a game that
 is `Installed` here with a tree hash; a call that changes the value publishes
 `ConnectivityChanged`, a repeated value publishes nothing. `install_extension_file(path)` installs
-a local signed `lapis-extension-<platform>.zip`, see
+a local `lapis-extension-<platform>.zip`, see
 [installing a local file](extensions.md#installing-a-local-file).
 
 ## Searching a provider's catalog
@@ -650,8 +648,8 @@ Refused with `overlay.invalidBinding`: an extension bound twice, more than 64 ex
 binding, one over 256 KiB, a path that is absolute, leaves the folder, has `:` or a reserved
 Windows name, is in `.lapis-vanilla/` or another folder of Lapis's, or is written twice. An
 extension that isn't recorded is `extension.notFound`, one of another kind
-`extension.notOverlay`. Trust, approval, enablement and the game's protection are checked at
-launch, not here.
+`extension.notOverlay`. Integrity, enablement and the game's protection are checked at launch,
+not here.
 
 **Launch order:** overlays an earlier run left are removed, the saves are recorded, the config
 profile goes in, the packs and then a processed executable are applied, then the pre-launch
@@ -871,7 +869,7 @@ The full list of codes `LapisEngine` calls return:
 | `script.` | `invalid` |
 | `processor.` | `invalidTool`, `invalidConfig`, `notConfigured` |
 | `wiki.` | `unavailable`, `badResponse`, `notFound` |
-| `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `notExecutable`, `notRunnable`, `notOverlay`, `nothingToReplace`, `invalidPublisherKey`, `invalidManifest`, `invalidRepo`, `releaseNotFound`, `assetNotFound`, `assetAmbiguous`, `unauthorized`, `rateLimited`, `downloadFailed`, `badArchive`, `sourceConflict`, `idMismatch`, `inUse`, `notFromRelease` |
+| `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `integrity`, `wrongPlatform`, `tooLarge`, `notRunnable`, `notOverlay`, `nothingToReplace`, `invalidManifest`, `invalidRepo`, `releaseNotFound`, `assetNotFound`, `assetAmbiguous`, `unauthorized`, `rateLimited`, `downloadFailed`, `badArchive`, `sourceConflict`, `idMismatch`, `inUse`, `notFromRelease` |
 | `overlay.` | `invalidBinding`, `protectedTitle`, `needsConfirmation`, `pathConflict`, `blocked`, `stripIncomplete` |
 | `playtime.` | `invalidOffset` |
 | other | `store.unsupportedSchema`, `store.notFound`, `internal` |
@@ -917,6 +915,6 @@ These are left to the host or to extensions:
 - **Syncing** saves, playtime or achievements between devices, a network server and a
   background daemon: none exists. Playtime and achievement progress are kept per device in a
   form that merges cleanly, but no call exchanges them with another device.
-- **Sandboxing.** Approved extensions, hook scripts and processor tools run with the player's
+- **Sandboxing.** Enabled extensions, hook scripts and processor tools run with the player's
   rights.
 - **macOS** is not tested in CI, and cannot suspend games.

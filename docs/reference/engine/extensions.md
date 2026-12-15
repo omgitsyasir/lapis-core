@@ -1,10 +1,10 @@
 # Engine methods: Extensions
 
-Loading, approving, trusting, installing and updating extensions. Entry format: [README](../README.md#doc-standard).
+Loading, enabling, installing and updating extensions. Entry format: [README](../README.md#doc-standard).
 
 ## Extensions
 
-Guide: [extensions.md](../../extensions.md#trust-and-approval). Source: `crates/lapis-engine/src/extensions.rs`.
+Guide: [extensions.md](../../extensions.md#integrity). Source: `crates/lapis-engine/src/extensions.rs`.
 
 ### reload
 
@@ -24,7 +24,7 @@ Guide: [extensions.md](../../extensions.md#trust-and-approval). Source: `crates/
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** The recorded extensions, why any failed, and whose signatures count.
+- **Notes:** The recorded extensions, and why any failed.
 
 ### registry
 
@@ -36,55 +36,15 @@ Guide: [extensions.md](../../extensions.md#trust-and-approval). Source: `crates/
 - **Example:** TODO
 - **Notes:** What the usable extensions offer right now.
 
-### approve
-
-- **Since:** 0.1.0-beta.5 or earlier
-- **Params:** `id: &str`, `version: &str`
-- **Result:** `Result<()>`
-- **Errors:** TODO
-- **Events:** TODO
-- **Example:** TODO
-- **Notes:** Lets this exact build run once it is enabled.
-
-### revoke_approval
-
-- **Since:** 0.1.0-beta.5 or earlier
-- **Params:** `id: &str`, `version: &str`
-- **Result:** `Result<bool>`
-- **Errors:** TODO
-- **Events:** TODO
-- **Example:** TODO
-- **Notes:** TODO
-
 ### set_enabled
 
 - **Since:** 0.1.0-beta.5 or earlier
 - **Params:** `id: &str`, `enabled: bool`
 - **Result:** `Result<()>`
-- **Errors:** TODO
-- **Events:** TODO
-- **Example:** TODO
-- **Notes:** TODO
-
-### trust_publisher
-
-- **Since:** 0.1.0-beta.5 or earlier
-- **Params:** `key: &str`, `name: &str`
-- **Result:** `Result<()>`
-- **Errors:** TODO
-- **Events:** TODO
-- **Example:** TODO
-- **Notes:** Adds or renames a publisher by its base64 ed25519 public key.
-
-### untrust_publisher
-
-- **Since:** 0.1.0-beta.5 or earlier
-- **Params:** `key: &str`
-- **Result:** `Result<bool>`
-- **Errors:** TODO
-- **Events:** TODO
-- **Example:** TODO
-- **Notes:** TODO
+- **Errors:** `extension.notFound`; when enabling, `extension.integrity`, `extension.wrongPlatform`, `extension.tooLarge`, `extension.notUsable`
+- **Events:** `extensionsChanged` on success
+- **Example:** `engine.set_enabled("example-provider", true).await?;`
+- **Notes:** Enabling checks the package's integrity again; an enabled, sound extension runs, with no approval. Disabling always works.
 
 ## Extension installs
 
@@ -98,7 +58,7 @@ Guide: [extensions.md](../../extensions.md#installing-from-github-releases). Sou
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Downloads an extension from the releases of `owner/repo` and puts it in the first extension folder. It is never trusted, approved or enabled by this.
+- **Notes:** Downloads an extension from the releases of `owner/repo` and puts it in the first extension folder. A new install is never enabled by this; an update keeps the player's choice unless a data-only package now can run code.
 
 ### install_extension_file
 
@@ -108,7 +68,7 @@ Guide: [extensions.md](../../extensions.md#installing-from-github-releases). Sou
 - **Errors:** `extension.sourceConflict`
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Installs a signed `lapis-extension-<platform>.zip` that is on disk, such as one a friend sent. It is never trusted, approved or enabled by this, and an id that came from a GitHub release is refused (`extension.sourceConflict`).
+- **Notes:** Installs a `lapis-extension-<platform>.zip` that is on disk, such as one a friend sent. A new install is never enabled by this, and an id that came from a GitHub release is refused (`extension.sourceConflict`).
 
 ### check_extension_updates
 

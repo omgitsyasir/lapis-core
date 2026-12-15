@@ -1,20 +1,16 @@
-//! Packing: staging tree + template manifest + signing seed -> signed zip, checked again
-//! before it is put in place.
+//! Packing: staging tree + template manifest -> zip, checked again before it is put in
+//! place.
 
 use std::fs;
 use std::io::Read;
 use std::path::PathBuf;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use ed25519_dalek::Signer;
 use lapis_domain::{ExtensionFile, ExtensionManifest};
-use lapis_extensions::canonical_bytes;
 use sha2::{Digest, Sha256};
 
 use crate::args::{PackRequest, VerifyRequest};
 use crate::tree::{StagedFile, walk};
-use crate::{PackError, Result, archive, check, key};
+use crate::{PackError, Result, archive, check};
 
 /// What a finished pack produced.
 #[derive(Debug)]
@@ -22,15 +18,9 @@ pub struct Packed {
     pub zip: PathBuf,
     pub sha256: String,
     pub blake3: String,
-    pub public_key: String,
-    pub fingerprint: String,
 }
 
 pub fn pack(request: &PackRequest) -> Result<Packed> {
-    let signing = key::load_signing_key()?;
-    let public_key = key::public_key(&signing);
-    let fingerprint = key::fingerprint(&public_key)?;
-
     let template = fs::read(&request.manifest).map_err(PackError::io(&request.manifest))?;
     let mut manifest: ExtensionManifest = serde_json::from_slice(&template)
         .map_err(|e| PackError::Manifest(format!("{}: {e}", request.manifest.display())))?;
@@ -64,10 +54,6 @@ pub fn pack(request: &PackRequest) -> Result<Packed> {
         }
     }
 
-    manifest.publisher_key = Some(public_key.clone());
-    manifest.signature = None;
-    let signature = signing.sign(&canonical_bytes(&manifest));
-    manifest.signature = Some(STANDARD.encode(signature.to_bytes()));
     manifest
         .validate()
         .map_err(|e| PackError::Manifest(e.to_string()))?;
@@ -85,7 +71,6 @@ pub fn pack(request: &PackRequest) -> Result<Packed> {
     let check = VerifyRequest {
         zip: temp.path().to_path_buf(),
         platform: Some(request.platform),
-        publisher_key: Some(public_key.clone()),
     };
     check::verify(&check)?;
     let sha256 = sha256_of(temp.path())?;
@@ -99,8 +84,6 @@ pub fn pack(request: &PackRequest) -> Result<Packed> {
         zip: target,
         sha256,
         blake3,
-        public_key,
-        fingerprint,
     })
 }
 

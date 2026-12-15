@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::{ApprovalState, CoreError, OverlayRules, Permission};
+use crate::{CoreError, OverlayRules, Permission};
 
 const SCHEMA_VERSION: u32 = 1;
 const EXECUTABLE_SUFFIXES: &[&str] = &[
@@ -35,7 +35,8 @@ pub struct ExtensionFile {
     pub blake3: String,
 }
 
-/// `lapis-extension.json`, schema version 1.
+/// `lapis-extension.json`, schema version 1. Unknown fields are ignored, so fields older
+/// manifests carry still read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExtensionManifest {
@@ -52,12 +53,6 @@ pub struct ExtensionManifest {
     /// `windows`, `linux`, `macos`; empty for all.
     #[serde(default)]
     pub platforms: Vec<String>,
-    /// Base64 ed25519 public key.
-    #[serde(default)]
-    pub publisher_key: Option<String>,
-    /// Base64 signature over the manifest's canonical form.
-    #[serde(default)]
-    pub signature: Option<String>,
     /// Capability keys, `<kind prefix>:<key>`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub provides: Vec<String>,
@@ -72,7 +67,7 @@ fn schema_version() -> u32 {
 }
 
 impl ExtensionManifest {
-    /// Whether anything in it can run code. Such packages need a trusted signature and approval.
+    /// Whether anything in it can run code. Such packages are disabled when first installed.
     pub fn is_executable(&self) -> bool {
         !self.entry_points.is_empty()
             || matches!(
@@ -88,7 +83,7 @@ impl ExtensionManifest {
             })
     }
 
-    /// Checks shape only (safe id and paths, well-formed hashes), not trust or file contents.
+    /// Checks shape only (safe id and paths, well-formed hashes), not file contents.
     pub fn validate(&self) -> Result<(), CoreError> {
         let fail = |reason: String| Err(CoreError::InvalidManifest(reason));
 
@@ -132,19 +127,16 @@ impl ExtensionManifest {
         self.check_overlay()
     }
 
-    /// The signed form is one field per line, so a line break could forge one.
+    /// These values are shown to people and used as names, so a line break or other control
+    /// character in them is refused.
     fn check_single_lines(&self) -> Result<(), CoreError> {
-        let fields = [("displayName", Some(&self.display_name))]
+        let fields = [("displayName", &self.display_name)]
             .into_iter()
-            .chain(self.platforms.iter().map(|p| ("platforms", Some(p))))
-            .chain(self.entry_points.iter().map(|e| ("entryPoints", Some(e))))
-            .chain([
-                ("publisherKey", self.publisher_key.as_ref()),
-                ("signature", self.signature.as_ref()),
-            ]);
+            .chain(self.platforms.iter().map(|p| ("platforms", p)))
+            .chain(self.entry_points.iter().map(|e| ("entryPoints", e)));
 
         for (field, value) in fields {
-            if value.is_some_and(|v| v.chars().any(char::is_control)) {
+            if value.chars().any(char::is_control) {
                 return Err(CoreError::InvalidManifest(format!(
                     "control character in {field}"
                 )));
@@ -227,14 +219,11 @@ pub struct InstalledExtension {
     /// Where its files are.
     pub folder: String,
     pub source_key: String,
-    pub publisher_key: Option<String>,
     pub installed_at: DateTime<Utc>,
     #[serde(default)]
     pub provides: Vec<String>,
     #[serde(default)]
     pub permissions: Vec<Permission>,
-    #[serde(default)]
-    pub approval: ApprovalState,
     /// Why it can't be used, for people.
     #[serde(default)]
     pub problem: Option<String>,

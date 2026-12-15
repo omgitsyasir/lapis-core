@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 
 use lapis_domain::{CanonicalId, GameState, TransferState};
 
-use crate::test_sidecar::{FakeSidecars, ID, VERSION, install_depot, publisher_key};
+use crate::test_sidecar::{FakeSidecars, ID, VERSION, install_depot};
 use crate::test_support::{Bed, Builtin, until, wait_until};
 use crate::{EngineEvent, LapisEngine};
 
@@ -26,17 +26,13 @@ async fn open(bed: &Bed, builtins: &[Arc<Builtin>], sidecars: &Arc<FakeSidecars>
     LapisEngine::open(config).await.unwrap().0
 }
 
-/// Trusts, reloads, approves and enables the package, all through the engine.
+/// Reloads and enables the package, all through the engine.
 async fn enable_depot(bed: &Bed, engine: &LapisEngine) {
     install_depot(bed);
-    engine
-        .trust_publisher(&publisher_key(), "Tester")
-        .await
-        .unwrap();
     engine.reload().await.unwrap();
-    let refused = engine.set_enabled(ID, true).await.unwrap_err();
-    assert_eq!(refused.code, "extension.notUsable");
-    engine.approve(ID, VERSION).await.unwrap();
+    // A package that can run code needs nothing but enabling.
+    let overview = engine.extensions().await.unwrap();
+    assert!(!overview.extensions[0].enabled && overview.extensions[0].problem.is_none());
     engine.set_enabled(ID, true).await.unwrap();
 }
 
@@ -117,7 +113,6 @@ async fn an_extension_serves_transfers_only_while_it_is_enabled() {
     assert_eq!(registry.acquisition[0].key, "acquisition:depot");
     let overview = engine.extensions().await.unwrap();
     assert!(overview.extensions[0].enabled);
-    assert_eq!(overview.publishers[0].name, "Tester");
 
     engine.enqueue(bed.transfer(1, "depot")).await.unwrap();
     until(&mut events, completed).await;
@@ -134,8 +129,13 @@ async fn an_extension_serves_transfers_only_while_it_is_enabled() {
             .all(|g| g.canonical_id != CanonicalId::steam(2))
     );
 
-    assert!(engine.revoke_approval(ID, VERSION).await.unwrap());
-    assert!(engine.untrust_publisher(&publisher_key()).await.unwrap());
+    assert!(engine.registry().await.unwrap().acquisition.is_empty());
+
+    // A listed file that changed fails the integrity check when it is next used.
+    let program = bed.path(&format!("data/extensions/{ID}/{VERSION}/bin/tool.exe"));
+    std::fs::write(program, b"tampered").unwrap();
+    let tampered = engine.set_enabled(ID, true).await.unwrap_err();
+    assert_eq!(tampered.code, "extension.integrity");
     assert!(engine.registry().await.unwrap().acquisition.is_empty());
     engine.shutdown().await;
 }

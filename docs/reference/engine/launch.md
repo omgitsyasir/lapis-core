@@ -112,7 +112,7 @@ Guide: [engine-api.md](../../engine-api.md#overlays). Source: `crates/lapis-engi
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Sets the overlay packs applied to the game, in this order, for the length of each launch; an empty list removes them. Takes effect at the next launch, which is also when trust, approval, enablement and the game's protection are checked. What an engine that stopped mid-run left applied is removed at the next `open`.
+- **Notes:** Sets the overlay packs applied to the game, in this order, for the length of each launch; an empty list removes them. Takes effect at the next launch, which is also when integrity, enablement and the game's protection are checked. What an engine that stopped mid-run left applied is removed at the next `open`.
 
 ### game_overlays
 

@@ -1,4 +1,4 @@
-//! Building signed and unsigned packages in temporary folders, and a sidecar that only
+//! Building packages in temporary folders, and a sidecar that only
 //! exists in memory.
 
 use std::fs;
@@ -7,13 +7,10 @@ use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, TimeZone, Utc};
-use ed25519_dalek::{Signer, SigningKey};
 use lapis_domain::{
     ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension, Os, OverlayRules,
-    Permission, ReplaceRule, TrustedPublisher,
+    Permission, ReplaceRule,
 };
 use lapis_store::Store;
 use tempfile::TempDir;
@@ -22,7 +19,7 @@ use tokio::sync::watch;
 
 use crate::{
     ExitFuture, ExtensionManager, MANIFEST_NAME, SidecarPipes, SidecarProcess, SidecarRunner,
-    SpawnError, SpawnSpec, canonical_bytes,
+    SpawnError, SpawnSpec,
 };
 
 pub(crate) const PRESET_FILES: &[(&str, &[u8])] = &[("data/saves.json", b"{}")];
@@ -30,18 +27,6 @@ pub(crate) const PACK_FILES: &[(&str, &[u8])] = &[("files/steam_api64.dll", b"em
 
 pub(crate) fn at(second: u32) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, second).unwrap()
-}
-
-fn signing_key() -> SigningKey {
-    SigningKey::from_bytes(&[7; 32])
-}
-
-pub(crate) fn publisher() -> TrustedPublisher {
-    TrustedPublisher {
-        key: STANDARD.encode(signing_key().verifying_key().as_bytes()),
-        name: "Tester".into(),
-        added_at: at(0),
-    }
 }
 
 /// A manifest for the given files; their sizes and hashes are filled in.
@@ -66,18 +51,10 @@ pub(crate) fn manifest(
             .collect(),
         entry_points: Vec::new(),
         platforms: Vec::new(),
-        publisher_key: None,
-        signature: None,
         provides: Vec::new(),
         permissions: Vec::new(),
         overlay: None,
     }
-}
-
-pub(crate) fn sign(manifest: &mut ExtensionManifest) {
-    manifest.publisher_key = Some(publisher().key);
-    let signature = signing_key().sign(&canonical_bytes(manifest));
-    manifest.signature = Some(STANDARD.encode(signature.to_bytes()));
 }
 
 pub(crate) fn write(path: &Path, bytes: &[u8]) {
@@ -109,7 +86,7 @@ pub(crate) fn preset(id: &str) -> ExtensionManifest {
     preset
 }
 
-/// A signed (so executable) overlay pack replacing `steam_api64.dll`.
+/// An (executable) overlay pack replacing `steam_api64.dll`.
 pub(crate) fn pack(id: &str, version: &str) -> ExtensionManifest {
     let mut pack = manifest(id, ExtensionKind::Overlay, PACK_FILES);
     pack.version = version.into();
@@ -122,7 +99,6 @@ pub(crate) fn pack(id: &str, version: &str) -> ExtensionManifest {
         }],
         add: Vec::new(),
     });
-    sign(&mut pack);
     pack
 }
 
@@ -164,10 +140,8 @@ impl Fixture {
             .collect()
     }
 
-    /// Trusts the publisher, approves and enables `id@version` after a reload.
-    pub fn enable(&self, id: &str, version: &str) {
-        self.manager.trust_publisher(&publisher()).unwrap();
-        self.manager.approve(id, version, at(2)).unwrap();
+    /// Enables `id` after a reload.
+    pub fn enable(&self, id: &str) {
         self.manager.set_enabled(id, true).unwrap();
     }
 }

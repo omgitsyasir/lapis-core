@@ -16,7 +16,7 @@ a desktop app, a CLI or a daemon.
 - **Launching:** hooks, Wine/Proton, emulator templates, playtime, stop. Running games survive
   an engine restart.
 - **Saves:** snapshots with history and restore, plus per-device or per-client config profiles.
-- **Extensions:** signed, user-approved programs that talk JSON-RPC over stdio.
+- **Extensions:** integrity-checked programs the player enables, talking JSON-RPC over stdio.
 
 ## Crates
 
@@ -33,8 +33,8 @@ Embed `lapis-engine`; the others are its parts.
 | [`lapis-launch`](crates/lapis-launch) | Launching, supervision, recovery |
 | [`lapis-proc`](crates/lapis-proc) | Suspend and resume one process; the user-only pipe |
 | [`lapis-rpc`](crates/lapis-rpc) | Local IPC for running games (JSON-RPC 2.0) |
-| [`lapis-extensions`](crates/lapis-extensions) | Packages, trust and the sidecar host |
-| [`lapis-extpack`](crates/lapis-extpack) | Publisher tool: keygen, pack, verify, fingerprint |
+| [`lapis-extensions`](crates/lapis-extensions) | Packages, integrity and the sidecar host |
+| [`lapis-extpack`](crates/lapis-extpack) | Publisher tool: pack, verify |
 
 ## Quick start
 
@@ -105,9 +105,9 @@ cargo test --workspace
 
 - [Embedding guide](docs/engine-api.md): calls, events, errors and known limitations
 - [Architecture](docs/architecture.md): crates, data folder, processes and recovery
-- [Writing extensions](docs/extensions.md): manifest, signing, packaging and the sidecar protocol
+- [Writing extensions](docs/extensions.md): manifest, integrity, packaging and the sidecar protocol
 - [Roadmap](docs/roadmap.md): what each beta shipped and what is not built
-- [`protocol/v1`](protocol/v1): the exact wire, signing and hashing rules
+- [`protocol/v1`](protocol/v1): the exact wire, package and hashing rules
 
 ## License
 

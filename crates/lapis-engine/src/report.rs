@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use lapis_domain::{ExtensionLoadError, InstalledExtension, Permission, TrustedPublisher};
+use lapis_domain::{ExtensionLoadError, InstalledExtension, Permission};
 use lapis_extensions::{CapabilityDescriptor, Registry};
 use serde::Serialize;
 use uuid::Uuid;
@@ -107,7 +107,6 @@ impl From<lapis_launch::RecoveryReport> for LaunchRecovery {
 pub struct ExtensionsOverview {
     pub extensions: Vec<InstalledExtension>,
     pub errors: Vec<ExtensionLoadError>,
-    pub publishers: Vec<TrustedPublisher>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]

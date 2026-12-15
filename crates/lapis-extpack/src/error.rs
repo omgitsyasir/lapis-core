@@ -1,4 +1,4 @@
-//! Everything the tool can fail at. Messages never hold key material.
+//! Everything the tool can fail at.
 
 use std::io;
 use std::path::Path;
@@ -12,9 +12,6 @@ pub enum PackError {
     /// The command line is wrong; exits with 2.
     #[error("{0}")]
     Usage(String),
-
-    #[error("{0}")]
-    Key(String),
 
     #[error("{0}")]
     Tree(String),

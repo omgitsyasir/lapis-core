@@ -8,31 +8,25 @@ use support::*;
 use zip::ZipArchive;
 
 #[test]
-fn keygen_pack_verify_round_trip() {
+fn pack_verify_round_trip() {
     let dir = tempfile::tempdir().unwrap();
-    let keyfile = dir.path().join("publisher.key");
-    let made = run(&["keygen", "--out", &path(&keyfile)], None);
-    assert!(made.status.success(), "{}", stderr(&made));
-    let public = field(&made, "publisherKey");
-    let fingerprint = field(&made, "fingerprint");
-    let seed = fs::read_to_string(&keyfile).unwrap();
-
     let root = staging(dir.path());
     let manifest = template(dir.path(), &[], ENTRY);
     let out = dir.path().join("out");
-    let packed = pack_with(&manifest, &root, "linux", &out, seed.trim(), &[]);
+    let packed = pack_with(&manifest, &root, "linux", &out, &[]);
     assert!(packed.status.success(), "{}", stderr(&packed));
-    assert_eq!(field(&packed, "publisherKey"), public);
-    assert_eq!(field(&packed, "fingerprint"), fingerprint);
+    assert!(!stdout(&packed).contains("publisherKey"));
+    assert!(!stdout(&packed).contains("fingerprint"));
     assert_eq!(field(&packed, "sha256").len(), 64);
     assert_eq!(field(&packed, "blake3").len(), 64);
 
     let zip = zip_path(&out, "linux");
     assert_eq!(field(&packed, "zip"), path(&zip));
-    let checked = verify(&zip, &["--publisher-key", &public, "--platform", "linux"]);
+    let checked = verify(&zip, &["--platform", "linux"]);
     assert!(checked.status.success(), "{}", stderr(&checked));
     assert_eq!(field(&checked, "ok"), "test.ext 0.0.1 linux");
-    assert_eq!(field(&checked, "fingerprint"), fingerprint);
+    let json: serde_json::Value = serde_json::from_slice(&entries(&zip)[0].1).unwrap();
+    assert!(json.get("publisherKey").is_none() && json.get("signature").is_none());
 
     // One platform listed, so none is needed.
     assert!(verify(&zip, &[]).status.success());
@@ -77,13 +71,11 @@ fn the_version_override_lands_in_the_manifest() {
     let root = staging(dir.path());
     let manifest = template(dir.path(), &[], ENTRY);
     let out = dir.path().join("out");
-    let seed = seed_b64(&SEED);
     let packed = pack_with(
         &manifest,
         &root,
         "macos",
         &out,
-        &seed,
         &["--version", "2.3.4-rc.1"],
     );
     assert!(packed.status.success(), "{}", stderr(&packed));
@@ -92,17 +84,9 @@ fn the_version_override_lands_in_the_manifest() {
     let json: serde_json::Value = serde_json::from_slice(&entries(&zip)[0].1).unwrap();
     assert_eq!(json["version"], "2.3.4-rc.1");
     assert_eq!(json["platforms"], serde_json::json!(["macos"]));
-    assert_eq!(json["publisherKey"], public_key(&SEED));
     let checked = verify(&zip, &[]);
     assert_eq!(field(&checked, "ok"), "test.ext 2.3.4-rc.1 macos");
 
-    let bad = pack_with(
-        &manifest,
-        &root,
-        "macos",
-        &out,
-        &seed,
-        &["--version", "one"],
-    );
+    let bad = pack_with(&manifest, &root, "macos", &out, &["--version", "one"]);
     assert_eq!(bad.status.code(), Some(1));
 }

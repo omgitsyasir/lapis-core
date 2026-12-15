@@ -128,7 +128,7 @@ async fn discover(
     .await
 }
 
-/// Finds the enabled, approved provider of `metadata:{namespace}`.
+/// Finds the enabled, sound provider of `metadata:{namespace}`.
 pub(crate) async fn provider(inner: &Arc<Inner>, namespace: &str) -> Result<Provider> {
     let (shared, namespace) = (Arc::clone(inner), namespace.to_owned());
     tokio::task::spawn_blocking(move || {

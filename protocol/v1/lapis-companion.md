@@ -7,10 +7,10 @@ says over the [local IPC](lapis-ipc.md). It does not speak the
 ## The package
 
 A [manifest](lapis-extension.schema.json) of kind `Companion` that provides `companion:hud`.
-The first of its `entryPoints` is what runs, without arguments. It is executable, so it needs
-a signature from a publisher the player trusts, the player's approval, and to be enabled (see
-[signing and trust](lapis-extension-signing.md)). The package is verified again before every
-start. When several provide `companion:hud`, the lowest id wins. Disabling the package is how
+The first of its `entryPoints` is what runs, without arguments. It is executable, so it starts
+disabled and runs once it is enabled and its files are intact (see
+[package and integrity](lapis-extension-package.md)). Its integrity is checked again before
+every start. When several provide `companion:hud`, the lowest id wins. Disabling the package is how
 the player turns it off.
 
 ```json

@@ -1,17 +1,15 @@
-//! The extensions of one engine: reload, approve, trust and enable.
+//! The extensions of one engine: reload and enable.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{
-    ExtensionApproval, ExtensionLoadError, InstalledExtension, Os, TrustedPublisher,
-};
+use lapis_domain::{ExtensionLoadError, InstalledExtension, Os};
 use lapis_store::Store;
 
 use crate::load::{self, Package};
 use crate::reconcile::{Scan, Scanned, reconcile, same_id};
-use crate::verify::{Verification, check_files, check_signature, parse_key, verify};
+use crate::verify::{Verification, verify};
 use crate::{ExtensionError, Result};
 
 #[derive(Debug)]
@@ -44,7 +42,7 @@ impl ExtensionManager {
         let found = load::discover(&self.roots, self.os, now);
         let mut packages = Vec::new();
         for package in found.packages {
-            let verification = self.verdict(&package)?;
+            let verification = verdict(&package);
             packages.push(Scanned {
                 package,
                 verification,
@@ -54,6 +52,7 @@ impl ExtensionManager {
             at: now,
             packages,
             load_errors: found.errors,
+            refused: found.refused,
         });
         self.persist(scan)
     }
@@ -68,73 +67,13 @@ impl ExtensionManager {
         Ok(self.store.extension_errors()?)
     }
 
-    /// Lets this exact build run once it is enabled. Never enables it.
-    pub fn approve(&self, id: &str, version: &str, now: DateTime<Utc>) -> Result<()> {
-        let mut state = self.lock();
-        let package = state
-            .as_ref()
-            .and_then(|scan| scan.find(id))
-            .map(|s| &s.package)
-            .filter(|p| p.manifest.version == version)
-            .ok_or_else(|| ExtensionError::NotFound(format!("{id}@{version}")))?;
-        let manifest = &package.manifest;
-        if !manifest.is_executable() {
-            return Err(ExtensionError::NotExecutable(manifest.id.clone()));
-        }
-
-        let publishers = self.store.trusted_publishers()?;
-        let signed = check_files(&package.folder, manifest)
-            .and_then(|()| check_signature(manifest, &publishers))
-            .map_err(|reason| ExtensionError::NotUsable {
-                id: manifest.id.clone(),
-                reason,
-            })?;
-        self.store.approve_extension(&ExtensionApproval {
-            id: manifest.id.clone(),
-            version: manifest.version.clone(),
-            digest: signed.digest,
-            publisher_key: signed.publisher_key,
-            approved_at: now,
-        })?;
-        self.reverify(state.as_mut())
-    }
-
-    pub fn revoke_approval(&self, id: &str, version: &str) -> Result<bool> {
-        let mut state = self.lock();
-        // Approvals are kept under the manifest's spelling of the id.
-        let id = state
-            .as_ref()
-            .and_then(|scan| scan.find(id))
-            .map_or_else(|| id.to_owned(), |s| s.package.manifest.id.clone());
-        let revoked = self.store.revoke_extension_approval(&id, version)?;
-        self.reverify(state.as_mut())?;
-        Ok(revoked)
-    }
-
-    /// Adds or renames a publisher whose signatures count.
-    pub fn trust_publisher(&self, publisher: &TrustedPublisher) -> Result<()> {
-        let mut state = self.lock();
-        if parse_key(&publisher.key).is_none() {
-            return Err(ExtensionError::InvalidPublisherKey);
-        }
-        self.store.trust_publisher(publisher)?;
-        self.reverify(state.as_mut())
-    }
-
-    pub fn untrust_publisher(&self, key: &str) -> Result<bool> {
-        let mut state = self.lock();
-        let removed = self.store.untrust_publisher(key)?;
-        self.reverify(state.as_mut())?;
-        Ok(removed)
-    }
-
-    /// Enabling verifies the package again and fails unless it is trusted. Disabling always
-    /// works.
+    /// Enabling verifies the package's integrity again and fails unless it is sound.
+    /// Disabling always works.
     pub fn set_enabled(&self, id: &str, enabled: bool) -> Result<()> {
         let mut state = self.lock();
         let mut record = self.record(id)?;
         if enabled {
-            self.require_trusted(state.as_mut(), &record.id)?;
+            self.require_sound(state.as_mut(), &record.id)?;
             // The check may have rewritten the record from the package.
             record = self.record(id)?;
         }
@@ -151,22 +90,23 @@ impl ExtensionManager {
     }
 
     /// Verifies one scanned package again, records the verdict and returns the package.
-    pub(crate) fn require_trusted(&self, scan: Option<&mut Scan>, id: &str) -> Result<Package> {
-        let not_usable = |reason: &str| ExtensionError::NotUsable {
-            id: id.to_owned(),
-            reason: reason.to_owned(),
+    pub(crate) fn require_sound(&self, scan: Option<&mut Scan>, id: &str) -> Result<Package> {
+        let Some(scan) = scan else {
+            return Err(not_found(id));
         };
-        let found = scan.and_then(|scan| scan.position(id).map(|index| (scan, index)));
-        let Some((scan, index)) = found else {
-            return Err(not_usable("its package was not found by the last reload"));
+        let Some(index) = scan.position(id) else {
+            return Err(match scan.refusal(id) {
+                Some(problem) => problem.clone().into_error(id),
+                None => not_found(id),
+            });
         };
-        let verification = self.verdict(&scan.packages[index].package)?;
+        let verification = verdict(&scan.packages[index].package);
         scan.packages[index].verification = verification.clone();
         self.persist(scan)?;
 
-        match verification.problem() {
-            Some(reason) => Err(not_usable(reason)),
-            None => Ok(scan.packages[index].package.clone()),
+        match verification {
+            Verification::Refused(problem) => Err(problem.into_error(id)),
+            Verification::Sound => Ok(scan.packages[index].package.clone()),
         }
     }
 
@@ -175,34 +115,22 @@ impl ExtensionManager {
         self.scan.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn verdict(&self, package: &Package) -> Result<Verification> {
-        let manifest = &package.manifest;
-        let publishers = self.store.trusted_publishers()?;
-        let approval = self
-            .store
-            .extension_approval(&manifest.id, &manifest.version)?;
-        Ok(verify(
-            &package.folder,
-            manifest,
-            &publishers,
-            approval.as_ref(),
-        ))
-    }
-
-    /// After a trust decision. Before the first reload there is nothing to refresh.
-    fn reverify(&self, scan: Option<&mut Scan>) -> Result<()> {
-        let Some(scan) = scan else { return Ok(()) };
-        for scanned in &mut scan.packages {
-            scanned.verification = self.verdict(&scanned.package)?;
-        }
-        self.persist(scan)
-    }
-
     fn persist(&self, scan: &Scan) -> Result<()> {
         let records = self.store.extensions()?;
         let origins = self.store.extension_origins()?;
         let (records, errors) = reconcile(scan, &records, &origins);
         Ok(self.store.apply_extension_scan(&records, &errors)?)
+    }
+}
+
+fn verdict(package: &Package) -> Verification {
+    verify(&package.folder, &package.manifest)
+}
+
+fn not_found(id: &str) -> ExtensionError {
+    ExtensionError::NotUsable {
+        id: id.to_owned(),
+        reason: "its package was not found by the last reload".into(),
     }
 }
 

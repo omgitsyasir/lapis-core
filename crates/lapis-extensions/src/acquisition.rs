@@ -28,7 +28,7 @@ impl AcquisitionProvider for SidecarAcquisition {
     }
 }
 
-/// The providers the enabled, trusted extensions offer right now.
+/// The providers the enabled, sound extensions offer right now.
 #[derive(Debug, Clone)]
 pub struct ExtensionProviders {
     host: Arc<SidecarHost>,

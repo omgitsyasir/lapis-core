@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::{Result, StoreError};
 
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
 
 const V1: &str = "
 CREATE TABLE games (
@@ -215,6 +215,14 @@ const V11: &str = "
 ALTER TABLE save_lineage ADD COLUMN reason TEXT;
 ";
 
+/// Extensions no longer have approvals or trusted publishers: an enabled, sound one runs.
+const V12: &str = "
+DROP TABLE extension_approvals;
+DROP TABLE trusted_publishers;
+ALTER TABLE extensions DROP COLUMN approval;
+ALTER TABLE extensions DROP COLUMN publisher_key;
+";
+
 pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {
     apply(conn, MIGRATIONS)
 }
@@ -245,3 +253,7 @@ fn apply(conn: &mut Connection, migrations: &[&str]) -> Result<()> {
 #[cfg(test)]
 #[path = "migrations_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "migrations_v12_tests.rs"]
+mod v12_tests;

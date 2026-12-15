@@ -129,7 +129,7 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 - **Since:** 0.1.0-beta.5 or earlier
 - **Payload:** none
 - **Emitted when:** The extensions changed: read them again.
-- **Emitted by:** `reload`, `approve`, `set_enabled`, installs and updates
+- **Emitted by:** `reload`, `set_enabled`, installs and updates
 - **Example:** TODO
 - **Notes:** A failed `set_enabled(id, true)` sends none.
 

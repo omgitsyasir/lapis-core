@@ -1,14 +1,12 @@
 use std::fs;
 
-use lapis_domain::{ApprovalState, ExtensionManifest};
+use lapis_domain::ExtensionManifest;
 use zip::write::SimpleFileOptions;
 
 use super::*;
 use crate::MANIFEST_NAME;
 use crate::release::tests::{FakeSource, WINDOWS_ASSET, package, zip_with};
-use crate::test_support::{
-    Fixture, PACK_FILES, PRESET_FILES, at, install, pack, preset, publisher, sign, write,
-};
+use crate::test_support::{Fixture, PACK_FILES, PRESET_FILES, at, install, pack, preset, write};
 
 fn request(repo: &str, tag: Option<&str>) -> InstallRequest {
     InstallRequest {
@@ -30,6 +28,8 @@ fn add(
         .fetch(source, request, &AtomicBool::new(false))?;
     fixture.manager.commit(fetched, at(9))
 }
+
+type Check = fn(&ExtensionError) -> bool;
 
 fn released(tag: &str, second: u32, asset: Vec<u8>) -> FakeSource {
     let source = FakeSource::default();
@@ -60,14 +60,13 @@ fn nothing_installed(fixture: &Fixture, id: &str) {
 }
 
 #[test]
-fn an_install_is_recorded_but_never_trusted_approved_or_enabled() {
+fn an_install_is_recorded_but_never_enabled() {
     let fixture = Fixture::new();
     let source = released("v1.0.0", 1, package(&pack("pack", "1.0.0"), PACK_FILES));
     let record = add(&fixture, &source, &request("o/r", None)).unwrap();
 
     assert!(!record.enabled);
-    assert_eq!(record.approval, ApprovalState::Refused);
-    assert!(record.problem.unwrap().contains("not trusted"));
+    assert_eq!(record.problem, None);
     assert_eq!(record.source_key, "github:o/r");
     assert!(
         fixture
@@ -79,40 +78,40 @@ fn an_install_is_recorded_but_never_trusted_approved_or_enabled() {
     let origin = fixture.manager.store.extension_origin("pack").unwrap();
     assert_eq!(origin.unwrap().tag, "v1.0.0");
 
-    fixture.manager.trust_publisher(&publisher()).unwrap();
-    assert_eq!(fixture.record("pack").approval, ApprovalState::Needed);
-
     let data = released("v1.0.0", 1, data("1.0.0"));
     let record = add(&fixture, &data, &request("o/r", None));
     // The pack's repository is this one too, but the id is new.
     let record = record.unwrap();
     assert!(!record.enabled);
-    assert_eq!(record.approval, ApprovalState::NotRequired);
+    assert_eq!(record.problem, None);
 }
 
 #[test]
-fn a_new_executable_version_must_be_approved_and_enabled_again() {
+fn an_update_of_an_enabled_executable_stays_enabled() {
     let fixture = Fixture::new();
     let source = released("1.0.0", 1, package(&pack("pack", "1.0.0"), PACK_FILES));
     add(&fixture, &source, &request("o/r", None)).unwrap();
-    fixture.enable("pack", "1.0.0");
+    fixture.enable("pack");
 
     let next = package(&pack("pack", "2.0.0"), PACK_FILES);
     source.publish("o/r", "2.0.0", 2, &[(WINDOWS_ASSET, next)]);
     let record = add(&fixture, &source, &request("o/r", None)).unwrap();
 
     assert_eq!(record.version, "2.0.0");
-    assert!(!record.enabled);
-    assert_eq!(record.approval, ApprovalState::Needed);
+    assert!(record.enabled);
     assert!(!fixture.root.join("pack/1.0.0").exists());
     assert!(fixture.root.join(".replaced/pack/1.0.0").is_dir());
 
     let older = add(&fixture, &source, &request("o/r", Some("1.0.0"))).unwrap();
     assert_eq!(older.version, "1.0.0");
-    assert!(!older.enabled);
+    assert!(older.enabled);
     assert!(fixture.root.join(".replaced/pack/2.0.0").is_dir());
     assert!(!fixture.root.join(".replaced/pack/1.0.0").exists());
     assert!(!fixture.root.join("pack/2.0.0").exists());
+
+    fixture.manager.set_enabled("pack", false).unwrap();
+    let again = add(&fixture, &source, &request("o/r", Some("2.0.0"))).unwrap();
+    assert!(!again.enabled);
 }
 
 #[test]
@@ -129,6 +128,16 @@ fn a_data_update_keeps_the_players_flag() {
             (version, enabled)
         );
     }
+
+    // A data package that now can run code is disabled until the player enables it.
+    fixture.manager.set_enabled("data", true).unwrap();
+    let mut scripted = preset("data");
+    scripted.version = "4.0.0".into();
+    scripted.entry_points = vec![PRESET_FILES[0].0.into()];
+    let scripted = package(&scripted, PRESET_FILES);
+    source.publish("o/r", "4.0.0", 3, &[(WINDOWS_ASSET, scripted)]);
+    let record = add(&fixture, &source, &request("o/r", None)).unwrap();
+    assert!(record.is_executable && !record.enabled);
 }
 
 #[test]
@@ -154,43 +163,45 @@ fn a_bad_package_installs_nothing() {
                 .unwrap();
         })
     };
-    let cases: Vec<(Vec<u8>, &str)> = vec![
+    use ExtensionError as E;
+    let integrity: Check = |e| matches!(e, E::Integrity { .. });
+    let bad: Check = |e| matches!(e, E::BadArchive(_));
+    let cases: Vec<(Vec<u8>, &str, Check)> = vec![
         (
             package(&manifest(), &[(PACK_FILES[0].0, b"emulatoR")]),
             "has been changed",
+            integrity,
         ),
         (
             package(&manifest(), &[(PACK_FILES[0].0, &[0; 64])]),
             "larger than listed",
+            integrity,
         ),
-        (package(&manifest(), &[]), "file not found"),
+        (package(&manifest(), &[]), "file not found", integrity),
+        (extra("../escaped"), "not listed", bad),
+        (extra("/absolute"), "not listed", bad),
+        (extra("files/more.dll"), "not listed", bad),
+        (linked, "is a link", bad),
         (
-            with(|m| m.display_name = "Renamed after signing".into()),
-            "signature does not match",
-        ),
-        (
-            with(|m| (m.publisher_key, m.signature) = (None, None)),
-            "not signed",
-        ),
-        (extra("../escaped"), "not listed"),
-        (extra("files/more.dll"), "not listed"),
-        (linked, "is a link"),
-        (
-            with(|m| {
-                m.platforms = vec!["linux".into()];
-                sign(m);
-            }),
+            with(|m| m.platforms = vec!["linux".into()]),
             "not made for windows",
+            |e| matches!(e, E::WrongPlatform { .. }),
         ),
-        (zip_with(&good, |_| {}), "at its root"),
-        (b"not a zip".to_vec(), "can't be installed"),
+        (
+            with(|m| m.files[0].size = crate::load::MAX_TOTAL_BYTES + 1),
+            "more than 5000 files or 2 GiB",
+            |e| matches!(e, E::TooLarge(_)),
+        ),
+        (zip_with(&good, |_| {}), "at its root", bad),
+        (b"not a zip".to_vec(), "can't be installed", bad),
     ];
 
-    for (asset, reason) in cases {
+    for (asset, reason, kind) in cases {
         let fixture = Fixture::new();
         let source = released("1.0.0", 1, asset);
         let error = add(&fixture, &source, &request("o/r", None)).unwrap_err();
         assert!(error.to_string().contains(reason), "{reason}: {error}");
+        assert!(kind(&error), "{reason}: {error:?}");
         nothing_installed(&fixture, "pack");
         assert!(!fixture.dir.path().join("escaped").exists());
     }

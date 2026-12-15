@@ -52,10 +52,10 @@ and keys use Since · Shape · Owner · Notes.
 
 ### extensions
 
-- **Since:** 0.1.0-beta.5 or earlier (migration V1, V4, V10)
-- **Shape:** `id`, `version`, `kind`, `display_name`, `enabled`, `is_executable`, `folder`, `source_key`, `publisher_key`, `installed_at`, `provides`, `permissions`, `approval`, `problem`
+- **Since:** 0.1.0-beta.5 or earlier (migration V1, V4, V10, V12)
+- **Shape:** `id`, `version`, `kind`, `display_name`, `enabled`, `is_executable`, `folder`, `source_key`, `installed_at`, `provides`, `permissions`, `problem`
 - **Owner:** `lapis-store`
-- **Notes:** The recorded extensions and where each stands with the player.
+- **Notes:** The recorded extensions, whether each is enabled, and why it can't be used. V12 (`0.1.0-beta.6`) dropped the `approval` and `publisher_key` columns and the `extension_approvals` and `trusted_publishers` tables.
 
 ### extension_errors
 
@@ -63,20 +63,6 @@ and keys use Since · Shape · Owner · Notes.
 - **Shape:** `folder` (PK), `extension_id`, `message`, `recorded_at`
 - **Owner:** `lapis-store`
 - **Notes:** Why a package did not load.
-
-### extension_approvals
-
-- **Since:** 0.1.0-beta.5 or earlier (migration V4)
-- **Shape:** `id`, `version` (PK together), `digest`, `publisher_key`, `approved_at`
-- **Owner:** `lapis-store`
-- **Notes:** Approved builds.
-
-### trusted_publishers
-
-- **Since:** 0.1.0-beta.5 or earlier (migration V4)
-- **Shape:** `key` (PK), `name`, `added_at`
-- **Owner:** `lapis-store`
-- **Notes:** Publishers whose signatures count.
 
 ### extension_origins
 

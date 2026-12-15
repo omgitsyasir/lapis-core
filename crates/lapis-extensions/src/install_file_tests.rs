@@ -3,12 +3,10 @@ use std::io::Cursor;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
-use lapis_domain::ApprovalState;
-
 use super::*;
 use crate::install::InstallRequest;
 use crate::release::tests::{FakeSource, WINDOWS_ASSET, package, zip_with};
-use crate::test_support::{Fixture, PACK_FILES, PRESET_FILES, at, pack, preset, publisher, sign};
+use crate::test_support::{Fixture, PACK_FILES, PRESET_FILES, at, pack, preset};
 use crate::{MANIFEST_NAME, RepoRef};
 
 fn data(version: &str) -> Vec<u8> {
@@ -57,7 +55,7 @@ fn a_data_package_installs_from_a_file_disabled() {
     let record = add(&fixture, &data("1.0.0")).unwrap();
     assert_eq!(record.source_key, "folder");
     assert!(!record.enabled);
-    assert_eq!(record.approval, ApprovalState::NotRequired);
+    assert_eq!(record.problem, None);
     assert!(
         fixture
             .root
@@ -70,25 +68,42 @@ fn a_data_package_installs_from_a_file_disabled() {
 }
 
 #[test]
-fn a_signed_executable_needs_approval() {
+fn an_executable_installs_disabled_and_runs_once_enabled() {
     let fixture = Fixture::new();
-    fixture.manager.trust_publisher(&publisher()).unwrap();
     let record = add(&fixture, &package(&pack("pack", "1.0.0"), PACK_FILES)).unwrap();
     assert_eq!(record.source_key, "folder");
     assert!(!record.enabled);
-    assert_eq!(record.approval, ApprovalState::Needed);
+    assert_eq!(record.problem, None);
+    fixture.enable("pack");
+    let registry = fixture.manager.registry(&Default::default()).unwrap();
+    assert_eq!(registry.overlay[0].extension_id, "pack");
 }
 
 #[test]
-fn installing_again_replaces_the_old_version_disabled() {
+fn a_v1_manifest_with_old_publisher_fields_installs_and_runs() {
     let fixture = Fixture::new();
-    fixture.manager.trust_publisher(&publisher()).unwrap();
+    let mut manifest = serde_json::to_value(pack("pack", "1.0.0")).unwrap();
+    manifest["publisherKey"] = "not a key".into();
+    manifest["signature"] = "not a signature".into();
+    let manifest = serde_json::to_vec(&manifest).unwrap();
+    let mut entries = vec![(MANIFEST_NAME, manifest.as_slice())];
+    entries.extend_from_slice(PACK_FILES);
+
+    let record = add(&fixture, &zip_with(&entries, |_| {})).unwrap();
+    assert_eq!(record.problem, None);
+    fixture.enable("pack");
+    let registry = fixture.manager.registry(&Default::default()).unwrap();
+    assert_eq!(registry.overlay[0].extension_id, "pack");
+}
+
+#[test]
+fn installing_again_replaces_the_old_version_and_keeps_it_enabled() {
+    let fixture = Fixture::new();
     add(&fixture, &package(&pack("pack", "1.0.0"), PACK_FILES)).unwrap();
-    fixture.enable("pack", "1.0.0");
+    fixture.enable("pack");
     let record = add(&fixture, &package(&pack("pack", "2.0.0"), PACK_FILES)).unwrap();
     assert_eq!(record.version, "2.0.0");
-    assert!(!record.enabled);
-    assert_eq!(record.approval, ApprovalState::Needed);
+    assert!(record.enabled);
     assert!(fixture.root.join(".replaced/pack/1.0.0").is_dir());
     assert!(!fixture.root.join("pack/1.0.0").exists());
 }
@@ -128,11 +143,10 @@ fn a_bad_file_installs_nothing() {
     };
     let mut escaping = manifest();
     escaping.files[0].path = "../x".into();
-    sign(&mut escaping);
     let cases: Vec<(Vec<u8>, Check)> = vec![
         (
             package(&manifest(), &[(PACK_FILES[0].0, b"emulatoR")]),
-            |e| matches!(e, ExtensionError::NotUsable { .. }),
+            |e| matches!(e, ExtensionError::Integrity { .. }),
         ),
         (extra("unlisted"), |e| {
             matches!(e, ExtensionError::BadArchive(_))
@@ -144,7 +158,7 @@ fn a_bad_file_installs_nothing() {
             matches!(e, ExtensionError::InvalidManifest(_))
         }),
         (package(&manifest(), &[(PACK_FILES[0].0, &[0; 64])]), |e| {
-            matches!(e, ExtensionError::BadArchive(_))
+            matches!(e, ExtensionError::Integrity { .. })
         }),
         (zip_with(&good, |_| {}), |e| {
             matches!(e, ExtensionError::BadArchive(_))
@@ -162,7 +176,7 @@ fn a_bad_file_installs_nothing() {
 fn a_copy_over_the_limit_fails() {
     let mut out = Vec::new();
     let error = copy_limited(&mut Cursor::new(vec![0u8; 5]), &mut out, 4).unwrap_err();
-    assert!(matches!(error, ExtensionError::BadArchive(_)));
+    assert!(matches!(error, ExtensionError::TooLarge(_)));
     out.clear();
     assert_eq!(
         copy_limited(&mut Cursor::new(vec![0u8; 4]), &mut out, 4).unwrap(),

@@ -91,7 +91,7 @@ fn only_the_api_is_shown_the_token() {
         "release-assets.githubusercontent.com",
     ] {
         let fake = Fake::default();
-        fake.redirect(&format!("https://{host}/file?sig=signed"));
+        fake.redirect(&format!("https://{host}/file?sig=presigned"));
         fake.answer(200, &[], b"bytes");
         assert_eq!(download(&fake, 5, token()).unwrap(), b"bytes");
 
@@ -105,7 +105,7 @@ fn only_the_api_is_shown_the_token() {
         assert_eq!(header(&asked[1], "Authorization"), None);
         let shown = format!("{asked:?}");
         assert!(
-            !shown.contains(TOKEN) && !shown.contains("signed"),
+            !shown.contains(TOKEN) && !shown.contains("presigned"),
             "{shown}"
         );
     }

@@ -1,6 +1,6 @@
 [package]
 name = "lapis-extensions"
-description = "lapis-extension.json v1 packages: discovery, trust, capabilities, overlay packs and sidecars."
+description = "lapis-extension.json v1 packages: discovery, integrity, capabilities, overlay packs and sidecars."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,9 +12,7 @@ lapis-domain.workspace = true
 lapis-fs.workspace = true
 lapis-store.workspace = true
 lapis-transfers.workspace = true
-base64.workspace = true
 chrono.workspace = true
-ed25519-dalek.workspace = true
 process-wrap.workspace = true
 rustls.workspace = true
 semver.workspace = true

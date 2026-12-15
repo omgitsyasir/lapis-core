@@ -20,20 +20,25 @@ pub enum ExtensionError {
     #[error("extension '{id}' can't be used: {reason}")]
     NotUsable { id: String, reason: String },
 
+    /// A file is missing, changed, of the wrong size, unlisted, or a link.
+    #[error("extension '{id}' failed its integrity check: {reason}")]
+    Integrity { id: String, reason: String },
+
+    #[error("extension '{id}' is not made for {platform}")]
+    WrongPlatform { id: String, platform: String },
+
+    /// Over a file count or size limit.
+    #[error("the package is too large: {0}")]
+    TooLarge(String),
+
     #[error("extension '{0}' is disabled")]
     Disabled(String),
-
-    #[error("extension '{0}' only carries data and needs no approval")]
-    NotExecutable(String),
 
     #[error("extension '{0}' is not an overlay pack")]
     NotAnOverlay(String),
 
     #[error("extension '{0}' has no program that can be run")]
     NotRunnable(String),
-
-    #[error("not a base64 ed25519 public key")]
-    InvalidPublisherKey,
 
     #[error("nothing in the game folder is replaced by '{0}'")]
     NothingToReplace(String),

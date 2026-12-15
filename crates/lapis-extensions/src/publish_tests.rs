@@ -2,7 +2,7 @@ use std::fs::{self, File};
 
 use super::*;
 use crate::release::tests::package;
-use crate::test_support::{PACK_FILES, pack, publisher};
+use crate::test_support::{PACK_FILES, pack};
 
 fn archive(dir: &Path, bytes: &[u8]) -> File {
     let path = dir.join("asset.zip");
@@ -41,30 +41,4 @@ fn a_bad_archive_fails_and_leaves_nothing_behind() {
 
     assert!(check_archive(file, scratch.path(), Os::Windows).is_err());
     assert_eq!(leftovers(scratch.path()), 0);
-}
-
-#[test]
-fn the_fingerprint_is_stable_and_shaped() {
-    let key = publisher().key;
-    let fingerprint = publisher_fingerprint(&key).unwrap();
-    assert_eq!(publisher_fingerprint(&key).as_deref(), Some(&*fingerprint));
-
-    let groups: Vec<&str> = fingerprint.split(':').collect();
-    assert_eq!(groups.len(), 8);
-    assert!(groups.iter().all(|g| {
-        g.len() == 4
-            && g.bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    }));
-
-    let raw = STANDARD.decode(&key).unwrap();
-    let hash = lapis_fs::hash_bytes(&raw);
-    assert_eq!(fingerprint.replace(':', ""), hash[..32]);
-}
-
-#[test]
-fn an_invalid_key_has_no_fingerprint() {
-    for bad in ["", "not base64!", "AAAA", &STANDARD.encode([1u8; 31])] {
-        assert_eq!(publisher_fingerprint(bad), None, "{bad}");
-    }
 }

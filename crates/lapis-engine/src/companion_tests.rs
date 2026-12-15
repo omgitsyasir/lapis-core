@@ -2,18 +2,15 @@ use lapis_domain::{DiagnosticFilter, ExtensionKind};
 use serde_json::json;
 
 use crate::test_ipc::{Client, Rig, Told};
-use crate::test_sidecar::{VERSION, install_package, publisher_key};
+use crate::test_sidecar::install_package;
 use crate::test_support::{Bed, request, wait_until};
 use crate::{AchievementReport, LapisEngine};
 
 const HUD: &str = "Hud";
 
-/// Trusted, approved and enabled.
+/// Enabled.
 async fn allow(engine: &LapisEngine) {
-    let key = publisher_key();
-    engine.trust_publisher(&key, "Tester").await.unwrap();
     engine.reload().await.unwrap();
-    engine.approve(HUD, VERSION).await.unwrap();
     engine.set_enabled(HUD, true).await.unwrap();
 }
 
@@ -28,7 +25,7 @@ async fn an_allowed_hud_runs_beside_the_game_and_hears_what_it_hears() {
     install_hud(&rig.bed);
     let engine = rig.open().await;
 
-    // Not yet approved.
+    // Not yet enabled.
     rig.launch(&engine, game).await;
     rig.exit(70);
     wait_until(|| rig.runner.specs().len() == 1).await;

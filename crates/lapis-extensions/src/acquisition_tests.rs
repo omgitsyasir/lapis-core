@@ -13,8 +13,7 @@ use tokio::sync::watch;
 use super::*;
 use crate::target::resolve_entry;
 use crate::test_support::{
-    CountingRunner, Fixture, PACK_FILES, PRESET_FILES, at, install, manifest, pack, preset,
-    publisher, sign, write,
+    CountingRunner, Fixture, PACK_FILES, PRESET_FILES, install, manifest, pack, preset, write,
 };
 use crate::{ExtensionError, SidecarConfig, SidecarTarget};
 
@@ -26,7 +25,6 @@ fn depot(edit: impl FnOnce(&mut ExtensionManifest)) -> ExtensionManifest {
     depot.provides = vec![KEY.into()];
     depot.entry_points = vec!["bin/tool.exe".into()];
     edit(&mut depot);
-    sign(&mut depot);
     depot
 }
 
@@ -67,7 +65,7 @@ impl Setup {
 
     fn enabled(manifest: &ExtensionManifest) -> Self {
         let setup = Self::new(manifest);
-        setup.f.enable(&manifest.id, &manifest.version);
+        setup.f.enable(&manifest.id);
         setup
     }
 
@@ -127,31 +125,28 @@ async fn a_usable_package_is_started_once() {
 }
 
 #[tokio::test]
-async fn a_disabled_or_unapproved_package_is_not_started() {
+async fn a_disabled_package_is_not_started() {
     let setup = Setup::new(&depot(|_| {}));
     setup.refused(KEY).await;
 
-    setup.f.manager.trust_publisher(&publisher()).unwrap();
-    setup.refused(KEY).await;
-
-    setup.f.enable("Depot", "1.0.0");
+    setup.f.enable("Depot");
     setup.f.manager.set_enabled("Depot", false).unwrap();
     setup.refused(KEY).await;
 }
 
 #[tokio::test]
-async fn approval_revoked_after_the_lookup_is_not_started() {
+async fn disabled_after_the_lookup_is_not_started() {
     let setup = Setup::enabled(&depot(|_| {}));
     let providers = ExtensionProviders::new(Arc::clone(&setup.host));
     let found = providers.find("depot");
     assert!(found.is_some());
 
-    assert!(setup.f.manager.revoke_approval("Depot", "1.0.0").unwrap());
+    setup.f.manager.set_enabled("Depot", false).unwrap();
     setup.refused(KEY).await;
 }
 
 #[tokio::test]
-async fn files_tampered_with_after_approval_are_not_started() {
+async fn files_tampered_with_after_enabling_are_not_started() {
     let setup = Setup::enabled(&depot(|_| {}));
     write(&setup.folder.join("bin/tool.exe"), b"changed");
     let error = setup.refused(KEY).await;
@@ -174,7 +169,7 @@ async fn overlays_and_presets_are_not_started() {
     install(&setup.f.root, &pack("Pack", "1.0.0"), PACK_FILES);
     install(&setup.f.root, &preset("Data"), PRESET_FILES);
     setup.f.reload();
-    setup.f.enable("Pack", "1.0.0");
+    setup.f.enable("Pack");
 
     for key in ["overlay:steam", "preset:data"] {
         assert!(matches!(
@@ -199,8 +194,7 @@ async fn the_server_permission_needs_the_server() {
 #[tokio::test]
 async fn an_entry_point_outside_the_package_is_never_started() {
     let setup = Setup::new(&depot(|m| m.entry_points = vec!["../tool.exe".into()]));
-    setup.f.manager.trust_publisher(&publisher()).unwrap();
-    assert!(setup.f.manager.approve("Depot", "1.0.0", at(2)).is_err());
+    assert!(setup.f.manager.set_enabled("Depot", true).is_err());
     setup.refused(KEY).await;
 
     // The check at spawn time does not lean on the manifest having been validated.
@@ -221,7 +215,7 @@ async fn an_entry_point_windows_would_swap_for_an_exe_is_never_started() {
         m.entry_points = vec!["bin/tool".into()];
     });
     let setup = Setup::with_files(&shadowed, SHADOWED);
-    setup.f.enable("Depot", "1.0.0");
+    setup.f.enable("Depot");
 
     let error = setup.refused(KEY).await;
     assert!(error.message.contains("bin/tool.exe"), "{}", error.message);
@@ -236,7 +230,7 @@ fn a_provider_follows_enabling_without_a_rebuild() {
     let providers = ExtensionProviders::new(Arc::clone(&setup.host));
     assert!(providers.find("depot").is_none());
 
-    setup.f.enable("Depot", "1.0.0");
+    setup.f.enable("Depot");
     assert_eq!(providers.find("depot").unwrap().key(), "depot");
     assert_eq!(providers.find("depot.steam").unwrap().key(), "depot");
     assert!(providers.find("torrent").is_none());

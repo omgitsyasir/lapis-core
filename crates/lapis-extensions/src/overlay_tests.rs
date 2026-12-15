@@ -5,7 +5,7 @@ use lapis_domain::{AddRule, OverlayRules, ProtectionInfo};
 use lapis_fs::FsError;
 
 use super::*;
-use crate::test_support::{Fixture, PACK_FILES, at, install, pack, publisher, sign, write};
+use crate::test_support::{Fixture, PACK_FILES, at, install, pack, write};
 
 const ORIGINALS: &[(&str, &[u8])] = &[
     ("steam_api64.dll", b"root original"),
@@ -19,7 +19,7 @@ fn setup() -> (Fixture, PathBuf, PathBuf) {
     let fixture = Fixture::new();
     let folder = install(&fixture.root, &pack("Lapis.Emu", "1.0.0"), PACK_FILES);
     fixture.reload();
-    fixture.enable("Lapis.Emu", "1.0.0");
+    fixture.enable("Lapis.Emu");
     let game = fixture.dir.path().join("game");
     for (path, bytes) in ORIGINALS {
         write(&game.join(path), bytes);
@@ -64,10 +64,9 @@ fn adding(rules: &[(&str, &str, Option<&str>)]) -> Fixture {
             })
             .collect(),
     });
-    sign(&mut manifest);
     install(&fixture.root, &manifest, files);
     fixture.reload();
-    fixture.enable("Lapis.Emu", "1.0.0");
+    fixture.enable("Lapis.Emu");
     fixture
 }
 
@@ -83,7 +82,7 @@ fn assert_untouched(game: &Path) {
 
 #[test]
 fn replaces_matching_files_and_restores_them() {
-    let (fixture, _, game) = setup();
+    let (fixture, folder, game) = setup();
     let written = apply(&fixture, &game, &ProtectionInfo::default()).unwrap();
 
     assert_eq!(written.provider, "lapis.emu");
@@ -99,9 +98,9 @@ fn replaces_matching_files_and_restores_them() {
     // Again, over itself.
     apply(&fixture, &game, &ProtectionInfo::default()).unwrap();
 
-    // Removing works although the pack is now disabled and untrusted.
+    // Removing works although the pack is now disabled and tampered with.
     fixture.manager.set_enabled("lapis.emu", false).unwrap();
-    fixture.manager.untrust_publisher(&publisher().key).unwrap();
+    write(&folder.join(PACK_FILES[0].0), b"tampered");
     fixture.manager.remove_overlay("Lapis.Emu", &game).unwrap();
     assert_untouched(&game);
 }
@@ -116,19 +115,16 @@ fn a_disabled_pack_is_not_applied() {
 }
 
 #[test]
-fn an_untrusted_or_tampered_pack_is_not_applied() {
+fn a_tampered_pack_is_not_applied() {
     let (fixture, folder, game) = setup();
     write(&folder.join(PACK_FILES[0].0), b"tampered");
     let result = apply(&fixture, &game, &ProtectionInfo::default());
-    assert!(matches!(result, Err(ExtensionError::NotUsable { .. })));
+    assert!(matches!(result, Err(ExtensionError::Integrity { .. })));
     assert!(fixture.reasons("Lapis.Emu").contains("has been changed"));
     assert_untouched(&game);
 
     write(&folder.join(PACK_FILES[0].0), PACK_FILES[0].1);
-    fixture.manager.untrust_publisher(&publisher().key).unwrap();
-    let result = apply(&fixture, &game, &ProtectionInfo::default());
-    assert!(matches!(result, Err(ExtensionError::NotUsable { .. })));
-    assert_untouched(&game);
+    apply(&fixture, &game, &ProtectionInfo::default()).unwrap();
 }
 
 #[test]
@@ -237,10 +233,9 @@ fn an_add_rule_on_a_replaced_file_with_its_source_applies_once() {
             beside: Some("steam_api64.dll".into()),
         });
     }
-    sign(&mut manifest);
     install(&fixture.root, &manifest, PACK_FILES);
     fixture.reload();
-    fixture.enable("Lapis.Emu", "1.0.0");
+    fixture.enable("Lapis.Emu");
     let game = fixture.dir.path().join("game");
     write(&game.join("steam_api64.dll"), b"original");
 

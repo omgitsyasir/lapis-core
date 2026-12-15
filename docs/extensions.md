@@ -4,7 +4,7 @@ An extension is a folder with a manifest and files. An extension program can **a
 game's files, **describe**, search and version-check games
 ([metadata providers](#metadata-providers)) or run beside one ([companions](#companions)).
 An overlay pack changes a game's files while it runs. This page is the guide; the exact rules are in
-[signing and trust](../protocol/v1/lapis-extension-signing.md),
+[package and integrity](../protocol/v1/lapis-extension-package.md),
 [sidecar protocol](../protocol/v1/lapis-extension-sidecar.md) and the
 [manifest schema](../protocol/v1/lapis-extension.schema.json).
 
@@ -27,9 +27,7 @@ An overlay pack changes a game's files while it runs. This page is the guide; th
   "permissions": ["network"],
   "platforms": ["windows"],
   "entryPoints": ["bin/sidecar.exe"],
-  "files": [{ "path": "bin/sidecar.exe", "size": 123456, "blake3": "<64 hex>" }],
-  "publisherKey": "<base64 ed25519 public key>",
-  "signature": "<base64 ed25519 signature>"
+  "files": [{ "path": "bin/sidecar.exe", "size": 123456, "blake3": "<64 hex>" }]
 }
 ```
 
@@ -40,61 +38,37 @@ An overlay pack changes a game's files while it runs. This page is the guide; th
   `SaveSync`, `Preset` or `Companion`.
 - A `provides` entry uses the kind's prefix, e.g. `acquisition:<key>`.
 - `permissions` are `network`, `server` and `gameFiles`. **They are not a sandbox:** an
-  approved program runs with the player's rights.
+  enabled program runs with the player's rights.
 - `platforms` is `windows`, `linux`, `macos`, or empty for all.
-
-## Signing
-
-The signature is ed25519 over a canonical text form of the manifest, not over the JSON bytes.
-In Rust, `lapis_extensions::canonical_bytes` produces it (dependencies: `lapis-extensions`,
-`lapis-domain`, `ed25519-dalek` 2, `base64`):
-
-```rust
-fn sign(manifest: &mut ExtensionManifest, key: &SigningKey) {
-    manifest.publisher_key = Some(STANDARD.encode(key.verifying_key().to_bytes()));
-    let signature = key.sign(&canonical_bytes(manifest));
-    manifest.signature = Some(STANDARD.encode(signature.to_bytes()));
-}
-```
+- `publisherKey` and `signature`, which older manifests carry, are ignored.
 
 `ExtensionManifest` is `lapis_domain::ExtensionManifest`; call `validate()` on it before
-shipping. In other languages, follow
-[canonical bytes](../protocol/v1/lapis-extension-signing.md#canonical-bytes). Keep the private
-key out of the package. [`lapis-extpack`](#packaging-and-publishing) does all of this for you.
+shipping. [`lapis-extpack`](#packaging-and-publishing) fills in `files` for you.
 
 ## Packaging and publishing
 
-`lapis-extpack` (crate `crates/lapis-extpack`) makes the signed zip an install expects and
+`lapis-extpack` (crate `crates/lapis-extpack`) makes the zip an install expects and
 checks it with the same unpack code `install_extension` runs. Build it with
 `cargo build --release -p lapis-extpack`.
 
 ```text
-lapis-extpack keygen --out publisher.key
 lapis-extpack pack --manifest packaging/lapis-extension.linux.json --platform linux \
                    --root staging/linux --out dist [--version 1.2.3]
-lapis-extpack verify --zip dist/lapis-extension-linux.zip [--platform linux] [--publisher-key <b64>]
-lapis-extpack fingerprint (--publisher-key <b64> | --manifest <file>)
+lapis-extpack verify --zip dist/lapis-extension-linux.zip [--platform linux]
 ```
 
-- `keygen` writes a random 32-byte seed (base64, one line) to `--out`, refusing to overwrite
-  an existing file, and prints the `publisherKey` and its `fingerprint`. On Unix the file is
-  readable by its owner only; on Windows it keeps the folder's permissions, so put it in a
-  private folder. **Keep the seed file out of the repository.** The seed is never printed.
-- `pack` reads the seed from the `LAPIS_SIGNING_KEY` environment variable. The `--manifest`
+- `pack`: the `--manifest`
   template holds `id`, `version`, `kind`, `displayName`, `entryPoints`, `provides` and so on;
-  `files`, `platforms`, `publisherKey` and `signature` are filled in. `--root` is the staging
+  `files` and `platforms` are filled in. `--root` is the staging
   tree: every file below it is listed, and links, a root-level `lapis-extension.json` and
   unsafe names are refused. Each entry point must be one of those files. A template whose
   `platforms` is not empty must list `--platform`. The zip is
   `<out>/lapis-extension-<platform>.zip`, byte-identical for the same inputs (manifest first,
   files sorted, fixed timestamps), and is verified before it is put in place. It prints `zip`,
-  `sha256`, `blake3`, `publisherKey` and `fingerprint`.
-- `verify` unpacks the zip into a scratch folder exactly like an install, requires a valid
-  signature, and with `--publisher-key` requires that key. `--platform` may be left out only
-  when the package lists exactly one platform.
-  On success it prints `ok <id> <version> <platform>` and the fingerprint.
-- `fingerprint` prints the
-  [publisher fingerprint](../protocol/v1/lapis-extension-signing.md#publisher-fingerprint).
+  `sha256` and `blake3`.
+- `verify` unpacks the zip into a scratch folder exactly like an install: layout, the exact file
+  list, sizes and hashes. `--platform` may be left out only when the package lists exactly one
+  platform. On success it prints `ok <id> <version> <platform>`.
 - `help` (or `--help`, `-h`) prints the usage.
 
 `--version` must be semver, and `--out` may not be inside `--root`. Entry points are packed as
@@ -109,17 +83,15 @@ and verifies one zip per platform from the staging artifacts your build job uplo
 creates or updates the GitHub Release for `tag` with the zips and a `SHA256SUMS` file (a
 prerelease when the version part of the tag has a pre-release, such as `v0.2.0-rc.1`). Inputs: `tag`, `platforms` (space-separated),
 `manifest` (a path with `{platform}`), `artifact` (an artifact name with `{platform}`),
-`core-ref` (a lapis-core tag or commit; required, so the tool you sign with is pinned), and
-optionally `version`, `publisher-key` (recommended), `tag-prefix` and `core-repository`. Give
+`core-ref` (a lapis-core tag or commit; required, so the tool you pack with is pinned), and
+optionally `version`, `tag-prefix` and `core-repository`. Give
 `tag-prefix` (for example `lapis-p2p-`) when the repository uses per-extension tags: the
 version is read after the prefix and an optional `v`, ignoring `+build` metadata, so
 `lapis-p2p-v0.1.0` is a full release that installs find without naming the tag. Artifacts lose Unix
 execute bits in transit, so only entry points come out executable. The tag must already exist;
 for a release that exists, assets are replaced and its prerelease flag is left as it is.
 
-The job runs in the `environment: release` of the calling repository, so put the base64 seed
-in that environment's `LAPIS_SIGNING_KEY` secret. An environment secret takes precedence over
-the `secrets:` value passed by the caller, which is therefore optional.
+The job runs in the `environment: release` of the calling repository. It takes no secrets.
 
 ```yaml
 name: release
@@ -152,25 +124,42 @@ jobs:
       manifest: packaging/lapis-extension.{platform}.json
       artifact: staging-{platform}
       core-ref: <tag of lapis-core>
-      publisher-key: <your base64 publisher key>
 ```
 
-## Trust and approval
+## Integrity
+
+Every check is on the package's own content; nothing depends on who made it.
+
+- The version folder holds exactly the files in `files`, each with its listed size and BLAKE3,
+  and no links (`extension.integrity`).
+- `platforms` is empty or names this platform (`extension.wrongPlatform`).
+- At most 5000 files and 2 GiB, a manifest of at most 4 MiB, an archive of at most 2 GiB
+  (`extension.tooLarge`).
+- An archive holds no entry outside the package, no absolute path, no link and nothing unlisted
+  (`extension.badArchive`).
+
+They run at install, at every reload, when the extension is enabled, and again right before it
+is used: a sidecar is started or an overlay pack applied. `extensions().errors` and each
+record's `problem` say why a package is not usable. The exact rules are in
+[package and integrity](../protocol/v1/lapis-extension-package.md).
 
 An executable package (entry points, `Acquisition`, `MetadataProvider`, `Overlay` or
-`Companion` kind, or program-like files)
-starts disabled and needs all three from the player:
+`Companion` kind, or program-like files) starts disabled. Enabling it is all it takes:
 
 ```rust
-engine.trust_publisher(&publisher_key, "Example Publisher").await?;
 engine.reload().await?;                                      // scan the folders
-engine.approve("example-provider", "1.0.0").await?;          // this exact build
 engine.set_enabled("example-provider", true).await?;
 ```
 
-Approval covers the exact signed content: a new version, or changed content under the same
-version, must be approved again. A new version also comes up disabled. `extensions().errors`
-says why a package is not usable. Data-only packages need none of this and start enabled.
+Data-only packages found in a folder start enabled. An update keeps the player's choice; only a
+data-only package that becomes executable is disabled again.
+
+## Official vs added
+
+The core has no notion of an "official" extension, of publishers or of approval. It will record
+only where an extension came from (`source`, coming in the next `0.1.0-beta.6` change), and a
+host labels bundled ones as it likes. Consent is the host's job: it asks the player once, when
+the extension is installed, and then calls `set_enabled(id, true)`.
 
 ## Installing from GitHub Releases
 
@@ -186,8 +175,8 @@ let updated = engine.update_extension(&installed.id, UpdateOptions::default()).a
 `UpdateOptions` is `{githubToken}`. The token is only for that call. The three calls need no
 reload, and install and update publish `ExtensionsChanged`.
 
-- A new install is **disabled**, data-only packages too. An update comes up disabled and
-  unapproved unless both versions are data-only.
+- A new install is **disabled**, data-only packages too. An update keeps the player's choice,
+  unless a data-only package now can run code; then it is disabled.
 - Packages go into the first extension folder, as `{id}/{version}`. The versions they replace are
   moved to `.replaced/{id}/` there, which keeps the previous copy only.
 - An id that is on disk from a folder or from another repository is not replaced.
@@ -203,22 +192,23 @@ reload, and install and update publish `ExtensionsChanged`.
 | `releaseNotFound` | no such repository or tag; a private one needs a token |
 | `assetNotFound`, `assetAmbiguous` | no release has a matching asset, or the chosen one has several |
 | `unauthorized`, `rateLimited`, `downloadFailed` | GitHub refused the token, its limit is used up, or the transfer failed |
-| `badArchive`, `invalidManifest`, `notUsable` | the package is wrong: layout, manifest, or files, signature or platform |
+| `badArchive`, `invalidManifest` | the archive's layout or the manifest is wrong |
+| `integrity`, `wrongPlatform`, `tooLarge` | a file's size or hash differs, the package is for another platform, or it is over a limit |
+| `notUsable` | the package can't be used for another reason, such as not being found by the last reload |
 | `sourceConflict`, `idMismatch` | the id belongs to another source, or a release holds another id |
 | `inUse` | files of the installed version are open; nothing changed |
 | `notFromRelease` | `update_extension` on an extension that was put there by hand |
 
 ### Installing a local file
 
-`engine.install_extension_file(path)` installs a signed `lapis-extension-<platform>.zip` that is
+`engine.install_extension_file(path)` installs a `lapis-extension-<platform>.zip` that is
 on disk, such as one a friend sent. The file goes through the same checks as a release asset
-(layout, manifest, hashes, signature, platform, the 2 GiB limit; a link or folder is refused) and
+(layout, manifest, hashes, platform, the 2 GiB limit; a link or folder is refused) and
 the same commit, and publishes `ExtensionsChanged` once.
 
-- The record has source `folder`, and the extension is **disabled** and unapproved. Being
-  installed this way trusts neither the file nor its publisher.
+- The record has source `folder`, and a new extension is **disabled**.
 - Installing the same id again from a file replaces it as an update does: the old version goes to
-  `.replaced/{id}/`, and an executable one must be approved and enabled again.
+  `.replaced/{id}/`, and the player's choice is kept.
 - It is not updatable: `update_extension` answers `extension.notFromRelease`.
 - An id installed from a GitHub release is refused with `extension.sourceConflict`, and so is a
   release install over an id installed from a file. A file only replaces an id in the first
@@ -226,17 +216,9 @@ the same commit, and publishes `ExtensionsChanged` once.
 
 ## Where an extension stands
 
-Each record in `extensions()` says so as data:
-
-| `approval` | |
-| :--- | :--- |
-| `notRequired` | data only, and its files are sound |
-| `approved` | this build may run once enabled |
-| `needed` | sound and signed by a trusted publisher, never approved |
-| `changed` | not the build that was approved |
-| `refused` | unusable: untrusted publisher, bad files or signature, or the package is gone |
-
-`problem` is the reason in words, when there is one. `sourceKey` is `folder` or
+Each record in `extensions()` says so as data: `enabled`, `isExecutable`, and `problem`, the
+reason in words why it can't be used (bad files, wrong platform, the package is gone), when
+there is one. `sourceKey` is `folder` or
 `github:<owner>/<repo>`.
 
 ## Provider lookup
@@ -254,8 +236,8 @@ and download attempt, so enabling or disabling needs no restart. Nothing found i
 
 ## Lifecycle
 
-- One process per operation, started from `entryPoints[0]` with no arguments, after the package
-  is verified again. On Windows ship an `.exe`; on Unix set the execute bit.
+- One process per operation, started from `entryPoints[0]` with no arguments, after the package's
+  integrity is checked again. On Windows ship an `.exe`; on Unix set the execute bit.
 - It runs in `<data_dir>/extension-data/<id in lower case>/`, which persists. The environment
   is cleared apart from `PATH`, temp and home variables and `LAPIS_EXTENSION_ID`,
   `LAPIS_EXTENSION_DATA_DIR`, `LAPIS_PROTOCOL_VERSION`.
@@ -322,7 +304,7 @@ keep reading stdin while it works.
 
 A `MetadataProvider` package provides `metadata:<namespace>`, the part of a canonical id before
 the colon: `metadata:steam` describes `steam:` games. It is a program like a provider of files,
-signed, approved and started the same way, and it answers
+enabled and started the same way, and it answers
 [`describe`](../protocol/v1/lapis-extension-sidecar.md#describe-host-to-sidecar) instead of
 `acquire`:
 
@@ -357,7 +339,7 @@ Disabling the package turns it off.
 ## Overlay packs
 
 An `Overlay` package is data: it says which of a game's files to replace and which to add. It
-needs the `gameFiles` permission, a signature and the player's approval, and is applied only
+needs the `gameFiles` permission and to be enabled, and is applied only
 while a game it is [bound to](engine-api.md#overlays) runs.
 
 ```json

@@ -130,11 +130,7 @@ async fn shutdown_leaves_a_running_game_alone_and_is_the_last_event() {
             .await
             .unwrap_err(),
         engine.registry().await.unwrap_err(),
-        engine.approve("a", "1").await.unwrap_err(),
-        engine.revoke_approval("a", "1").await.unwrap_err(),
         engine.set_enabled("a", true).await.unwrap_err(),
-        engine.trust_publisher("k", "n").await.unwrap_err(),
-        engine.untrust_publisher("k").await.unwrap_err(),
         engine.discard(id).await.unwrap_err(),
         engine.reload().await.unwrap_err(),
         engine.extensions().await.unwrap_err(),

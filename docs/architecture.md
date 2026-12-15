@@ -28,8 +28,8 @@ lapis-extpack (a binary, not used by the engine) ── lapis-extensions, lapis-
 | `lapis-launch` | Game processes. Processes are started through a trait |
 | `lapis-proc` | Suspends and resumes one process, checked by PID and start mark; makes the user-only pipe that `lapis-rpc` listens on |
 | `lapis-rpc` | Local IPC for running games and companions: JSON-RPC 2.0 over a named pipe or Unix socket |
-| `lapis-extensions` | Package loading and trust, GitHub Release installs, and the sidecar host |
-| `lapis-extpack` | Publisher command-line tool: keygen, pack, verify, fingerprint |
+| `lapis-extensions` | Package loading and integrity, GitHub Release installs, and the sidecar host |
+| `lapis-extpack` | Publisher command-line tool: pack, verify |
 | `lapis-engine` | Wires the above, serde DTOs, events. Moves blocking work off async threads |
 
 The workspace forbids `unsafe`, and library code may not `unwrap` or `expect`. The one
@@ -42,7 +42,7 @@ and to make a named pipe that only the current user can open.
 <data_dir>/
   engine.lock              held while an engine is open
   records.db               games, transfers, sessions, playtime, save history,
-                           extensions, approvals, trusted publishers, settings
+                           extensions, settings
   extensions/<id>/<version>/        packages (default root)
   extensions/.replaced/<id>/        the previous version after an install or update
   extensions/.incoming/<uuid>/      a package being unpacked

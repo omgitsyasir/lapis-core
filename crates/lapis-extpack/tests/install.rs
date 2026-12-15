@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use chrono::Utc;
-use lapis_domain::{ApprovalState, Os, TrustedPublisher};
+use lapis_domain::Os;
 use lapis_extensions::{ExtensionManager, InstallRequest, RepoRef};
 use lapis_store::Store;
 use support::*;
@@ -42,7 +42,7 @@ fn a_packed_zip_installs_through_the_release_path() {
     let installed = manager.commit(fetched, Utc::now()).unwrap();
 
     assert_eq!(installed.id, "test.ext");
-    assert_eq!(installed.publisher_key, Some(public_key(&SEED)));
+    assert!(!installed.enabled);
     let folder = extensions.join("test.ext").join("0.0.1");
     for (path, original) in [(ENTRY, "bin/sidecar"), (DATA, "data/sub/readme.txt")] {
         let found = fs::read(folder.join(path)).unwrap();
@@ -64,14 +64,6 @@ fn a_packed_zip_installs_from_a_file() {
         vec![extensions.clone()],
         Os::Windows,
     );
-    let key = public_key(&SEED);
-    let publisher = TrustedPublisher {
-        key: key.clone(),
-        name: "Tester".into(),
-        added_at: Utc::now(),
-    };
-    manager.trust_publisher(&publisher).unwrap();
-
     let tampered = dir.path().join("tampered.zip");
     let mut bytes = fs::read(&zip).unwrap();
     let middle = bytes.len() / 2;
@@ -86,6 +78,8 @@ fn a_packed_zip_installs_from_a_file() {
     assert_eq!(installed.id, "test.ext");
     assert_eq!(installed.source_key, "folder");
     assert!(!installed.enabled);
-    assert_eq!(installed.approval, ApprovalState::Needed);
-    assert_eq!(installed.publisher_key, Some(key));
+    assert_eq!(installed.problem, None);
+    manager.set_enabled("test.ext", true).unwrap();
+    let registry = manager.registry(&Default::default()).unwrap();
+    assert_eq!(registry.acquisition[0].extension_id, "test.ext");
 }

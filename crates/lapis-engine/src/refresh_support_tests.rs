@@ -13,7 +13,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use uuid::Uuid;
 
 use crate::LapisEngine;
-use crate::test_sidecar::{Remote, VERSION, fake_process, install_package, publisher_key};
+use crate::test_sidecar::{Remote, fake_process, install_package};
 use crate::test_support::Bed;
 
 pub(crate) const PROVIDER: &str = "Atlas";
@@ -157,7 +157,7 @@ async fn serve(remote: Remote, script: Script, log: Log) {
     exit.send_replace(true);
 }
 
-/// An engine with the provider of `metadata:steam` installed, approved and enabled.
+/// An engine with the provider of `metadata:steam` installed and enabled.
 pub(crate) async fn open(bed: &Bed, sidecars: &Arc<Describers>) -> LapisEngine {
     install_package(
         bed,
@@ -168,10 +168,7 @@ pub(crate) async fn open(bed: &Bed, sidecars: &Arc<Describers>) -> LapisEngine {
     let mut config = bed.config();
     config.sidecar_runner = sidecars.clone();
     let (engine, _) = LapisEngine::open(config).await.unwrap();
-    let key = publisher_key();
-    engine.trust_publisher(&key, "Tester").await.unwrap();
     engine.reload().await.unwrap();
-    engine.approve(PROVIDER, VERSION).await.unwrap();
     engine.set_enabled(PROVIDER, true).await.unwrap();
     engine
 }

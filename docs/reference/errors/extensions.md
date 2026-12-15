@@ -46,6 +46,13 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Returned by:** TODO
 - **Notes:** From `ExtensionError::IdMismatch`. Source: `lapis-engine/src/error.rs`.
 
+### extension.integrity
+
+- **Since:** 0.1.0-beta.6
+- **Meaning:** Extension '…' failed its integrity check: a listed file is missing, changed or of the wrong size, a file is not listed, or one is a link.
+- **Returned by:** `set_enabled(id, true)`, `install_extension`, `install_extension_file`, `update_extension`, and at use (a sidecar start, an overlay pack applied at launch)
+- **Notes:** From `ExtensionError::Integrity`. Source: `lapis-engine/src/error.rs`.
+
 ### extension.inUse
 
 - **Since:** 0.1.0-beta.5 or earlier
@@ -60,13 +67,6 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Returned by:** TODO
 - **Notes:** From `CoreError::InvalidManifest`, `ExtensionError::InvalidManifest`. Source: `lapis-engine/src/error.rs`.
 
-### extension.invalidPublisherKey
-
-- **Since:** 0.1.0-beta.5 or earlier
-- **Meaning:** Not a base64 ed25519 public key.
-- **Returned by:** TODO
-- **Notes:** From `ExtensionError::InvalidPublisherKey`. Source: `lapis-engine/src/error.rs`.
-
 ### extension.invalidRepo
 
 - **Since:** 0.1.0-beta.5 or earlier
@@ -80,13 +80,6 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Meaning:** An extension failed to load at open or `reload`.
 - **Returned by:** a `diagnostic` log entry (`diagnostics`, `diagnostic` event); also in `StartupReport.extensionErrors`
 - **Notes:** Source: `lapis-engine/src/diagnostics.rs`.
-
-### extension.notExecutable
-
-- **Since:** 0.1.0-beta.5 or earlier
-- **Meaning:** Extension '…' only carries data and needs no approval.
-- **Returned by:** TODO
-- **Notes:** From `ExtensionError::NotExecutable`. Source: `lapis-engine/src/error.rs`.
 
 ### extension.notFound
 
@@ -158,6 +151,13 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Returned by:** `install_extension_file`
 - **Notes:** From `ExtensionError::SourceConflict`. Source: `lapis-engine/src/error.rs`.
 
+### extension.tooLarge
+
+- **Since:** 0.1.0-beta.6
+- **Meaning:** The package is too large: more than 5000 files or 2 GiB, a manifest over 4 MiB, or an archive over 2 GiB.
+- **Returned by:** `install_extension`, `install_extension_file`, `update_extension`, `set_enabled(id, true)`
+- **Notes:** From `ExtensionError::TooLarge`. Source: `lapis-engine/src/error.rs`.
+
 ### extension.unauthorized
 
 - **Since:** 0.1.0-beta.5 or earlier
@@ -171,6 +171,13 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Meaning:** The extension asked cannot be used now.
 - **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
 - **Notes:** Calls report it as `extension.notUsable`. Source: `lapis-engine/src/library_error.rs`, `lapis-extensions/src/host.rs`.
+
+### extension.wrongPlatform
+
+- **Since:** 0.1.0-beta.6
+- **Meaning:** Extension '…' is not made for this platform: its `platforms` leaves it out.
+- **Returned by:** `install_extension`, `install_extension_file`, `update_extension`, `set_enabled(id, true)`
+- **Notes:** From `ExtensionError::WrongPlatform`. Source: `lapis-engine/src/error.rs`.
 
 ## `sidecar.`
 
