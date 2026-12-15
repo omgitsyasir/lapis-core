@@ -1,0 +1,20 @@
+[package]
+name = "lapis-docs-check"
+description = "Compares docs/reference/ with the public surface of the workspace."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "lapis-docs-check"
+path = "src/main.rs"
+
+[dependencies]
+proc-macro2.workspace = true
+syn.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

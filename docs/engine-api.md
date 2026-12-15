@@ -3,6 +3,8 @@
 For Tauri apps, CLIs and daemons. `LapisEngine` is `Clone + Send + Sync`, needs a tokio
 runtime, and has no Tauri dependency. `cargo doc -p lapis-engine --open` has every type.
 
+Per-item reference (every method, DTO, event and error code): [docs/reference/](reference/README.md).
+
 ## Open and shut down
 
 ```rust

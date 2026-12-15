@@ -1,0 +1,170 @@
+# Events
+
+What `LapisEngine::subscribe` delivers (`EngineEvent` in `crates/lapis-engine/src/events.rs`). JSON is
+tagged by `type` and every name is camelCase, e.g. `{"type":"gameExited","gameId":"...","summary":{...}}`.
+Entry format: [README](README.md#doc-standard); events use Since · Payload · Emitted when · Emitted by · Example · Notes.
+`just docs-check` compares the `###` headings here with the `type` names.
+
+## Events
+
+### transferChanged
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `job` (`TransferJob`)
+- **Emitted when:** A transfer job was created or changed state or progress.
+- **Emitted by:** `enqueue`, `pause`, `resume`, `cancel`, the transfer worker
+- **Example:** TODO
+- **Notes:** -
+
+### transferRemoved
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `id` (Uuid)
+- **Emitted when:** A job was removed.
+- **Emitted by:** `discard`, pruning of completed jobs
+- **Example:** TODO
+- **Notes:** -
+
+### gameStarted
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `gameId`, `sessionId` (nullable), `pid` (nullable)
+- **Emitted when:** A game process started.
+- **Emitted by:** `launch`
+- **Example:** TODO
+- **Notes:** -
+
+### gameExited
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `gameId`, `summary` (`ExitSummary`: exit code, seconds, save id, notices, errors)
+- **Emitted when:** The game ended and the clean-up after it is done.
+- **Emitted by:** `launch`, `stop`
+- **Example:** `{"type":"gameExited","gameId":"6f1c2f0e-...","summary":{...}}`
+- **Notes:** -
+
+### gameSuspended
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `gameId`
+- **Emitted when:** The game's processes are frozen.
+- **Emitted by:** `suspend_game`, IPC `suspendRequest`
+- **Example:** TODO
+- **Notes:** -
+
+### gameResumed
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `gameId`
+- **Emitted when:** A suspended game runs again.
+- **Emitted by:** `resume_game`
+- **Example:** TODO
+- **Notes:** -
+
+### gameStateChanged
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `gameId`, `state` (`GameState`, `null` once the record is gone)
+- **Emitted when:** A game's state changed.
+- **Emitted by:** TODO
+- **Example:** TODO
+- **Notes:** -
+
+### saveConflict
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `gameId`, `reason` (`ConflictReason`), `saveId` (nullable)
+- **Emitted when:** Saves changed in a way that needed a kept copy.
+- **Emitted by:** `launch`, `restore_saves`, `snapshot_saves`
+- **Example:** TODO
+- **Notes:** `reason` is one of `conflictCopy` (changes an interrupted restore would have overwritten were kept), `changedOutside` (the saves changed while Lapis wasn't watching), `diverged` (a restore replaced saves that had moved on). `saveId` is the kept or newly recorded save, when there is one.
+
+### gameChanged
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `gameId`
+- **Emitted when:** A call added or edited this game, so read it again.
+- **Emitted by:** editing calls, `processorFinished`
+- **Example:** TODO
+- **Notes:** -
+
+### achievementUnlocked
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `gameId`, `apiName`, `unlockedAt`
+- **Emitted when:** The first unlock of an achievement on any device.
+- **Emitted by:** `unlock_achievement`, IPC `achievementUnlocked`
+- **Example:** TODO
+- **Notes:** Sent only the first time, whichever device reports it later.
+
+### richPresence
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `gameId`, `platform`, `status` (nullable), `fields` (map)
+- **Emitted when:** What a game says its player is doing.
+- **Emitted by:** IPC `richPresence`
+- **Example:** TODO
+- **Notes:** At most one a second per game, and not kept.
+
+### processorStarted
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `gameId`, `toolId`, `trigger` (`auto`, `launch`, `rerun`)
+- **Emitted when:** The executable processor started on the game's executable.
+- **Emitted by:** `launch`, `rerun_processor`, `set_game_processor`
+- **Example:** TODO
+- **Notes:** -
+
+### processorFinished
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `gameId`, `record` (`ProcessorRecord`)
+- **Emitted when:** The executable processor finished; `record` is what it stored.
+- **Emitted by:** as `processorStarted`
+- **Example:** TODO
+- **Notes:** Followed by `gameChanged`.
+
+### extensionsChanged
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** none
+- **Emitted when:** The extensions changed: read them again.
+- **Emitted by:** `reload`, `approve`, `set_enabled`, installs and updates
+- **Example:** TODO
+- **Notes:** A failed `set_enabled(id, true)` sends none.
+
+### connectivityChanged
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** none
+- **Emitted when:** Connectivity changed: read capabilities again.
+- **Emitted by:** `set_connectivity`, `set_p2p_available`
+- **Example:** TODO
+- **Notes:** `set_p2p_available` sends it only on a real change.
+
+### diagnostic
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** `diagnostic` (`Diagnostic`)
+- **Emitted when:** An entry was added to the log.
+- **Emitted by:** any operation that logs
+- **Example:** TODO
+- **Notes:** See [errors.md](errors.md) for the codes a log entry may carry.
+
+### resync
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** none
+- **Emitted when:** Events were lost, so read again whatever is on screen.
+- **Emitted by:** the engine
+- **Example:** TODO
+- **Notes:** A receiver more than 256 events behind gets `RecvError::Lagged`; treat it the same.
+
+### shutDown
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Payload:** none
+- **Emitted when:** The engine shut down. Always the last event.
+- **Emitted by:** `shutdown`
+- **Example:** `{"type":"shutDown"}`
+- **Notes:** -

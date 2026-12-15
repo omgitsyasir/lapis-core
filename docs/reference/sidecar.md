@@ -1,0 +1,81 @@
+# Extension sidecar methods
+
+The JSON-RPC methods the engine sends to an extension's program (`entryPoints[0]`), one process per
+operation. The normative source is
+[lapis-extension-sidecar.md](../../protocol/v1/lapis-extension-sidecar.md), with
+[lapis-describe.schema.json](../../protocol/v1/lapis-describe.schema.json) and
+[lapis-version.schema.json](../../protocol/v1/lapis-version.schema.json). Not checked by
+`just docs-check`. Entry format: [README](README.md#doc-standard).
+
+Codes the host itself produces (`extension.unusable`, `sidecar.*`) are in
+[errors/extensions.md](errors/extensions.md).
+
+| Method | Served by (capability / `ExtensionKind`) |
+| :--- | :--- |
+| `acquire`, `cancel` | `acquisition:<key>` / `Acquisition` |
+| `describe`, `search`, `discover`, `version` | `metadata:<namespace>` / `MetadataProvider` |
+
+Packages of kind `Overlay` and `Preset` are never started; `Discover`, `ManifestSource` and
+`SaveSync` are loaded and listed but not run yet.
+
+## Methods
+
+### acquire
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `protocolVersion`, `capability`, `jobId`, `canonicalId`, `title`, `stagingDir`, `dataDir`, `driverState`, `attempt` ([`acquire`](../../protocol/v1/lapis-extension-sidecar.md#acquire-host-to-sidecar)); files go into `stagingDir` only
+- **Result:** TODO (see [Result](../../protocol/v1/lapis-extension-sidecar.md#result))
+- **Errors:** the sidecar's own `data.code`, else `sidecar.*`; becomes the transfer's `job.error.code`
+- **Events:** `transferChanged` (from the sidecar's `progress`, `log` and `driverState` notifications)
+- **Example:** TODO
+- **Notes:** Started by `enqueue` / `resume` for a job whose driver key the extension serves.
+
+### cancel
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** none
+- **Result:** - (a notification; the sidecar then answers the pending `acquire`)
+- **Errors:** `sidecar.cancelled` when the sidecar does not respond
+- **Events:** -
+- **Example:** `{"jsonrpc":"2.0","method":"cancel"}`
+- **Notes:** Sent at most once, when the transfer is paused, cancelled or the engine shuts down; the process tree is killed after the grace period (10 s by default).
+
+### describe
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** TODO (see [`describe`](../../protocol/v1/lapis-extension-sidecar.md#describe-host-to-sidecar))
+- **Result:** a description per `lapis-describe.schema.json`
+- **Errors:** mapped to `metadata.*` by `refresh_metadata`
+- **Events:** -
+- **Example:** TODO
+- **Notes:** Used by `refresh_metadata`.
+
+### search
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** TODO (see [`search`](../../protocol/v1/lapis-extension-sidecar.md#search-host-to-sidecar))
+- **Result:** candidates
+- **Errors:** `-32601` becomes `metadata.unsupported`
+- **Events:** -
+- **Example:** TODO
+- **Notes:** Used by `search_games`.
+
+### discover
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** TODO (see [`discover`](../../protocol/v1/lapis-extension-sidecar.md#discover-host-to-sidecar))
+- **Result:** tag groups, or the games of one tag
+- **Errors:** `-32601` becomes `metadata.unsupported`
+- **Events:** -
+- **Example:** TODO
+- **Notes:** Used by `discover_tags` and `list_by_tag`. Belongs to `MetadataProvider`, not to the `Discover` kind.
+
+### version
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** TODO (see [`version`](../../protocol/v1/lapis-extension-sidecar.md#version-host-to-sidecar))
+- **Result:** the latest build per `lapis-version.schema.json`
+- **Errors:** `-32601` becomes `version.unsupported`
+- **Events:** -
+- **Example:** TODO
+- **Notes:** Used by `check_latest_version`.

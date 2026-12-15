@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('check', 'check-crate', 'verify', 'build', 'bump', 'push',
+    [ValidateSet('check', 'check-crate', 'verify', 'docs-check', 'build', 'bump', 'push',
         'ship', 'ship-push', 'ship-dry', 'reset-flow', 'prompt-worker', 'prompt-audit', 'release')]
     [string]$Target = 'verify',
 
@@ -71,6 +71,8 @@ try {
     switch ($Target) {
         { $_ -in 'check', 'check-crate' } { Invoke-CheckCrate $Argument }
         'verify' { Invoke-Verify }
+        # Not part of verify: non-blocking until P2.
+        'docs-check' { Invoke-Step cargo @('run', '--quiet', '--package', 'lapis-docs-check', '--', $Root) }
         'build' { Invoke-Step cargo @('build', '--workspace', '--release') }
         'bump' { Set-WorkspaceVersion $Argument }
         'push' {

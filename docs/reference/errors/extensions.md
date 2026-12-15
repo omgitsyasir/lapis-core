@@ -1,0 +1,224 @@
+# Error codes: Extensions and sidecars
+
+Entry format: [README](../README.md#doc-standard); the message text is not stable, match on the code.
+
+## `extension.`
+
+### extension.assetAmbiguous
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** More than one asset of release '…' matches.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::AssetAmbiguous`. Source: `lapis-engine/src/error.rs`.
+
+### extension.assetNotFound
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** No release asset matches '…'.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::AssetNotFound`. Source: `lapis-engine/src/error.rs`.
+
+### extension.badArchive
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** The archive can't be installed.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::BadArchive`. Source: `lapis-engine/src/error.rs`.
+
+### extension.disabled
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Extension '…' is disabled.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::Disabled`. Source: `lapis-engine/src/error.rs`.
+
+### extension.downloadFailed
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Download failed.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::DownloadFailed`. Source: `lapis-engine/src/error.rs`.
+
+### extension.idMismatch
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** The release holds extension '…', not '…'.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::IdMismatch`. Source: `lapis-engine/src/error.rs`.
+
+### extension.inUse
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Extension '…' has files in use.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::InUse`. Source: `lapis-engine/src/error.rs`.
+
+### extension.invalidManifest
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Invalid extension manifest; invalid lapis-extension.json.
+- **Returned by:** TODO
+- **Notes:** From `CoreError::InvalidManifest`, `ExtensionError::InvalidManifest`. Source: `lapis-engine/src/error.rs`.
+
+### extension.invalidPublisherKey
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Not a base64 ed25519 public key.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::InvalidPublisherKey`. Source: `lapis-engine/src/error.rs`.
+
+### extension.invalidRepo
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** The repository must be given as owner/repo.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::InvalidRepo`. Source: `lapis-engine/src/error.rs`.
+
+### extension.loadError
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** An extension failed to load at open or `reload`.
+- **Returned by:** a `diagnostic` log entry (`diagnostics`, `diagnostic` event); also in `StartupReport.extensionErrors`
+- **Notes:** Source: `lapis-engine/src/diagnostics.rs`.
+
+### extension.notExecutable
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Extension '…' only carries data and needs no approval.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::NotExecutable`. Source: `lapis-engine/src/error.rs`.
+
+### extension.notFound
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** No extension '…'.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::NotFound`. Source: `lapis-engine/src/error.rs`.
+
+### extension.notFromRelease
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Extension '…' was not installed from a release.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::NotFromRelease`. Source: `lapis-engine/src/error.rs`.
+
+### extension.notOverlay
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Extension '…' is not an overlay pack.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::NotAnOverlay`. Source: `lapis-engine/src/error.rs`.
+
+### extension.notRunnable
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Extension '…' has no program that can be run.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::NotRunnable`. Source: `lapis-engine/src/error.rs`.
+
+### extension.notUsable
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Extension '…' can't be used.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::NotUsable`. Source: `lapis-engine/src/error.rs`.
+
+### extension.nothingToReplace
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Nothing in the game folder is replaced by '…'.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::NothingToReplace`. Source: `lapis-engine/src/error.rs`.
+
+### extension.rateLimited
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** GitHub's rate limit is used up.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::RateLimited`. Source: `lapis-engine/src/error.rs`.
+
+### extension.releaseNotFound
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Release not found; a private repository needs a token.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::ReleaseNotFound`. Source: `lapis-engine/src/error.rs`.
+
+### extension.sourceChanged
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** '…' changed while it was applied, so the overlay was removed.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::SourceChanged`. Source: `lapis-engine/src/error.rs`.
+
+### extension.sourceConflict
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** Extension '…' is already installed from somewhere else.
+- **Returned by:** `install_extension_file`
+- **Notes:** From `ExtensionError::SourceConflict`. Source: `lapis-engine/src/error.rs`.
+
+### extension.unauthorized
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** The token holds spaces or control characters; GitHub refused the token.
+- **Returned by:** TODO
+- **Notes:** From `ExtensionError::InvalidToken`, `ExtensionError::Unauthorized`. Source: `lapis-engine/src/error.rs`.
+
+### extension.unusable
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** The extension asked cannot be used now.
+- **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
+- **Notes:** Calls report it as `extension.notUsable`. Source: `lapis-engine/src/library_error.rs`, `lapis-extensions/src/host.rs`.
+
+## `sidecar.`
+
+### sidecar.cancelled
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** The request was cancelled.
+- **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
+- **Notes:** Metadata calls report `metadata.cancelled`. Source: `lapis-engine/src/library_error.rs`, `lapis-extensions/src/host.rs`, `lapis-extensions/src/session.rs`.
+
+### sidecar.error
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** The sidecar answered an error without a code.
+- **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
+- **Notes:** Default code. Source: `lapis-extensions/src/wire.rs`.
+
+### sidecar.exited
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** The sidecar exited or closed its output without a response.
+- **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
+- **Notes:** Retryable. Source: `lapis-extensions/src/session.rs`.
+
+### sidecar.protocol
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** The sidecar broke the protocol.
+- **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
+- **Notes:** Metadata calls report `metadata.invalid`. Source: `lapis-engine/src/library_error.rs`, `lapis-extensions/src/session.rs`.
+
+### sidecar.spawn
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** The sidecar could not be started.
+- **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
+- **Notes:** Source: `lapis-extensions/src/host.rs`, `lapis-extensions/src/host_search.rs`, `lapis-extensions/src/host_version.rs`, `lapis-extensions/src/session.rs`.
+
+### sidecar.timeout
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** The sidecar was silent for too long.
+- **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
+- **Notes:** Retryable. Source: `lapis-extensions/src/session.rs`.
+
+### sidecar.unsupported
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Meaning:** The sidecar does not know the method (`-32601`).
+- **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
+- **Notes:** Metadata calls report `metadata.unsupported`. Source: `lapis-engine/src/library_error.rs`, `lapis-extensions/src/wire.rs`.

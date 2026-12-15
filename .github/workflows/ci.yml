@@ -40,6 +40,21 @@ jobs:
       - name: Verify
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1 verify
 
+  docs-check:
+    name: docs-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install toolchain
+        run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+      - name: Compare docs/reference with the code
+        # Non-blocking until P2.
+        continue-on-error: true
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1 docs-check
+
   msrv:
     name: msrv (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

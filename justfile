@@ -13,6 +13,10 @@ check-crate name:
 verify:
     {{dev}} verify
 
+# compare docs/reference/ with the public surface (non-blocking)
+docs-check:
+    {{dev}} docs-check
+
 # release build
 build:
     {{dev}} build

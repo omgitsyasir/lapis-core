@@ -1,0 +1,21 @@
+# Engine methods
+
+Every public method of `LapisEngine` (`crates/lapis-engine`), one `###` entry each, split by area.
+The narrative guide is [engine-api.md](../engine-api.md). Entry format: [README](README.md#doc-standard).
+
+Common to all calls that return `Result`: `engine.shuttingDown` once `shutdown` has begun, and
+`internal` for anything unexpected. They are not repeated per entry.
+
+| Area | File |
+| :--- | :--- |
+| Open, shut down, subscribe, diagnostics | [engine/lifecycle.md](engine/lifecycle.md) |
+| Library, adding and editing games, identity, install folders, user details, media, DLC | [engine/library.md](engine/library.md) |
+| Versions, achievements, playtime | [engine/progress.md](engine/progress.md) |
+| Refresh/metadata, search, probe, save-path suggestions | [engine/metadata.md](engine/metadata.md) |
+| Installs/transfers, uninstall | [engine/transfers.md](engine/transfers.md) |
+| Launch, suspend, scripts, overlays, processor | [engine/launch.md](engine/launch.md) |
+| Saves, store identity, emulator saves | [engine/saves.md](engine/saves.md) |
+| Extensions | [engine/extensions.md](engine/extensions.md) |
+
+`just docs-check` reads this file and every `engine/*.md`, and compares their `###` headings (in
+any `##` section) with the `pub fn`s of the `impl LapisEngine` blocks.

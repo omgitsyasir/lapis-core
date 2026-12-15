@@ -12,6 +12,7 @@ members = [
     "crates/lapis-extpack",
     "crates/lapis-engine",
     "crates/lapis-rpc",
+    "xtask/docs-check",
 ]
 
 [workspace.package]
@@ -41,6 +42,9 @@ getrandom = "0.2"
 sha2 = "0.10"
 # Test-only: checks manifests against protocol/v1. Default features would add HTTP and file resolving.
 jsonschema = { version = "0.66", default-features = false }
+# Used only by the `lapis-docs-check` xtask, which reads the workspace sources.
+proc-macro2 = "1"
+syn = { version = "2", features = ["full", "visit"] }
 # Kills a sidecar's whole process tree (job object, process group); its MSRV is below ours.
 process-wrap = { version = "11.1", default-features = false, features = ["creation-flags", "job-object", "kill-on-drop", "process-group", "tokio1"] }
 rusqlite = { version = "0.44", features = ["bundled"] }

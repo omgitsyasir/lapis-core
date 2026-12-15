@@ -1,0 +1,179 @@
+# Engine methods: Launch, scripts, overlays and processor
+
+Running games, suspending them, hook scripts, overlays and the executable processor. Entry format: [README](../README.md#doc-standard).
+
+## Launch and suspend
+
+Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates/lapis-engine/src/launch.rs`.
+
+### launch
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `request: LaunchRequestDto`
+- **Result:** `Result<LaunchResult>`
+- **Errors:** TODO
+- **Events:** `gameExited`
+- **Example:** TODO
+- **Notes:** Starts a game. `EngineEvent::GameExited` reports how it ends.
+
+### stop
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `game_id: Uuid`
+- **Result:** `Result<()>`
+- **Errors:** TODO
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Kills a running or suspended game and what it started.
+
+### forget_run
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `game_id: Uuid`
+- **Result:** `Result<()>`
+- **Errors:** `game.running`
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Ends the run of a game an earlier engine started **without killing anything**, for one that reads as `Running` but isn't, or that shouldn't be waited for. Its playtime is estimated and the game is `Installed` again, so it can be launched anew. A game this engine started is refused with `game.running`: `stop` it.
+
+### suspend_game
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `game_id: Uuid`
+- **Result:** `Result<()>`
+- **Errors:** TODO
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Freezes a running game and what it started; the time it stays frozen is not played time. Does nothing if it is suspended already. A multiplayer-only game and one with kernel anti-cheat are refused. The engine grabs no hotkey: that is the host's.
+
+### resume_game
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `game_id: Uuid`
+- **Result:** `Result<()>`
+- **Errors:** TODO
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Lets a suspended game run again. Does nothing if it is running already.
+
+## Scripts
+
+Guide: [engine-api.md](../../engine-api.md#scripts). Source: `crates/lapis-engine/src/scripts.rs`.
+
+### scripts_settings
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** -
+- **Result:** `Result<ScriptsSettings>`
+- **Errors:** TODO
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Whether scripts run, and the global ones. A new data folder has them off.
+
+### set_scripts_settings
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `settings: ScriptsSettings`
+- **Result:** `Result<()>`
+- **Errors:** TODO
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Replaces the global scripts and the switch. Every hook must be valid (see `set_game_scripts`); `runGlobal` means nothing on a global hook and is stored as it came.
+
+### set_game_scripts
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `id: Uuid`, `scripts: GameScripts`
+- **Result:** `Result<GameEntity>`
+- **Errors:** `script.invalid`
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Replaces the game's scripts. A hook is a file (an absolute path to an existing file) or inline text with a shell that works on this OS, at most 64 KiB, with a timeout of 1 to 600 seconds if it has one; otherwise `script.invalid` and nothing is stored. They run only while `scripts.enabled` is on.
+
+### test_script
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `id: Option<Uuid>`, `hook: Hook`, `script: ScriptHook`
+- **Result:** `Result<ScriptReport>`
+- **Errors:** TODO
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Runs one hook now and reports its exit code, whether it timed out, how long it took and the end of what it wrote. A non-zero exit and a timeout are in the report, not errors. With a game it runs in the game's folder with the game's environment, and the game must be installed here; without one, in an empty folder that goes afterwards. It is the player's own request, so it runs while `scripts.enabled` is off.
+
+## Overlays
+
+Guide: [engine-api.md](../../engine-api.md#overlays). Source: `crates/lapis-engine/src/overlays.rs`.
+
+### set_game_overlays
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `id: Uuid`, `bindings: Vec<OverlayBinding>`
+- **Result:** `Result<()>`
+- **Errors:** TODO
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Sets the overlay packs applied to the game, in this order, for the length of each launch; an empty list removes them. Takes effect at the next launch, which is also when trust, approval, enablement and the game's protection are checked. What an engine that stopped mid-run left applied is removed at the next `open`.
+
+### game_overlays
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `id: Uuid`
+- **Result:** `Result<Vec<OverlayBinding>>`
+- **Errors:** TODO
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** What `set_game_overlays` stored for the game.
+
+## Processor
+
+Guide: [engine-api.md](../../engine-api.md#executable-processor). Source: `crates/lapis-engine/src/processor/mod.rs`.
+
+### processor_settings
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** -
+- **Result:** `Result<ProcessorSettings>`
+- **Errors:** TODO
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** The tools the player set up; a new data folder has none.
+
+### set_processor_settings
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `settings: ProcessorSettings`
+- **Result:** `Result<()>`
+- **Errors:** `processor.invalidTool`
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Replaces the tools. At most 32; each needs a unique lowercase id, a name, an absolute path to an existing file, arguments that parse (quotes group, `{input}` `{output}` `{dir}` `{exeName}` are the placeholders), a relative output pattern and a timeout of 1 to 600 seconds; otherwise `processor.invalidTool` and nothing is stored.
+
+### set_game_processor
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `id: Uuid`, `config: GameProcessorConfig`
+- **Result:** `Result<GameEntity>`
+- **Errors:** `processor.invalidConfig`
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Chooses the game's tool and executable and switches the processor on or off. The tool must exist (`processor.invalidConfig`), and an executable that is given must be a relative path to a file in the game's folder when it is installed here. The record of the last run is kept only if the tool and executable are the same. Refused while the game runs. When on, a run follows in the background.
+
+### rerun_processor
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `id: Uuid`
+- **Result:** `Result<ProcessorRecord>`
+- **Errors:** `game.notInstalled`, `game.running`, `processor.notConfigured`
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Runs the game's tool now, whatever is cached, and returns what it stored. Waits for it. `game.running` while the game runs, `game.notInstalled` if it isn't installed here and `processor.notConfigured` if the processor is off.
+
+### clear_processor_cache
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Params:** `id: Uuid`
+- **Result:** `Result<GameEntity>`
+- **Errors:** TODO
+- **Events:** TODO
+- **Example:** TODO
+- **Notes:** Deletes what the game's last run cached, and only that (the folder of the recorded executable hash and tool), and drops the record: the status becomes `pending` if the processor is on, else `off`. Nothing to delete is fine. Refused while the game runs.

@@ -1,0 +1,287 @@
+# Engine DTOs and data types
+
+What `LapisEngine` calls take and return. JSON is camelCase throughout. Entry format:
+[README](README.md#doc-standard) (data types use Since · Fields · Used by · Example · Notes).
+
+## Engine DTOs
+
+Every `pub struct`/`pub enum` of `crates/lapis-engine/src/dto.rs` and `*_dto.rs`; `just docs-check`
+compares this section with the code.
+
+### TransferRequestDto
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `canonicalId` `CanonicalId`; `title` `String`; `source` `GameSource`; `driverKey` `String`; `kind` `TransferKind`; `destination` `PathBuf`; `expectedTreeHash` `Option<TreeHash>`: Defaults to the source's manifest hash; `driverState` `Option<String>`; `metadata` `GameMetadata`: For a record that doesn't exist yet
+- **Used by:** `enqueue`
+- **Example:** TODO
+- **Notes:** Source: `dto.rs`.
+
+### EnqueueResult
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `job` `TransferJob`; `alreadyActive` `bool`: The game already had this job, and nothing was added
+- **Used by:** `enqueue`
+- **Example:** TODO
+- **Notes:** Source: `dto.rs`.
+
+### LaunchRequestDto
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `gameId` `Uuid`; `action` `Option<String>`: A launch action by id, else by name. If `None`, a game action is chosen for the host; `rom` `Option<String>`: A ROM by its path in the game; wins over `action`; `clientId` `Option<String>`: The streaming client, which picks the config profile; `compat` `Option<CompatDto>`: How to run a Wine or Proton action; `extraArgs` `Vec<String>`
+- **Used by:** `launch`, `restore_saves`, `snapshot_saves`
+- **Example:** TODO
+- **Notes:** Source: `dto.rs`.
+
+### CompatDto
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `program` `String`; `args` `Vec<String>`: Before the game's executable, e.g. Proton's `run`; `env` `BTreeMap<String, String>`; `prefix` `PrefixTarget`
+- **Used by:** inside [`LaunchRequestDto`](#launchrequestdto)
+- **Example:** TODO
+- **Notes:** The Wine or Proton to run a Windows game with. Source: `dto.rs`.
+
+### LaunchResult
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `sessionId` `Option<Uuid>`: `None` if the session couldn't be recorded; `pid` `Option<u32>`; `notices` `Vec<LaunchNotice>`
+- **Used by:** `launch`
+- **Example:** TODO
+- **Notes:** Source: `dto.rs`.
+
+### SaveChange
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Variants:** `noSaves`; `firstSeen`; `unchanged`; `changedOutside`
+- **Used by:** inside [`PreUpdateSnapshot`](#preupdatesnapshot), [`SnapshotResult`](#snapshotresult)
+- **Example:** TODO
+- **Notes:** Source: `dto.rs`.
+
+### SnapshotResult
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `fingerprint` `Option<String>`: The save id of the saves as they are; `None` when there are none; `change` `SaveChange`; `skippedLinks` `Vec<PathBuf>`: Links among the saves, which are not backed up; `conflictCopy` `Option<String>`: The save id kept while finishing an interrupted restore
+- **Used by:** `snapshot_saves`
+- **Example:** TODO
+- **Notes:** Source: `dto.rs`.
+
+### RestoreResult
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `diverged` `bool`: The saves had moved on from this device's last recorded state; `preserved` `Option<String>`: The recorded copy of what the restore replaced
+- **Used by:** `restore_saves`
+- **Example:** TODO
+- **Notes:** Source: `dto.rs`.
+
+### UnlockResult
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `firstUnlock` `bool`: No device had unlocked it until this report; (flattened) `AchievementProgress`: Of all devices together
+- **Used by:** `unlock_achievement`
+- **Example:** TODO
+- **Notes:** What an achievement report came to. Source: `dto.rs`.
+
+### RefreshOptions
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `replace` `bool`: The provider's values win over the game's; by default it only fills gaps; `language` `Option<String>`: BCP 47; `en` when not given
+- **Used by:** `refresh_metadata`
+- **Example:** TODO
+- **Notes:** How to ask a metadata provider about a game. Missing fields take their defaults. Source: `dto.rs`.
+
+### RefreshResult
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `game` `GameEntity`; `provider` `String`: The id of the extension that was asked; `skipped` `Vec<String>`: What it sent and was not written: `actions`, `savePaths` or `savePaths:<path>`
+- **Used by:** `refresh_metadata`
+- **Example:** TODO
+- **Notes:** What a metadata refresh came to. Source: `dto.rs`.
+
+### LocalGameDto
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `title` `String`; `installDir` `PathBuf`: Absolute. Nothing in it is created or changed; `canonicalId` `Option<CanonicalId>`: `None` makes a `local:` id; `actions` `Vec<LaunchAction>`; `roms` `Vec<RomEntry>`; `savePaths` `Vec<SavePathRule>`; `metadata` `GameMetadata`
+- **Used by:** `add_local_game`
+- **Example:** TODO
+- **Notes:** A game whose files are already on this computer. Source: `library_dto.rs`.
+
+### ArtworkInput
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `kind` `ArtworkKind`; `source` `Option<PathBuf>`: A file to copy into the media folder; `thumbSource` `Option<PathBuf>`: A thumbnail image to copy; `remoteUrl` `Option<String>`: Kept as given; the engine downloads nothing; `thumbUrl` `Option<String>`; `streamUrl` `Option<String>`; `streamKind` `Option<StreamKind>`; `title` `Option<String>`; `sortOrder` `i32`
+- **Used by:** inside [`AchievementInput`](#achievementinput), [`ArtworkRequest`](#artworkrequest), [`DlcInput`](#dlcinput)
+- **Example:** TODO
+- **Notes:** One image or video of a game. Needs a `source`, `remote_url` or `stream_url`. Source: `library_dto.rs`.
+
+### ArtworkRequest
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `images` `Vec<ArtworkInput>`; `logoPosition` `Option<LogoPosition>`
+- **Used by:** `set_artwork`
+- **Example:** TODO
+- **Notes:** The whole artwork of a game. Missing fields take their defaults. Source: `library_dto.rs`.
+
+### DlcInput
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `canonicalId` `Option<CanonicalId>`; `name` `String`; `description` `Option<String>`; `owned` `bool`; `installed` `bool`; `sizeBytes` `Option<u64>`; `releasedOn` `Option<DateTime<Utc>>`; `header` `Option<ArtworkInput>`: Stored as a `Header` image, whatever `kind` it says
+- **Used by:** `set_dlc`
+- **Example:** TODO
+- **Notes:** One DLC of a game: a `lapis_domain::DlcEntry` whose header is still to be copied. Missing fields take their defaults. Source: `library_dto.rs`.
+
+### AchievementInput
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `apiName` `String`; `name` `String`; `description` `Option<String>`; `hidden` `bool`; `globalPercent` `Option<f32>`; `icon` `Option<ArtworkInput>`: Stored as an `Icon` image, whatever `kind` it says; `iconLocked` `Option<ArtworkInput>`
+- **Used by:** `set_achievements`
+- **Example:** TODO
+- **Notes:** One achievement: a `lapis_domain::AchievementDefinition` whose icons are still to be copied. Missing fields take their defaults. Source: `library_dto.rs`.
+
+### AchievementReport
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `apiName` `String`; `unlockedAt` `Option<DateTime<Utc>>`; `current` `Option<u32>`; `max` `Option<u32>`
+- **Used by:** `unlock_achievement`
+- **Example:** TODO
+- **Notes:** What the player has done towards one achievement. Source: `library_dto.rs`.
+
+### ProbeTarget
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Variants:** `gameId` `(Uuid)`; `path` `(PathBuf)`
+- **Used by:** `probe_game_folder`
+- **Example:** TODO
+- **Notes:** What to probe: a game of the library, or any folder (which touches no game). Externally tagged: `{"gameId": "..."}` or `{"path": "..."}`. Source: `probe_dto.rs`.
+
+### MatchedBy
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Variants:** `steamAppId`; `title`
+- **Used by:** inside [`WikiSource`](#wikisource)
+- **Example:** TODO
+- **Notes:** How the wiki page was found. Source: `probe_dto.rs`.
+
+### WikiSource
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `page` `String`; `matchedBy` `MatchedBy`
+- **Used by:** inside [`SaveSuggestions`](#savesuggestions)
+- **Example:** TODO
+- **Notes:** Which wiki page the suggestions come from. Source: `probe_dto.rs`.
+
+### SuggestedKind
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Variants:** `save`; `config`
+- **Used by:** inside [`SuggestedRule`](#suggestedrule)
+- **Example:** TODO
+- **Notes:** Whether a suggested path holds saves or configuration. Source: `probe_dto.rs`.
+
+### SuggestedRule
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `kind` `SuggestedKind`; `os` `Os`; `template` `String`: The wiki's own text; `rule` `Option<SavePathRule>`: The portable rule, when the template translated; `resolvedPath` `Option<PathBuf>`; `exists` `bool`: Whether `resolved_path` exists here; `skipped` `Option<String>`: Why there is no usable path
+- **Used by:** inside [`SaveSuggestions`](#savesuggestions)
+- **Example:** TODO
+- **Notes:** One path the wiki lists, translated and checked on this device. Source: `probe_dto.rs`.
+
+### SaveSuggestions
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `source` `Option<WikiSource>`; `rules` `Vec<SuggestedRule>`
+- **Used by:** `suggest_save_paths`
+- **Example:** TODO
+- **Notes:** What the wiki says about where a game keeps its files. Never applied by itself. Source: `probe_dto.rs`.
+
+### LibraryCandidate
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** (flattened) `SearchCandidate`; `inLibrary` `Option<Uuid>`
+- **Used by:** inside [`SearchResult`](#searchresult)
+- **Example:** TODO
+- **Notes:** A game a provider offers, and the library's game of that id if there is one. Source: `search_dto.rs`.
+
+### SearchResult
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `provider` `String`: The extension that answered; `candidates` `Vec<LibraryCandidate>`
+- **Used by:** `list_by_tag`, `search_games`
+- **Example:** TODO
+- **Notes:** Source: `search_dto.rs`.
+
+### TagCatalog
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `provider` `String`: The extension that answered; `groups` `Vec<TagGroup>`
+- **Used by:** `discover_tags`
+- **Example:** TODO
+- **Notes:** Source: `search_dto.rs`.
+
+### MediaOverrideInput
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Variants:** `file` `{ source: PathBuf }`: Copy this image into the media folder; `url` `{ url: String }`: Use this http(s) image where it is; nothing is downloaded; `keep`: Keep the override the record has now, or none. Only for icon, cover, background and logo, not inside a list; `stored` `{ path: String }`: Keep a copy the record names now, by its stored `path`; refused if it names none
+- **Used by:** inside [`ScreenshotInput`](#screenshotinput), [`TrailerInput`](#trailerinput), [`UserDetailsInput`](#userdetailsinput)
+- **Example:** TODO
+- **Notes:** An image for the icon, cover or background. Tagged by `kind`. Source: `user_dto.rs`.
+
+### ScreenshotInput
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `full` `MediaOverrideInput`; `thumb` `Option<MediaOverrideInput>`
+- **Used by:** inside [`UserDetailsInput`](#userdetailsinput)
+- **Example:** TODO
+- **Notes:** A screenshot of the player's list; `thumb` is optional. Source: `user_dto.rs`.
+
+### TrailerInput
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `name` `Option<String>`; `poster` `Option<MediaOverrideInput>`; `webm` `Option<String>`; `mp4` `Option<String>`; `hls` `Option<String>`
+- **Used by:** inside [`UserDetailsInput`](#userdetailsinput)
+- **Example:** TODO
+- **Notes:** A trailer of the player's list; the streams are http(s) addresses, never downloaded. Missing fields take their defaults. Source: `user_dto.rs`.
+
+### UserDetailsInput
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `sortTitle` `Option<String>`; `releasedOn` `Option<NaiveDate>`; `developers` `Option<Vec<String>>`; `publishers` `Option<Vec<String>>`; `genres` `Option<Vec<String>>`; `tags` `Option<Vec<String>>`; `completionStatus` `CompletionStatus`; `description` `Option<String>`; `links` `Vec<GameLink>`; `hidden` `bool`; `favorite` `bool`; `playtimeSecondsOverride` `Option<u64>`; `playCountOverride` `Option<u64>`; `lastPlayedOverride` `Option<DateTime<Utc>>`; `icon` `Option<MediaOverrideInput>`; `cover` `Option<MediaOverrideInput>`; `background` `Option<MediaOverrideInput>`; `logo` `Option<MediaOverrideInput>`; `screenshots` `Option<Vec<ScreenshotInput>>`: `None` keeps the provider's list; `Some` replaces all of it; `trailers` `Option<Vec<TrailerInput>>`
+- **Used by:** `set_user_details`
+- **Example:** TODO
+- **Notes:** The whole of a game's `UserDetails`, with images given as files or URLs. Sending it replaces what was there. Missing fields take their defaults. Source: `user_dto.rs`.
+
+### InstalledVersionInput
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `buildId` `String`; `branch` `Option<String>`: Blank or `None` is the default branch; `label` `Option<String>`; `depots` `Vec<DepotRef>`
+- **Used by:** `set_installed_version`
+- **Example:** TODO
+- **Notes:** The installed build as the player or a client states it. Validated on the way in. Missing fields take their defaults. Source: `version_dto.rs`.
+
+### PreUpdateSnapshot
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `saveId` `Option<String>`: The save id of the saves as they are; `None` when there are none; `change` `SaveChange`; `reason` `String`
+- **Used by:** `snapshot_before_update`
+- **Example:** TODO
+- **Notes:** The saves, pinned before an update changes the install. Source: `version_dto.rs`.
+
+## Other types
+
+Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` and others
+(`GameEntity`, `TransferJob`, `StartupReport`, `ExitSummary`, ...). They are not compared by
+`just docs-check`; see `cargo doc -p lapis-engine --open` and [engine-api.md](../engine-api.md).
+
+### GameEntity
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** TODO
+- **Used by:** `games`, `game` and most editing calls
+- **Example:** TODO
+- **Notes:** The library record of a game with what can be done with it right now. Defined in `lapis-domain`.
+
+### StartupReport
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `deviceId`, `runId`, `extensionErrors`, `transfers`, `launches`
+- **Used by:** `open`
+- **Example:** TODO
+- **Notes:** See [engine-api.md](../engine-api.md#open-and-shut-down). Defined in `crates/lapis-engine/src/report.rs`.
