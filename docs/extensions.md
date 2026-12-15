@@ -1,8 +1,9 @@
 # Writing extensions
 
 An extension is a folder with a manifest and files. An extension program can **acquire** a
-game's files, **describe** a game ([metadata providers](#metadata-providers)) or run beside
-one ([companions](#companions)). This page is the guide; the exact rules are in
+game's files, **describe**, search and version-check games
+([metadata providers](#metadata-providers)) or run beside one ([companions](#companions)).
+An overlay pack changes a game's files while it runs. This page is the guide; the exact rules are in
 [signing and trust](../protocol/v1/lapis-extension-signing.md),
 [sidecar protocol](../protocol/v1/lapis-extension-sidecar.md) and the
 [manifest schema](../protocol/v1/lapis-extension.schema.json).
@@ -91,10 +92,14 @@ lapis-extpack fingerprint (--publisher-key <b64> | --manifest <file>)
 - `verify` unpacks the zip into a scratch folder exactly like an install, requires a valid
   signature, and with `--publisher-key` requires that key. `--platform` may be left out only
   when the package lists exactly one platform.
+  On success it prints `ok <id> <version> <platform>` and the fingerprint.
 - `fingerprint` prints the
   [publisher fingerprint](../protocol/v1/lapis-extension-signing.md#publisher-fingerprint).
+- `help` (or `--help`, `-h`) prints the usage.
 
-Exit codes: 0 on success, 1 on a failure, 2 on a usage error.
+`--version` must be semver, and `--out` may not be inside `--root`. Entry points are packed as
+executable, and so is any staged file that already has its execute bit. Exit codes: 0 on
+success, 1 on a failure, 2 on a usage error.
 
 ### Release workflow
 
@@ -109,7 +114,8 @@ optionally `version`, `publisher-key` (recommended), `tag-prefix` and `core-repo
 `tag-prefix` (for example `lapis-p2p-`) when the repository uses per-extension tags: the
 version is read after the prefix and an optional `v`, ignoring `+build` metadata, so
 `lapis-p2p-v0.1.0` is a full release that installs find without naming the tag. Artifacts lose Unix
-execute bits in transit; only entry points are packed as executable.
+execute bits in transit, so only entry points come out executable. The tag must already exist;
+for a release that exists, assets are replaced and its prerelease flag is left as it is.
 
 The job runs in the `environment: release` of the calling repository, so put the base64 seed
 in that environment's `LAPIS_SIGNING_KEY` secret. An environment secret takes precedence over
@@ -329,6 +335,17 @@ Image files go in `stagingDir`, named relative to it. The host calls
 [`refresh_metadata`](engine-api.md#refreshing-metadata), which checks the whole answer before
 using any of it.
 
+The same program may also answer, each in its own process:
+
+| Method | Engine call |
+| :--- | :--- |
+| [`search`](../protocol/v1/lapis-extension-sidecar.md) | [`search_games`](engine-api.md#searching-a-providers-catalog) |
+| `discover` with `mode` `tags` or `byTag` | `discover_tags`, `list_by_tag` |
+| `version` | [`check_latest_version`](engine-api.md#versions) |
+
+A method it doesn't support answers JSON-RPC `-32601`, which the engine reports as
+`metadata.unsupported` (`version.unsupported` for `version`).
+
 ## Companions
 
 A `Companion` package is a program that runs beside each game, such as a HUD: the engine
@@ -369,4 +386,8 @@ by itself is not part of the overlay and stays.
 ## Other kinds
 
 Packages of the kinds `Discover`, `ManifestSource`, `SaveSync` and `Preset` are loaded,
-verified and listed in `registry()`. The engine does not run them yet.
+verified and listed in `registry()`. The engine does not run them yet. In particular the
+`discover` sidecar method belongs to `MetadataProvider` packages, not to the `Discover` kind.
+
+The [executable processor](engine-api.md#executable-processor) runs tools the player names in
+settings; it is not an extension kind.

@@ -15,10 +15,15 @@ engine.shutdown().await;
 
 `open` locks the data folder, recovers what an earlier engine left behind and loads the
 extensions. A second engine on the same folder fails with `engine.alreadyRunning`.
-`StartupReport` carries `device_id`, `run_id` (marks this engine's
-[log entries](#diagnostics-log)), the `transfers` and `launches` recovery results and
-`extension_errors`. `launches.estimatedSessions` are runs that ended unseen and were counted by
-[estimate](#playtime-nobody-saw), `abandonedSessions` those that could not be. Interrupted transfers are listed, not resumed: call `resume` yourself.
+`StartupReport` (camelCase in JSON) carries `deviceId`, `runId` (marks this engine's
+[log entries](#diagnostics-log)), `extensionErrors` and what recovery did:
+
+- `transfers`: `interrupted`, `committed` and `failed` (`{id, reason}`). Interrupted transfers
+  are listed, not resumed: call `resume` yourself.
+- `launches`: `stillRunning`, `releasedGames`, `restoredProfiles`, `resumed`,
+  `strippedOverlays`, `finishedUninstalls`, `cancelledUninstalls`, `failed`
+  (`{gameId?, reason}`), `estimatedSessions` (runs that ended unseen and were counted by
+  [estimate](#playtime-nobody-saw)) and `abandonedSessions` (those that could not be).
 
 | `EngineConfig` field | Default |
 | :--- | :--- |
@@ -33,6 +38,10 @@ extensions. A second engine on the same folder fails with `engine.alreadyRunning
 | `providers` | none |
 | `process_runner`, `sidecar_runner` | `TokioRunner`, `OsRunner` (replaceable in tests) |
 | `release_source` | `GitHubReleases` |
+| `ipc` | `true`: serve the [local IPC](../protocol/v1/lapis-ipc.md) to running games |
+| `flush_delay` | 2 s: how long after a game's IPC `saveFlush` its saves are recorded |
+| `tool_runner` | `None`: [executable processor](#executable-processor) tools use `process_runner` |
+| `wiki` | `HttpWiki`: the PCGamingWiki client of [`suggest_save_paths`](#save-path-suggestions) |
 
 `shutdown` refuses new calls (`engine.shuttingDown`), waits for those in progress, stops
 transfers and their sidecars, **leaves games running**, resumes
@@ -40,29 +49,47 @@ transfers and their sidecars, **leaves games running**, resumes
 
 ## Calls
 
-All are `async` and return `Result<_, EngineError>`, except `subscribe`, `shutdown` and
-`media_root`. Each `async` call
-runs on its own task, so dropping the future does not leave the work half done.
+All return `Result<_, EngineError>` except `subscribe` and `media_root` (not `async`) and
+`shutdown` (`async`, returns `()`). Each `async` call runs on its own task, so dropping the
+future does not leave the work half done. Every call can fail with `engine.shuttingDown`.
 
 | Method | Returns |
 | :--- | :--- |
 | `games()`, `game(id)` | `Vec<GameEntity>`, `Option<GameEntity>` |
 | `add_local_game(LocalGameDto)` | `GameEntity` |
+| `add_catalog_game(canonical_id, title)`, `relink_game(id, new_canonical_id)` | `GameEntity` |
+| `set_install_dir(id, Option<PathBuf>)` | `GameEntity` |
+| `recalculate_install_size(id)` | `u64` |
 | `fill_metadata(id, metadata)`, `set_metadata(id, metadata)` | `GameEntity` |
+| `set_title(id, title)`, `set_user_details(id, UserDetailsInput)` | `GameEntity` |
 | `set_actions(id, actions)`, `set_save_paths(id, rules)` | `GameEntity` |
 | `set_artwork(id, ArtworkRequest)` | `GameEntity` |
-| `set_dlc(id, Vec<DlcInput>)` | `GameEntity` |
+| `set_dlc(id, Vec<DlcInput>)`, `set_dlc_active(game_id, dlc_id, Option<bool>)` | `GameEntity` |
 | `set_achievements(game_id, Vec<AchievementInput>)`, `achievements(game_id)` | `Vec<Achievement>` |
 | `unlock_achievement(game_id, AchievementReport)` | `UnlockResult { first_unlock, unlocked_at, current, max }` |
 | `set_version(id, version)`, `set_available_version(id, version)` | `GameEntity` |
+| `set_installed_version(game_id, Option<InstalledVersionInput>)` | `GameEntity` |
+| `check_latest_version(game_id)` | `VersionCheck` |
 | `refresh_metadata(id, RefreshOptions)` | `RefreshResult { game, provider, skipped }` |
 | `cancel_metadata_refresh(id)` | `bool` |
+| `search_games(namespace, query, limit)`, `list_by_tag(namespace, tag_id, limit)` | `SearchResult` |
+| `discover_tags(namespace)` | `TagCatalog` |
+| `probe_game_folder(ProbeTarget)` | `GameProbe` |
+| `suggest_save_paths(game_id)` | `SaveSuggestions` |
 | `uninstall_plan(game_id, options)`, `uninstall_game(game_id, options)` | `UninstallPlan`, `UninstallReport` |
 | `set_cache_paths(game_id, rules)`, `cache_paths(game_id)` | `()`, `Vec<SavePathRule>` |
 | `media_root()` (not `async`) | `PathBuf` |
 | `set_config_profiles(game_id, profiles)` | `()` |
 | `set_game_overlays(id, Vec<OverlayBinding>)`, `game_overlays(id)` | `()`, `Vec<OverlayBinding>` |
 | `emulator_template(system)`, `set_emulator_template(system, template)` | `Option<EmulatorTemplate>`, `()` |
+| `emulator_saves_mode()`, `set_emulator_saves_mode(mode)` | `EmulatorSaves`, `()` |
+| `emulator_save_dir(id)` | `EmulatorSaveDir { path, exists, mode }` |
+| `scripts_settings()`, `set_scripts_settings(ScriptsSettings)` | `ScriptsSettings`, `()` |
+| `set_game_scripts(id, GameScripts)` | `GameEntity` |
+| `test_script(Option<id>, hook, ScriptHook)` | `ScriptReport` |
+| `processor_settings()`, `set_processor_settings(ProcessorSettings)` | `ProcessorSettings`, `()` |
+| `set_game_processor(id, GameProcessorConfig)`, `clear_processor_cache(id)` | `GameEntity` |
+| `rerun_processor(id)` | `ProcessorRecord` |
 | `set_connectivity(state)` | `()` |
 | `set_p2p_available(available)` | `()` |
 | `enqueue(TransferRequestDto)` | `EnqueueResult { job, already_active }` |
@@ -77,6 +104,7 @@ runs on its own task, so dropping the future does not leave the work half done.
 | `playtime_days(from, to, utc_offset_minutes)` | `Vec<PlaytimeDay>` |
 | `diagnostics(DiagnosticFilter)` | `Vec<Diagnostic>` |
 | `snapshot_saves(request)` | `SnapshotResult { fingerprint, change, skipped_links, conflict_copy }` |
+| `snapshot_before_update(game_id, reason)` | `PreUpdateSnapshot { saveId, change, reason }` |
 | `restore_saves(request, save_id)` | `RestoreResult { diverged, preserved }` |
 | `save_history(game_id, limit)` | `Vec<SaveLineageEntry>` |
 | `set_save_label(game_id, save_id, label)` | `()` |
@@ -129,9 +157,71 @@ folder's contents.** The game gets `install_origin: Adopted`, and no transfer wi
   delivered, clears it if the files changed without one, and drops `available_version` once both
   have the same `buildId`.
 
+### Catalog entries, relinking and install folders
+
+- `add_catalog_game(canonical_id, title)` records a game with no install and no source
+  (`Catalog`). A canonical id is `namespace:key`, at most 160 characters; the namespace is
+  `[a-z0-9-]` and lowercased, and `steam` and `gog` keys are digits (`game.invalidId`). The title
+  follows the `set_title` rules (`game.invalidDetails`). An id already in the library is
+  `game.idInUse` or `game.exists`; the existing record is not returned.
+- `relink_game(id, new_canonical_id)` changes a record's canonical id and keeps its uuid and
+  everything keyed by it; stopped transfer jobs follow. Metadata, artwork, sources, DLC and user
+  details are untouched: refresh afterwards. Refused with `game.invalidId`, `metadata.busy`,
+  `game.notFound`, `game.busy`, `game.running` (also suspended), `transfer.active` and
+  `game.idInUse`. The same id writes nothing and sends no event.
+- `set_install_dir(id, Some(path))` points a record at a folder that is already on disk.
+  **Nothing is moved or written.** The folder follows the `add_local_game` rules
+  (`game.invalidInstallDir`, `game.installDirTaken`) and is measured and scanned for DRM and
+  anti-cheat; the tree hash is cleared, a game without a folder becomes `Adopted`, and the state is
+  `Installed`, or `Staged` with nothing to run. `None` forgets the folder: size, tree hash and its
+  local source go, and the game is `Available` if another source remains, else `Catalog`. Also
+  refused: `metadata.busy`, `game.busy`, `game.running`, `transfer.active`.
+- `recalculate_install_size(id)` measures the folder again (links not followed, `.lapis-vanilla/`
+  left out), stores and returns the byte count. `game.notInstalled` when there is no folder here.
+
+All of them send `GameChanged`.
+
+### Title and user details
+
+`set_title` writes `title` itself: trimmed, 1 to 512 characters, no control characters
+(`game.invalidDetails`). A metadata refresh never writes the title.
+
+`GameEntity.user` is the player's own layer over provider data, written only by
+`set_user_details`, which replaces the whole layer. A missing field means "no override"; an
+empty list overrides with nothing. Refreshes and `set_artwork` never touch it. A
+`UserDetailsInput` has `sortTitle`, `releasedOn`, `developers`, `publishers`, `genres`, `tags`,
+`description`, `links` (`{label, url}`), `completionStatus` (`notPlayed`, `planned`, `playing`,
+`played`, `beaten`, `completed`, `onHold`, `abandoned`), `hidden`, `favorite`,
+`playtimeSecondsOverride`, `playCountOverride`, `lastPlayedOverride`, the images `icon`, `cover`,
+`background` and `logo`, `screenshots` (`{full, thumb?}`) and `trailers`
+(`{name?, poster?, webm?, mp4?, hls?}`).
+
+An image is tagged by `kind`: `file` (`source` is copied to `media_root()/<game id>/user/`),
+`url` (an http(s) address, not downloaded), `keep` (the current override; single images only)
+or `stored` (`path` of a copy the record already names). Text is trimmed and blank or repeated
+list items dropped. Limits: `sortTitle` 512 characters, `description` 65,536, lists 128 items of
+200 characters, 64 links, 64 screenshots, 16 trailers (each with at least one stream), image
+files as for [artwork](#artwork) but no video. The whole input is checked before any file is
+copied; a breach is `game.invalidDetails` (or a `media.` code) and changes nothing.
+
+`GameEntity.effective` is derived and never stored: for each of `title`, `sortTitle`,
+`releasedOn`, `developers`, `publishers`, `genres`, `tags`, `description`, `completionStatus`,
+`hidden`, `favorite`, `playtimeSeconds`, `playCount`, `lastPlayed`, `icon`, `cover`,
+`background`, `logo`, `screenshots` and `trailers`, the user's override, else the provider's or
+the ledger's value. **Show `effective`; edit `user`.**
+
+### State and setup
+
+`GameEntity.state` is `Catalog`, `Available`, `Queued`, `Transferring`, `Staged`, `Installed`,
+`Running`, `Suspended` or `Broken`. `capabilities.setup` sums it up for a UI: `notInstalled`
+(no folder, or `Catalog` to `Transferring`), `ready` (running, or `Installed` with an action or
+ROM) or `needsSetup` (installed with nothing to run, `Staged` or `Broken`).
+
 ### Artwork
 
-`set_artwork` replaces a game's whole artwork. Each `ArtworkInput` has a `kind` and at least one
+`set_artwork` replaces a game's `images` and `logoPosition`; `logo`, `screenshots` and
+`trailers` are kept (they come from a [refresh](#refreshing-metadata)). An image `kind` is
+`Poster`, `Hero`, `Logo`, `Header`, `Icon`, `Screenshot`, `Video` or `Other`. Each `ArtworkInput` has a `kind` and at least one
 of `source` (a file to copy), `remote_url` or `stream_url`, plus optional `thumb_source`,
 `thumb_url`, `stream_kind`, `title` and `sort_order`. The engine downloads nothing. Files may be
 png, jpg, jpeg, webp, gif or ico up to 64 MiB, and for `Video` also mp4 or webm up to 2 GiB; at
@@ -228,6 +318,7 @@ what the provider leaves out blanks nothing, and nothing already listed is remov
 | artwork | kinds the game lacks are added | every image of a sent kind is swapped |
 | DLC (matched by `canonicalId`, else name) | empty members are filled, new ones added | sent members and name win |
 | achievements (matched by `apiName`) | empty description, percentage and icons filled, new ones appended | sent values, name, `hidden` and order win; unlisted ones stay, after |
+| logo, screenshots, trailers | filled when the game has none | sent ones win |
 | actions, save paths | written into an empty list | swap the list |
 
 `notes`, `collections`, DLC `owned` and `installed`, unlocks and the logo position are never
@@ -240,6 +331,7 @@ modes, to `available_version`; `version` is never touched.
 - `actions`, `savePaths`: the game isn't installed here. A download fills those lists only when
   they are empty, so a guess written now would hide what it delivers. `savePaths` is also
   skipped while the game runs or a restore of its saves is unfinished.
+- `screenshots`, `trailers`: more than 64 or 16 were sent; the first ones are kept.
 - `savePaths:<path>`: a rule too wide to trust, such as `%APPDATA%` itself, or `.`
   with `workingDir` `%APPDATA%`, or one holding a Windows short name such as `DOCUME~1`.
 
@@ -255,6 +347,26 @@ is `Installed` here with a tree hash; a call that changes the value publishes
 `ConnectivityChanged`, a repeated value publishes nothing. `install_extension_file(path)` installs
 a local signed `lapis-extension-<platform>.zip`, see
 [installing a local file](extensions.md#installing-a-local-file).
+
+## Searching a provider's catalog
+
+`search_games(namespace, query, limit)`, `discover_tags(namespace)` and
+`list_by_tag(namespace, tag_id, limit)` ask the enabled `metadata:<namespace>` provider (sidecar
+methods [`search` and `discover`](../protocol/v1/lapis-extension-sidecar.md)); one process per
+call. Nothing is written to the library and no event is sent. The query is trimmed and 1 to 200
+characters, and a tag id `^[A-Za-z0-9._:-]{1,128}$`, else `metadata.invalidQuery` before any
+process starts. `limit` is clamped to 1 to 50 and the language is `en`.
+
+`SearchResult` is `{provider, candidates}`: each candidate is `{canonicalId, title, releaseYear?,
+tags, artwork: {capsuleUrl, coverUrl, headerUrl, heroUrl}, shortDescription?, inLibrary}`,
+`inLibrary` being the id of the library game with that canonical id, or `null`. `TagCatalog` is
+`{provider, groups}`, a group `{id, title, kind: mood|genre|other, tags: [{id, name, gameCount?,
+artUrls}]}`. The answer is trimmed to what is safe: candidates of other namespaces or repeated
+ids are dropped, image URLs must be http(s). Add a hit with `add_catalog_game`.
+
+Codes: `metadata.invalidQuery`, `metadata.noProvider`, `metadata.unsupported` (the provider
+answered `-32601`), `metadata.invalid`, `metadata.cancelled`, `metadata.failed`,
+`extension.notUsable`.
 
 ## Installing a game
 
@@ -465,6 +577,65 @@ records nothing. When the saves are unchanged the newest state is reused: it is 
 has no reason yet (an existing reason is never overwritten) and its id is still returned. A restore
 keeps the reason of the state it puts back.
 
+## Scripts
+
+Hooks run only while `ScriptsSettings.enabled` is on (off by default). `ScriptsSettings` is
+`{enabled, global}`, and `global` and each game's `GameScripts` are `{preLaunch, postLaunch,
+postExit}`, each an optional `ScriptHook`: `{path, arguments, timeoutSeconds, continueOnError,
+script, shell, runGlobal}`.
+
+- A hook is a file (`path`, absolute and existing) or inline text (`script`, at most 64 KiB, no
+  NUL), not both. `shell` is `powershell`, `cmd` (Windows) or `sh` (not Windows); by default
+  PowerShell on Windows and `sh` elsewhere. `timeoutSeconds` is 1 to 600, else
+  `EngineConfig.hook_timeout`. A breach is `script.invalid` and nothing is stored.
+- The global hook of a kind runs first unless the game's hook sets `runGlobal: false`.
+- `preLaunch` runs before the game starts and stops the launch on failure
+  (`launch.scriptFailed`, `launch.scriptTimedOut`) unless `continueOnError`. `postLaunch` runs
+  once the game has started, and `postExit` after it ends; their failures are notices.
+- Scripts run in the install folder with the engine's environment plus `LAPIS_GAME_ID`,
+  `LAPIS_GAME_CANONICAL_ID`, `LAPIS_GAME_TITLE`, `LAPIS_INSTALL_DIR`, `LAPIS_HOOK`,
+  `LAPIS_SCRIPT_SCOPE` (`global` or `game`) and, with IPC on, `LAPIS_IPC_ENDPOINT` (never the
+  token). A timeout kills the script's process tree.
+
+`set_game_scripts` sends `GameChanged`; `set_scripts_settings` sends nothing.
+`test_script(game_id, hook, script)` runs one hook now, even with scripts off, without claiming
+the game: in its install folder with its environment, or with `None` in a scratch folder. It
+returns `ScriptReport {hook, exitCode, timedOut, durationMs, stdoutTail, stderrTail}` (the last
+4 KiB of each stream); a failing script is a report, not an error.
+
+## Emulator saves
+
+`emulator_saves_mode` is `perGame` (default) or `shared`, changed with
+`set_emulator_saves_mode` for the next launch. With `perGame`, a launch with an emulator overlay
+bound sets `GseSavePath` to `<data_dir>/emulator-saves/<game id>` (in `Z:\` form under Wine or
+Proton) unless the action sets it. `emulator_save_dir(id)` says where that is and whether it
+exists, without creating it. **These folders are not in save snapshots yet.**
+
+## Executable processor
+
+The player can name command-line tools that rewrite a game's executable, such as an unpacker.
+Lapis ships none, and no extension kind runs them. `ProcessorSettings` is `{tools}`, at most
+32, each `{id, name, path, args, outputPattern, timeoutSec}`: `id` 1 to 64 of `[a-z0-9._-]`,
+`path` an absolute existing file, `args` with the placeholders `{input}`, `{output}`, `{dir}`
+and `{exeName}`, `outputPattern` (default `{exeName}`) relative, `timeoutSec` 1 to 600
+(default 120). A breach is `processor.invalidTool`.
+
+`set_game_processor(id, {enabled, toolId, exe})` turns it on for a game (`processor.invalidConfig`
+for an unknown tool or an `exe` that isn't a file in the folder; `game.running`). The tool then
+runs in the background, and again after `set_actions`, `add_local_game` and `set_install_dir`,
+on a copy in `<data_dir>/exe-processor/`. Exit 0 and exactly one changed output is `applied` and
+cached in `<data_dir>/exe-cache/`; none is `notNeeded`, more than one `failed`.
+`GameEntity.processor` holds the `ProcessorRecord {status, sourceSha256, toolId, outputPath,
+ranAt, message}`, `status` being `off`, `pending`, `applied`, `notNeeded` or `failed`. A failed or
+unneeded result is not retried for the same executable and tool.
+
+At launch the cached file goes over the executable as an overlay layer and comes off with the
+others. **It never stops a launch:** a problem is a `processorSkipped` notice
+(`processor.failed`, `processor.protected`, `processor.pathOwned`, `processor.mountFailed`).
+`rerun_processor` ignores the cache and waits for the run (`processor.notConfigured`,
+`game.notInstalled`, `game.running`); `clear_processor_cache` deletes the game's cached output.
+Uninstalling removes it too. Runs send `ProcessorStarted` and `ProcessorFinished`.
+
 ## Overlays
 
 `set_game_overlays` binds [overlay packs](extensions.md#overlay-packs) to a game, applied in
@@ -481,7 +652,8 @@ extension that isn't recorded is `extension.notFound`, one of another kind
 launch, not here.
 
 **Launch order:** overlays an earlier run left are removed, the saves are recorded, the config
-profile goes in, the packs are applied, then the pre-launch hook runs and the game starts. After
+profile goes in, the packs and then a processed executable are applied, then the pre-launch
+hook runs and the game starts. After
 the exit: post-exit hook, overlays off, config restored, saves recorded. `GameEntity.overlay`
 lists the layers while they are on.
 
@@ -579,8 +751,10 @@ written, `game.forgetFailed` is returned and the game stays `Running` for anothe
 The engine keeps what went wrong, and what it recovered, across restarts. A `Diagnostic` is
 `{id, runId, time, level, source, code, message, game}`: `level` is `info`, `warning` or `error`,
 `source` is `engine`, `recovery`, `extension`, `launch` or `transfer`, and `code` is stable
-(an `EngineError` or transfer error code, `launch.notice.<type>`, `recovery.*`,
-`extension.loadError`, `launch.exitFailed`, `companion.failed`, `events.lost`).
+(an `EngineError` or transfer error code, `launch.notice.<type>`, `script.failed`,
+`script.timedOut`, `script.skipped`, `processor.*`, `recovery.*`, `extension.loadError`,
+`launch.exitFailed`, `companion.failed`, `ipc.unavailable`, `ipc.flushSkipped`,
+`ipc.flushFailed`, `transfer.failed`, `events.lost`).
 `companion.failed` is a warning: a [companion](extensions.md#companions) didn't start beside a
 game, which ran without it. `diagnostics` reads it newest first;
 `DiagnosticFilter` narrows by `runId`, `game`, `minLevel`, `source` and `limit`. Only the newest
@@ -623,25 +797,53 @@ at least one file of that rule.
 every file the snapshot is about to change that they no longer select. Restoring it brings those
 back. `diverged` only looks at the selected files.
 
+## Probing a folder
+
+`probe_game_folder(target)` reads a folder without running anything. `target` is
+`{"gameId": uuid}` (the result is also stored as `GameEntity.probe` and `GameChanged` sent) or
+`{"path": dir}` (nothing is stored). It returns `GameProbe {exeCandidates, steamworks,
+antiCheat, launchers, willUseEmu, probedAt}`: up to 16 ranked `.exe` files with `score` and
+`reasons`, the Steamworks DLL with its interfaces and features, anti-cheat markers, third-party
+launchers (Ubisoft Connect, Rockstar, Epic Online Services, Battle.net, EA app), and whether an
+enabled emulator overlay is bound to a Steamworks game. Links are not followed; it looks 6
+folders deep, at 20,000 entries and 128 MiB in all. `game.notFound`, or `game.notInstalled` when
+there is no folder. The shape is in [lapis-probe.schema.json](../protocol/v1/lapis-probe.schema.json).
+
+## Save-path suggestions
+
+`suggest_save_paths(game_id)` asks **PCGamingWiki over the network** (`www.pcgamingwiki.com`,
+HTTPS, 30 s, 2 MiB) for a game's save and config locations, by Steam app id for `steam:` games,
+else by title; only that id or title is sent. It writes nothing: pass the rules you want to
+`set_save_paths`. `SaveSuggestions` is `{source: {page, matchedBy} | null, rules: [{kind, os,
+template, rule, resolvedPath, exists, skipped}]}`, Windows and Linux only, at most 64. `rule` is
+`null` and `skipped` says why when an entry can't be used (registry, regex, another drive, a
+shared folder...). A page that isn't found gives `{source: null, rules: []}`. Codes:
+`game.notFound`, `wiki.unavailable`, `wiki.badResponse`, `wiki.notFound`. Nothing is cached.
+`EngineConfig.wiki` replaces the client, e.g. with `FixtureWiki` in tests.
+
 ## Events
 
 `subscribe` gives a `tokio::sync::broadcast::Receiver<EngineEvent>`. JSON is tagged by `type`
-in camelCase, so a Tauri host can forward events unchanged.
+and every name is camelCase (`{"type":"gameExited","gameId":...}`), so a Tauri host can forward
+events unchanged.
 
 | Event | Fields |
 | :--- | :--- |
-| `TransferChanged`, `TransferRemoved` | `job`; `id` |
-| `GameStarted` | `game_id`, `session_id`, `pid` |
-| `GameExited` | `game_id`, `summary` (exit code, seconds, save id, notices, errors) |
-| `GameSuspended`, `GameResumed` | `game_id` |
-| `GameStateChanged` | `game_id`, `state` (`None`: record gone) |
-| `GameChanged` | `game_id`: a call added or edited it, so read it again |
-| `SaveConflict` | `game_id`, `reason` (`conflictCopy`, `changedOutside`, `diverged`), `save_id` |
-| `AchievementUnlocked` | `game_id`, `api_name`, `unlocked_at`: the [first unlock](#achievements) only |
-| `ExtensionsChanged`, `ConnectivityChanged` | none: read again (`ConnectivityChanged` also follows a real change of `set_p2p_available`) |
-| `Diagnostic` | `diagnostic`: a new [log entry](#diagnostics-log) |
-| `Resync` | none: the engine missed events, so read everything again |
-| `ShutDown` | none: always last |
+| `transferChanged`, `transferRemoved` | `job`; `id` |
+| `gameStarted` | `gameId`, `sessionId`, `pid` |
+| `gameExited` | `gameId`, `summary` (exit code, seconds, save id, notices, errors) |
+| `gameSuspended`, `gameResumed` | `gameId` |
+| `gameStateChanged` | `gameId`, `state` (`null`: record gone) |
+| `gameChanged` | `gameId`: a call added or edited it, so read it again |
+| `saveConflict` | `gameId`, `reason` (`conflictCopy`, `changedOutside`, `diverged`), `saveId` |
+| `achievementUnlocked` | `gameId`, `apiName`, `unlockedAt`: the [first unlock](#achievements) only |
+| `richPresence` | `gameId`, `platform`, `status`, `fields`: what a game reported over IPC; at most one a second, not kept |
+| `processorStarted` | `gameId`, `toolId`, `trigger` (`auto`, `launch`, `rerun`) |
+| `processorFinished` | `gameId`, `record`; followed by `gameChanged` |
+| `extensionsChanged`, `connectivityChanged` | none: read again (`connectivityChanged` also follows a real change of `set_p2p_available`) |
+| `diagnostic` | `diagnostic`: a new [log entry](#diagnostics-log) |
+| `resync` | none: the engine missed events, so read everything again |
+| `shutDown` | none: always last |
 
 A receiver more than 256 events behind gets `RecvError::Lagged`; treat it like `Resync`.
 
@@ -650,36 +852,69 @@ A receiver more than 256 events behind gets `RecvError::Lagged`; treat it like `
 `EngineError { code, message, notices }` serializes as is. Match on `code`; `message` may
 change. `notices` is present when a failed launch had noticed something.
 
-| Prefix | Examples |
+The full list of codes `LapisEngine` calls return:
+
+| Prefix | Codes |
 | :--- | :--- |
 | `engine.` | `alreadyRunning`, `shuttingDown` |
-| `game.` | `notFound`, `running`, `busy`, `notInstalled`, `exists`, `invalidInstallDir`, `installDirTaken`, `suspendUnsupported`, `suspendFailed`, `forgetFailed` |
-| `launch.` | `unknownAction`, `dlcRequired`, `noEmulator`, `runnerRequired`, `scriptFailed` |
-| `transfer.` | `unknownProvider`, `invalidDestination`, `adoptedInstall`, `halfApplied` |
-| `saves.` | `snapshotMissing`, `prefixMissing`, `configInUse`, `restorePending`, `invalidIdentity`, `invalidLabel`, `invalidReason` |
+| `game.` | `notFound`, `running`, `notRunning`, `stillStarting`, `stopFailed`, `busy`, `notInstalled`, `exists`, `idInUse`, `invalidId`, `invalidState`, `invalidDetails`, `invalidInstallDir`, `installDirTaken`, `suspendUnsupported`, `suspendFailed`, `forgetFailed` |
+| `launch.` | `unknownAction`, `unknownRom`, `nothingToRun`, `dlcRequired`, `noEmulator`, `runnerRequired`, `invalidPath`, `startFailed`, `scriptFailed`, `scriptTimedOut` |
+| `transfer.` | `notFound`, `unknownProvider`, `invalidDestination`, `destinationTaken`, `installElsewhere`, `invalidState`, `notPausable`, `notResumable`, `tooLateToCancel`, `active`, `adoptedInstall`, `halfApplied` |
+| `saves.` | `snapshotMissing`, `snapshotDamaged`, `unresolvedRule`, `prefixMissing`, `changed`, `blocked`, `configInUse`, `invalidProfile`, `restorePending`, `invalidIdentity`, `invalidLabel`, `invalidReason` |
 | `library.` | `invalidAction`, `invalidDlc`, `invalidAchievement`, `invalidSavePath`, `invalidCachePath` |
 | `uninstall.` | `adoptedInstall`, `unsafePath`, `savesUnresolved`, `savesWouldBeLost`, `incomplete` |
 | `media.` | `invalidSource`, `tooLarge`, `unsupportedType` |
 | `metadata.` | `noProvider`, `busy`, `cancelled`, `invalid`, `failed`, `unsupported`, `invalidQuery` |
 | `version.` | `invalid`, `unsupported` |
-| `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `notExecutable`, `notOverlay`, `nothingToReplace`, `invalidPublisherKey`, `invalidManifest`, `invalidRepo`, `releaseNotFound`, `assetNotFound`, `assetAmbiguous`, `unauthorized`, `rateLimited`, `downloadFailed`, `badArchive`, `sourceConflict`, `idMismatch`, `inUse`, `notFromRelease` |
+| `script.` | `invalid` |
+| `processor.` | `invalidTool`, `invalidConfig`, `notConfigured` |
+| `wiki.` | `unavailable`, `badResponse`, `notFound` |
+| `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `notExecutable`, `notRunnable`, `notOverlay`, `nothingToReplace`, `invalidPublisherKey`, `invalidManifest`, `invalidRepo`, `releaseNotFound`, `assetNotFound`, `assetAmbiguous`, `unauthorized`, `rateLimited`, `downloadFailed`, `badArchive`, `sourceConflict`, `idMismatch`, `inUse`, `notFromRelease` |
 | `overlay.` | `invalidBinding`, `protectedTitle`, `needsConfirmation`, `pathConflict`, `blocked`, `stripIncomplete` |
 | `playtime.` | `invalidOffset` |
-| other | `store.unsupportedSchema`, `internal` |
+| other | `store.unsupportedSchema`, `store.notFound`, `internal` |
 
-## `beta.1` caveats
+A failed transfer's `job.error.code` is a separate set: the provider's own code (an extension's
+`sidecar.*` included) or one of the engine's, such as `delivery.invalidAction`,
+`destination.occupied`, `provider.missing`, `provider.panic`, `staging.io`, `staging.empty`,
+`staging.reserved`, `finalize.io`, `tree.unhashable`, `tree.mismatch`, `install.busy`,
+`job.invalid` and `engine.error`. Two of them are still snake_case: `overlay.strip_incomplete`
+and `commit.half_applied`.
+
+## Known limitations
 
 - **Stale `Running`.** `games()` and `game()` can report `Running` while saves are being
   snapshotted or restored, or while a launch is being prepared. No event follows if the launch
   never starts. **Read `game()` again after those calls return.**
-- **Slow shutdown.** It can take as long as a running hook script: 60 s by default, or the
-  script's own timeout. Always call it before your process exits.
+- **Slow shutdown.** It waits for running hook scripts and `test_script`. Each hook may take
+  its own `timeoutSeconds` (up to 600 s, else `hook_timeout`, 60 s), and a global and a game
+  hook run one after the other. Always call it before your process exits.
 - **Playtime.** A game that exits while the engine is closed is counted by
   [estimate](#playtime-nobody-saw). Its save changes are picked up at the next launch or
   snapshot.
-- The ROMs and scripts of an existing game can't be edited.
+- The ROMs of an existing game can't be edited (only `add_local_game` sets them). Scripts can,
+  with `set_game_scripts`.
 - Disabling an extension does not stop an operation it is already running.
-- A failed `set_enabled(id, true)` can change `extensions().errors` without an event.
+- A failed `set_enabled(id, true)` sends no `extensionsChanged`.
 - A leftover run whose process start time was never recorded shows as `Running` while a process
   has that id, unless that process or the computer started after it. `stop` will not kill it;
   `forget_run` releases it.
+- Emulator save folders (`perGame` mode) are not part of save snapshots.
+
+## Not in `lapis-core`
+
+These are left to the host or to extensions:
+
+- **Getting games.** No store, download or login code ships; files come from an
+  `AcquisitionProvider` you pass or an `Acquisition` extension. The engine compares build ids
+  but has no updater, and handles no depot manifests, keys or accounts.
+- **Metadata and search.** Only through `metadata:<namespace>` extensions. The one built-in
+  network call is PCGamingWiki in `suggest_save_paths`; artwork URLs are never downloaded.
+- **UI, hotkeys and notifications.** The engine sends events; a HUD is a
+  [companion](extensions.md#companions) extension.
+- **Syncing** saves, playtime or achievements between devices, a network server and a
+  background daemon: none exists. Playtime and achievement progress are kept per device in a
+  form that merges cleanly, but no call exchanges them with another device.
+- **Sandboxing.** Approved extensions, hook scripts and processor tools run with the player's
+  rights.
+- **macOS** is not tested in CI, and cannot suspend games.

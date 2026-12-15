@@ -180,7 +180,10 @@ A message never carries a path, a token or the engine's own error text. Codes un
 | `ipc.platformUnknown` | `userIdentity` for a platform the game has nothing to do with |
 | `ipc.tooManyAchievements` | Over 10000 different `apiName`s in one run |
 
-Others are the engine's codes, such as `launch.suspendUnsupported` or `engine.shuttingDown`.
+Others are the engine's codes, such as `game.suspendUnsupported` or `engine.shuttingDown`. An
+`achievementUnlocked` whose `apiName` is empty or over 256 bytes, that has `current` without
+`max` (or the reverse), or a `max` of 0, is `-32000` with `library.invalidAchievement`, not
+`-32602`.
 
 ## Limits
 

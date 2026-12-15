@@ -419,7 +419,7 @@ As for `search`.
 | `sidecar.timeout` | yes | it wrote no stdout or stderr line for 5 minutes (default) |
 | `sidecar.protocol` | no | it broke the framing or message rules above |
 | `sidecar.cancelled` | yes | it was cancelled and did not respond |
-| `sidecar.unsupported` | no | the sidecar answered JSON-RPC error `-32601` without a usable `data.code`; the engine reports it as `metadata.unsupported` |
+| `sidecar.unsupported` | no | the sidecar answered JSON-RPC error `-32601` without a usable `data.code`; the engine reports it as `metadata.unsupported`, or `version.unsupported` for `version` |
 | `sidecar.error` | from `data`, default no | an error response without a usable `data.code` |
 
 \* Not retryable when a path cannot be sent as UTF-8, or the data folder would be inside the

@@ -31,6 +31,8 @@ Embed `lapis-engine`; the others are its parts.
 | [`lapis-saves`](crates/lapis-saves) | Save paths, snapshots, config profiles |
 | [`lapis-transfers`](crates/lapis-transfers) | The transfer queue and provider trait |
 | [`lapis-launch`](crates/lapis-launch) | Launching, supervision, recovery |
+| [`lapis-proc`](crates/lapis-proc) | Suspend and resume one process; the user-only pipe |
+| [`lapis-rpc`](crates/lapis-rpc) | Local IPC for running games (JSON-RPC 2.0) |
 | [`lapis-extensions`](crates/lapis-extensions) | Packages, trust and the sidecar host |
 | [`lapis-extpack`](crates/lapis-extpack) | Publisher tool: keygen, pack, verify, fingerprint |
 
@@ -101,10 +103,10 @@ cargo test --workspace
 
 ## Documentation
 
-- [Embedding guide](docs/engine-api.md): calls, events, errors and `beta.1` caveats
+- [Embedding guide](docs/engine-api.md): calls, events, errors and known limitations
 - [Architecture](docs/architecture.md): crates, data folder, processes and recovery
 - [Writing extensions](docs/extensions.md): manifest, signing, packaging and the sidecar protocol
-- [Roadmap](docs/roadmap.md): what `beta.1` has and what may come next
+- [Roadmap](docs/roadmap.md): what each beta shipped and what is not built
 - [`protocol/v1`](protocol/v1): the exact wire, signing and hashing rules
 
 ## License

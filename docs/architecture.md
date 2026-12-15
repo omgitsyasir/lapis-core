@@ -10,8 +10,12 @@ lapis-engine
 ├── lapis-launch ────── lapis-proc, lapis-saves, lapis-fs, lapis-store
 ├── lapis-transfers ─── lapis-fs, lapis-store
 ├── lapis-saves ─────── lapis-fs, lapis-store
+├── lapis-rpc ───────── lapis-proc (Windows only)
+├── lapis-fs
 └── lapis-store
-every crate but proc ── lapis-domain
+every crate but proc and rpc ── lapis-domain
+
+lapis-extpack (a binary, not used by the engine) ── lapis-extensions, lapis-fs, lapis-domain
 ```
 
 | Crate | Boundary |
@@ -22,8 +26,10 @@ every crate but proc ── lapis-domain
 | `lapis-saves` | Where saves are, snapshots, config swapping. Calls block |
 | `lapis-transfers` | Job lifecycle. Knows providers only through a trait |
 | `lapis-launch` | Game processes. Processes are started through a trait |
-| `lapis-proc` | Suspends and resumes one process, checked by PID and start mark; makes the user-only pipe |
-| `lapis-extensions` | Package loading and trust, and the sidecar host |
+| `lapis-proc` | Suspends and resumes one process, checked by PID and start mark; makes the user-only pipe that `lapis-rpc` listens on |
+| `lapis-rpc` | Local IPC for running games and companions: JSON-RPC 2.0 over a named pipe or Unix socket |
+| `lapis-extensions` | Package loading and trust, GitHub Release installs, and the sidecar host |
+| `lapis-extpack` | Publisher command-line tool: keygen, pack, verify, fingerprint |
 | `lapis-engine` | Wires the above, serde DTOs, events. Moves blocking work off async threads |
 
 The workspace forbids `unsafe`, and library code may not `unwrap` or `expect`. The one
@@ -38,11 +44,22 @@ and to make a named pipe that only the current user can open.
   records.db               games, transfers, sessions, playtime, save history,
                            extensions, approvals, trusted publishers, settings
   extensions/<id>/<version>/        packages (default root)
+  extensions/.replaced/<id>/        the previous version after an install or update
+  extensions/.incoming/<uuid>/      a package being unpacked
   extension-data/<id>/              each sidecar's own files
+  media/<game>/                     artwork copies; achievements/, dlc/ and user/ below
+  metadata-staging/<game>/          a metadata provider's files during a refresh, cleared at open
   save-snapshots/<game>/            blobs/ by BLAKE3, snapshots/ listing them
   config-profiles/<game>/           the profile copies of config files
   config-sessions/<game>/           journal and backups while a profile is swapped in
+  emulator-saves/<game>/            GseSavePath of a game in perGame emulator-saves mode
+  exe-cache/<sha256>/<tool>/        output of the executable processor, by original's hash
+  exe-processor/runs/<uuid>/        a processor run's working copy, cleared at open
+  scripts/tmp/                      inline hook scripts while they run
 ```
+
+The local IPC endpoint is not in the data folder: `\\.\pipe\lapis-*` on Windows, and under
+`$XDG_RUNTIME_DIR/lapis` (else `/tmp/lapis-<euid>`) on Unix.
 
 Next to installs, outside the data folder:
 
@@ -103,7 +120,17 @@ in it is frozen. Resuming (on request, at exit, at shutdown or at the next `open
 journal and removes it only once every entry is resumed or gone. Playtime is counted in
 `play_intervals`, which are closed while a game is `Suspended`.
 
-Scripts ending `.ps1` run with `pwsh`, `.sh` with `sh`; anything else runs directly.
+Hook scripts are files or inline text. A file ending `.ps1` runs with `pwsh`, `.sh` with
+`sh`; anything else runs directly. Inline text is written to `scripts/tmp/` and run with
+PowerShell (`pwsh`, else `powershell.exe` on Windows), `cmd` (Windows) or `sh`. A timeout
+kills the script's whole process tree.
+
+## Executable processor
+
+The player may name command-line tools that rewrite a game's executable (none ship with
+Lapis). A run works on a copy, and its one output is cached by the original's SHA-256. At
+launch the cached file goes on as an overlay layer (`lapis-exe-processor`), journalled like
+the others, so exit and recovery take it off. It never fails a launch.
 
 ## Recovery
 
