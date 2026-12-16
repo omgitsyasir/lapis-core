@@ -69,6 +69,11 @@ pub struct ExtensionManifest {
     /// [`check_config_schema`](crate::check_config_schema)). Schema version 2 only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_schema: Option<serde_json::Value>,
+    /// What a game's settings for this extension may hold, any kind: a JSON Schema in core's
+    /// subset without secrets (see [`check_game_settings_schema`](crate::check_game_settings_schema)).
+    /// Schema version 2 only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_settings_schema: Option<serde_json::Value>,
     /// What a `Remote` extension carries; required for that kind and refused for any other.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote: Option<RemoteManifest>,
@@ -144,7 +149,7 @@ impl ExtensionManifest {
         self.check_overlay()?;
         self.check_service()?;
         self.check_remote()?;
-        self.check_config_schema()
+        self.check_schemas()
     }
 
     fn check_remote(&self) -> Result<(), CoreError> {
@@ -165,18 +170,6 @@ impl ExtensionManifest {
             return fail("a Remote extension needs an entry point".into());
         }
         remote.problem().map_or(Ok(()), fail)
-    }
-
-    fn check_config_schema(&self) -> Result<(), CoreError> {
-        let Some(schema) = &self.config_schema else {
-            return Ok(());
-        };
-        if self.schema_version < 2 {
-            return Err(CoreError::InvalidManifest(
-                "configSchema needs schema version 2".into(),
-            ));
-        }
-        crate::check_config_schema(schema).map_err(CoreError::InvalidManifest)
     }
 
     /// These values are shown to people and used as names, so a line break or other control
@@ -222,7 +215,7 @@ impl ExtensionManifest {
     }
 }
 
-fn is_safe_name(value: &str, punctuation: &[u8]) -> bool {
+pub(crate) fn is_safe_name(value: &str, punctuation: &[u8]) -> bool {
     !value.is_empty()
         && value.len() <= 64
         && value

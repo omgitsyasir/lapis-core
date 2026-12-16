@@ -3,7 +3,7 @@
 
 use lapis_domain::{
     AchievementDefinition, AchievementProgress, DevicePlaytime, OP_SCHEMA, OpKind, SaveNodeValue,
-    SyncOp, is_blob_hex, op_field_allowed, save_node_id,
+    SyncOp, check_settings_entity, is_blob_hex, op_field_allowed, save_node_id, setting_key,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -56,7 +56,8 @@ pub(crate) fn game_of(op: &SyncOp) -> Option<Uuid> {
             Uuid::parse_str(op.entity.split_once('/')?.0).ok()
         }
         OpKind::Session | OpKind::ConfigProfile | OpKind::SaveNode => from_value(),
-        OpKind::SaveLabel | OpKind::Device => None,
+        OpKind::GameExtensionSettings => Uuid::parse_str(op.entity.split_once('/')?.0).ok(),
+        OpKind::SaveLabel | OpKind::Device | OpKind::ExtensionConfig | OpKind::HostSettings => None,
     }
 }
 
@@ -184,6 +185,14 @@ fn check(kind: OpKind, op: &SyncOp) -> Result<(), String> {
             } else {
                 Err("the head is not a node id".to_owned())
             }
+        }
+        OpKind::GameExtensionSettings | OpKind::ExtensionConfig | OpKind::HostSettings => {
+            check_settings_entity(kind, &op.entity)?;
+            // Any value is fine, `null` included: a map this build doesn't understand passes
+            // through, and only local writes are checked against a schema.
+            setting_key(&op.field)
+                .map(drop)
+                .ok_or_else(|| format!("field '{}' is not one key", op.field))
         }
         OpKind::Device => match &op.value {
             Some(_) if op.entity != op.device_id => {

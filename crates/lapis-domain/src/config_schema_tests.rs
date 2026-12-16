@@ -127,3 +127,23 @@ fn depth_and_size_are_bounded() {
     let big = json!({"type": "object", "description": long});
     assert!(refused(big).contains("larger"));
 }
+
+#[test]
+fn game_settings_schema_refuses_secret() {
+    let ok = json!({"type": "object", "properties": {"a": {"type": "string"}}});
+    check_game_settings_schema(&ok).unwrap();
+    let secret =
+        json!({"type": "object", "properties": {"a": {"type": "string", "format": "secret"}}});
+    let reason = check_game_settings_schema(&secret).unwrap_err();
+    assert_eq!(
+        reason,
+        "gameSettingsSchema/properties/a: a secret can't be a game setting"
+    );
+    check_config_schema(&secret).unwrap();
+    let bad = json!({"type": "object", "properties": {"a": {"oneOf": []}}});
+    assert!(
+        check_game_settings_schema(&bad)
+            .unwrap_err()
+            .starts_with("gameSettingsSchema/")
+    );
+}

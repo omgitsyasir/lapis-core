@@ -9,6 +9,7 @@ mod artwork_media;
 mod blob_ref;
 mod canonical_id;
 mod capabilities;
+mod config_change;
 mod config_path;
 mod config_profile;
 mod config_schema;
@@ -28,6 +29,7 @@ mod extension_capability;
 mod extension_parse;
 mod extension_record;
 mod extension_remote;
+mod extension_schemas;
 mod extension_service;
 mod extension_source;
 mod game;
@@ -73,6 +75,7 @@ mod suggestion;
 mod sync_batch;
 mod sync_dataset;
 mod sync_op;
+mod synced_settings;
 mod transfer;
 mod transfer_payload;
 mod transfer_state;
@@ -91,11 +94,14 @@ pub use artwork_media::{MAX_SCREENSHOTS, MAX_TRAILERS, Screenshot, Trailer};
 pub use blob_ref::{BlobRef, is_blob_hex};
 pub use canonical_id::CanonicalId;
 pub use capabilities::{CapabilityContext, GameCapabilities};
+pub use config_change::{config_change_problems, game_settings_problems};
 pub use config_path::{ConfigPathRule, pattern_folder_rule};
 pub use config_profile::{ConfigFileSwap, ConfigProfile, ConfigTarget, select_profile};
-pub use config_schema::{MAX_CONFIG_BYTES, SECRET_FORMAT, check_config_schema, is_secret};
+pub use config_schema::{
+    MAX_CONFIG_BYTES, SECRET_FORMAT, check_config_schema, check_game_settings_schema, is_secret,
+};
 pub use config_secrets::{SecretChange, secret_pointers, split_secrets};
-pub use config_value::{validate_config, with_defaults, without_secrets};
+pub use config_value::{ConfigProblem, validate_config, with_defaults, without_secrets};
 pub use connectivity::{ConnectivityMode, ConnectivityState};
 pub use device_value::{DeviceValue, MAX_DEVICE_NAME_BYTES};
 pub use diagnostic::{
@@ -193,6 +199,12 @@ pub use sync_dataset::Dataset;
 pub use sync_op::{
     MAX_BATCH_BYTES, MAX_BATCH_OPS, MAX_ENTITY_BYTES, MAX_OP_BYTES, OP_SCHEMA, OpChange, OpError,
     OpKind, SyncOp, achievement_entity, achievement_field, op_field_allowed, playtime_entity,
+};
+pub use synced_settings::{
+    HostSettingsProblem, MAX_HOST_NAME_BYTES, MAX_HOST_SETTING_BYTES, MAX_HOST_SETTINGS_KEYS,
+    MAX_SETTING_KEY_BYTES, check_host_name, check_host_settings, check_settings_entity,
+    diff_settings, extension_config_entity, game_extension_settings_entity, overlay_settings,
+    setting_field, setting_key,
 };
 pub use transfer::{TransferError, TransferJob, TransferKind, TransferStep};
 pub use transfer_payload::{DeliveredContent, PendingCommit};

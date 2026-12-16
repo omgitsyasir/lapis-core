@@ -118,7 +118,7 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 - **Since:** 0.1.0-beta.7 (migration V14)
 - **Shape:** `id` (PK, case-insensitive), `value` (JSON text), `updated_at`
 - **Owner:** `lapis-store` (`Store::extension_config` / `set_extension_config`), written through `LapisEngine::set_extension_config`
-- **Notes:** Each extension's config, validated against its manifest's `configSchema`, with every `format: "secret"` field already stripped: secrets are never stored here (they live in the OS keychain under service `lapis-extension/<lowercased id>`; see [extensions.md](../extensions.md#config)). Not in `settings`. Kept when the extension is uninstalled (like its data folder), so a reinstall finds it.
+- **Notes:** Each extension's config, validated against its manifest's `configSchema`, with every `format: "secret"` field already stripped: secrets are never stored here (they live in the OS keychain under service `lapis-extension/<lowercased id>`; see [extensions.md](../extensions.md#config)). Not in `settings`. Kept when the extension is uninstalled (like its data folder), so a reinstall finds it. Since 0.1.0-beta.10 each top-level key is also an `extensionConfig` op (the sync log of this row): a local write appends ops for the keys it changes, an upgrade appends one op per key that has none (every open, once), and a merged winner is written into the row, creating it for an extension that isn't installed.
 
 ### extension_secrets
 

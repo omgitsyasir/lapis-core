@@ -95,6 +95,14 @@ path (`configSchema/properties/port: unsupported keyword 'oneOf'`):
   or sit under `items`.
 - At most 16 levels deep and 64 KiB as JSON. Values may hold properties the schema doesn't list.
 
+Since 0.1.0-beta.10 a version 2 manifest of any kind may also declare `gameSettingsSchema`: what
+one game's settings for the extension may hold (a version 1 manifest with it is refused). It is a
+schema in the same subset and with the same limits as `configSchema`, except that `format:
+"secret"` is refused (`gameSettingsSchema/properties/token: a secret can't be a game setting`).
+A key may appear in both schemas. The settings of a game are set with
+`set_game_extension_settings`, which checks the keys it changes; they are synced per key, not
+secret, and sit over the extension's config key by key (`effective_game_extension_settings`).
+
 Hosts render the schema as a form and set values with `set_extension_config`, which checks
 them. The engine stores the value without its secrets and writes it, with defaults filled in,
 to `.lapis/extension-config.json` in the extension's data folder before every start

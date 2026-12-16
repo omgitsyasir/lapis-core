@@ -136,6 +136,8 @@ future does not leave the work half done. Every call can fail with `engine.shutt
 | `set_enabled(id, enabled)` | `()` |
 | `extension_config(id)` | `ExtensionConfigDto { schema, value, secretsSet, secretStoreAvailable }` |
 | `set_extension_config(id, value)` | `()` |
+| `game_extension_settings(game_id, id)`, `effective_game_extension_settings(game_id, id)` | `Map<String, Value>` |
+| `set_game_extension_settings(game_id, id, values)` | `Map<String, Value>` |
 | `install_extension(repo, InstallOptions)` | `InstalledExtension` |
 | `install_extension_file(path)` | `InstalledExtension` |
 | `install_extension_folder(path)` | `InstalledExtension` |
@@ -155,7 +157,7 @@ is listed, not run yet. Each `overlay` entry also carries `role`
 (`emulator`, `patch` or `mod`; `patch` when the manifest names none) and `emulates` when the pack
 declares a namespace; other entries carry neither. `extension_config` and
 `set_extension_config` read and set an extension's [config](extensions.md#config); a set emits
-`extensionConfigChanged { id }`. `format: "secret"` values live only in the OS keychain
+`extensionConfigChanged { id }` (since 0.1.0-beta.10 the non-secret keys sync, and a config merged from another device emits it too). Since 0.1.0-beta.10 a game can override an extension's settings (`set_game_extension_settings`, `gameExtensionSettingsChanged`) when its manifest declares a [`gameSettingsSchema`](extensions.md#config), and `host_settings` / `set_host_settings` keep a host application's own synced settings (`hostSettingsChanged`). `format: "secret"` values live only in the OS keychain
 (`EngineConfig.secret_store`): `extension_config` lists the set ones in `secretsSet`, never their
 values, and a set that changes a secret while the keychain can't be used fails with
 `extension.secretStoreUnavailable`. `uninstall_extension` deletes the extension's secrets.

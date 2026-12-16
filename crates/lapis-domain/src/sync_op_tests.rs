@@ -135,3 +135,21 @@ fn fields_are_allowed_per_kind() {
     assert!(op_field_allowed(OpKind::Playtime, ""));
     assert!(!op_field_allowed(OpKind::Playtime, "/seconds"));
 }
+
+#[test]
+fn settings_kinds_round_trip_and_fields() {
+    assert_eq!(OpKind::ALL.len(), 14);
+    for (kind, name) in [
+        (OpKind::GameExtensionSettings, "gameExtensionSettings"),
+        (OpKind::ExtensionConfig, "extensionConfig"),
+        (OpKind::HostSettings, "hostSettings"),
+    ] {
+        assert_eq!(kind.as_str(), name);
+        assert_eq!(OpKind::parse(name), Some(kind));
+        assert!(op_field_allowed(kind, "/key"));
+        assert!(op_field_allowed(kind, "/a~1b"));
+        assert!(!op_field_allowed(kind, ""));
+        assert!(!op_field_allowed(kind, "/"));
+        assert!(!op_field_allowed(kind, "/a/b"));
+    }
+}

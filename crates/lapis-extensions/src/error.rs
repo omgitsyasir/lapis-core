@@ -137,7 +137,25 @@ pub enum ExtensionError {
 
     /// The config doesn't fit the extension's schema; each problem names a JSON pointer.
     #[error("invalid config for extension '{id}': {}", problems.join("; "))]
-    InvalidConfig { id: String, problems: Vec<String> },
+    InvalidConfig {
+        id: String,
+        problems: Vec<String>,
+        /// The failing JSON pointers, deduplicated, in order.
+        paths: Vec<String>,
+    },
+
+    /// Its manifest declares no `gameSettingsSchema`.
+    #[error("extension '{0}' declares no gameSettingsSchema")]
+    NoGameSettings(String),
+
+    /// Game settings that don't fit the extension's `gameSettingsSchema`.
+    #[error("invalid game settings for extension '{id}': {}", problems.join("; "))]
+    InvalidGameSettings {
+        id: String,
+        problems: Vec<String>,
+        /// The failing JSON pointers, deduplicated, in order.
+        paths: Vec<String>,
+    },
 
     /// The system keychain can't be used; the text never holds a secret.
     #[error("the system keychain is unavailable: {0}")]

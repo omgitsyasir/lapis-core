@@ -42,6 +42,7 @@ fn manifest(version: &str) -> ExtensionManifest {
         permissions: Vec::new(),
         overlay: None,
         config_schema: None,
+        game_settings_schema: None,
         remote: Some(lapis_domain::RemoteManifest {
             protocol: 1,
             instance_schema: serde_json::json!({"type": "object"}),

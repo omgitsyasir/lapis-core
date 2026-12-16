@@ -1,0 +1,83 @@
+{
+  "description": "A pull carrying settings maps from one device: a game's settings for an extension (an object, a key no local schema knows with a null value, a removed key), an extension's config and a host's settings. Values are passed through as received; no schema is applied to them.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "pullOps",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001",
+          "cursor": null,
+          "limit": 2000
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {
+          "ops": [
+            {
+              "opId": "9e2a0000-0000-4000-8000-000000000002/0001797328600001-000000",
+              "schema": 1,
+              "hlc": "0001797328600001-000000",
+              "deviceId": "9e2a0000-0000-4000-8000-000000000002",
+              "kind": "gameExtensionSettings",
+              "entity": "0b0f4c6e-5a43-4d7e-9a43-2f4f3c1d7a10/example-presence",
+              "field": "/line1",
+              "value": {
+                "template": "Playing {title}",
+                "enabled": true
+              }
+            },
+            {
+              "opId": "9e2a0000-0000-4000-8000-000000000002/0001797328600002-000000",
+              "schema": 1,
+              "hlc": "0001797328600002-000000",
+              "deviceId": "9e2a0000-0000-4000-8000-000000000002",
+              "kind": "gameExtensionSettings",
+              "entity": "0b0f4c6e-5a43-4d7e-9a43-2f4f3c1d7a10/example-presence",
+              "field": "/futureKey",
+              "value": null
+            },
+            {
+              "opId": "9e2a0000-0000-4000-8000-000000000002/0001797328600003-000000",
+              "schema": 1,
+              "hlc": "0001797328600003-000000",
+              "deviceId": "9e2a0000-0000-4000-8000-000000000002",
+              "kind": "gameExtensionSettings",
+              "entity": "0b0f4c6e-5a43-4d7e-9a43-2f4f3c1d7a10/example-presence",
+              "field": "/applicationId",
+              "tombstone": true
+            },
+            {
+              "opId": "9e2a0000-0000-4000-8000-000000000002/0001797328600004-000000",
+              "schema": 1,
+              "hlc": "0001797328600004-000000",
+              "deviceId": "9e2a0000-0000-4000-8000-000000000002",
+              "kind": "extensionConfig",
+              "entity": "example-presence",
+              "field": "/browsing",
+              "value": "chrome"
+            },
+            {
+              "opId": "9e2a0000-0000-4000-8000-000000000002/0001797328600005-000000",
+              "schema": 1,
+              "hlc": "0001797328600005-000000",
+              "deviceId": "9e2a0000-0000-4000-8000-000000000002",
+              "kind": "hostSettings",
+              "entity": "desktop",
+              "field": "/theme",
+              "value": "dark"
+            }
+          ],
+          "cursor": "b:000500",
+          "more": false
+        }
+      }
+    }
+  ]
+}

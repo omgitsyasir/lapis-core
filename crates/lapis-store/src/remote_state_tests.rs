@@ -115,3 +115,31 @@ fn pushing_clears_pending_and_counts_per_game_once() {
     assert_eq!(none.total, 0);
     assert!(none.by_game.is_empty());
 }
+
+#[test]
+fn settings_kinds_follow_library() {
+    let store = Store::open_in_memory().unwrap();
+    let settings = ["gameExtensionSettings", "extensionConfig", "hostSettings"];
+    let entities = ["8a1c3f4e-0000-4000-8000-000000000001/ext", "ext", "desktop"];
+    for (index, (kind, entity)) in settings.iter().zip(entities).enumerate() {
+        let op = remote_op(
+            "far",
+            Hlc::new(5 + index as u64, 0),
+            kind,
+            entity,
+            "/k",
+            OpChange::Set(json!(1)),
+        );
+        store.receive_from(Some("s"), &[op]).unwrap();
+    }
+    let in_dataset = |dataset| {
+        let found = store.pending_for_remote("r", &[dataset], 100).unwrap();
+        found
+            .iter()
+            .filter(|o| settings.contains(&o.op.kind.as_str()))
+            .count()
+    };
+    assert_eq!(in_dataset(Dataset::Library), 3);
+    assert_eq!(in_dataset(Dataset::Saves), 0);
+    assert_eq!(in_dataset(Dataset::Playtime), 0);
+}

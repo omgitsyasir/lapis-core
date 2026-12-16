@@ -56,6 +56,7 @@ pub(crate) fn install_package(bed: &Bed, id: &str, kind: ExtensionKind, capabili
         permissions: Vec::new(),
         overlay: None,
         config_schema: None,
+        game_settings_schema: None,
         remote,
         service: None,
     };

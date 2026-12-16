@@ -63,4 +63,41 @@ pub struct MergeReport {
     pub media_changed: BTreeSet<Uuid>,
     /// A `device` op was applied.
     pub devices_changed: bool,
+    /// Game and lowercased extension id whose settings changed by a received op that won.
+    pub game_settings_changed: BTreeSet<(Uuid, String)>,
+    /// Lowercased ids of extensions whose stored config changed.
+    pub extension_configs_changed: BTreeSet<String>,
+    /// Hosts whose settings changed by a received op that won.
+    pub host_settings_changed: BTreeSet<String>,
 }
+
+impl MergeReport {
+    /// Adds what `more` found to this report.
+    pub fn absorb(&mut self, more: MergeReport) {
+        self.applied += more.applied;
+        self.deferred += more.deferred;
+        self.invalid.extend(more.invalid);
+        self.dropped.extend(more.dropped);
+        self.changed_games.extend(more.changed_games);
+        self.removed_games.extend(more.removed_games);
+        self.waiting_games.extend(more.waiting_games);
+        self.kept_deletes.extend(more.kept_deletes);
+        self.aliased.extend(more.aliased);
+        self.conflicts_detected.extend(more.conflicts_detected);
+        self.conflicts_cleared.extend(more.conflicts_cleared);
+        self.fast_forwards.extend(more.fast_forwards);
+        self.profiles_changed.extend(more.profiles_changed);
+        self.media_changed.extend(more.media_changed);
+        self.devices_changed |= more.devices_changed;
+        self.game_settings_changed
+            .extend(more.game_settings_changed);
+        self.extension_configs_changed
+            .extend(more.extension_configs_changed);
+        self.host_settings_changed
+            .extend(more.host_settings_changed);
+    }
+}
+
+#[cfg(test)]
+#[path = "merge_report_tests.rs"]
+mod tests;

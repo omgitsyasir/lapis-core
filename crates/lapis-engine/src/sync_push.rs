@@ -31,13 +31,16 @@ pub(crate) fn op_game_id(op: &SyncOp) -> Option<Uuid> {
         OpKind::Game | OpKind::Alias | OpKind::AchievementDefinitions => {
             Uuid::parse_str(&op.entity).ok()
         }
-        OpKind::Playtime | OpKind::Achievement | OpKind::SaveHead => entity_game(&op.entity),
+        OpKind::Playtime
+        | OpKind::Achievement
+        | OpKind::SaveHead
+        | OpKind::GameExtensionSettings => entity_game(&op.entity),
         OpKind::Session | OpKind::ConfigProfile | OpKind::SaveNode => op
             .value
             .as_ref()
             .and_then(|value| value["gameId"].as_str())
             .and_then(|id| Uuid::parse_str(id).ok()),
-        OpKind::SaveLabel | OpKind::Device => None,
+        OpKind::SaveLabel | OpKind::Device | OpKind::ExtensionConfig | OpKind::HostSettings => None,
     }
 }
 
@@ -240,3 +243,7 @@ async fn mark_too_large(
     inner.log.record(vec![noted]).await;
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "sync_push_tests.rs"]
+mod tests;

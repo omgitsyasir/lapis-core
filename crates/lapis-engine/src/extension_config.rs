@@ -29,6 +29,12 @@ impl LapisEngine {
     /// nothing. Sidecars and companions get the stored secrets in `LAPIS_EXTENSION_SECRETS`.
     /// The long-lived process of a `Remote` or `Service` extension starts over (`shutdown`,
     /// `initialize`, and for a `Remote` every `configure`).
+    ///
+    /// Since 0.1.0-beta.10 the non-secret keys sync (`extensionConfig` ops): the new value is
+    /// compared with the stored one per top-level key and only added, changed or removed keys
+    /// write an op. A key re-sent unchanged is not checked, so a value merged from a newer
+    /// version can be sent back as it is. A config merged from another device that changes
+    /// the stored one emits `extensionConfigChanged` and restarts the process the same way.
     pub async fn set_extension_config(&self, id: &str, value: Value) -> Result<()> {
         let id = id.to_owned();
         let id = self

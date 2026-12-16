@@ -189,3 +189,27 @@ is not retried: the instance waits for the user until `update_remote`, `set_remo
 - **Events:** `gameChanged`
 - **Example:** `reject_actions(id, vec!["tool".into()]).await?`
 - **Notes:** Hides the actions with these ids on this device. They stay in the shared record, also when a local edit of the game rewrites it, and reach other devices unchanged. A rejected action is pending again only if another device changes it.
+
+## Host settings
+
+Settings of a host application (a launcher, a server), kept by the engine under the host's name and synced as ops of kind `hostSettings` (`protocol/v1/lapis-sync.md` §3.8), last writer wins per key. Which keys sync, and the toggle that turns syncing of them on, stay with the host: core never reads them. A host name is 1 to 64 bytes of `a-z`, `0-9`, `.` and `-`, starting with a letter. A key is 1 to 128 bytes without control characters; at most 256 keys, and each value at most 16 KiB serialized. Source: `crates/lapis-engine/src/host_settings.rs`.
+
+### host_settings
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `host: &str`
+- **Result:** `Result<serde_json::Map<String, Value>>`: `{}` initially
+- **Errors:** `settings.invalid` (`data.paths` `["/host"]`)
+- **Events:** -
+- **Example:** `let settings = engine.host_settings("desktop").await?;`
+- **Notes:** A `null` is a value, not a missing key. Keys merged from another device are returned as they are.
+
+### set_host_settings
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `host: &str`, `changes: BTreeMap<String, Option<serde_json::Value>>`
+- **Result:** `Result<serde_json::Map<String, Value>>`: the whole map after the call
+- **Errors:** `settings.invalid` (the host, or an empty, over-long or control-character key; `data.paths` names them); `settings.tooLarge` (more than 256 keys: `["/"]`; a value over 16 KiB: `["/<key>"]`)
+- **Events:** `hostSettingsChanged { host }` once, only when at least one op was written
+- **Example:** `engine.set_host_settings("desktop", BTreeMap::from([("theme".into(), Some(json!("dark")))])).await?;`
+- **Notes:** `None` removes a key (a tombstone op), `Some(value)` sets it, `Some(Value::Null)` stores `null`. Only keys whose value changes write an op. The limits apply to the map as it would be after the call; nothing is written when one is exceeded.

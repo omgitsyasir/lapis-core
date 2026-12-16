@@ -151,3 +151,35 @@ async fn a_sidecar_start_gets_its_config_file() {
     let secrets: Value = serde_json::from_str(secrets.to_str().unwrap()).unwrap();
     assert_eq!(secrets, json!({"/token": SECRET}));
 }
+
+#[test]
+fn unchanged_rejected_value_passes() {
+    let f = fixture(Some(schema()));
+    // A value merged from a newer version that this schema rejects.
+    let merged = json!({"host": "nas", "port": 70000});
+    f.manager
+        .store
+        .set_extension_config("Depot", &merged)
+        .unwrap();
+
+    f.manager.set_extension_config("Depot", &merged).unwrap();
+    let kept = f.manager.store.extension_config("Depot").unwrap();
+    assert_eq!(kept, Some(merged));
+
+    let changed = json!({"host": "nas", "port": 70001});
+    let refused = f.manager.set_extension_config("Depot", &changed);
+    assert!(matches!(refused, Err(ExtensionError::InvalidConfig { .. })));
+}
+
+#[test]
+fn invalid_config_has_paths() {
+    let f = fixture(Some(schema()));
+    let refused = f
+        .manager
+        .set_extension_config("Depot", &json!({"port": 70000}))
+        .unwrap_err();
+    let ExtensionError::InvalidConfig { paths, .. } = &refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(paths, &["/host".to_owned(), "/port".to_owned()]);
+}

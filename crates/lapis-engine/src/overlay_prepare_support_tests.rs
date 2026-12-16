@@ -117,6 +117,7 @@ pub(crate) async fn setup(
         permissions: vec![Permission::GameFiles],
         overlay: Some(rules),
         config_schema: None,
+        game_settings_schema: None,
         remote: None,
         service: None,
     };

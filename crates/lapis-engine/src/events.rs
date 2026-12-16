@@ -148,9 +148,20 @@ pub enum EngineEvent {
         method: String,
         params: serde_json::Value,
     },
-    /// An extension's config was replaced; `id` is its recorded id.
+    /// An extension's config was replaced here, or a merged op changed it (its process then
+    /// starts over); `id` is its recorded id.
     ExtensionConfigChanged {
         id: String,
+    },
+    /// The settings of a game for an extension changed here or by a merged op;
+    /// `extension_id` is the recorded id when the extension is installed.
+    GameExtensionSettingsChanged {
+        game_id: Uuid,
+        extension_id: String,
+    },
+    /// The settings of a host changed here or by a merged op.
+    HostSettingsChanged {
+        host: String,
     },
     ConnectivityChanged,
     /// An entry was added to the log.

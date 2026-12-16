@@ -1,4 +1,4 @@
-use lapis_domain::{Hlc, OpChange, SyncOp};
+use lapis_domain::{Hlc, OpChange, OpKind, SyncOp};
 use serde_json::{Value, json};
 
 use super::*;
@@ -190,4 +190,45 @@ fn an_op_that_is_never_applied_stays_unapplied_and_reports_why() {
     };
     assert_eq!(applied("applied = 1"), 0);
     assert_eq!(applied("applied = 0"), 3);
+}
+
+#[test]
+fn settings_ops_classified() {
+    let game = format!("{G}/example-presence");
+    let ok = |kind: &str, entity: &str, field: &str| {
+        class("b", kind, entity, field, json!(null)) == Class::Apply(OpKind::parse(kind).unwrap())
+    };
+    assert!(ok("gameExtensionSettings", &game, "/line1"));
+    assert!(ok("gameExtensionSettings", &game, "/a~1b"));
+    assert!(ok("extensionConfig", "example-presence", "/browsing"));
+    assert!(ok("hostSettings", "desktop", "/theme"));
+    assert_eq!(
+        game_of(&op("b", "gameExtensionSettings", &game, "/k", json!(1))),
+        uuid::Uuid::parse_str(G).ok()
+    );
+    assert_eq!(
+        game_of(&op("b", "hostSettings", "desktop", "/k", json!(1))),
+        None
+    );
+
+    for (kind, entity, field) in [
+        ("hostSettings", "Bad Host", "/k"),
+        ("hostSettings", "desktop", ""),
+        ("hostSettings", "desktop", "/"),
+        ("hostSettings", "desktop", "/a/b"),
+        ("extensionConfig", "Example-Presence", "/k"),
+        ("extensionConfig", "a/b", "/k"),
+        ("gameExtensionSettings", "not-a-uuid/example-presence", "/k"),
+        ("gameExtensionSettings", G, "/k"),
+        ("gameExtensionSettings", &format!("{G}/Example"), "/k"),
+    ] {
+        assert!(
+            invalid(class("b", kind, entity, field, json!(1))),
+            "{kind} {entity} {field}"
+        );
+    }
+    let mut tombstone = op("b", "hostSettings", "desktop", "/k", json!(1));
+    tombstone.value = None;
+    tombstone.tombstone = Some(true);
+    assert_eq!(classify(&tombstone), Class::Apply(OpKind::HostSettings));
 }

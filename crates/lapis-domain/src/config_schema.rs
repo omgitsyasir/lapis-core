@@ -26,7 +26,17 @@ const TYPES: &[&str] = &["object", "array", "string", "number", "integer", "bool
 /// Whether `schema` is a config schema core can check. The error names the schema path,
 /// like `configSchema/properties/port: unsupported keyword 'oneOf'`.
 pub fn check_config_schema(schema: &Value) -> Result<(), String> {
-    let root = "configSchema";
+    check_schema(schema, "configSchema", true)
+}
+
+/// Whether `schema` is a game-settings schema core can check: the config dialect and limits,
+/// except that `format: "secret"` is refused. The error names the path, like
+/// `gameSettingsSchema/properties/line1: unsupported keyword 'oneOf'`.
+pub fn check_game_settings_schema(schema: &Value) -> Result<(), String> {
+    check_schema(schema, "gameSettingsSchema", false)
+}
+
+fn check_schema(schema: &Value, root: &str, secrets: bool) -> Result<(), String> {
     let size = serde_json::to_vec(schema).map_or(usize::MAX, |b| b.len());
     if size > MAX_CONFIG_BYTES {
         return Err(format!("{root}: larger than {MAX_CONFIG_BYTES} bytes"));
@@ -34,7 +44,7 @@ pub fn check_config_schema(schema: &Value) -> Result<(), String> {
     if schema.get("type").and_then(Value::as_str) != Some("object") {
         return Err(format!("{root}: must have type 'object'"));
     }
-    check_node(schema, root, 0, Place::Root)
+    check_node(schema, root, 0, Place::Root, secrets)
 }
 
 /// Whether the field `schema` describes is secret.
@@ -61,7 +71,13 @@ enum Place {
     InItems,
 }
 
-fn check_node(node: &Value, path: &str, depth: usize, place: Place) -> Result<(), String> {
+fn check_node(
+    node: &Value,
+    path: &str,
+    depth: usize,
+    place: Place,
+    secrets: bool,
+) -> Result<(), String> {
     let fail = |reason: String| Err(format!("{path}: {reason}"));
     if depth > MAX_DEPTH {
         return fail(format!("nested deeper than {MAX_DEPTH}"));
@@ -101,7 +117,7 @@ fn check_node(node: &Value, path: &str, depth: usize, place: Place) -> Result<()
                 };
                 for (name, schema) in properties {
                     let path = format!("{path}/properties/{name}");
-                    check_node(schema, &path, depth + 1, inner)?;
+                    check_node(schema, &path, depth + 1, inner, secrets)?;
                 }
             }
             "required" => {
@@ -122,9 +138,13 @@ fn check_node(node: &Value, path: &str, depth: usize, place: Place) -> Result<()
             }
             "items" => {
                 only_on(keyword, &["array"])?;
-                check_node(value, &format!("{path}/items"), depth + 1, Place::InItems)?;
+                let items = format!("{path}/items");
+                check_node(value, &items, depth + 1, Place::InItems, secrets)?;
             }
             "format" => {
+                if !secrets && value.as_str() == Some(SECRET_FORMAT) {
+                    return fail("a secret can't be a game setting".into());
+                }
                 if value.as_str() != Some(SECRET_FORMAT) {
                     return fail(format!("unsupported format {value}"));
                 }

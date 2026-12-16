@@ -19,6 +19,7 @@ use crate::merge_lww::{mark_applied_in, op_from};
 use crate::merge_profiles::apply_profile;
 use crate::merge_report::{InvalidOp, MergeReport};
 use crate::merge_saves::apply_saves;
+use crate::merge_settings::apply_settings;
 use crate::op_received::{ReceivedOps, append_in};
 use crate::{Result, Store};
 
@@ -62,6 +63,7 @@ pub(crate) fn apply_in(tx: &Transaction<'_>) -> Result<MergeReport> {
     library(tx, &work, &mut report)?;
     datasets(tx, &work, &mut report)?;
     apply_saves(tx, &work, &mut report)?;
+    apply_settings(tx, &work, &mut report)?;
     Ok(report)
 }
 

@@ -496,6 +496,14 @@ path.
 - `set_extension_config(id, value)` checks the value (`extension.invalidConfig` lists each
   failing JSON pointer, like `/port`), stores it and emits `extensionConfigChanged { id }`.
   Without a schema it is `extension.noConfig`.
+- **Per-game settings** (since 0.1.0-beta.10): a manifest (schema version 2) may declare a
+  `gameSettingsSchema`, same dialect as `configSchema` but without `format: "secret"`, listing what
+  a single game may override. `set_game_extension_settings(gameId, id, values)` replaces the
+  game's whole set (`{}` inherits everything), checks only the keys that changed (`extension.invalidGameSettings`
+  with `data.paths`) and emits `gameExtensionSettingsChanged`; `game_extension_settings` reads what
+  the game set, `effective_game_extension_settings` the extension's non-secret config with defaults,
+  overlaid per top-level key by the game's set. They sync between devices like the config;
+  a value from a newer version this schema rejects is kept and passed through.
 - Before every start the engine writes `.lapis/extension-config.json` into the extension's data
   folder, read-only, and passes its path as `LAPIS_EXTENSION_CONFIG` to sidecars and companions
   alike. The rest of the data folder, a `config.json` of the extension's own included, is never

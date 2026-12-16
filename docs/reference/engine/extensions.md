@@ -64,17 +64,54 @@ Guide: [extensions.md](../../extensions.md#integrity). Source: `crates/lapis-eng
 - **Errors:** `extension.notFound`
 - **Events:** -
 - **Example:** `let config = engine.extension_config("example-provider").await?;`
-- **Notes:** `schema` is the manifest's `configSchema` (`null` when it declares none or its package isn't loaded); `value` is the stored config with the schema's defaults filled in and secret fields left out, `{}` when nothing is stored (and always without a schema). Secret values are never returned: `secretsSet` lists the JSON pointers (like `/webApiKey`) of the secrets stored in the OS keychain, sorted. When the keychain can't be read it still answers, with `secretsSet: []` and `secretStoreAvailable: false`; without secret fields the keychain isn't read. Source: `crates/lapis-engine/src/extension_config.rs`. Guide: [Config](../../extensions.md#config).
+- **Notes:** `schema` is the manifest's `configSchema` (`null` when it declares none or its package isn't loaded); `value` is the stored config with the schema's defaults filled in and secret fields left out, `{}` when nothing is stored (and always without a schema). Secret values are never returned: `secretsSet` lists the JSON pointers (like `/webApiKey`) of the secrets stored in the OS keychain, sorted. When the keychain can't be read it still answers, with `secretsSet: []` and `secretStoreAvailable: false`; without secret fields the keychain isn't read. Source: `crates/lapis-engine/src/extension_config.rs`. Guide: [Config](../../extensions.md#config). Since 0.1.0-beta.10 the non-secret keys sync between devices; a key merged from a newer version that this schema does not know is returned as it is.
 
 ### set_extension_config
 
 - **Since:** 0.1.0-beta.7
 - **Params:** `id: &str` (any case), `value: serde_json::Value` (a JSON object)
 - **Result:** `Result<()>`
-- **Errors:** `extension.notFound`; `extension.noConfig` (no `configSchema`); `extension.invalidConfig` (the message lists each failing JSON pointer, like `/port: must be at most 65535`); `extension.secretStoreUnavailable` (since 0.1.0-beta.7: the call sets or clears a secret and the OS keychain can't be used)
+- **Errors:** `extension.notFound`; `extension.noConfig` (no `configSchema`); `extension.invalidConfig` (the message lists each failing JSON pointer, like `/port: must be at most 65535`; since 0.1.0-beta.10 `data.paths` lists them too); `extension.secretStoreUnavailable` (since 0.1.0-beta.7: the call sets or clears a secret and the OS keychain can't be used)
 - **Events:** `extensionConfigChanged { id }` once, on success only (also when only a secret changed)
 - **Example:** `engine.set_extension_config("example-provider", json!({"host": "nas", "port": 8080})).await?;`
-- **Notes:** Replaces the whole stored config; nothing is stored when it fails. Fields with `format: "secret"` go to the OS keychain (`EngineConfig.secret_store`, service `lapis-extension/<lowercased id>`, account = the field's JSON pointer) and never to `records.db` (`extension_configs`) or a file: a string sets the secret (an empty string too, unless the schema's `minLength` refuses it), `null` clears it, and an absent field leaves it as it is. A secret is checked against its schema like any other field; any other type is `extension.invalidConfig`. When the keychain refuses a change nothing is stored. The next start of the extension gets the new `.lapis/extension-config.json` and `LAPIS_EXTENSION_SECRETS`; a running one is not told. Source: `crates/lapis-engine/src/extension_config.rs`. Since 0.1.0-beta.9 the process of a `Service` starts over too (`shutdown`, `initialize`); a `demand` Service that is not running stays down.
+- **Notes:** Replaces the whole stored config; nothing is stored when it fails. Fields with `format: "secret"` go to the OS keychain (`EngineConfig.secret_store`, service `lapis-extension/<lowercased id>`, account = the field's JSON pointer) and never to `records.db` (`extension_configs`) or a file: a string sets the secret (an empty string too, unless the schema's `minLength` refuses it), `null` clears it, and an absent field leaves it as it is. A secret is checked against its schema like any other field; any other type is `extension.invalidConfig`. When the keychain refuses a change nothing is stored. The next start of the extension gets the new `.lapis/extension-config.json` and `LAPIS_EXTENSION_SECRETS`; a running one is not told. Source: `crates/lapis-engine/src/extension_config.rs`. Since 0.1.0-beta.9 the process of a `Service` starts over too (`shutdown`, `initialize`); a `demand` Service that is not running stays down. Since 0.1.0-beta.10 the non-secret keys sync (`extensionConfig` ops): the new config is compared with the stored one per top-level key and only added, changed or removed keys write an op; a key re-sent unchanged is not validated again, so a value merged from a newer version can be sent back; a config merged from another device emits `extensionConfigChanged` and restarts the process the same way.
+
+## Per-game extension settings
+
+What one game overrides of an extension, for extensions whose manifest declares a
+[`gameSettingsSchema`](../manifest.md#gamesettingsschema). The settings are synced ops of kind
+`gameExtensionSettings` (`protocol/v1/lapis-sync.md` §3.8): one op per key, last writer wins per
+key, kept when the game is deleted. Source: `crates/lapis-engine/src/game_settings.rs`.
+
+### game_extension_settings
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `game_id: Uuid`, `extension_id: &str` (any case)
+- **Result:** `Result<serde_json::Map<String, Value>>`: only the keys that were set, `{}` initially
+- **Errors:** `game.notFound`; `extension.notFound`
+- **Events:** -
+- **Example:** `let own = engine.game_extension_settings(game_id, "example-presence").await?;`
+- **Notes:** Needs the extension installed and the game stored, not a `gameSettingsSchema`: keys merged from another device's newer version stay readable, including keys this version's schema doesn't know and values it would refuse. A `null` is a value. Defaults are not applied; see `effective_game_extension_settings`.
+
+### set_game_extension_settings
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `game_id: Uuid`, `extension_id: &str` (any case), `values: serde_json::Map<String, Value>`
+- **Result:** `Result<serde_json::Map<String, Value>>`: the whole set after the call
+- **Errors:** `game.notFound`; `extension.notFound`; `extension.noGameSettings` (no `gameSettingsSchema`); `extension.invalidGameSettings` (`data.paths` lists the failing JSON pointers, like `["/line1/template", "/buttons/1/url"]`)
+- **Events:** `gameExtensionSettingsChanged { gameId, extensionId }` once, only when at least one op was written
+- **Example:** `engine.set_game_extension_settings(game_id, "example-presence", json!({"line1": {"template": "Playing"}}).as_object().cloned().unwrap_or_default()).await?;`
+- **Notes:** Replaces the whole set: `{}` removes every key (inherit everything). Only keys that differ from the stored ones are checked and written: an op for an added or changed key, a tombstone for a removed one, nothing for an equal one. A key re-sent unchanged is not checked, so a value merged from a newer version can be sent back as it is. A key must be a property of the schema, an empty key is refused (`/`), the root `required` is not enforced, and the whole value is at most 64 KiB. Nothing is written when a check fails.
+
+### effective_game_extension_settings
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `game_id: Uuid`, `extension_id: &str` (any case)
+- **Result:** `Result<serde_json::Map<String, Value>>`
+- **Errors:** `game.notFound`; `extension.notFound`
+- **Events:** -
+- **Example:** `let effective = engine.effective_game_extension_settings(game_id, "example-presence").await?;`
+- **Notes:** What the extension is given for this game: its non-secret config with the `configSchema` defaults filled in (secret fields are never included), overlaid per top-level key by the game's settings. A `null` in the game's settings overlays as `null`; an array or object replaces the whole value. Defaults of the `gameSettingsSchema` are not applied.
 
 ## Extension installs
 

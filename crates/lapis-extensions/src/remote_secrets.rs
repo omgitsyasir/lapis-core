@@ -64,7 +64,7 @@ impl ExtensionManager {
         remote_id: &str,
         changes: &[SecretChange],
     ) -> Result<()> {
-        let id = self.recorded_id(id);
+        let id = self.recorded_or_given(id);
         let service = service(&id);
         for (pointer, change) in changes {
             let account = account(remote_id, pointer);
@@ -88,7 +88,7 @@ impl ExtensionManager {
     /// recorded under it, and any other the store lists. With no pointer from the schema and
     /// none recorded the store isn't called. Records go only as each delete succeeds.
     pub fn delete_instance_secrets(&self, id: &str, remote_id: &str, schema: &Value) -> Result<()> {
-        let id = self.recorded_id(id);
+        let id = self.recorded_or_given(id);
         let prefix = format!("{}/", account_prefix(remote_id));
         let mut accounts: Vec<String> = secret_pointers(schema)
             .iter()
@@ -113,7 +113,7 @@ impl ExtensionManager {
     }
 
     /// `id` as recorded, or as given when there is no record.
-    fn recorded_id(&self, id: &str) -> String {
+    fn recorded_or_given(&self, id: &str) -> String {
         self.record(id)
             .map_or_else(|_| id.to_owned(), |record| record.id)
     }

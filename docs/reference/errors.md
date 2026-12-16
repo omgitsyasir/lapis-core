@@ -23,6 +23,7 @@ Codes reach a host on four channels:
 | `ipc.` | [errors/ipc.md](errors/ipc.md) |
 | `achievements.`, `rules.` | [errors/achievements.md](errors/achievements.md) |
 | `sync.`, `remote.` | [errors/sync.md](errors/sync.md) |
+| `settings.` | [errors/settings.md](errors/settings.md) |
 
 ## What `just docs-check` counts as a code
 

@@ -67,6 +67,9 @@ exception: they run for as long as they are enabled and in use, see
   out; `{}` when the manifest declares no `configSchema` or nothing is stored. Read it, never
   write it. The data folder belongs to the extension (a `config.json` of its own is never
   touched); `.lapis/` inside it is the engine's and must not be written.
+  Since 0.1.0-beta.10 the config syncs between devices, so it may carry keys this version of the
+  extension does not know or values its schema would refuse (from another device's newer version):
+  pass them through and ignore what you do not understand.
 - Secrets (since 0.1.0-beta.7) are kept only in the OS keychain (service
   `lapis-extension/<lowercased id>`, account = the field's JSON pointer) and passed in
   `LAPIS_EXTENSION_SECRETS` at each start, never in a file. When the keychain can't be read the

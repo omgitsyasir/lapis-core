@@ -28,6 +28,7 @@ mod daemon_state;
 mod daemon_wire;
 mod describe;
 mod error;
+mod game_settings;
 mod github;
 mod github_wire;
 mod host;

@@ -79,7 +79,21 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Since:** 0.1.0-beta.7
 - **Meaning:** The config doesn't fit the extension's `configSchema`; the message lists each failing JSON pointer with why (at most 20, `; `-separated), like `/port: must be at most 65535; /host: is required`.
 - **Returned by:** `set_extension_config`
-- **Notes:** Nothing is stored and no event is emitted. The value must also be a JSON object of at most 64 KiB. From `ExtensionError::InvalidConfig`. Source: `lapis-engine/src/error.rs`.
+- **Notes:** Nothing is stored and no event is emitted. The value must also be a JSON object of at most 64 KiB. Since 0.1.0-beta.10 `data.paths` lists the failing JSON pointers, and a top-level key re-sent equal to the stored value is not checked again (a value merged from a newer version can be sent back). From `ExtensionError::InvalidConfig`. Source: `lapis-engine/src/error.rs`.
+
+### extension.noGameSettings
+
+- **Since:** 0.1.0-beta.10
+- **Meaning:** The extension's manifest declares no `gameSettingsSchema`.
+- **Returned by:** `set_game_extension_settings`
+- **Notes:** The reads (`game_extension_settings`, `effective_game_extension_settings`) don't need a schema. From `ExtensionError::NoGameSettings`. Source: `lapis-engine/src/extension_codes.rs`.
+
+### extension.invalidGameSettings
+
+- **Since:** 0.1.0-beta.10
+- **Meaning:** The settings don't fit the extension's `gameSettingsSchema`: a key that is not a property of it, an empty key, or a value the property's schema refuses.
+- **Returned by:** `set_game_extension_settings`
+- **Notes:** `data.paths` lists the failing JSON pointers, like `["/line1/template", "/buttons/1/url"]`; the message gives each with why (at most 20). Only keys that differ from the stored ones are checked. Nothing is written and no event is emitted. From `ExtensionError::InvalidGameSettings`. Source: `lapis-engine/src/extension_codes.rs`.
 
 ### extension.invalidRepo
 

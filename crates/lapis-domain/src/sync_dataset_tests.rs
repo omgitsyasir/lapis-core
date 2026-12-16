@@ -20,3 +20,15 @@ fn names_round_trip_and_match_the_wire() {
     }
     assert_eq!(Dataset::parse("nope"), None);
 }
+
+#[test]
+fn settings_kinds_are_library() {
+    for kind in [
+        OpKind::GameExtensionSettings,
+        OpKind::ExtensionConfig,
+        OpKind::HostSettings,
+    ] {
+        assert_eq!(kind.dataset(), Dataset::Library);
+        assert!(Dataset::Library.kinds().contains(&kind));
+    }
+}

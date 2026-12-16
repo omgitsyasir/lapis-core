@@ -139,3 +139,18 @@ async fn a_secret_reaches_neither_the_records_nor_the_config_file() {
     let needle = SECRET.as_bytes();
     assert!(!raw.windows(needle.len()).any(|w| w == needle));
 }
+
+#[tokio::test]
+async fn invalid_config_data_paths() {
+    let bed = Bed::new();
+    install(&bed, Some(schema()));
+    let (engine, _) = bed.open().await;
+    let refused = engine
+        .set_extension_config(ID, json!({"port": 70000}))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, "extension.invalidConfig");
+    let data = refused.data.unwrap();
+    assert_eq!(data["paths"], json!(["/host", "/port"]));
+    engine.shutdown().await;
+}

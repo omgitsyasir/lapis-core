@@ -47,6 +47,7 @@ fn install_pack(bed: &Bed) {
             ..Default::default()
         }),
         config_schema: None,
+        game_settings_schema: None,
         remote: None,
         service: None,
     };

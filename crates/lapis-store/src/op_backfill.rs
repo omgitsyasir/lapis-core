@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::Result;
 use crate::achievements::{definitions_in, progress_of_device};
+use crate::extension_configs::config_ops_in;
 use crate::op_clock::device_in;
 use crate::op_emit::{
     achievement_op_in, definitions_op_in, playtime_op_in, record_ops_in, record_value,
@@ -22,6 +23,7 @@ pub(crate) fn run_if_pending(tx: &Transaction<'_>) -> Result<()> {
         [],
         |row| row.get(0),
     )?;
+    config_ops_in(tx)?;
     if done {
         return Ok(());
     }

@@ -47,7 +47,14 @@ impl Dataset {
     /// The op kinds of this dataset.
     pub fn kinds(self) -> &'static [OpKind] {
         match self {
-            Self::Library => &[OpKind::Game, OpKind::Alias, OpKind::Device],
+            Self::Library => &[
+                OpKind::Game,
+                OpKind::Alias,
+                OpKind::Device,
+                OpKind::GameExtensionSettings,
+                OpKind::ExtensionConfig,
+                OpKind::HostSettings,
+            ],
             Self::Playtime => &[OpKind::Playtime],
             Self::Achievements => &[OpKind::Achievement, OpKind::AchievementDefinitions],
             Self::History => &[OpKind::Session],
@@ -61,7 +68,12 @@ impl OpKind {
     /// The dataset that carries ops of this kind.
     pub fn dataset(self) -> Dataset {
         match self {
-            Self::Game | Self::Alias | Self::Device => Dataset::Library,
+            Self::Game
+            | Self::Alias
+            | Self::Device
+            | Self::GameExtensionSettings
+            | Self::ExtensionConfig
+            | Self::HostSettings => Dataset::Library,
             Self::Playtime => Dataset::Playtime,
             Self::Achievement | Self::AchievementDefinitions => Dataset::Achievements,
             Self::Session => Dataset::History,

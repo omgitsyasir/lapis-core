@@ -146,10 +146,28 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 
 - **Since:** 0.1.0-beta.7
 - **Payload:** `id` (String): the extension's recorded id
-- **Emitted when:** An extension's config was replaced.
-- **Emitted by:** `set_extension_config`, on success only
+- **Emitted when:** An extension's config was replaced, here or (since 0.1.0-beta.10) by a config op merged from another device that changed the stored one.
+- **Emitted by:** `set_extension_config`, on success only; since 0.1.0-beta.10 also a merge, when the stored config changed
 - **Example:** `{"type":"extensionConfigChanged","id":"example-provider"}`
-- **Notes:** Once per successful call; a refused config emits nothing. Read the new value with `extension_config`. A running sidecar is not told; the next start gets the new `.lapis/extension-config.json` (and `LAPIS_EXTENSION_SECRETS`).
+- **Notes:** Once per successful call; a refused config emits nothing. Read the new value with `extension_config`. A running sidecar is not told; the next start gets the new `.lapis/extension-config.json` (and `LAPIS_EXTENSION_SECRETS`). Since 0.1.0-beta.10 a merge that changed the config of an installed extension emits it with the recorded id and starts the process of a running `Remote` or `Service` over, as `set_extension_config` does; for an extension that is not installed `id` is its lowercased id, nothing restarts, and the config is there when it is installed.
+
+### gameExtensionSettingsChanged
+
+- **Since:** 0.1.0-beta.10
+- **Payload:** `gameId` (Uuid), `extensionId` (String): the extension's recorded id when it is installed, else its lowercased id
+- **Emitted when:** The settings a game has set for an extension changed, here or by an op merged from another device.
+- **Emitted by:** `set_game_extension_settings`, only when at least one op was written; a merge (`apply_changes`, a sync pass), only when a received op is now the winner of its key
+- **Example:** `{"type":"gameExtensionSettingsChanged","gameId":"0b6c0c0e-2d0b-4f3a-9a64-3c1d1f5a7c11","extensionId":"example-presence"}`
+- **Notes:** An unchanged re-send and a merged op that lost to a newer one emit nothing. Read the new value with `game_extension_settings` or `effective_game_extension_settings`.
+
+### hostSettingsChanged
+
+- **Since:** 0.1.0-beta.10
+- **Payload:** `host` (String)
+- **Emitted when:** The settings of a host changed, here or by an op merged from another device.
+- **Emitted by:** `set_host_settings`, only when at least one op was written; a merge, only when a received op is now the winner of its key
+- **Example:** `{"type":"hostSettingsChanged","host":"desktop"}`
+- **Notes:** Read the new value with `host_settings`.
 
 ### connectivityChanged
 

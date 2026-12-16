@@ -35,18 +35,43 @@ pub fn without_secrets(schema: &Value, value: &Value) -> Value {
     stripped
 }
 
+/// One thing wrong with a value: where (a JSON pointer, `/` for the whole) and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigProblem {
+    pub path: String,
+    pub reason: String,
+}
+
+impl std::fmt::Display for ConfigProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.path, self.reason)
+    }
+}
+
 pub(crate) fn problems(schema: &Value, value: &Value) -> Vec<String> {
+    let found = problems_at(schema, value, "");
+    found.iter().map(ToString::to_string).collect()
+}
+
+/// What is wrong with `value` as the value at `base` (a pointer, `""` for the root); every
+/// path starts with `base`.
+pub(crate) fn problems_at(schema: &Value, value: &Value, base: &str) -> Vec<ConfigProblem> {
     let mut found = Vec::new();
-    check(schema, value, "", &mut found);
+    check(schema, value, base, &mut found);
     found
 }
 
-fn check(schema: &Value, value: &Value, path: &str, found: &mut Vec<String>) {
+fn check(schema: &Value, value: &Value, path: &str, found: &mut Vec<ConfigProblem>) {
     if found.len() >= MAX_PROBLEMS {
         return;
     }
     let shown = if path.is_empty() { "/" } else { path };
-    let mut say = |reason: String| found.push(format!("{shown}: {reason}"));
+    let mut say = |reason: String| {
+        found.push(ConfigProblem {
+            path: shown.to_owned(),
+            reason,
+        });
+    };
 
     if let Some(kind) = schema.get("type").and_then(Value::as_str)
         && !is_type(value, kind)
@@ -100,7 +125,10 @@ fn check(schema: &Value, value: &Value, path: &str, found: &mut Vec<String>) {
         if let Some(names) = schema.get("required").and_then(Value::as_array) {
             for name in names.iter().filter_map(Value::as_str) {
                 if !object.contains_key(name) {
-                    found.push(format!("{path}/{}: is required", escape(name)));
+                    found.push(ConfigProblem {
+                        path: format!("{path}/{}", escape(name)),
+                        reason: "is required".into(),
+                    });
                 }
             }
         }
@@ -139,7 +167,7 @@ fn show(number: &Value) -> String {
 }
 
 /// A JSON-pointer reference token.
-fn escape(name: &str) -> String {
+pub(crate) fn escape(name: &str) -> String {
     name.replace('~', "~0").replace('/', "~1")
 }
 

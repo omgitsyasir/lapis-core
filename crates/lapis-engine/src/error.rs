@@ -11,6 +11,7 @@ use lapis_transfers::ManagerError;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::extension_codes::{extension_code, extension_data};
 use crate::fs_codes::fs_code;
 use crate::library_error::library_code;
 use crate::sync_codes::saves_data;
@@ -59,7 +60,7 @@ impl EngineError {
 
     /// For a failure that is reported inside a result.
     pub(crate) fn of_extension(error: &ExtensionError) -> Self {
-        Self::new(extension_code(error), error)
+        Self::new(extension_code(error), error).with_data(extension_data(error))
     }
 }
 
@@ -78,7 +79,7 @@ fn domain_code(error: &CoreError) -> &'static str {
     }
 }
 
-fn store_code(error: &StoreError) -> &'static str {
+pub(crate) fn store_code(error: &StoreError) -> &'static str {
     match error {
         StoreError::AlreadyLocked(_) => "engine.alreadyRunning",
         StoreError::AlreadyRunning(_) => "game.running",
@@ -230,50 +231,9 @@ impl From<ManagerError> for EngineError {
     }
 }
 
-fn extension_code(error: &ExtensionError) -> &'static str {
-    match error {
-        ExtensionError::Store(error) => store_code(error),
-        ExtensionError::NotFound(_) => "extension.notFound",
-        ExtensionError::NotUsable { .. } => "extension.notUsable",
-        ExtensionError::Disabled(_) => "extension.disabled",
-        ExtensionError::Integrity { .. } => "extension.integrity",
-        ExtensionError::WrongPlatform { .. } => "extension.wrongPlatform",
-        ExtensionError::TooLarge(_) => "extension.tooLarge",
-        ExtensionError::NotAnOverlay(_) => "extension.notOverlay",
-        ExtensionError::NotARemote(_) => "sync.notARemote",
-        ExtensionError::NotADaemon(_) => "extension.callNotAllowed",
-        ExtensionError::NotRunnable(_) => "extension.notRunnable",
-        ExtensionError::NothingToReplace(_) => "extension.nothingToReplace",
-        ExtensionError::SourceChanged(_) => "extension.sourceChanged",
-        ExtensionError::ArchMismatch { .. } => "overlay.archMismatch",
-        ExtensionError::PrepareFailed(_) => "overlay.prepareFailed",
-        ExtensionError::PrepareTooLarge { .. } => "overlay.prepareTooLarge",
-        ExtensionError::InvalidManifest(_) => "extension.invalidManifest",
-        ExtensionError::UnsupportedKind { .. } => "extension.unsupportedKind",
-        ExtensionError::Bundled(_) => "extension.bundled",
-        ExtensionError::InvalidRepo => "extension.invalidRepo",
-        ExtensionError::ReleaseNotFound => "extension.releaseNotFound",
-        ExtensionError::AssetNotFound(_) => "extension.assetNotFound",
-        ExtensionError::AssetAmbiguous(_) => "extension.assetAmbiguous",
-        ExtensionError::InvalidToken | ExtensionError::Unauthorized => "extension.unauthorized",
-        ExtensionError::RateLimited => "extension.rateLimited",
-        ExtensionError::DownloadFailed(_) => "extension.downloadFailed",
-        ExtensionError::BadArchive(_) => "extension.badArchive",
-        ExtensionError::SourceConflict(_) => "extension.sourceConflict",
-        ExtensionError::IdMismatch { .. } => "extension.idMismatch",
-        ExtensionError::InUse(_) => "extension.inUse",
-        ExtensionError::NotFromRelease(_) => "extension.notFromRelease",
-        ExtensionError::NoConfig(_) => "extension.noConfig",
-        ExtensionError::InvalidConfig { .. } => "extension.invalidConfig",
-        ExtensionError::SecretStoreUnavailable(_) => "extension.secretStoreUnavailable",
-        ExtensionError::Fs(error) => fs_code(error),
-        ExtensionError::Io(_) => INTERNAL,
-    }
-}
-
 impl From<ExtensionError> for EngineError {
     fn from(error: ExtensionError) -> Self {
-        Self::new(extension_code(&error), error)
+        Self::new(extension_code(&error), &error).with_data(extension_data(&error))
     }
 }
 

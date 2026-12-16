@@ -33,6 +33,7 @@ mod error;
 mod events;
 mod extension_call;
 mod extension_call_remote;
+mod extension_codes;
 mod extension_config;
 mod extension_host_params;
 mod extension_notices;
@@ -41,7 +42,9 @@ mod extension_processes;
 mod extensions;
 mod forward;
 mod fs_codes;
+mod game_settings;
 mod host_language;
+mod host_settings;
 mod identity;
 mod import;
 mod install_dir;
@@ -103,6 +106,7 @@ mod search;
 mod search_dto;
 mod service_hooks;
 mod services;
+mod settings_codes;
 mod stats;
 mod store_identity;
 mod sync_api;
@@ -115,6 +119,7 @@ mod sync_conflicts;
 mod sync_devices;
 mod sync_dto;
 mod sync_effects;
+mod sync_effects_settings;
 mod sync_fast_forward;
 mod sync_pass;
 mod sync_push;
@@ -181,6 +186,10 @@ mod test_support;
 #[cfg(test)]
 #[path = "sync_support_tests.rs"]
 mod test_sync;
+
+#[cfg(test)]
+#[path = "settings_sync_tests.rs"]
+mod settings_sync_tests;
 
 pub use achievement_source_dto::{AchievementFormatDto, AchievementSourceTest, SourceTestError};
 pub use config::EngineConfig;

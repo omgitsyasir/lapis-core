@@ -112,3 +112,36 @@ fn every_synced_value_becomes_an_op_exactly_once() {
     let again = Store::open_as(&path, Some("dev")).unwrap();
     assert_eq!(again.newest_op_seq().unwrap(), seq);
 }
+
+#[test]
+fn config_ops_backfilled_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("records.db");
+    {
+        let store = Store::open_as(&path, Some("dev")).unwrap();
+        store
+            .lock()
+            .execute(
+                "INSERT INTO extension_configs (id, value, updated_at)
+                 VALUES ('Example-Presence', '{\"a\":1,\"b/c\":[2],\"\":3}', 'x')",
+                [],
+            )
+            .unwrap();
+    }
+    let config_ops = |store: &Store| -> Vec<(String, String)> {
+        all_ops(store)
+            .into_iter()
+            .filter(|l| l.op.kind == "extensionConfig")
+            .map(|l| (l.op.entity, l.op.field))
+            .collect()
+    };
+    let store = Store::open_as(&path, Some("dev")).unwrap();
+    let first = config_ops(&store);
+    assert_eq!(first.len(), 2);
+    assert!(first.iter().all(|(entity, _)| entity == "example-presence"));
+    assert!(first.iter().any(|(_, field)| field == "/b~1c"));
+    drop(store);
+
+    let again = Store::open_as(&path, Some("dev")).unwrap();
+    assert_eq!(config_ops(&again), first);
+}

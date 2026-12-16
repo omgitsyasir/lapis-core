@@ -102,29 +102,12 @@ pub(crate) async fn reapply(inner: &Arc<Inner>, game: Option<Uuid>) -> Result<()
     merge(inner, "reapply", &[], move |store| {
         let mut report = store.apply_pending()?;
         if let Some(game) = game {
-            absorb(&mut report, store.refresh_save_state(game)?);
+            report.absorb(store.refresh_save_state(game)?);
         }
         Ok((None, report))
     })
     .await?;
     Ok(())
-}
-
-/// Adds what `more` found to `report`.
-fn absorb(report: &mut MergeReport, more: MergeReport) {
-    report.applied += more.applied;
-    report.deferred += more.deferred;
-    report.invalid.extend(more.invalid);
-    report.dropped.extend(more.dropped);
-    report.changed_games.extend(more.changed_games);
-    report.removed_games.extend(more.removed_games);
-    report.kept_deletes.extend(more.kept_deletes);
-    report.conflicts_detected.extend(more.conflicts_detected);
-    report.conflicts_cleared.extend(more.conflicts_cleared);
-    report.fast_forwards.extend(more.fast_forwards);
-    report.profiles_changed.extend(more.profiles_changed);
-    report.media_changed.extend(more.media_changed);
-    report.devices_changed |= more.devices_changed;
 }
 
 /// Acts on a merge's outcome: events, log entries, files, fast-forwards.
@@ -150,6 +133,7 @@ pub(crate) fn after_merge<'a>(
             })
             .await;
         }
+        crate::sync_effects_settings::announce_settings(inner, report).await;
         crate::sync_fast_forward::run(inner, &report.fast_forwards).await;
     })
 }

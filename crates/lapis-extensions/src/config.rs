@@ -1,7 +1,9 @@
 //! Each extension's config: what its manifest's `configSchema` allows, stored in
 //! `records.db` with secrets stripped. Secrets are in the keychain (see `secrets.rs`).
 
-use lapis_domain::{split_secrets, validate_config, with_defaults, without_secrets};
+use lapis_domain::{
+    ConfigProblem, config_change_problems, split_secrets, with_defaults, without_secrets,
+};
 use serde_json::{Map, Value};
 
 use crate::{ExtensionError, ExtensionManager, Result};
@@ -55,14 +57,24 @@ impl ExtensionManager {
             return Err(ExtensionError::NoConfig(record.id));
         };
         let (checked, changes) = split_secrets(&schema, value);
-        let mut problems = validate_config(&schema, &checked);
+        let stored = self
+            .store
+            .extension_config(&record.id)?
+            .unwrap_or_else(|| Value::Object(Map::new()));
+        let mut problems = config_change_problems(&schema, &stored, &checked);
         if problems.is_empty() && !value.is_object() {
-            problems.push("/: must be an object".to_owned());
+            problems.push(ConfigProblem {
+                path: "/".to_owned(),
+                reason: "must be an object".to_owned(),
+            });
         }
         if !problems.is_empty() {
+            let paths = paths_of(&problems);
+            let problems = problems.iter().map(ToString::to_string).collect();
             return Err(ExtensionError::InvalidConfig {
                 id: record.id,
                 problems: listed(problems),
+                paths,
             });
         }
         self.apply_secrets(&record.id, &changes)?;
@@ -89,8 +101,19 @@ impl ExtensionManager {
     }
 }
 
+/// The distinct paths of `problems`, in order.
+pub(crate) fn paths_of(problems: &[ConfigProblem]) -> Vec<String> {
+    let mut paths: Vec<String> = Vec::new();
+    for problem in problems {
+        if !paths.contains(&problem.path) {
+            paths.push(problem.path.clone());
+        }
+    }
+    paths
+}
+
 /// At most [`MAX_LISTED`] problems, with a note of how many more there were.
-fn listed(mut problems: Vec<String>) -> Vec<String> {
+pub(crate) fn listed(mut problems: Vec<String>) -> Vec<String> {
     if problems.len() > MAX_LISTED {
         let more = problems.len() - MAX_LISTED;
         problems.truncate(MAX_LISTED);

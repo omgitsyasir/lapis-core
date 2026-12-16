@@ -35,8 +35,8 @@ keeps a deleted game installed here and the `alias` ops of [Alias rules](#alias-
 ### MergeReport
 
 - **Since:** 0.1.0-beta.9
-- **Fields:** `applied`, `deferred` (counts); `invalid: Vec<InvalidOp { op_id, reason }>`; `dropped: Vec<DroppedValue { game_id, field, reason }>`; `changed_games`, `removed_games`, `waiting_games` (sets of game ids); `kept_deletes: Vec<Uuid>`; `aliased: Vec<(Uuid, Option<Uuid>)>`; `conflicts_detected`, `conflicts_cleared: Vec<String>`; `fast_forwards: Vec<FastForward { game_id, node, own_head }>`; `profiles_changed`, `media_changed` (sets of game ids); `devices_changed: bool`
-- **Used by:** `Store::receive_batch`, `Store::apply_pending`
+- **Fields:** `applied`, `deferred` (counts); `invalid: Vec<InvalidOp { op_id, reason }>`; `dropped: Vec<DroppedValue { game_id, field, reason }>`; `changed_games`, `removed_games`, `waiting_games` (sets of game ids); `kept_deletes: Vec<Uuid>`; `aliased: Vec<(Uuid, Option<Uuid>)>`; `conflicts_detected`, `conflicts_cleared: Vec<String>`; `fast_forwards: Vec<FastForward { game_id, node, own_head }>`; `profiles_changed`, `media_changed` (sets of game ids); `devices_changed: bool`; since 0.1.0-beta.10 `game_settings_changed: BTreeSet<(Uuid, String)>` (game, lowercased extension id), `extension_configs_changed`, `host_settings_changed` (sets of lowercased ids and host names)
+- **Used by:** `Store::receive_batch`, `Store::apply_pending`; `MergeReport::absorb(more)` (since 0.1.0-beta.10) adds the counts, lists and sets of another report
 - **Example:** `report.changed_games` are the games whose rows changed.
 - **Notes:** Covers one pass. `deferred` and `invalid` list every op still unapplied, so they repeat in each pass until the op is gone for good. `conflicts_detected` and `fast_forwards` come from the [save rules](#save-history-rules), `media_changed` and `dropped` from the [media rule](#media-rule).
 
@@ -110,6 +110,54 @@ keeps a deleted game installed here and the `alias` ops of [Alias rules](#alias-
 - **Example:** `materialize_profiles(&store, &data_dir, &BlobStore::in_data_dir(&data_dir))?;`
 - **Notes:** For each received profile file (`sync/<profileId>/<blob>`) that is not under `config-profiles/<game>/` yet, copies the blob there (atomic, hash checked after; a bad copy is removed and counted missing). A file that exists is left as it is, even if a session edited it: publishing hashes it anew. Then removes regular files under `config-profiles/<game>/sync/<profileId>/` that no profile file names; links, folders and anything outside `sync/` stay. The engine calls it at open.
 
+### Store::game_extension_settings
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `game_id: Uuid`, `extension_id: &str` (any case)
+- **Result:** `Result<Map<String, Value>>`: only the keys that are set
+- **Errors:** `StoreError::NotFound { entity: "game" }` unless the game is stored; `StoreError::Op` for an extension id that can't be an entity
+- **Events:** -
+- **Example:** `let set = store.game_extension_settings(game, "example-presence")?;`
+- **Notes:** No table: for each field of `<game>/<lowercased id>` the newest op among the ops this build can apply decides, a `Set` is a key and a `Tombstone` is none. Keys and values merged from newer versions are included.
+
+### Store::set_game_extension_settings
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `game_id: Uuid`, `extension_id: &str`, `values: &Map<String, Value>`
+- **Result:** `Result<SettingsWrite>`
+- **Errors:** as `Store::game_extension_settings`
+- **Events:** -
+- **Example:** `let write = store.set_game_extension_settings(game, "example-presence", &values)?;`
+- **Notes:** Replaces the whole set in one transaction: a `Set` op for each added or changed key, a `Tombstone` for each removed one, nothing for an unchanged one; `{}` removes every key. Keys with no field (the empty key) are skipped. No schema is checked here.
+
+### SettingsWrite
+
+- **Since:** 0.1.0-beta.10
+- **Fields:** `values: Map<String, Value>` (the whole map now), `changed: bool` (whether any op was written)
+- **Used by:** `Store::set_game_extension_settings`, `Store::set_host_settings`
+- **Example:** `if write.changed { /* tell the host */ }`
+- **Notes:** `changed` is false for a write that left the map as it was.
+
+### Store::host_settings
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `host: &str` (`^[a-z][a-z0-9.-]*$`, 1 to 64 bytes)
+- **Result:** `Result<Map<String, Value>>`
+- **Errors:** `StoreError::Op` for a bad host name
+- **Events:** -
+- **Example:** `let theme = store.host_settings("desktop")?.get("theme").cloned();`
+- **Notes:** Read from the `hostSettings` ops of the entity like game settings.
+
+### Store::set_host_settings
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `host: &str`, `changes: &BTreeMap<String, Option<Value>>`
+- **Result:** `Result<SettingsWrite>`
+- **Errors:** `StoreError::Op` for a bad host name
+- **Events:** -
+- **Example:** `store.set_host_settings("desktop", &[("theme".into(), Some(json!("dark")))].into())?;`
+- **Notes:** `None` removes a key (a tombstone), `Some(v)` sets it (`null` is a value). Ops only for keys that change, in one transaction. The limits (256 keys, 16 KiB per value) are the engine's to check.
+
 ## Rules
 
 ### Op classes
@@ -153,6 +201,13 @@ keeps a deleted game installed here and the `alias` ops of [Alias rules](#alias-
 - **Shape:** `saveNode`, `saveLabel`, `saveHead` ops, `save_conflicts`
 - **Owner:** `merge_saves.rs`, `save_conflicts.rs`, `lapis_domain::save_dag`
 - **Notes:** A `saveNode` needs no game: it is applied at once and lives in the op log. A `saveLabel` takes the newest value onto every local `save_lineage` row of that node (no op; the game is reported in `changed_games`). Heads are reduced per game (when the record is stored here) over the newest `saveHead` of each device and every valid node of the game: a head that is part of another's history drops out, sibling merge nodes (the same two or more parents) collapse to the newest, and what is left is one history or a conflict. A head or ancestor whose node has not arrived makes the graph `Waiting`: the game's head ops stay unapplied (`deferred`), no conflict is recorded or cleared, and any later pass tries again. A conflict is stored once under `sc_` and 32 hex of the BLAKE3 of the game id and the sorted heads (exact bytes in `lapis-sync.md` §3.6); other conflicts of the game are cleared. One history clears them all. When the single newest node is not this device's own head, a `FastForward { game_id, node, own_head }` is reported: nothing is restored, written or resolved here.
+
+### Settings map rule
+
+- **Since:** 0.1.0-beta.10
+- **Shape:** `gameExtensionSettings`, `extensionConfig`, `hostSettings` ops, field `/<key>`
+- **Owner:** `merge_settings.rs`, `synced_settings.rs`, `extension_configs.rs`
+- **Notes:** Last writer per `(kind, entity, field)`; every op is applied at once (none waits for a record) and no value is checked against a schema, `null` included, so unknown keys pass through. Classification only checks the entity (a game id and a lowercased extension id; a lowercased extension id; a host name) and that the field is one key. `game_settings_changed` and `host_settings_changed` list an entity only when an op applied in the pass is the winner of its field, so an older op reports nothing. For `extensionConfig` the winners are written into the `extension_configs` row (kept for an extension that isn't installed, created under the lowercased id when missing) and the id is in `extension_configs_changed` only when the row changed. A game's settings are kept when the game is deleted. Local writes append the ops with `write_settings_in`; `config_ops_in` gives each top-level key of a pre-existing config row without an op one, at every open.
 
 ### Media rule
 

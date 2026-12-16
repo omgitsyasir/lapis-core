@@ -39,11 +39,14 @@ pub enum OpKind {
     SaveLabel,
     SaveHead,
     Device,
+    GameExtensionSettings,
+    ExtensionConfig,
+    HostSettings,
 }
 
 impl OpKind {
     /// Every kind this build knows.
-    pub const ALL: [OpKind; 11] = [
+    pub const ALL: [OpKind; 14] = [
         Self::Game,
         Self::Alias,
         Self::Playtime,
@@ -55,6 +58,9 @@ impl OpKind {
         Self::SaveLabel,
         Self::SaveHead,
         Self::Device,
+        Self::GameExtensionSettings,
+        Self::ExtensionConfig,
+        Self::HostSettings,
     ];
 
     /// The inverse of [`as_str`](Self::as_str); `None` for a kind this build doesn't know.
@@ -75,6 +81,9 @@ impl OpKind {
             Self::SaveLabel => "saveLabel",
             Self::SaveHead => "saveHead",
             Self::Device => "device",
+            Self::GameExtensionSettings => "gameExtensionSettings",
+            Self::ExtensionConfig => "extensionConfig",
+            Self::HostSettings => "hostSettings",
         }
     }
 }
@@ -184,7 +193,8 @@ impl SyncOp {
 }
 
 /// Whether `field` is one an op of `kind` may name: a game's record fields and `/user/<key>`,
-/// an achievement's `/devices/<device>`; any other kind only the entity itself.
+/// an achievement's `/devices/<device>`, a settings map's `/<key>`; any other kind only the
+/// entity itself.
 pub fn op_field_allowed(kind: OpKind, field: &str) -> bool {
     let one_segment = |rest: &str| !rest.is_empty() && !rest.contains('/');
     match kind {
@@ -196,6 +206,9 @@ pub fn op_field_allowed(kind: OpKind, field: &str) -> bool {
                     .is_some_and(|key| GAME_RECORD_FIELDS.contains(&key))
         }
         OpKind::Achievement => field.strip_prefix("/devices/").is_some_and(one_segment),
+        OpKind::GameExtensionSettings | OpKind::ExtensionConfig | OpKind::HostSettings => {
+            field.strip_prefix('/').is_some_and(one_segment)
+        }
         _ => field.is_empty(),
     }
 }

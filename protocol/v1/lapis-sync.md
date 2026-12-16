@@ -122,6 +122,9 @@ vector then returns the surviving (latest) ops, which merge to the same state.
 | `saveLabel` | save id | `""` | `saves` | LWW |
 | `saveHead` | `<gameId>/<deviceId>` | `""` | `saves` | per-device LWW, then DAG (ยง3.6) |
 | `device` | device id | `""` | `library` | LWW, own device only |
+| `gameExtensionSettings` | `<gameId>/<extensionId>` (id lowercased) | `/<key>` (RFC 6901 token) | `library` | LWW per key (ง3.8) |
+| `extensionConfig` | `<extensionId>` (lowercased) | `/<key>` | `library` | LWW per key (ง3.8) |
+| `hostSettings` | host name (`^[a-z][a-z0-9.-]*$`, 1 to 64 bytes) | `/<key>` | `library` | LWW per key (ง3.8) |
 
 An op whose `kind` is unknown, or whose `field` is not allowed for its kind, is kept but not
 applied (diagnostic `sync.invalidOp`, once per batch). Winners are taken among the ops the engine
@@ -268,6 +271,31 @@ group's game.
 written by that device only (`set_device_name`, the OS at open, `lastSyncAt` at most hourly), or
 tombstoned by `forget_device` elsewhere. `devices()`, conflict sides, save nodes and per-device
 playtime show the name.
+
+### 3.8 Settings maps: LWW per key
+
+Since 0.1.0-beta.10. Three kinds carry a map of settings, one op per key: a game's settings for an
+extension (`gameExtensionSettings`), an extension's non-secret config (`extensionConfig`) and a
+host's own settings (`hostSettings`). The `field` is one RFC 6901 reference token: `/` and the key
+with `~` written `~0` and `/` written `~1`, so the key `a/b` is `/a~1b`. A key is 1 to 128 bytes;
+the empty key has no field and never syncs. For each `(kind, entity, field)` the op with the
+greatest `(hlc, deviceId)` wins: a `Set` winner is a key with that value, a `Tombstone` winner is
+a key that is not there. `null` is a value, not a removal. A write changes the map by ops for
+the keys that were added or changed and tombstones for the keys that were removed, never for an
+equal key.
+
+- Received values are never checked against a schema: a newer build may know keys, or accept
+  values, that this one doesn't. Such a key is kept, synced onward and given to hosts as it is
+  (version skew, ง9). Only a local write is checked, and only for the keys it changes.
+- `gameExtensionSettings` needs no record of the game: the map is read from the ops, and it is
+  kept when the game is deleted and comes back with a create of the same id. Aliases don't move
+  it.
+- `extensionConfig` carries the non-secret keys only: secrets never leave the device. A
+  received config is kept for an extension that isn't installed and applies once it is.
+- `hostSettings` hold at most 256 keys and 16 KiB per value as JSON. The host decides which keys
+  it syncs and whether the user may switch that off; core never reads them.
+- A pre-0.1.0-beta.10 peer keeps these kinds as unknown ones: it stores them, doesn't apply
+  them and forwards them (ง9).
 
 ## 4. Blob store (P4-core-04)
 
@@ -471,6 +499,9 @@ and nothing is stored; ops that a merge finds invalid (`sync.invalidOp`) are cou
 | `saveFetchProgress` | `{gameId, saveId, bytesDone, bytesTotal}` |
 | `extensionNotification` | `{id, method, params}` (ยง7) |
 | `extensionProcessChanged` | `{id, state: starting\|running\|backoff\|failed\|stopped, restarts, message?}` |
+| `gameExtensionSettingsChanged` | `{gameId, extensionId}` (since 0.1.0-beta.10: a game's settings for an extension changed here, or a received op for one won) |
+| `hostSettingsChanged` | `{host}` (since 0.1.0-beta.10: a host's settings changed here, or a received op won) |
+| `extensionConfigChanged` | `{id}`; since 0.1.0-beta.10 also when a merge changed the stored config of an installed extension, after which its running process is restarted |
 
 ### 5.4 Error codes
 | Code | Meaning |
@@ -492,6 +523,10 @@ and nothing is stored; ops that a merge finds invalid (`sync.invalidOp`) are cou
 | `extension.callFailed` | the sidecar answered an error; `data` holds its `{code, message, data}` |
 | `extension.callTimeout` | no answer within the time limit |
 | `extension.protocolMismatch` | `initialize` answered a `protocolVersion` the engine does not know |
+| `extension.noGameSettings` | `set_game_extension_settings` for an extension that declares no `gameSettingsSchema` |
+| `extension.invalidGameSettings` | a changed game setting fails `gameSettingsSchema`, or is not one of its properties; `data.paths` lists the JSON pointers |
+| `settings.tooLarge` | host settings over 256 keys (`data.paths: ["/"]`) or a value over 16 KiB (`["/<key>"]`) |
+| `settings.invalid` | a host name outside `^[a-z][a-z0-9.-]*$` (`["/host"]`), or a key that is empty, over 128 bytes or has a control character (`["/<key>"]`) |
 
 Diagnostics: `sync.blobCorrupt` (a received blob did not hash to its name), `sync.blobTooLarge`
 (a blob over an instance's limit is not pushed there), `sync.invalidOp`, `sync.clockSkew`,
@@ -777,6 +812,9 @@ state of every process; in-flight calls fail with `extension.notRunning`.
 - The sidecar `protocolVersion` is `1`; an engine refuses a sidecar answering a version it does
   not know (`extension.protocolMismatch`). New methods are additive; a sidecar answers `-32601` to
   methods it does not know, and must ignore unknown params.
+- Settings maps (ง3.8) are merged without any schema, so a device on a newer version may write
+  keys or values this one rejects: they are kept, synced onward and passed to the extension, and a
+  local write that leaves them as they are is not refused for them.
 - IPC `protocolVersion` stays 1 (the notifications are additive). Remotes store ops opaquely, so
   a remote extension needs no update when `schema` rises.
 
