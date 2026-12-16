@@ -1,6 +1,6 @@
 # Roadmap
 
-The current release is `0.1.0-beta.5`. The API may still change between betas.
+The current release is `0.1.0-beta.9`. The API may still change between betas.
 
 ## Shipped
 
@@ -52,14 +52,46 @@ The current release is `0.1.0-beta.5`. The API may still change between betas.
 - Checked installed versions, `check_latest_version`, `snapshot_before_update` and per-DLC
   active overrides.
 
-## Next: `0.1.0-beta.6`
+### `0.1.0-beta.6`
 
 - Extensions without trust: publishers, signatures, approvals and fingerprints are gone. An
   extension runs when it is enabled and passes integrity checks (`extension.integrity`,
   `wrongPlatform`, `tooLarge`, `badArchive`). `lapis-extpack` packs and verifies without a key.
 - Extension sources and manifest v2: every extension records where it came from (`bundled`,
-  `github`, `file`, `folder`). The `Discover`, `ManifestSource`, `SaveSync` and `Preset` kinds
-  are removed (`extension.unsupportedKind`).
+  `github`, `file`, `folder`); bundled extensions install and update from the host's folder.
+  The `Discover`, `ManifestSource`, `SaveSync` and `Preset` kinds are removed
+  (`extension.unsupportedKind`).
+
+### `0.1.0-beta.7`
+
+- `store_identity()`, truthful capability flags and per-extension config validated against the
+  manifest's `configSchema`, with secrets in the OS keychain.
+- `lapis-ipc-types`: the IPC wire types as a crate, with conformance fixtures in
+  `protocol/v1/fixtures/`; `userIdentity.appId` and `statsUpdated`.
+- A typed settings registry and `host.language`.
+
+### `0.1.0-beta.8`
+
+- Achievement sources: emulator achievement files read at launch end and during play.
+- Config paths, and snapshot categories for saves, config and emulator save folders.
+- Probe v2 with Ludusavi and PCGamingWiki suggestions, and `suggestions(id)`.
+- The overlay `prepare` hook and architecture-aware replace rules.
+
+### `0.1.0-beta.9`
+
+- Sync between devices (`protocol/v1/lapis-sync.md`): shared game records and per-device
+  installs, an op log with a hybrid logical clock, merge rules per dataset, content-addressed
+  blobs, save histories with conflicts, devices, aliases and pending launch actions.
+- `Remote` extensions run as supervised long-lived sidecars that carry the sync: instances,
+  a scheduler with retry backoff, and host params for any long-lived sidecar.
+- `Service` extensions run as supervised sidecars that hosts call with `extension_call`;
+  `extension_processes()` lists every process's state.
+- IPC 1.2: `syncStateChanged` and `conflictDetected` for a running game.
+
+## Next: `0.1.0-beta.10`
+
+- Per-game extension settings and synced extension config, run events and a game-record call
+  for `Service` extensions, run attributes, synced host settings and storage usage.
 
 ## Not built
 
@@ -67,9 +99,7 @@ There is no plan or date for any of these; see also
 [what `lapis-core` leaves out](engine-api.md#not-in-lapis-core).
 
 - Built-in acquisition providers, store logins and an updater.
-- Running the `Remote` and `Service` extension kinds, which are loaded and listed only.
-- Syncing saves, playtime or achievements between devices; a network server.
+- A network server.
 - `lapis-cored`, a background daemon.
 - Editing the ROMs of an existing game.
-- Including emulator save folders in save snapshots.
 - Testing on macOS, and suspending games there.
