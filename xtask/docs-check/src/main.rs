@@ -1,13 +1,15 @@
 //! `lapis-docs-check [repo-root]`: compares `docs/reference/` with the public surface.
 //!
 //! Exits 1 when an item is missing from the docs, a heading names something that no longer
-//! exists, a heading is repeated, or a source or reference file could not be read or parsed.
+//! exists, a heading is repeated, a source or reference file could not be read or parsed, or a
+//! `.rs` file below a crate's `src` is reached by no `mod` (so it is never built).
 
 mod checks;
 mod codes;
 mod compare;
 mod error;
 mod headings;
+mod reach;
 mod settings;
 mod surface;
 mod syntax;
@@ -33,8 +35,20 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let mut failed = match walk::sources(&root) {
+        Ok(sources) => {
+            for path in &sources.unreached {
+                println!("unreached (no mod declares it): {}", path.display());
+            }
+            !sources.unreached.is_empty()
+        }
+        Err(error) => {
+            eprintln!("docs-check: {error}");
+            true
+        }
+    };
     let reference = root.join("docs/reference");
-    let (mut missing, mut stale, mut failed) = (0, 0, false);
+    let (mut missing, mut stale) = (0, 0);
     for check in &checks {
         // A file that can't be read counts as documenting nothing, so everything is missing.
         let found = read_headings(&reference, check).unwrap_or_else(|error| {

@@ -22,7 +22,10 @@ async fn an_action_from_another_device_waits_for_the_player() {
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].action.name, "Tool");
     assert_eq!(pending[0].reason, PendingActionReason::New);
-    assert_eq!(pending[0].from_device_id.as_deref(), Some(pair.a_id.as_str()));
+    assert_eq!(
+        pending[0].from_device_id.as_deref(),
+        Some(pair.a_id.as_str())
+    );
     assert!(pending[0].from_device_name.is_some());
     let game = pair.b.game(Pair::GAME).await.unwrap().unwrap();
     let flagged: Vec<_> = game.actions.iter().filter(|a| a.pending).collect();
@@ -54,12 +57,19 @@ async fn accepting_acts_on_this_device_only_and_unknown_ids_change_nothing() {
     assert_eq!(refused.code, "sync.actionNotPending");
     assert_eq!(pair.b.pending_actions(Pair::GAME).await.unwrap().len(), 1);
 
-    pair.b.accept_actions(Pair::GAME, vec![id.clone()]).await.unwrap();
+    pair.b
+        .accept_actions(Pair::GAME, vec![id.clone()])
+        .await
+        .unwrap();
     assert!(pair.b.pending_actions(Pair::GAME).await.unwrap().is_empty());
     let game = pair.b.game(Pair::GAME).await.unwrap().unwrap();
     assert!(game.actions.iter().all(|a| !a.pending));
     // Accepted already: accepting again is refused.
-    let again = pair.b.accept_actions(Pair::GAME, vec![id]).await.unwrap_err();
+    let again = pair
+        .b
+        .accept_actions(Pair::GAME, vec![id])
+        .await
+        .unwrap_err();
     assert_eq!(again.code, "sync.actionNotPending");
     pair.shutdown().await;
 }
@@ -132,14 +142,17 @@ mod aliases {
     #[tokio::test]
     async fn merged_records_show_as_one_game_until_split() {
         let (_a_bed, _b_bed, a, b) = merged().await;
-        for engine in [&a, &b] {
+        // Each device shows the group as the record installed there (§3.7 display rule).
+        for (engine, here, other) in [(&a, SMALL, BIG), (&b, BIG, SMALL)] {
             let shown = engine.games().await.unwrap();
-            assert_eq!(shown.len(), 1);
-            assert_eq!(shown[0].id, SMALL);
-            assert_eq!(shown[0].aliases, vec![BIG]);
-            // The merged-away id leads to the same game.
-            let followed = engine.game(BIG).await.unwrap().unwrap();
-            assert_eq!(followed.id, SMALL);
+            assert_eq!(shown.len(), 1, "{shown:?}");
+            assert_eq!(shown[0].id, here);
+            assert_eq!(shown[0].aliases, vec![other]);
+            // Either id leads to the same game.
+            for id in [SMALL, BIG] {
+                let followed = engine.game(id).await.unwrap().unwrap();
+                assert_eq!(followed.id, here);
+            }
         }
         let apart = b.split_alias(BIG).await.unwrap();
         assert_eq!(apart.id, BIG);

@@ -24,7 +24,12 @@ pub struct Check {
 
 pub fn gather(root: &Path) -> Result<Vec<Check>, CheckError> {
     let engine = root.join("crates/lapis-engine/src");
-    let sources = walk::crate_sources(root)?;
+    let crates = root.join("crates");
+    let sources: Vec<_> = walk::sources(root)?
+        .built
+        .into_iter()
+        .filter(|path| path.starts_with(&crates))
+        .collect();
 
     let mut methods = BTreeSet::new();
     let mut dtos = BTreeSet::new();

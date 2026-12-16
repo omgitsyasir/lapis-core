@@ -155,3 +155,7 @@ fn is_update(target: &UpdateTarget, best: &Release) -> bool {
     };
     newer || target.installed_version != origin.version
 }
+
+#[cfg(test)]
+#[path = "updates_tests.rs"]
+mod tests;

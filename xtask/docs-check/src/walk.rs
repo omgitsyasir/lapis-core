@@ -1,24 +1,62 @@
-//! Lists the non-test Rust sources of every workspace crate.
+//! Lists the Rust sources of every workspace crate: those the compiler builds, and those it
+//! never sees because no `mod` reaches them.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::error::CheckError;
+use crate::reach;
 
-/// Directories that only hold tests, benches or examples.
+/// Directories that only hold tests, benches or examples (their own targets).
 const SKIPPED_DIRS: [&str; 3] = ["tests", "benches", "examples"];
 
-/// `crates/*/src/**/*.rs` under `root`, without `*_tests.rs`, sorted.
-pub fn crate_sources(root: &Path) -> Result<Vec<PathBuf>, CheckError> {
-    let mut files = Vec::new();
-    for krate in read_dir(&root.join("crates"))? {
-        let src = krate.join("src");
-        if src.is_dir() {
-            collect(&src, &mut files)?;
+/// Folders whose subfolders are crates.
+const CRATE_DIRS: [&str; 2] = ["crates", "xtask"];
+
+#[derive(Debug, Default)]
+pub struct Sources {
+    /// Non-test sources reached from a crate root, sorted.
+    pub built: Vec<PathBuf>,
+    /// Every `.rs` file below a crate's `src` that no `mod` reaches, sorted.
+    pub unreached: Vec<PathBuf>,
+}
+
+/// The sources of every crate in `crates/*` and `xtask/*` under `root`.
+pub fn sources(root: &Path) -> Result<Sources, CheckError> {
+    let mut found = Sources::default();
+    for dir in CRATE_DIRS {
+        let dir = root.join(dir);
+        if !dir.is_dir() {
+            continue;
+        }
+        for krate in read_dir(&dir)? {
+            let src = krate.join("src");
+            if src.is_dir() {
+                crate_sources(&src, &mut found)?;
+            }
         }
     }
-    files.sort();
-    Ok(files)
+    found.built.sort();
+    found.unreached.sort();
+    Ok(found)
+}
+
+fn crate_sources(src: &Path, found: &mut Sources) -> Result<(), CheckError> {
+    let reached = reach::reached(&reach::roots(src))?;
+    let mut files = Vec::new();
+    collect(src, &mut files)?;
+    for path in files {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        if !reached.contains(&reach::normal(&path)) {
+            found.unreached.push(path);
+        } else if is_source(name) {
+            found.built.push(path);
+        }
+    }
+    Ok(())
 }
 
 fn collect(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), CheckError> {
@@ -32,7 +70,7 @@ fn collect(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), CheckError> {
             if !SKIPPED_DIRS.contains(&name.as_str()) {
                 collect(&path, files)?;
             }
-        } else if is_source(&name) {
+        } else if name.ends_with(".rs") {
             files.push(path);
         }
     }

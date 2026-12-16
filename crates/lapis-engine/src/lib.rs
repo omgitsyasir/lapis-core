@@ -109,6 +109,7 @@ mod services;
 mod settings_codes;
 mod stats;
 mod store_identity;
+mod sync_actions;
 mod sync_api;
 mod sync_backoff;
 mod sync_blobs;

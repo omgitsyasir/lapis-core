@@ -137,6 +137,9 @@ fn a_failure_is_one_extensions_and_an_update_keeps_its_id() {
     let empty = FakeSource::default();
     publish(&empty, "x/y", "more-1.0.0", 1, "more", "1.0.0");
     let checked = check(&fixture.manager, &empty);
-    assert!(checked[0].starts_with("data release not found"), "{checked:?}");
+    assert!(
+        checked[0].starts_with("data release not found"),
+        "{checked:?}"
+    );
     assert_eq!(checked[1], "more more-1.0.0 false");
 }
