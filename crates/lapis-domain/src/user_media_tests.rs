@@ -11,7 +11,10 @@ fn remote(url: &str) -> MediaOverride {
 }
 
 fn local(path: &str) -> MediaOverride {
-    MediaOverride::Local { path: path.into() }
+    MediaOverride::Local {
+        path: path.into(),
+        size_bytes: None,
+    }
 }
 
 fn shot(path: &str) -> ScreenshotOverride {

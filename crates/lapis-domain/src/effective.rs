@@ -99,7 +99,7 @@ fn image(
 
 fn from_override(over: &MediaOverride, kind: ArtworkKind) -> ArtworkImage {
     match over {
-        MediaOverride::Local { path } => ArtworkImage {
+        MediaOverride::Local { path, .. } => ArtworkImage {
             local_path: Some(path.clone()),
             ..ArtworkImage::new(kind)
         },

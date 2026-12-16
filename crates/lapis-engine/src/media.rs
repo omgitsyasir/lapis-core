@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 
 use lapis_domain::{ArtworkImage, ArtworkKind, ArtworkSet, GameEntity, LogoPosition};
-use lapis_fs::{copy_atomic, hash_file, remove_file_if_exists};
+use lapis_fs::{BlobStore, copy_atomic, hash_file, remove_file_if_exists};
 use lapis_store::StoreError;
 use uuid::Uuid;
 
@@ -191,6 +191,22 @@ pub(crate) fn keep(folder: &Path, prefix: &str, source: &Source) -> Result<Strin
         }
     }
     Ok(format!("{prefix}/{name}"))
+}
+
+/// Like [`keep`], and the copy also goes into the blob store, so the override can travel as a
+/// blob reference (`protocol/v1/lapis-sync.md` §4). Returns the stored path and the size.
+pub(crate) fn keep_user(
+    data_dir: &Path,
+    folder: &Path,
+    prefix: &str,
+    source: &Source,
+) -> Result<(String, u64)> {
+    let path = keep(folder, prefix, source)?;
+    let name = path.rsplit('/').next().unwrap_or_default();
+    let (_, size) = BlobStore::in_data_dir(data_dir)
+        .put_file(&folder.join(name))
+        .map_err(LibraryError::from)?;
+    Ok((path, size))
 }
 
 /// Removes the files of `folder` that none of the stored `paths` names; folders stay. The

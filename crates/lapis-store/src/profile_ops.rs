@@ -3,8 +3,11 @@
 
 use std::collections::BTreeMap;
 
-use lapis_domain::{ConfigProfile, OpChange, OpKind, ProfileBlobs, profile_op_value};
+use lapis_domain::{
+    BlobRef, ConfigProfile, OpChange, OpKind, ProfileBlobs, is_blob_hex, profile_op_value,
+};
 use rusqlite::{OptionalExtension, Transaction};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::op_log::append_local_in;
@@ -31,12 +34,18 @@ pub(crate) fn profile_ops_in(
         Some(text) => serde_json::from_str(&text)?,
         None => Vec::new(),
     };
-    let none = BTreeMap::new();
     let mut appended = 0;
     for profile in &profiles {
         let entity = profile.id.to_string();
-        let value = profile_op_value(game_id, profile, blobs.get(&profile.id).unwrap_or(&none));
-        if latest_value_in(tx, OpKind::ConfigProfile, &entity)? != Some(Some(value.clone())) {
+        let latest = latest_value_in(tx, OpKind::ConfigProfile, &entity)?;
+        let mut copies = blobs.get(&profile.id).cloned().unwrap_or_default();
+        add_received_copies(
+            profile,
+            latest.as_ref().and_then(Option::as_ref),
+            &mut copies,
+        );
+        let value = profile_op_value(game_id, profile, &copies);
+        if latest != Some(Some(value.clone())) {
             append_local_in(tx, OpKind::ConfigProfile, &entity, "", OpChange::Set(value))?;
             appended += 1;
         }
@@ -50,6 +59,44 @@ pub(crate) fn profile_ops_in(
         }
     }
     Ok(appended)
+}
+
+/// A file stored as `sync/<profileId>/<blob>` came from a received op: its blob and size are
+/// the ones that op carried, so that a profile not yet materialised here is not sent back.
+fn add_received_copies(
+    profile: &ConfigProfile,
+    latest: Option<&Value>,
+    copies: &mut BTreeMap<String, BlobRef>,
+) {
+    let carried = latest
+        .and_then(|value| value.get("files"))
+        .and_then(Value::as_array);
+    for file in &profile.files {
+        if copies.contains_key(&file.stored_path) {
+            continue;
+        }
+        let Some(blob) = file
+            .stored_path
+            .strip_prefix(&format!("sync/{}/", profile.id))
+            .filter(|blob| is_blob_hex(blob))
+        else {
+            continue;
+        };
+        let size = carried.into_iter().flatten().find_map(|entry| {
+            (entry.get("blob").and_then(Value::as_str) == Some(blob))
+                .then(|| entry.get("sizeBytes").and_then(Value::as_u64))
+                .flatten()
+        });
+        if let Some(size_bytes) = size {
+            let blob = blob.to_owned();
+            let copy = BlobRef {
+                blob,
+                size_bytes,
+                media_type: None,
+            };
+            copies.insert(file.stored_path.clone(), copy);
+        }
+    }
 }
 
 impl Store {

@@ -30,7 +30,7 @@ impl Store {
     }
 }
 
-fn append_in(tx: &Transaction<'_>, ops: &[Value]) -> Result<ReceivedOps> {
+pub(crate) fn append_in(tx: &Transaction<'_>, ops: &[Value]) -> Result<ReceivedOps> {
     let mut report = ReceivedOps::default();
     for (index, value) in ops.iter().enumerate() {
         let op = match serde_json::from_value::<SyncOp>(value.clone()) {

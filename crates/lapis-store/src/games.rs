@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::codec::{enum_from_text, enum_to_text, time_to_text};
 use crate::game_rows::{SELECT, ensure_install_row, find_record, read_game, write_game_in};
+use crate::merge_lww::unapply_dependents_in;
 use crate::op_emit::game_tombstone_in;
 use crate::playtime_rows::{load_ledgers, merge_ledger};
 use crate::{Result, Store};
@@ -27,7 +28,10 @@ impl Store {
     }
 
     pub fn game_by_canonical_id(&self, canonical_id: &CanonicalId) -> Result<Option<GameEntity>> {
-        self.one_game("WHERE r.canonical_id = ?1", &canonical_id.to_string())
+        self.one_game(
+            "WHERE r.canonical_id = ?1 ORDER BY r.id",
+            &canonical_id.to_string(),
+        )
     }
 
     /// Every game, by title. Capabilities are left for the caller to compute.
@@ -74,6 +78,7 @@ impl Store {
             let deleted = tx.execute("DELETE FROM game_records WHERE id = ?1", [&key])?;
             if deleted > 0 {
                 game_tombstone_in(tx, &key)?;
+                unapply_dependents_in(tx, &key)?;
             }
             Ok(deleted > 0)
         })

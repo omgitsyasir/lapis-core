@@ -89,7 +89,7 @@ pub(crate) fn check_media(
     match media {
         None => Ok(()),
         Some(MediaOverride::Remote { url }) => check_media_url(field, url),
-        Some(MediaOverride::Local { path }) => {
+        Some(MediaOverride::Local { path, .. }) => {
             let bad = path.is_empty()
                 || path.starts_with('/')
                 || path.contains('\\')

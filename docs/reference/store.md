@@ -2,7 +2,7 @@
 
 The SQLite database in the data folder (`crates/lapis-store`). Its schema version is SQLite's
 `user_version`; a newer database than the build supports fails `open` with `store.unsupportedSchema`.
-Migrations are in `crates/lapis-store/src/migrations.rs`. Hosts should use the engine API, not the
+Migrations are in `crates/lapis-store/src/migrations.rs`. They run with foreign keys off (V20 rebuilds `game_records`, and dropping it must not cascade into its children), `PRAGMA foreign_key_check` must come back empty before the run commits (else the open fails with `Corrupt { column: "foreign_key_check" }`), and foreign keys are on from then. Hosts should use the engine API, not the
 tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 [README](README.md#doc-standard); tables and keys use Since · Shape · Owner · Notes.
 
@@ -18,9 +18,23 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 ### game_records
 
 - **Since:** 0.1.0-beta.9 (migration V17; the table `games` of V1 renamed)
-- **Shape:** `id` (Uuid, PK), `canonical_id` (unique), `title`, `document` (JSON of the shared record: a `GameRecord`), `created_at`, `updated_at`
+- **Shape:** `id` (Uuid, PK), `canonical_id` (not unique since V20; index `game_records_canonical` on `canonical_id COLLATE NOCASE`), `title`, `document` (JSON of the shared record: a `GameRecord`), `created_at`, `updated_at`
 - **Owner:** `lapis-store` (`games.rs`, `game_rows.rs`)
-- **Notes:** One row per library game: the part that is the same on every device and is synced (`protocol/v1/lapis-sync.md` §1 says which `GameEntity` fields it holds). Playtime, achievements, sessions and saves have their own tables. V17 wrote each former `games` document's record part here, kept unknown keys, and dropped the `state`, `state_detail`, `install_dir`, `install_size_bytes` and `tree_hash` columns.
+- **Notes:** One row per library game: the part that is the same on every device and is synced (`protocol/v1/lapis-sync.md` §1 says which `GameEntity` fields it holds). Playtime, achievements, sessions and saves have their own tables. V17 wrote each former `games` document's record part here, kept unknown keys, and dropped the `state`, `state_detail`, `install_dir`, `install_size_bytes` and `tree_hash` columns. V20 (`0.1.0-beta.9`) rebuilt the table without the unique constraint: two devices may have added one game separately, and both records stay ([Merging received ops](merge.md#alias-rules)). Lookups by canonical id take the smallest `id` first. Received ops write and remove rows here without appending ops ([Library rule](merge.md#library-rule)).
+
+### game_aliases
+
+- **Since:** 0.1.0-beta.9 (migration V20)
+- **Shape:** `alias_id` (PK), `into_id`; no foreign key, as either record may come and go
+- **Owner:** `lapis-store` (`merge_alias.rs`); read with `Store::aliases`
+- **Notes:** The record each aliased record follows, from the newest `alias` op of its entity ([Alias rules](merge.md#alias-rules)). A row only records the decision: rows keep their own game id and no read path follows the alias yet.
+
+### save_conflicts
+
+- **Since:** 0.1.0-beta.9 (migration V20)
+- **Shape:** `id` (PK, `sc_` and 32 hex), `game_id` (references `game_records(id)` `ON DELETE CASCADE`), `heads` (JSON array, sorted), `detected_at`; index `save_conflicts_game`
+- **Owner:** `lapis-store`
+- **Notes:** Created by the save-history merge; empty until it lands.
 
 ### device_installs
 
@@ -151,9 +165,9 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 ### sync_ops
 
 - **Since:** 0.1.0-beta.9 (migration V18)
-- **Shape:** `seq` (INTEGER PK AUTOINCREMENT; local, orders pushes), `op_id` (unique), `hlc`, `device_id`, `kind`, `entity`, `field`, `schema`, `op` (the op's JSON as written or received), `from_remote`, `applied`; indexes `sync_ops_target (kind, entity, field, hlc)` and `sync_ops_device (device_id, hlc)`
+- **Shape:** `seq` (INTEGER PK AUTOINCREMENT; local, orders pushes), `op_id` (unique), `hlc`, `device_id`, `kind`, `entity`, `field`, `schema`, `op` (the op's JSON as written or received), `from_remote`, `applied`; indexes `sync_ops_target (kind, entity, field, hlc)` and `sync_ops_device (device_id, hlc)`; V20 added `sync_ops_value_game` on `(kind, json_extract(op, '$.value.gameId'))` and the partial index `sync_ops_pending` on `applied` where it is 0
 - **Owner:** `lapis-store` (`op_log.rs`, `op_emit.rs`, `op_received.rs`, `op_backfill.rs`); read with `Store::ops_since` / `newest_op_seq`, received ops stored with `Store::append_received`
-- **Notes:** The op log of `protocol/v1/lapis-sync.md` §2. No foreign key to `game_records`: ops outlive the records they edit. A store write that changes a synced value appends its ops in the same transaction, one per changed field: game record fields (`/title`, `/user/<f>`, ...) with a `""` create for a new record and a `""` tombstone for a deleted one; this device's `playtime` rows; `achievementDefinitions` when the definitions (without icon paths) change; this device's `achievement` progress; and each ended session as a `session` op (abandoned and open ones write none). Rows of other devices never append ops. An unchanged write appends nothing; a failed write leaves no ops. A local op over 256 KiB fails the write. `localPath` and `thumbPath` of artwork, DLC and achievement icons are never in an op value. Received ops are stored with `from_remote = 1, applied = 0`, de-duplicated by `op_id`, unknown kinds and newer schemas included. Not yet written: `configProfile`, `saveNode`, `saveLabel`, `saveHead` (their values need blob references), `device` and `alias` ops. The first open of a database that has values and no ops (`sync_clock.backfilled = 0`) writes every existing synced value as ops from this device in one transaction, then sets the flag; later opens add nothing.
+- **Notes:** The op log of `protocol/v1/lapis-sync.md` §2. No foreign key to `game_records`: ops outlive the records they edit. A store write that changes a synced value appends its ops in the same transaction, one per changed field: game record fields (`/title`, `/user/<f>`, ...) with a `""` create for a new record and a `""` tombstone for a deleted one; this device's `playtime` rows; `achievementDefinitions` when the definitions (without icon paths) change; this device's `achievement` progress; and each ended session as a `session` op (abandoned and open ones write none). Rows of other devices never append ops. An unchanged write appends nothing; a failed write leaves no ops. A local op over 256 KiB fails the write. `localPath` and `thumbPath` of artwork, DLC and achievement icons are never in an op value. Received ops are stored with `from_remote = 1, applied = 0`, de-duplicated by `op_id`, unknown kinds and newer schemas included. `applied = 1` means the op takes part in what the merge decides (local ops are written applied); `applied = 0` means it waits (a newer schema, an unknown kind, a record or ancestry it needs, a game that is running) or can never apply (a field its kind does not allow, a malformed value, a writer who may not write it). Those stay `0` and are never compacted. `Store::receive_batch` stores and applies in one transaction and `Store::apply_pending` applies what is stored ([Merging received ops](merge.md)). A received delete, and `Store::delete_game`, set the dependent ops of the game (playtime, achievements, definitions, sessions, profiles, save heads) back to `0`, so a later create applies them again. `alias` ops are written by the engine when it finds two records of one game (`merge.md`); `device` ops are not written yet. The first open of a database that has values and no ops (`sync_clock.backfilled = 0`) writes every existing synced value as ops from this device in one transaction, then sets the flag; later opens add nothing.
 
 ### sync_clock
 

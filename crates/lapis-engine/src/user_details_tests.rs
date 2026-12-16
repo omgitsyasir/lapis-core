@@ -161,7 +161,10 @@ async fn a_file_is_copied_and_effective_follows() {
     let path = format!("{id}/user/{}", names[0]);
     assert_eq!(
         game.user.cover,
-        Some(MediaOverride::Local { path: path.clone() })
+        Some(MediaOverride::Local {
+            path: path.clone(),
+            size_bytes: Some(5)
+        })
     );
     assert_eq!(game.effective.cover.unwrap().local_path, Some(path.clone()));
     assert_eq!(

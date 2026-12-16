@@ -34,7 +34,14 @@ pub struct GameLink {
 pub enum MediaOverride {
     /// A copy kept by the engine; `path` is relative to the media root and `/`-separated,
     /// like `<uuid>/user/<blake3>.png`.
-    Local { path: String },
+    ///
+    /// `size_bytes` is the file's size once the engine knows it; a copy without it can't travel
+    /// as a blob reference.
+    Local {
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size_bytes: Option<u64>,
+    },
     /// An image left where it is.
     Remote { url: String },
 }
@@ -91,8 +98,25 @@ pub struct UserDetails {
 }
 
 impl UserDetails {
-    /// The `Local` media paths this record names, for pruning unused copies.
-    pub fn local_media_paths(&self) -> impl Iterator<Item = &str> {
+    /// Every override slot, with the screenshot and trailer slots flattened in.
+    fn media_slots_mut(&mut self) -> Vec<&mut MediaOverride> {
+        let mut slots: Vec<&mut MediaOverride> = Vec::new();
+        slots.extend(self.icon.iter_mut());
+        slots.extend(self.cover.iter_mut());
+        slots.extend(self.background.iter_mut());
+        slots.extend(self.logo.iter_mut());
+        for shot in self.screenshots.iter_mut().flatten() {
+            slots.push(&mut shot.full);
+            slots.extend(shot.thumb.iter_mut());
+        }
+        for trailer in self.trailers.iter_mut().flatten() {
+            slots.extend(trailer.poster.iter_mut());
+        }
+        slots
+    }
+
+    /// The `Local` media this record names, with their sizes when known.
+    pub fn local_media(&self) -> Vec<(&str, Option<u64>)> {
         let shots = self.screenshots.iter().flatten();
         let shots = shots
             .flat_map(|s| [Some(&s.full), s.thumb.as_ref()])
@@ -104,9 +128,33 @@ impl UserDetails {
             .chain(shots.map(Some))
             .chain(posters)
             .filter_map(|slot| match slot {
-                Some(MediaOverride::Local { path }) => Some(path.as_str()),
+                Some(MediaOverride::Local { path, size_bytes }) => {
+                    Some((path.as_str(), *size_bytes))
+                }
                 _ => None,
             })
+            .collect()
+    }
+
+    /// The `Local` media paths this record names, for pruning unused copies.
+    pub fn local_media_paths(&self) -> impl Iterator<Item = &str> {
+        self.local_media().into_iter().map(|(path, _)| path)
+    }
+
+    /// Fills the size of each `Local` override that has none and whose path is in `sizes`.
+    /// Returns whether anything changed.
+    pub fn fill_media_sizes(&mut self, sizes: &std::collections::BTreeMap<String, u64>) -> bool {
+        let mut changed = false;
+        for slot in self.media_slots_mut() {
+            if let MediaOverride::Local { path, size_bytes } = slot
+                && size_bytes.is_none()
+                && let Some(size) = sizes.get(path.as_str())
+            {
+                *size_bytes = Some(*size);
+                changed = true;
+            }
+        }
+        changed
     }
 }
 

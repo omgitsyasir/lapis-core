@@ -3,7 +3,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-use crate::Hlc;
+use crate::{GAME_RECORD_FIELDS, Hlc};
 
 /// The op schema this build writes.
 pub const OP_SCHEMA: u32 = 1;
@@ -42,6 +42,26 @@ pub enum OpKind {
 }
 
 impl OpKind {
+    /// Every kind this build knows.
+    pub const ALL: [OpKind; 11] = [
+        Self::Game,
+        Self::Alias,
+        Self::Playtime,
+        Self::AchievementDefinitions,
+        Self::Achievement,
+        Self::Session,
+        Self::ConfigProfile,
+        Self::SaveNode,
+        Self::SaveLabel,
+        Self::SaveHead,
+        Self::Device,
+    ];
+
+    /// The inverse of [`as_str`](Self::as_str); `None` for a kind this build doesn't know.
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == text)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Game => "game",
@@ -123,6 +143,11 @@ impl SyncOp {
         }
     }
 
+    /// The total order of §2.2: the greater wins.
+    pub fn order(&self) -> (Hlc, &str) {
+        (self.hlc, &self.device_id)
+    }
+
     /// Whether the op is well formed and within the size limits.
     pub fn check(&self) -> Result<(), OpError> {
         let invalid = |reason: &str| OpError::Invalid {
@@ -155,6 +180,23 @@ impl SyncOp {
             return Err(OpError::TooLarge { bytes });
         }
         Ok(())
+    }
+}
+
+/// Whether `field` is one an op of `kind` may name: a game's record fields and `/user/<key>`,
+/// an achievement's `/devices/<device>`; any other kind only the entity itself.
+pub fn op_field_allowed(kind: OpKind, field: &str) -> bool {
+    let one_segment = |rest: &str| !rest.is_empty() && !rest.contains('/');
+    match kind {
+        OpKind::Game => {
+            field.is_empty()
+                || field.strip_prefix("/user/").is_some_and(one_segment)
+                || field
+                    .strip_prefix('/')
+                    .is_some_and(|key| GAME_RECORD_FIELDS.contains(&key))
+        }
+        OpKind::Achievement => field.strip_prefix("/devices/").is_some_and(one_segment),
+        _ => field.is_empty(),
     }
 }
 

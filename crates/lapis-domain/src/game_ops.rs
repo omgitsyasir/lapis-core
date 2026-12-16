@@ -3,9 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use crate::OpChange;
+use crate::{OpChange, USER_MEDIA_FIELDS, media_to_refs};
 
 /// The record keys that are synced as one field each. `id` and `configProfiles` are not.
 pub const GAME_RECORD_FIELDS: &[&str] = &[
@@ -43,10 +43,32 @@ pub fn game_fields(record_doc: &Value) -> BTreeMap<String, Value> {
     }
     if let Some(Value::Object(user)) = doc.get("user") {
         for (key, value) in user {
-            fields.insert(format!("/user/{key}"), value.clone());
+            let field = format!("/user/{key}");
+            let mut value = value.clone();
+            if USER_MEDIA_FIELDS.contains(&field.as_str()) {
+                media_to_refs(&mut value);
+            }
+            fields.insert(field, value);
         }
     }
     fields
+}
+
+/// The inverse of [`game_fields`]: `/<key>` becomes key `key`, `/user/<key>` becomes `user.<key>`.
+pub fn fields_document(fields: &BTreeMap<String, Value>) -> Value {
+    let mut document = Map::new();
+    let mut user = Map::new();
+    for (field, value) in fields {
+        if let Some(key) = field.strip_prefix("/user/") {
+            user.insert(key.to_owned(), value.clone());
+        } else if let Some(key) = field.strip_prefix('/') {
+            document.insert(key.to_owned(), value.clone());
+        }
+    }
+    if !user.is_empty() {
+        document.insert("user".to_owned(), Value::Object(user));
+    }
+    Value::Object(document)
 }
 
 /// Removes every `localPath` and `thumbPath` key, at any depth.

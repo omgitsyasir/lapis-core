@@ -31,6 +31,7 @@ fn full() -> UserDetails {
         }),
         cover: Some(MediaOverride::Local {
             path: "id/user/abc.png".into(),
+            size_bytes: None,
         }),
         background: None,
         ..UserDetails::default()
@@ -206,7 +207,10 @@ fn check_refuses_each_rule() {
         "cover"
     );
     for path in ["../x.png", "/abs.png", "a\\b.png", ""] {
-        let local = Some(MediaOverride::Local { path: path.into() });
+        let local = Some(MediaOverride::Local {
+            path: path.into(),
+            size_bytes: None,
+        });
         assert_eq!(
             err(UserDetails {
                 background: local,
@@ -259,6 +263,7 @@ fn effective_prefers_override_then_provider() {
         playtime_seconds_override: Some(5),
         cover: Some(MediaOverride::Local {
             path: "a/user/b.png".into(),
+            size_bytes: None,
         }),
         ..Default::default()
     };

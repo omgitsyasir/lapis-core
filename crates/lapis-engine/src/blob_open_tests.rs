@@ -105,3 +105,38 @@ async fn profile_edits_a_crashed_session_left_are_published_at_open() {
         .count();
     assert_eq!(after, 2);
 }
+
+#[tokio::test]
+async fn received_ops_that_were_stored_but_not_applied_are_applied_at_open() {
+    use lapis_domain::{Hlc, OpChange};
+    let bed = Bed::new();
+    let id = uuid::Uuid::new_v4();
+    let op = |wall, field: &str, value: serde_json::Value| {
+        let kind = lapis_domain::OpKind::Game;
+        let hlc = Hlc::new(wall, 0);
+        let op = lapis_domain::SyncOp::local(
+            "far",
+            hlc,
+            kind,
+            &id.to_string(),
+            field,
+            OpChange::Set(value),
+        );
+        serde_json::to_value(op).unwrap()
+    };
+    let store = bed.store();
+    store
+        .append_received(&[
+            op(1, "", serde_json::json!({})),
+            op(2, "/canonicalId", serde_json::json!("steam:9")),
+            op(3, "/title", serde_json::json!("Far")),
+        ])
+        .unwrap();
+    assert!(store.game(id).unwrap().is_none());
+    drop(store);
+
+    let (engine, _) = bed.open().await;
+    engine.shutdown().await;
+
+    assert_eq!(bed.store().game(id).unwrap().unwrap().title, "Far");
+}

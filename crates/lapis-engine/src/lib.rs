@@ -50,6 +50,7 @@ mod library;
 mod library_dto;
 mod library_error;
 mod media;
+mod media_blobs;
 mod notices;
 mod open;
 mod overlay_prepare;

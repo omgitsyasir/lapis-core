@@ -119,7 +119,7 @@ pub(crate) fn find_record(
             "SELECT r.id, i.state FROM game_records r
                  LEFT JOIN device_installs i ON i.game_id = r.id
              WHERE r.canonical_id = ?1 OR r.id = ?2
-             ORDER BY r.canonical_id = ?1 DESC LIMIT 1",
+             ORDER BY r.canonical_id = ?1 DESC, r.id LIMIT 1",
             params![canonical_id, id.to_string()],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )

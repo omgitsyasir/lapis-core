@@ -1,0 +1,193 @@
+use lapis_domain::{Hlc, OpChange, SyncOp};
+use serde_json::{Value, json};
+
+use super::*;
+use crate::Store;
+use crate::test_support::remote_op;
+
+const G: &str = "8a1c3f4e-0000-4000-8000-000000000001";
+
+fn op(device: &str, kind: &str, entity: &str, field: &str, value: Value) -> SyncOp {
+    let json = remote_op(
+        device,
+        Hlc::new(5, 0),
+        kind,
+        entity,
+        field,
+        OpChange::Set(value),
+    );
+    serde_json::from_value(json).unwrap()
+}
+
+fn class(device: &str, kind: &str, entity: &str, field: &str, value: Value) -> Class {
+    classify(&op(device, kind, entity, field, value))
+}
+
+fn invalid(class: Class) -> bool {
+    matches!(class, Class::Invalid(_))
+}
+
+#[test]
+fn newer_schema_and_unknown_kinds_are_deferred() {
+    let mut newer = op("b", "game", G, "", json!({}));
+    newer.schema = 2;
+    assert_eq!(classify(&newer), Class::Deferred("newerSchema"));
+    let unknown = op("b", "hologram", G, "", json!({}));
+    assert_eq!(classify(&unknown), Class::Deferred("unknownKind"));
+}
+
+#[test]
+fn a_field_the_kind_does_not_allow_is_invalid() {
+    assert!(invalid(class("b", "game", G, "/nope", json!(1))));
+    assert!(invalid(class(
+        "b",
+        "playtime",
+        &format!("{G}/b"),
+        "/seconds",
+        json!({})
+    )));
+    assert_eq!(
+        class("b", "game", G, "/title", json!("T")),
+        Class::Apply(OpKind::Game)
+    );
+}
+
+#[test]
+fn only_the_named_device_writes_its_playtime_progress_sessions_and_heads() {
+    let total = json!({"seconds": 5, "sessions": 1, "firstPlayed": null, "lastPlayed": null});
+    assert_eq!(
+        class("b", "playtime", &format!("{G}/b"), "", total.clone()),
+        Class::Apply(OpKind::Playtime)
+    );
+    assert!(invalid(class(
+        "c",
+        "playtime",
+        &format!("{G}/b"),
+        "",
+        total
+    )));
+
+    let progress = json!({"unlockedAt": null, "current": 1, "max": 2});
+    let entity = format!("{G}/ACH");
+    assert_eq!(
+        class("b", "achievement", &entity, "/devices/b", progress.clone()),
+        Class::Apply(OpKind::Achievement)
+    );
+    assert!(invalid(class(
+        "c",
+        "achievement",
+        &entity,
+        "/devices/b",
+        progress
+    )));
+
+    let head = json!({ "node": "a".repeat(64) });
+    assert_eq!(
+        class("b", "saveHead", &format!("{G}/b"), "", head.clone()),
+        Class::Apply(OpKind::SaveHead)
+    );
+    assert!(invalid(class("c", "saveHead", &format!("{G}/b"), "", head)));
+    assert!(invalid(class(
+        "b",
+        "saveHead",
+        &format!("{G}/b"),
+        "",
+        json!({"node": "xyz"})
+    )));
+}
+
+#[test]
+fn a_save_node_whose_id_is_not_its_hash_is_invalid() {
+    let value = json!({
+        "gameId": G, "parents": [], "manifest": "b".repeat(64), "deviceId": "b",
+        "savedAt": "2026-01-01T00:00:00Z", "playtimeSeconds": 0,
+    });
+    let right = lapis_domain::save_node_id(&G.parse().unwrap(), &"b".repeat(64), &[]);
+    assert_eq!(
+        class("b", "saveNode", &right, "", value.clone()),
+        Class::Apply(OpKind::SaveNode)
+    );
+    assert!(invalid(class("b", "saveNode", &"c".repeat(64), "", value)));
+}
+
+#[test]
+fn aliases_sessions_devices_and_profiles_are_shaped() {
+    assert_eq!(
+        class("b", "alias", G, "", json!({"into": G})),
+        Class::Apply(OpKind::Alias)
+    );
+    assert!(invalid(class("b", "alias", G, "", json!({"into": null}))));
+    assert!(invalid(class("b", "alias", "nope", "", json!({"into": G}))));
+    assert_eq!(
+        class("b", "device", "b", "", json!({"name": "pc"})),
+        Class::Apply(OpKind::Device)
+    );
+    assert!(invalid(class(
+        "c",
+        "device",
+        "b",
+        "",
+        json!({"name": "pc"})
+    )));
+
+    let profile = json!({"gameId": G, "name": "n", "target": {"type": "default"},
+        "files": [{"livePath": "a"}]});
+    let entity = "9e2a0000-0000-4000-8000-000000000001";
+    assert_eq!(
+        class("b", "configProfile", entity, "", profile),
+        Class::Apply(OpKind::ConfigProfile)
+    );
+    let bad = json!({"gameId": G, "name": "n", "target": {"type": "default"},
+        "files": [{"livePath": "a", "blob": "zz"}]});
+    assert!(invalid(class("b", "configProfile", entity, "", bad)));
+}
+
+#[test]
+fn an_op_that_is_never_applied_stays_unapplied_and_reports_why() {
+    let store = Store::open_in_memory().unwrap();
+    let mut newer = op("b", "game", G, "", json!({}));
+    newer.schema = 2;
+    let ops = [
+        serde_json::to_value(newer).unwrap(),
+        remote_op(
+            "b",
+            Hlc::new(6, 0),
+            "hologram",
+            G,
+            "",
+            OpChange::Set(json!({})),
+        ),
+        remote_op(
+            "b",
+            Hlc::new(7, 0),
+            "game",
+            G,
+            "/nope",
+            OpChange::Set(json!(1)),
+        ),
+    ];
+
+    let (_, report) = store.receive_batch(&ops).unwrap();
+    assert_eq!(
+        (report.applied, report.deferred, report.invalid.len()),
+        (0, 2, 1)
+    );
+    let again = store.apply_pending().unwrap();
+    assert_eq!(
+        (again.applied, again.deferred, again.invalid.len()),
+        (0, 2, 1)
+    );
+
+    let applied = |text: &str| -> i64 {
+        store
+            .lock()
+            .query_row(
+                &format!("SELECT count(*) FROM sync_ops WHERE {text}"),
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(applied("applied = 1"), 0);
+    assert_eq!(applied("applied = 0"), 3);
+}

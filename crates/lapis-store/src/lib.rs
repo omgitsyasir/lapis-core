@@ -21,7 +21,20 @@ mod history;
 mod identity;
 mod install_dir;
 mod lock;
+mod media_rows;
+mod merge_alias;
+mod merge_apply;
+mod merge_classify;
+mod merge_datasets;
+mod merge_game;
+mod merge_game_doc;
+mod merge_lww;
+mod merge_profiles;
+mod merge_report;
+mod merge_saves;
+mod merge_sessions;
 mod migrations;
+mod migrations_v14;
 mod migrations_v15;
 mod migrations_v16;
 mod migrations_v17;
@@ -29,6 +42,7 @@ mod migrations_v17;
 mod migrations_v17_fixture;
 mod migrations_v18;
 mod migrations_v19;
+mod migrations_v20;
 mod op_backfill;
 mod op_clock;
 mod op_emit;
@@ -37,6 +51,7 @@ mod op_received;
 mod playtime_rows;
 mod profile_ops;
 mod running;
+mod save_conflicts;
 mod save_nodes;
 mod save_ops;
 mod saves;
@@ -53,6 +68,17 @@ mod uninstall;
 #[cfg(test)]
 mod test_support;
 
+#[cfg(test)]
+mod merge_alias_tests;
+#[cfg(test)]
+mod merge_datasets_tests;
+#[cfg(test)]
+mod merge_game_tests;
+#[cfg(test)]
+mod merge_order_tests;
+#[cfg(test)]
+mod merge_profiles_tests;
+
 pub use achievements::Recorded;
 pub use blob_roots::BlobRoots;
 pub use db::Store;
@@ -60,8 +86,10 @@ pub use error::{Result, StoreError};
 pub use history::Closed;
 pub use install_dir::InstallDirChange;
 pub use lock::EngineLock;
+pub use merge_report::{DroppedValue, FastForward, InvalidOp, MergeReport};
 pub use op_log::LoggedOp;
 pub use op_received::ReceivedOps;
+pub use save_conflicts::SaveConflict;
 pub use stats::MAX_STAT_NAMES;
 pub use transfer_commit::{InstallCommit, NEEDS_ACTION};
 pub use transfer_queue::Enqueued;

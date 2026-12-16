@@ -18,6 +18,7 @@ mod prefix;
 mod profile;
 mod profile_blobs;
 mod profile_journal;
+mod profile_materialize;
 mod resolve;
 mod restore;
 mod snapshot;
@@ -47,6 +48,7 @@ pub use profile::{
     SkippedSession, apply_profile, recover_profiles, restore_profile, swapped_files,
 };
 pub use profile_blobs::{profile_blobs, publish_profiles};
+pub use profile_materialize::{MaterializeReport, materialize_profiles};
 pub use resolve::{
     Resolution, ResolveContext, SaveLocation, SkipReason, SkippedRule, resolve_rules,
 };

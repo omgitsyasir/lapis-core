@@ -6,10 +6,13 @@ use std::fs;
 use std::path::Path;
 
 use lapis_fs::BlobStore;
-use lapis_saves::{backfill_save_nodes, migrate_snapshot_blobs, publish_profiles};
+use lapis_saves::{
+    backfill_save_nodes, materialize_profiles, migrate_snapshot_blobs, publish_profiles,
+};
 use lapis_store::{Store, StoreError};
 
 use crate::Result;
+use crate::media_blobs::{adopt_media, materialize_media};
 
 /// Creates `blobs/`, moves `save-snapshots/<game>/blobs/*` into it and attaches nodes to the
 /// saves recorded before they existed. Safe to repeat. A file that can't be moved, or a save
@@ -33,6 +36,17 @@ pub(crate) fn publish_all_profiles(store: &Store, data_dir: &Path) {
     for game in games {
         let _ = publish_profiles(store, data_dir, game.id);
     }
+}
+
+/// Applies the received ops that are waiting, adopts the media copies made before blob
+/// references existed, and writes the media and config profile files that arrived as blob
+/// references. Each step is independent and none can stop the open: what fails stays for the
+/// next open, so a merge problem never keeps the library closed.
+pub(crate) fn merge_received(store: &Store, data_dir: &Path) {
+    let _ = store.apply_pending();
+    let _ = adopt_media(store, data_dir);
+    let _ = materialize_media(store, data_dir);
+    let _ = materialize_profiles(store, data_dir, &BlobStore::in_data_dir(data_dir));
 }
 
 #[cfg(test)]

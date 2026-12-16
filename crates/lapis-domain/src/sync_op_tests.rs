@@ -100,3 +100,38 @@ fn entity_helpers() {
         "achievementDefinitions"
     );
 }
+
+#[test]
+fn kinds_parse_back_and_unknown_ones_do_not() {
+    for kind in OpKind::ALL {
+        assert_eq!(OpKind::parse(kind.as_str()), Some(kind));
+    }
+    assert_eq!(OpKind::parse("hologram"), None);
+}
+
+#[test]
+fn order_is_clock_then_device() {
+    let mut a = op();
+    let mut b = op();
+    a.device_id = "a".into();
+    b.device_id = "b".into();
+    assert!(a.order() < b.order());
+    b.hlc = Hlc::new(1, 0);
+    assert!(a.order() > b.order());
+}
+
+#[test]
+fn fields_are_allowed_per_kind() {
+    assert!(op_field_allowed(OpKind::Game, ""));
+    assert!(op_field_allowed(OpKind::Game, "/title"));
+    assert!(op_field_allowed(OpKind::Game, "/user/favorite"));
+    assert!(!op_field_allowed(OpKind::Game, "/user/"));
+    assert!(!op_field_allowed(OpKind::Game, "/user/a/b"));
+    assert!(!op_field_allowed(OpKind::Game, "/configProfiles"));
+    assert!(!op_field_allowed(OpKind::Game, "/nope"));
+    assert!(op_field_allowed(OpKind::Achievement, "/devices/pc"));
+    assert!(!op_field_allowed(OpKind::Achievement, ""));
+    assert!(!op_field_allowed(OpKind::Achievement, "/devices/"));
+    assert!(op_field_allowed(OpKind::Playtime, ""));
+    assert!(!op_field_allowed(OpKind::Playtime, "/seconds"));
+}

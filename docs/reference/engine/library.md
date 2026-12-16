@@ -214,7 +214,7 @@ Guide: [engine-api.md](../../engine-api.md#title-and-user-details). Source: `cra
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Replaces the game's user details as a whole. Images given as files are copied under `media/<id>/user/`; those no longer named are removed. A refresh never touches them.
+- **Notes:** Replaces the game's user details as a whole. Images given as files are copied under `media/<id>/user/`; those no longer named are removed. A refresh never touches them. A copy is also put into the blob store and its size kept in `MediaOverride::Local.sizeBytes`, so the override can be synced as a blob reference ([blobs.md](../blobs.md)).
 
 ### set_title
 

@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use lapis_domain::{OpKind, is_blob_hex};
 
+use crate::media_rows::local_media_in;
 use crate::save_ops::{latest_by_entity_in, latest_value_in};
 use crate::{Result, Store};
 
@@ -30,7 +31,7 @@ impl BlobRoots {
 impl Store {
     /// The manifest of every entry of the local save history (nothing is pruned yet), the
     /// manifest of each device's newest `saveHead` node, and every file of each live
-    /// `configProfile`.
+    /// `configProfile`, and the blob of every `Local` media override.
     pub fn blob_roots(&self) -> Result<BlobRoots> {
         self.read(|tx| {
             let mut roots = BlobRoots::default();
@@ -65,6 +66,15 @@ impl Store {
                     if is_blob_hex(blob) {
                         roots.blobs.insert(blob.to_owned());
                     }
+                }
+            }
+            // User media: the blob of a copy is the name of its file.
+            for (_, path, _) in local_media_in(tx)? {
+                let name = path.rsplit('/').next().unwrap_or_default();
+                if let Some((blob, _)) = name.split_once('.')
+                    && is_blob_hex(blob)
+                {
+                    roots.blobs.insert(blob.to_owned());
                 }
             }
             Ok(roots)

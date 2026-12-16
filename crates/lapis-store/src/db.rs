@@ -41,8 +41,10 @@ impl Store {
         // In-memory databases answer "memory" and stay that way.
         conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
-        conn.pragma_update(None, "foreign_keys", true)?;
+        // Off while migrating (a table rebuild must not cascade); migrations check the keys.
+        conn.pragma_update(None, "foreign_keys", false)?;
         migrations::migrate(&mut conn)?;
+        conn.pragma_update(None, "foreign_keys", true)?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let device = match device_id {
             Some(id) => id.to_owned(),

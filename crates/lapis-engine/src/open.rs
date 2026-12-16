@@ -18,7 +18,7 @@ use lapis_transfers::{LayeredProviders, StaticProviders, TransferManager};
 use tokio::sync::{broadcast, mpsc, watch};
 use uuid::Uuid;
 
-use crate::blob_open::{prepare_blobs, publish_all_profiles};
+use crate::blob_open::{merge_received, prepare_blobs, publish_all_profiles};
 use crate::companion::Companions;
 use crate::diagnostics::{Log, entry, startup_entries};
 use crate::extension_notices::LogNotices;
@@ -206,7 +206,11 @@ pub(crate) async fn open(
     .await?;
     // After the launcher, which put back what a crashed session had swapped in.
     let (records, folder) = (Arc::clone(&store), lock.data_dir().to_path_buf());
-    let _ = tokio::task::spawn_blocking(move || publish_all_profiles(&records, &folder)).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        publish_all_profiles(&records, &folder);
+        merge_received(&records, &folder);
+    })
+    .await;
     let (edits, edited) = mpsc::unbounded_channel();
     let log = Arc::new(Log::new(Arc::clone(&store), events.clone(), &host));
     manager.set_notices(Arc::new(LogNotices(Arc::clone(&log))));

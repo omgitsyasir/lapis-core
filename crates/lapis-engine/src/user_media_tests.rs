@@ -21,7 +21,7 @@ fn url(url: &str) -> Input {
 
 fn stored(path: &Option<MediaOverride>) -> Input {
     match path {
-        Some(MediaOverride::Local { path }) => Input::Stored { path: path.clone() },
+        Some(MediaOverride::Local { path, .. }) => Input::Stored { path: path.clone() },
         other => panic!("not a local copy: {other:?}"),
     }
 }
@@ -72,7 +72,7 @@ async fn media_is_copied_kept_by_stored_path_and_pruned() {
     let user = &game.user;
     let prefix = format!("{id}/user/");
     let local = |m: &Option<MediaOverride>| match m {
-        Some(MediaOverride::Local { path }) => path.clone(),
+        Some(MediaOverride::Local { path, .. }) => path.clone(),
         other => panic!("{other:?}"),
     };
     assert!(local(&user.logo).starts_with(&prefix));

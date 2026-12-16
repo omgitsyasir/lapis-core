@@ -80,9 +80,13 @@ fn write(
 ) -> Result<GameEntity> {
     let built = media.build(&mut |field, slot| {
         Ok(match slot {
-            Slot::File(source) => Some(MediaOverride::Local {
-                path: media::keep(folder, prefix, source)?,
-            }),
+            Slot::File(source) => {
+                let (path, size) = media::keep_user(&inner.data_dir, folder, prefix, source)?;
+                Some(MediaOverride::Local {
+                    path,
+                    size_bytes: Some(size),
+                })
+            }
             Slot::Stored(path) if !is_stored(current, path) => {
                 let reason = "it names a copy the game doesn't hold";
                 return Err(LibraryError::from(UserDetailsError {
@@ -90,6 +94,14 @@ fn write(
                     reason,
                 })
                 .into());
+            }
+            Slot::Stored(path) => {
+                let size = current.local_media();
+                let size = size.iter().find(|(held, _)| held == path);
+                Some(MediaOverride::Local {
+                    path: path.clone(),
+                    size_bytes: size.and_then(|(_, size)| *size),
+                })
             }
             other => pending(other),
         })

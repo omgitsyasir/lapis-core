@@ -71,3 +71,27 @@ fn a_removed_user_key_is_a_tombstone_and_none_old_sets_everything() {
     assert_eq!(ops, vec![("/user/tags".to_owned(), OpChange::Tombstone)]);
     assert_eq!(diff_fields(None, &old).len(), old.len());
 }
+
+#[test]
+fn fields_document_inverts_game_fields() {
+    let fields = game_fields(&doc());
+    let back = fields_document(&fields);
+    assert_eq!(game_fields(&back), fields);
+    assert_eq!(back["user"]["favorite"], doc()["user"]["favorite"]);
+}
+
+#[test]
+fn local_media_with_a_size_is_a_blob_reference_in_the_fields() {
+    let hex = "cd".repeat(32);
+    let mut document = doc();
+    document["user"]["cover"] =
+        json!({"kind": "local", "path": format!("g/user/{hex}.png"), "sizeBytes": 9});
+    document["user"]["logo"] = json!({"kind": "local", "path": format!("g/user/{hex}.png")});
+    let fields = game_fields(&document);
+    assert_eq!(
+        fields["/user/cover"],
+        json!({"blob": hex, "sizeBytes": 9, "mediaType": "image/png"})
+    );
+    // Without a size it can't travel as a reference.
+    assert_eq!(fields["/user/logo"]["kind"], "local");
+}

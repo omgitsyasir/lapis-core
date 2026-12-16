@@ -17,6 +17,18 @@ pub(crate) fn merge_ledger(
     game_id: Uuid,
     ledger: &PlaytimeLedger,
 ) -> Result<()> {
+    merge_rows_in(tx, game_id, ledger, true).map(drop)
+}
+
+/// [`merge_ledger`], appending no op unless `emit`. True when a row changed. A received
+/// ledger is merged with `emit` off: it is already in the log.
+pub(crate) fn merge_rows_in(
+    tx: &Transaction<'_>,
+    game_id: Uuid,
+    ledger: &PlaytimeLedger,
+    emit: bool,
+) -> Result<bool> {
+    let mut changed = false;
     let key = game_id.to_string();
     let mut statement = tx.prepare(
         "INSERT INTO playtime_totals
@@ -42,10 +54,13 @@ pub(crate) fn merge_ledger(
         ])?;
         let after = row_of(tx, &key, device)?;
         if let Some(after) = after.filter(|after| before.as_ref() != Some(after)) {
-            playtime_op_in(tx, &key, device, &after)?;
+            changed = true;
+            if emit {
+                playtime_op_in(tx, &key, device, &after)?;
+            }
         }
     }
-    Ok(())
+    Ok(changed)
 }
 
 fn row_of(tx: &Transaction<'_>, game: &str, device: &str) -> Result<Option<DevicePlaytime>> {

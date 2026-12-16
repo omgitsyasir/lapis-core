@@ -188,9 +188,13 @@ pub(crate) fn pending(slot: &Slot) -> Option<MediaOverride> {
     match slot {
         Slot::File(_) => Some(MediaOverride::Local {
             path: "pending/file".to_owned(),
+            size_bytes: None,
         }),
         Slot::Remote(url) => Some(MediaOverride::Remote { url: url.clone() }),
-        Slot::Stored(path) => Some(MediaOverride::Local { path: path.clone() }),
+        Slot::Stored(path) => Some(MediaOverride::Local {
+            path: path.clone(),
+            size_bytes: None,
+        }),
         Slot::Keep | Slot::None => None,
     }
 }

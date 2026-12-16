@@ -139,6 +139,7 @@ fn user() -> UserDetails {
         completion_status: CompletionStatus::Beaten,
         cover: Some(MediaOverride::Local {
             path: "x/user/a.png".into(),
+            size_bytes: None,
         }),
         ..Default::default()
     }
@@ -206,4 +207,36 @@ fn edit_game_keeps_user_details() {
 
     let read = store.game(id).unwrap().unwrap();
     assert_eq!((read.title.as_str(), read.user), ("Renamed", user()));
+}
+
+#[test]
+fn canonical_lookups_pick_the_smallest_id_when_two_records_share_one() {
+    let store = Store::open_in_memory().unwrap();
+    let insert = |id: &str| {
+        let document = format!(r#"{{"id":"{id}","canonicalId":"steam:9","title":"T"}}"#);
+        store
+            .lock()
+            .execute(
+                "INSERT INTO game_records (id, canonical_id, title, document, created_at,
+                     updated_at) VALUES (?1, 'steam:9', 'T', ?2, 'c', 'u')",
+                rusqlite::params![id, document],
+            )
+            .unwrap();
+    };
+    insert("00000000-0000-4000-8000-000000000002");
+    insert("00000000-0000-4000-8000-000000000001");
+
+    let found = store
+        .game_by_canonical_id(&lapis_domain::CanonicalId::steam(9))
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.id.to_string(), "00000000-0000-4000-8000-000000000001");
+    let by_canonical = store
+        .write(|tx| crate::game_rows::find_record(tx, "steam:9", uuid::Uuid::new_v4()))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        by_canonical.0.to_string(),
+        "00000000-0000-4000-8000-000000000001"
+    );
 }

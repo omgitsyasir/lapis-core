@@ -124,14 +124,19 @@ vector then returns the surviving (latest) ops, which merge to the same state.
 | `device` | device id | `""` | `library` | LWW, own device only |
 
 An op whose `kind` is unknown, or whose `field` is not allowed for its kind, is kept but not
-applied (diagnostic `sync.invalidOp`, once per batch).
+applied (diagnostic `sync.invalidOp`, once per batch). Winners are taken among the ops the engine
+can apply: an op that is kept but not applied never wins. An op that depends on a record (playtime,
+achievements, definitions, sessions, config profiles, save heads) waits until the record exists
+here; a received delete makes the dependents of the game wait again, so that a later create brings
+them back.
 
 ### 3.1 Library fields: LWW
 
 For each `(entity, field)` the op with the greatest `(hlc, deviceId)` wins. `field: ""` with a
 value creates the record (value: `{}` or the full record document on creation); a `""` tombstone
 deletes it. A delete wins over field ops with a lower order; field ops with a higher order are
-kept but stay hidden until a later `""` create. A received game tombstone for a game **installed
+kept but stay hidden until a later `""` create. A received value that fails validation (§8) drops
+that field, not the op: the local value stays. A received game tombstone for a game **installed
 here** does not remove it: the engine appends a new `""` create (diagnostic `sync.deleteKept`), so
 the install wins.
 
@@ -173,7 +178,8 @@ One op per profile holds the whole profile; each file's `storedPath` becomes a b
 
 A file whose stored copy does not exist yet carries only `livePath`; receivers keep what they
 have for it until a later op carries the blob. Deleting a profile is a `""` tombstone. A profile active (swapped in) here when a newer version
-arrives is updated after the swap ends.
+arrives is updated after the swap ends. A received file is stored here as `sync/<profileId>/<blob>`
+and written from the blob store; a profile of a running game waits for the game to exit.
 
 ### 3.6 Saves: content-addressed DAG
 
@@ -212,7 +218,9 @@ conflict is raised on partial data (nodes are pushed before heads, §6.6).
   own `saveHead`. If the live saves changed, it snapshots them first: that new node is a second
   head, and so a conflict.
 - **Several heads left:** a **conflict**. Its id is `sc_` + the first 32 hex of BLAKE3 of
-  `gameId` and the sorted head ids joined by `\n`, so every device names it the same. It is listed
+  `gameId` and the sorted head ids joined by `\n`, so every device names it the same: the hashed
+  bytes are the game id in lowercase hyphenated form, then `\n` and a head id for each head in
+  sorted order, with no trailing newline (`<gameId>\n<head1>\n<head2>`). It is listed
   by `list_conflicts` and emits `conflictDetected` once per device. Nothing is restored until it
   is resolved.
 
@@ -223,6 +231,13 @@ heads, then moves this device's head to it:
 | `keepLocal` | this device's head's | - |
 | `keepRemote` | the other head's (the newest by `savedAt` when there are several) | restored to disk |
 | `keepBoth` | this device's head's | every other head stays in the history with `conflict: true` and label `"<device name>, <savedAt>"`, restorable later |
+
+Heads with the same set of two or more parents are sibling merge nodes and count as one: the one
+with the greatest `(hlc, deviceId)` of its `saveNode` op stands for them. A game whose head or
+any ancestor of a head has no `saveNode` op here yet is **waiting**: the game's `saveHead` ops stay
+unapplied and no conflict is recorded or cleared until the node arrives. A game that has no
+record here waits for the record too. A fast-forward is only reported to the host as a candidate
+(the new head and this device's own); the engine that merges does not restore anything.
 
 Because the merge node has every head as a parent, the conflict disappears on every device that
 receives it. Two devices resolving the same conflict at once write two merge nodes with the same
@@ -241,7 +256,9 @@ record with the smaller id (string order) survives and the engine appends `{"kin
 "entity":"<larger id>","field":"","value":{"into":"<smaller id>"}}`. Host-made ids never alias.
 An alias is a view: rows keep their own game id and reads follow the alias, so ops naming the
 alias id show on the survivor, and `split_alias` (§5.1) undoes it on every device by writing
-`{"into": null, "apartFrom": "<survivor>"}` (LWW). A pair split apart is never merged again.
+`{"into": null, "apartFrom": "<survivor>"}` (LWW). A pair split apart is never merged again: an `apartFrom` in an alias op of either
+record, whatever its order against a racing `into`, keeps them apart. The survivor is the smallest
+id among the live records of the group.
 
 **Devices.** `device` values are `{"name": "Living room PC", "os": "windows", "lastSyncAt": "..."}`,
 written by that device only (`set_device_name`, the OS at open, `lastSyncAt` at most hourly), or
@@ -262,7 +279,7 @@ that instance (`sync.blobTooLarge`).
 
 Snapshots, config profile copies and user media overrides all store their bytes here (migration
 moves `save-snapshots/<game>/blobs/*`, which are already BLAKE3-named, and hashes the others;
-user media overrides as blobs land with a later item). Config profile copies also stay as the
+user media overrides are adopted at open). Config profile copies also stay as the
 working copies a swap reads and writes under `config-profiles/<game>/`; their bytes are hashed
 into the store whenever a `configProfile` op is written. A
 blob written locally is verified by hashing while writing; a blob received is hashed again before
@@ -272,6 +289,12 @@ the rename, and a mismatch is discarded (`sync.blobCorrupt`).
 `"mediaType": "image/png"`. On apply, the engine materialises it (for example
 `MediaOverride::Local { path: "<gameId>/user/<hex>.png" }`) once the blob is present; until then
 the field shows as missing and the blob is fetched by the next pass.
+
+A `Local` user media override is sent as a reference only when its file is a blob copy: its path
+is `<gameId>/user/<blob>.<ext>` and its `sizeBytes` is known. The media types are `image/png`
+(png), `image/jpeg` (jpg, jpeg; received as `.jpg`), `image/webp`, `image/gif` and `image/x-icon`
+(ico). A `Local` without `sizeBytes`, or named otherwise, travels as it is and receivers drop the
+field (§8); a reference with another media type is dropped the same way.
 
 **What is fetched.** A device fetches the blobs of: save heads (and their manifests) of games installed here, the
 config profiles of those games, and user media of every game. Applied ops emit `gameChanged`. A device may keep more by its

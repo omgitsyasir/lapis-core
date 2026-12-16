@@ -4,13 +4,15 @@
 use rusqlite::Connection;
 
 use crate::Result;
+use crate::migrations_v14::V14;
 use crate::migrations_v15::V15;
 use crate::migrations_v16::V16;
 use crate::migrations_v17::{Step, apply, split_games};
 use crate::migrations_v18::V18;
 use crate::migrations_v19::V19;
+use crate::migrations_v20::V20;
 
-/// Versions 1 to 16, 18 and 19 are SQL; 17 is code.
+/// Versions 1 to 16 and 18 to 20 are SQL; 17 is code.
 macro_rules! sql_steps {
     ($($version:ident),* ; $code:expr ; $($after:ident),*) => {
         &[$(Step::Sql($version),)* Step::Code($code), $(Step::Sql($after),)*]
@@ -18,7 +20,7 @@ macro_rules! sql_steps {
 }
 
 const MIGRATIONS: &[Step] = sql_steps!(
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16; split_games; V18, V19
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16; split_games; V18, V19, V20
 );
 
 const V1: &str = "
@@ -248,16 +250,6 @@ DELETE FROM extension_origins WHERE id IN (SELECT id FROM extensions
 DELETE FROM extensions WHERE kind IN ('Discover', 'ManifestSource', 'Preset', 'SaveSync');
 ";
 
-/// Each extension's config, as JSON validated against its manifest's `configSchema`, with
-/// secrets already stripped. Kept when the extension is uninstalled, so a reinstall finds it.
-const V14: &str = "
-CREATE TABLE extension_configs (
-    id         TEXT PRIMARY KEY COLLATE NOCASE,
-    value      TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-";
-
 pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {
     apply(conn, MIGRATIONS)
 }
@@ -297,3 +289,7 @@ mod v18_tests;
 #[cfg(test)]
 #[path = "migrations_v19_tests.rs"]
 mod v19_tests;
+
+#[cfg(test)]
+#[path = "migrations_v20_tests.rs"]
+mod v20_tests;

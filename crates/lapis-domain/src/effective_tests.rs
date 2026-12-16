@@ -35,6 +35,7 @@ fn user_overrides_win() {
     let mut game = provider_game();
     game.user.logo = Some(MediaOverride::Local {
         path: "u/l.png".into(),
+        size_bytes: None,
     });
     game.user.screenshots = Some(vec![ScreenshotOverride {
         full: MediaOverride::Remote {
@@ -42,11 +43,13 @@ fn user_overrides_win() {
         },
         thumb: Some(MediaOverride::Local {
             path: "u/t.png".into(),
+            size_bytes: None,
         }),
     }]);
     game.user.trailers = Some(vec![TrailerOverride {
         poster: Some(MediaOverride::Local {
             path: "u/p.png".into(),
+            size_bytes: None,
         }),
         mp4: Some("https://e.invalid/u.mp4".into()),
         ..TrailerOverride::default()

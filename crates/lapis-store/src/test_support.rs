@@ -28,3 +28,101 @@ pub(crate) fn ops_after(store: &crate::Store, after_seq: i64) -> Vec<(String, St
 pub(crate) fn pair(kind: &str, field: &str) -> (String, String) {
     (kind.to_owned(), field.to_owned())
 }
+
+/// A received op as the JSON that travels: `kind` may be any text.
+pub(crate) fn remote_op(
+    device: &str,
+    hlc: lapis_domain::Hlc,
+    kind: &str,
+    entity: &str,
+    field: &str,
+    change: lapis_domain::OpChange,
+) -> serde_json::Value {
+    let mut op = lapis_domain::SyncOp::local(
+        device,
+        hlc,
+        lapis_domain::OpKind::Game,
+        entity,
+        field,
+        change,
+    );
+    op.kind = kind.to_owned();
+    serde_json::to_value(op).unwrap()
+}
+
+/// The ops of `store` as the JSON that travels.
+pub(crate) fn ops_json(store: &crate::Store) -> Vec<serde_json::Value> {
+    all_ops(store)
+        .into_iter()
+        .map(|logged| serde_json::to_value(logged.op).unwrap())
+        .collect()
+}
+
+fn rows(store: &crate::Store, sql: &str) -> serde_json::Value {
+    use rusqlite::types::ValueRef;
+    let conn = store.lock();
+    let mut statement = conn.prepare(sql).unwrap();
+    let columns = statement.column_count();
+    let found = statement
+        .query_map([], |row| {
+            let mut cells = Vec::new();
+            for index in 0..columns {
+                cells.push(match row.get_ref(index)? {
+                    ValueRef::Integer(n) => serde_json::json!(n),
+                    ValueRef::Real(n) => serde_json::json!(n),
+                    ValueRef::Text(text) => serde_json::json!(String::from_utf8_lossy(text)),
+                    _ => serde_json::Value::Null,
+                });
+            }
+            Ok(serde_json::Value::Array(cells))
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    serde_json::Value::Array(found)
+}
+
+/// Everything a merge decides, sorted so that two stores can be compared: records' synced
+/// fields and profiles, aliases, playtime, achievements and their definitions, sessions with
+/// their intervals, save conflicts.
+pub(crate) fn state_snapshot(store: &crate::Store) -> serde_json::Value {
+    let mut records = Vec::new();
+    for row in rows(store, "SELECT id, document FROM game_records ORDER BY id")
+        .as_array()
+        .unwrap()
+    {
+        let document: serde_json::Value = serde_json::from_str(row[1].as_str().unwrap()).unwrap();
+        // The stored copy of a file is named differently where it came from; the file is not.
+        let mut profiles: Vec<serde_json::Value> = document["configProfiles"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|p| {
+                let files: Vec<&serde_json::Value> = p["files"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|f| &f["livePath"])
+                    .collect();
+                serde_json::json!({"id": p["id"], "name": p["name"], "target": p["target"],
+                    "files": files})
+            })
+            .collect();
+        profiles.sort_by_key(|p| p["id"].as_str().unwrap_or_default().to_owned());
+        records.push(serde_json::json!({
+            "id": row[0], "fields": lapis_domain::game_fields(&document), "profiles": profiles,
+        }));
+    }
+    serde_json::json!({
+        "records": records,
+        "aliases": store.aliases().unwrap(),
+        "playtime": rows(store, "SELECT * FROM playtime_totals ORDER BY game_id, device_id"),
+        "unlocks": rows(store, "SELECT * FROM achievement_unlocks ORDER BY game_id, api_name, device"),
+        "definitions": rows(store, "SELECT * FROM achievements ORDER BY game_id, position"),
+        "sessions": rows(store, "SELECT id, game_id, device_id, started_at, ended_at, estimated, app_id
+            FROM play_sessions ORDER BY id"),
+        "intervals": rows(store, "SELECT * FROM play_intervals ORDER BY session_id, started_at"),
+        "conflicts": rows(store, "SELECT id, game_id, heads FROM save_conflicts ORDER BY id"),
+    })
+}

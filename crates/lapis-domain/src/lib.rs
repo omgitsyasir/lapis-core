@@ -35,6 +35,7 @@ mod hlc;
 mod installed_version;
 mod language_tag;
 mod launch;
+mod media_ref;
 mod metadata;
 mod overlay;
 mod overlay_binding;
@@ -48,6 +49,7 @@ mod probe;
 mod profile_value;
 mod protection;
 mod rom;
+mod save_dag;
 mod save_lineage;
 mod save_node;
 mod save_path;
@@ -110,7 +112,9 @@ pub use extension_capability::{
 pub use extension_record::{ExtensionLoadError, ReleaseOrigin};
 pub use extension_source::ExtensionSource;
 pub use game::{GameEntity, InstallOrigin};
-pub use game_ops::{GAME_RECORD_FIELDS, diff_fields, game_fields, strip_cache_paths};
+pub use game_ops::{
+    GAME_RECORD_FIELDS, diff_fields, fields_document, game_fields, strip_cache_paths,
+};
 pub use game_split::{DeviceInstall, DlcCatalogEntry, DlcInstall, GameRecord};
 pub use game_split_doc::{
     DERIVED_KEYS, DLC_DERIVED_KEYS, DLC_INSTALL_KEYS, INSTALL_KEYS, split_document,
@@ -123,6 +127,9 @@ pub use installed_version::{
 };
 pub use language_tag::validate_language_tag;
 pub use launch::{ActionKind, LaunchAction, assign_action_ids};
+pub use media_ref::{
+    USER_MEDIA_FIELDS, extension_of, media_from_refs, media_to_refs, media_type_of,
+};
 pub use metadata::{
     AgeRating, Compatibility, CompatibilityLevel, ControllerSupport, GameMetadata, Language,
     MultiplayerMode, Rating,
@@ -138,6 +145,7 @@ pub use probe::{ExeCandidate, FeatureSource, GameProbe, SteamFeatures, Steamwork
 pub use profile_value::{ProfileBlobs, profile_op_value};
 pub use protection::ProtectionInfo;
 pub use rom::RomEntry;
+pub use save_dag::{HeadsOutcome, NodeInfo, conflict_id, reduce_heads};
 pub use save_lineage::SaveLineageEntry;
 pub use save_node::{ManifestFile, SaveNodeValue, SnapshotManifest, canonical_json, save_node_id};
 pub use save_path::{SavePathKind, SavePathRule};
@@ -164,7 +172,7 @@ pub use store_identity::{StoreIdentity, is_store_id, store_identity_key};
 pub use suggestion::{RuleSuggestion, RuleSuggestions};
 pub use sync_op::{
     MAX_BATCH_BYTES, MAX_BATCH_OPS, MAX_ENTITY_BYTES, MAX_OP_BYTES, OP_SCHEMA, OpChange, OpError,
-    OpKind, SyncOp, achievement_entity, achievement_field, playtime_entity,
+    OpKind, SyncOp, achievement_entity, achievement_field, op_field_allowed, playtime_entity,
 };
 pub use transfer::{TransferError, TransferJob, TransferKind, TransferStep};
 pub use transfer_payload::{DeliveredContent, PendingCommit};

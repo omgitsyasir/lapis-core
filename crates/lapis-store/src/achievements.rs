@@ -37,15 +37,7 @@ impl Store {
             not_busy(tx, game_id)?;
             let before = synced_definitions(&definitions_in(tx, &key)?)?;
             let after = synced_definitions(definitions)?;
-            tx.execute("DELETE FROM achievements WHERE game_id = ?1", [&key])?;
-            let mut insert = tx.prepare(
-                "INSERT INTO achievements (game_id, api_name, position, document)
-                 VALUES (?1, ?2, ?3, ?4)",
-            )?;
-            for (position, definition) in (0_i64..).zip(definitions) {
-                let document = serde_json::to_string(definition)?;
-                insert.execute(params![key, definition.api_name, position, document])?;
-            }
+            replace_definitions_in(tx, &key, definitions)?;
             if before != after {
                 definitions_op_in(tx, &key, &after)?;
             }
@@ -125,23 +117,7 @@ impl Store {
                     others.merge(&one);
                 }
             }
-            tx.execute(
-                "INSERT INTO achievement_unlocks
-                     (game_id, api_name, device, unlocked_at, \"current\", \"max\")
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT(game_id, api_name, device) DO UPDATE SET
-                     unlocked_at = excluded.unlocked_at,
-                     \"current\" = excluded.\"current\",
-                     \"max\" = excluded.\"max\"",
-                params![
-                    key,
-                    api_name,
-                    device,
-                    mine.unlocked_at.map(time_to_text),
-                    mine.current,
-                    mine.max
-                ],
-            )?;
+            write_progress_in(tx, &key, api_name, device, &mine)?;
             if before != Some(mine) {
                 achievement_op_in(tx, &key, api_name, device, &mine)?;
             }
@@ -153,6 +129,77 @@ impl Store {
             })
         })
     }
+}
+
+/// Replaces the game's definitions without appending an op.
+pub(crate) fn replace_definitions_in(
+    tx: &Transaction<'_>,
+    game: &str,
+    definitions: &[AchievementDefinition],
+) -> Result<()> {
+    tx.execute("DELETE FROM achievements WHERE game_id = ?1", [game])?;
+    let mut insert = tx.prepare(
+        "INSERT INTO achievements (game_id, api_name, position, document)
+         VALUES (?1, ?2, ?3, ?4)",
+    )?;
+    for (position, definition) in (0_i64..).zip(definitions) {
+        let document = serde_json::to_string(definition)?;
+        insert.execute(params![game, definition.api_name, position, document])?;
+    }
+    Ok(())
+}
+
+/// Sets one device's progress row, without an op.
+fn write_progress_in(
+    tx: &Transaction<'_>,
+    game: &str,
+    api_name: &str,
+    device: &str,
+    progress: &AchievementProgress,
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO achievement_unlocks
+             (game_id, api_name, device, unlocked_at, \"current\", \"max\")
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(game_id, api_name, device) DO UPDATE SET
+             unlocked_at = excluded.unlocked_at,
+             \"current\" = excluded.\"current\",
+             \"max\" = excluded.\"max\"",
+        params![
+            game,
+            api_name,
+            device,
+            progress.unlocked_at.map(time_to_text),
+            progress.current,
+            progress.max
+        ],
+    )?;
+    Ok(())
+}
+
+/// Merges a received report into one device's row without an op. True when the row changed.
+pub(crate) fn merge_progress_in(
+    tx: &Transaction<'_>,
+    game: &str,
+    api_name: &str,
+    device: &str,
+    report: &AchievementProgress,
+) -> Result<bool> {
+    let mut merged = *report;
+    let mut before = None;
+    let mut statement = tx.prepare(&format!(
+        "{PROGRESS} WHERE game_id = ?1 AND api_name = ?2 AND device = ?3"
+    ))?;
+    for row in statement.query_and_then([game, api_name, device], read_progress)? {
+        let (_, _, one) = row?;
+        before = Some(one);
+        merged.merge(&one);
+    }
+    if before == Some(merged) {
+        return Ok(false);
+    }
+    write_progress_in(tx, game, api_name, device, &merged)?;
+    Ok(true)
 }
 
 /// Every row of one device's progress: game id, api name and what it reported.

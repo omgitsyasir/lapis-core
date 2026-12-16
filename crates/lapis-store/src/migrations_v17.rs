@@ -3,7 +3,7 @@
 //! migration be code as well as SQL.
 
 use lapis_domain::split_document;
-use rusqlite::{Connection, Transaction, TransactionBehavior};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde_json::Value;
 
 use crate::{Result, StoreError};
@@ -35,8 +35,18 @@ impl Migration for &str {
 }
 
 /// Applies the pending migrations in one transaction: all of them, or none. The version is
-/// read under the write lock, so two processes opening together don't both migrate.
+/// read under the write lock, so two processes opening together don't both migrate. Foreign
+/// keys are off meanwhile (a table rebuild must not cascade into its children) and checked
+/// before the commit; the setting is put back after.
 pub(crate) fn apply<M: Migration>(conn: &mut Connection, migrations: &[M]) -> Result<()> {
+    let keys: bool = conn.query_row("PRAGMA foreign_keys", [], |row| row.get(0))?;
+    conn.pragma_update(None, "foreign_keys", false)?;
+    let done = apply_in_transaction(conn, migrations);
+    conn.pragma_update(None, "foreign_keys", keys)?;
+    done
+}
+
+fn apply_in_transaction<M: Migration>(conn: &mut Connection, migrations: &[M]) -> Result<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let found: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     let pending = usize::try_from(found)
@@ -50,6 +60,12 @@ pub(crate) fn apply<M: Migration>(conn: &mut Connection, migrations: &[M]) -> Re
     if !pending.is_empty() {
         for migration in pending {
             migration.run(&tx)?;
+        }
+        let broken: Option<String> = tx
+            .query_row("PRAGMA foreign_key_check", [], |row| row.get(0))
+            .optional()?;
+        if let Some(table) = broken {
+            return Err(StoreError::corrupt("foreign_key_check", table));
         }
         tx.pragma_update(None, "user_version", migrations.len() as i64)?;
     }
