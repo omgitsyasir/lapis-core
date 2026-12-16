@@ -178,6 +178,15 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 - **Example:** `{"type":"hostSettingsChanged","host":"desktop"}`
 - **Notes:** Read the new value with `host_settings`.
 
+### storageUsageChanged
+
+- **Since:** 0.1.0-beta.10
+- **Payload:** `usage` ([`StorageUsage`](dtos.md#storageusage))
+- **Emitted when:** A storage walk finished.
+- **Emitted by:** `storage_usage`, whenever it walks (not when it serves the cache)
+- **Example:** `{"type":"storageUsageChanged","usage":{"measuredAt":"2026-01-02T03:04:05Z","categories":{"games":{"bytes":0,"items":0},"snapshots":{"bytes":0,"items":0},"transfers":{"bytes":0,"items":0},"extensions":{"bytes":0,"items":0},"media":{"bytes":0,"items":0},"library":{"bytes":4096,"items":0}}}}`
+- **Notes:** Carries the value the call returns, so every window of a host can update its numbers. The clean-up calls send nothing; they only make the next `storage_usage(false)` walk again.
+
 ### connectivityChanged
 
 - **Since:** 0.1.0-beta.5 or earlier

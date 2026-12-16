@@ -456,6 +456,30 @@ compares this section with the code.
 - **Example:** `{"id": "Relay", "kind": "Service", "state": "running", "restarts": 0}`
 - **Notes:** The same facts as `extensionProcessChanged`. Source: `extension_process_dto.rs`.
 
+### StorageUsage
+
+- **Since:** 0.1.0-beta.10
+- **Fields:** `measuredAt` `DateTime<Utc>` (RFC 3339): when the walk finished; `categories` [`StorageCategories`](#storagecategories)
+- **Used by:** `storage_usage`, and `storageUsageChanged`
+- **Example:** `{"measuredAt": "2026-01-02T03:04:05Z", "categories": {"games": {"bytes": 1048576, "items": 2}, ...}}`
+- **Notes:** The result of one walk; a cached one keeps its `measuredAt`. Source: `storage_dto.rs`.
+
+### StorageCategories
+
+- **Since:** 0.1.0-beta.10
+- **Fields:** `games`, `snapshots`, `transfers`, `extensions`, `media`, `library`: each a [`StorageCategory`](#storagecategory)
+- **Used by:** inside [`StorageUsage`](#storageusage) (`categories`)
+- **Example:** `{"games": {"bytes": 0, "items": 0}, "snapshots": {"bytes": 0, "items": 0}, "transfers": {...}, "extensions": {...}, "media": {...}, "library": {...}}`
+- **Notes:** What each row measures is listed under [`storage_usage`](engine/storage.md#storage_usage). A folder is in one row only. Source: `storage_dto.rs`.
+
+### StorageCategory
+
+- **Since:** 0.1.0-beta.10
+- **Fields:** `bytes` `u64`: the files, links not followed; `items` `u32`: games, snapshots, jobs, extensions or files, by row, saturating at `u32::MAX`
+- **Used by:** inside [`StorageCategories`](#storagecategories)
+- **Example:** `{"bytes": 1048576, "items": 2}`
+- **Notes:** `bytes` adds saturating. Source: `storage_dto.rs`.
+
 ## Other types
 
 Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` and others

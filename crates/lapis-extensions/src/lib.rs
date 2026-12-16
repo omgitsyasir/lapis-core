@@ -117,6 +117,7 @@ pub use describe::{
 };
 pub use error::{ExtensionError, Result};
 pub use github::GitHubReleases;
+pub use host::DATA_FOLDER as EXTENSION_DATA_FOLDER;
 pub use host::{SidecarConfig, SidecarHost};
 pub use install::{Fetched, InstallRequest};
 pub use load::MANIFEST_NAME;

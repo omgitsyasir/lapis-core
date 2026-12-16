@@ -18,6 +18,7 @@ Common to all calls that return `Result`: `engine.shuttingDown` once `shutdown` 
 | Sync, devices, save conflicts, save nodes of every device | [engine/sync.md](engine/sync.md) |
 | Sync instances (`Remote` extensions): add, update, rename, remove | [engine/remotes.md](engine/remotes.md) |
 | Extensions, installs, `extension_call`, `extension_processes` | [engine/extensions.md](engine/extensions.md) |
+| Data and storage: usage by category, clearing media, pruning snapshots, removing finished transfers | [engine/storage.md](engine/storage.md) |
 
 `just docs-check` reads this file and every `engine/*.md`, and compares their `###` headings (in
 any `##` section) with the `pub fn`s of the `impl LapisEngine` blocks.

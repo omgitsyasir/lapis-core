@@ -899,6 +899,22 @@ game can be launched again beside it. A game this engine started is refused with
 (use `stop`), and one that isn't running with `game.notRunning`. If its playtime can't be
 written, `game.forgetFailed` is returned and the game stays `Running` for another try.
 
+## Data and storage
+
+`storage_usage(refresh)` gives the six rows of a storage view: `games`, `snapshots`, `transfers`,
+`extensions`, `media` and `library`, each `{bytes, items}`, with `measuredAt`. What each row
+measures is in [reference/engine/storage.md](reference/engine/storage.md). A walk reads the
+whole data folder and every install folder, so show the cached result first (`refresh: false`)
+and pass `refresh: true` only when the user asks or the numbers are old; callers that overlap
+share one walk, and every finished walk sends `storageUsageChanged` with the same value.
+
+`clear_media_cache()`, `prune_snapshots()` and `remove_finished_transfers()` are the actions
+behind the rows. They return what they freed or removed and do not walk: call
+`storage_usage(true)` afterwards (the next plain call walks again by itself). `clear_media_cache`
+removes only media no record names, so a cover the library still shows is kept; where a file at
+`local_path` is missing a host shows `remoteUrl`, and `refresh_metadata` copies it again.
+`prune_snapshots` applies the blob retention (a day's grace) now. Since 0.1.0-beta.10.
+
 ## Diagnostics log
 
 The engine keeps what went wrong, and what it recovered, across restarts. A `Diagnostic` is
@@ -1018,6 +1034,7 @@ events unchanged.
 | `processorStarted` | `gameId`, `toolId`, `trigger` (`auto`, `launch`, `rerun`) |
 | `processorFinished` | `gameId`, `record`; followed by `gameChanged` |
 | `extensionsChanged`, `connectivityChanged` | none: read again (`connectivityChanged` also follows a real change of `set_p2p_available`) |
+| `storageUsageChanged` | `usage`: a [storage walk](#data-and-storage) finished |
 | `diagnostic` | `diagnostic`: a new [log entry](#diagnostics-log) |
 | `resync` | none: the engine missed events, so read everything again |
 | `shutDown` | none: always last |

@@ -110,6 +110,10 @@ mod service_hooks;
 mod services;
 mod settings_codes;
 mod stats;
+mod storage;
+mod storage_dto;
+mod storage_media;
+mod storage_walk;
 mod store_identity;
 mod sync_actions;
 mod sync_api;
@@ -230,6 +234,7 @@ pub use report::{
     TransferRecovery,
 };
 pub use search_dto::{LibraryCandidate, SearchResult, TagCatalog};
+pub use storage_dto::{StorageCategories, StorageCategory, StorageUsage};
 pub use sync_dto::{
     ApplyReport, RemotePassReport, SyncEventError, SyncEventState, SyncPassReport, SyncStatusDto,
     SyncStatusState,

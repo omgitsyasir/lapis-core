@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
+use lapis_domain::TransferJob;
 use uuid::Uuid;
 
 use crate::error::at;
@@ -96,6 +97,23 @@ pub(crate) fn retired_dir(destination: &Path, job: Uuid) -> PathBuf {
     staging_root(destination).join(format!("{job}.old"))
 }
 
+/// The folders a job may have on disk besides its destination: its staging folder and the
+/// one a replaced install waits in. Empty for a job without a destination. Nothing is
+/// checked to exist.
+#[must_use]
+pub fn job_folders(job: &TransferJob) -> Vec<PathBuf> {
+    match job.destination.as_deref() {
+        Some(destination) if !destination.is_empty() => {
+            let destination = Path::new(destination);
+            vec![
+                staging_dir(destination, job.id),
+                retired_dir(destination, job.id),
+            ]
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// Creates the job's staging folder, never through a link.
 pub(crate) fn ensure_staging(destination: &Path, job: Uuid) -> Result<PathBuf> {
     let staging = staging_dir(destination, job);
@@ -114,3 +132,7 @@ fn invalid(path: &Path, reason: &'static str) -> ManagerError {
         reason,
     }
 }
+
+#[cfg(test)]
+#[path = "paths_tests.rs"]
+mod tests;

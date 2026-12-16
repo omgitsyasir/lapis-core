@@ -20,7 +20,7 @@ use crate::session::{drive, drive_as};
 use crate::wire::{AcquireParams, PROTOCOL_VERSION, acquire_line};
 use crate::{ExtensionManager, PREPARE_TIMEOUT, SidecarTarget, config_file_path};
 
-pub(crate) const DATA_FOLDER: &str = "extension-data";
+pub const DATA_FOLDER: &str = "extension-data";
 
 /// What a start needs: the program, its data folder and its secrets (a JSON object).
 pub(crate) type Prepared = (SidecarTarget, PathBuf, Option<String>);

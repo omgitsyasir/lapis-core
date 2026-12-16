@@ -58,6 +58,8 @@ pub(crate) struct Inner {
     pub log: Arc<Log>,
     /// Held while artwork files and the record naming them change.
     pub artwork: Mutex<()>,
+    /// The last storage walk.
+    pub storage: crate::storage::StorageCache,
     /// Games a call changed, for the forwarder to announce.
     edits: mpsc::UnboundedSender<Uuid>,
     events: broadcast::Sender<EngineEvent>,
@@ -140,6 +142,7 @@ impl LapisEngine {
             services: crate::services::Services::default(),
             log,
             artwork: Mutex::new(()),
+            storage: crate::storage::StorageCache::default(),
             edits,
             events,
             gate: Arc::default(),

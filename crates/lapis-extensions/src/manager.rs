@@ -81,6 +81,12 @@ impl ExtensionManager {
         self.persist(scan)
     }
 
+    /// The extension folders in priority order.
+    #[must_use]
+    pub fn roots(&self) -> &[PathBuf] {
+        &self.roots
+    }
+
     /// The recorded extensions, present or not.
     pub fn list(&self) -> Result<Vec<InstalledExtension>> {
         Ok(self.store.extensions()?)

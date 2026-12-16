@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_json::Number;
 use uuid::Uuid;
 
+use crate::storage_dto::StorageUsage;
 use crate::sync_dto::{SyncEventError, SyncEventState};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -170,6 +171,10 @@ pub enum EngineEvent {
     /// The settings of a host changed here or by a merged op.
     HostSettingsChanged {
         host: String,
+    },
+    /// A storage walk finished; `usage` is its result. Since 0.1.0-beta.10.
+    StorageUsageChanged {
+        usage: StorageUsage,
     },
     ConnectivityChanged,
     /// An entry was added to the log.

@@ -26,6 +26,7 @@ mod test_support;
 pub use error::{ManagerError, Result};
 pub use events::TransferEvent;
 pub use manager::TransferManager;
+pub use paths::job_folders;
 pub use provider::{
     AcquisitionContext, AcquisitionProvider, CancelSignal, Delivery, Progress, ProgressReporter,
     ProviderError, ProviderFuture,
