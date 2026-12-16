@@ -7,7 +7,7 @@ use lapis_domain::SavePathRule;
 use crate::wide_anchor::anchor_folder;
 
 /// Folders that hold far more than one game's saves, below whatever anchors a save rule.
-const TOO_WIDE: &[&str] = &[
+pub(crate) const TOO_WIDE: &[&str] = &[
     "",
     "appdata",
     "appdata/roaming",
@@ -105,3 +105,7 @@ fn below_anchor(path: &str) -> (String, bool) {
 #[cfg(test)]
 #[path = "refresh_wide_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "refresh_wide_fixture_tests.rs"]
+mod fixture_tests;

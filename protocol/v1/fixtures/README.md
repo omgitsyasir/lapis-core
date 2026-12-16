@@ -53,6 +53,25 @@ Every file has the same shape:
 - Companions (a HUD, for example) speak this same protocol with the run's token: there are no
   companion methods of their own, and [lapis-companion.md](../lapis-companion.md) defines none.
 
+## Too-wide rules
+
+`rules/too-wide.json` (since 0.1.0-beta.9) is not an exchange: it is the canonical list behind
+`rules.tooWide` (save paths, config paths, achievement sources; see
+[lapis-extension-sidecar.md "Rules"](../lapis-extension-sidecar.md)), for hosts that judge a rule
+while it is typed and for sidecars that drop wide paths before sending them.
+
+- `folders`: the too-wide folders below an anchor, lower case, `/`-separated; `""` is the anchor
+  itself. Compare after lower-casing, dropping trailing `.` and spaces from each segment and
+  empty segments, and, outside the install folder, a leading `OneDrive` or `OneDrive - <name>`.
+- `windowsAnchors` (`%NAME%`, any case) and `unixAnchors` (`~`, `$NAME`, `${NAME}`): the folder
+  below the profile each anchor stands for. An anchor not listed stands for the profile itself.
+- `cases`: rules (`path`, optional `workingDir` and `include`) with the engine's verdict
+  `tooWide`. A relative path is below the install folder, which alone is allowed only with an
+  `include`; a Windows short name (`DOCUME~1`) anywhere is too wide.
+
+Core's tests fail if any of it differs from what the engine does, so the file cannot drift from
+the tag it ships in.
+
 ## Using them
 
 From Rust, depend on [`lapis-ipc-types`](../../../crates/lapis-ipc-types/README.md) by the same tag

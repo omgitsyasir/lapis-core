@@ -2,7 +2,7 @@
 //! `%DOCUMENTS%/My Games` is judged as `Documents/My Games`.
 
 /// Windows anchors (compared without case) and what they stand for below the profile.
-const WINDOWS: &[(&str, &str)] = &[
+pub(crate) const WINDOWS: &[(&str, &str)] = &[
     ("USERPROFILE", ""),
     ("APPDATA", "appdata/roaming"),
     ("LOCALAPPDATA", "appdata/local"),
@@ -14,7 +14,7 @@ const WINDOWS: &[(&str, &str)] = &[
 ];
 
 /// XDG base folders and what they stand for below the home folder.
-const XDG: &[(&str, &str)] = &[
+pub(crate) const XDG: &[(&str, &str)] = &[
     ("XDG_DATA_HOME", ".local/share"),
     ("XDG_CONFIG_HOME", ".config"),
     ("XDG_STATE_HOME", ".local/state"),

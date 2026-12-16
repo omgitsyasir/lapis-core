@@ -287,6 +287,9 @@ Outside the install folder a leading `OneDrive` or `OneDrive - <name>` is set as
 `workingDir` counts: a `path` that starts with none of those is judged joined to it.
 A rule with a Windows short name (`DOCUME~1`) anywhere in `path` or `workingDir` is dropped
 too, since it can stand for any folder.
+The list, the anchor mapping and judged examples are published as
+[`fixtures/rules/too-wide.json`](fixtures/README.md#too-wide-rules) (since 0.1.0-beta.9); core's
+tests hold it to the engine, so compare against it rather than a copy.
 
 `actions` and `savePaths` are only written for a game that is installed here.
 
