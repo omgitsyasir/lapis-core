@@ -1,6 +1,6 @@
 # Roadmap
 
-The current release is `0.1.0-beta.9`. The API may still change between betas.
+The current release is `0.1.0-beta.10`. The API may still change between betas.
 
 ## Shipped
 
@@ -88,10 +88,22 @@ The current release is `0.1.0-beta.9`. The API may still change between betas.
   `extension_processes()` lists every process's state.
 - IPC 1.2: `syncStateChanged` and `conflictDetected` for a running game.
 
-## Next: `0.1.0-beta.10`
+### `0.1.0-beta.10`
 
-- Per-game extension settings and synced extension config, run events and a game-record call
-  for `Service` extensions, run attributes, synced host settings and storage usage.
+- Per-game extension settings (`gameSettingsSchema`), extension config synced as a diff, and
+  synced host settings.
+- `Service` context: the `library` permission, run events (`runStarted`, `runEnded`,
+  `richPresence`, ... with coalescing and catch-up), `getGame` and `getPresenceText` requests, and
+  `presenceText` providers with a cache. The host's `language` is a reserved host param.
+- Run attributes (`private`) and IPC 1.3: `setRunAttribute`, `runAttributesChanged`,
+  `hello.protocolMinor`, and the sync state told on arrival.
+- Storage usage per category and three clean-up actions.
+- docs-check fails on any `.rs` file that no `mod` reaches.
+
+## Next: `0.1.0-beta.11`
+
+- Identity and friends: a user key with device certificates, signed documents, friend records.
+  The engine creates no identity until the host chooses one.
 
 ## Not built
 
