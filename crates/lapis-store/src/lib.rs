@@ -4,6 +4,7 @@
 mod achievements;
 mod codec;
 mod db;
+mod device;
 mod diagnostics;
 mod editing;
 mod error;
@@ -13,6 +14,7 @@ mod extension_scan;
 mod extension_secrets;
 mod extensions;
 mod folders;
+mod game_rows;
 mod games;
 mod history;
 mod identity;
@@ -21,6 +23,9 @@ mod lock;
 mod migrations;
 mod migrations_v15;
 mod migrations_v16;
+mod migrations_v17;
+#[cfg(test)]
+mod migrations_v17_fixture;
 mod running;
 mod saves;
 mod sessions;

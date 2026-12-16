@@ -101,8 +101,9 @@ impl Store {
             tx.execute("DELETE FROM transfer_jobs WHERE id = ?1", [id.to_string()])?;
             if let (true, Some(game_id)) = (job.record_created, job.game_id) {
                 tx.execute(
-                    "DELETE FROM games WHERE id = ?1
-                         AND COALESCE(install_dir, '') = ''
+                    "DELETE FROM game_records WHERE id = ?1
+                         AND NOT EXISTS (SELECT 1 FROM device_installs
+                             WHERE game_id = ?1 AND COALESCE(install_dir, '') <> '')
                          AND NOT EXISTS (SELECT 1 FROM transfer_jobs WHERE game_id = ?1)
                          AND NOT EXISTS (SELECT 1 FROM uninstalls WHERE game_id = ?1)",
                     [game_id.to_string()],

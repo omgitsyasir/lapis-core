@@ -56,6 +56,11 @@ async fn a_second_engine_is_refused_and_the_device_id_is_kept() {
     let (engine, third) = LapisEngine::open(config).await.unwrap();
     assert_eq!(third.device_id, "living-room");
     engine.shutdown().await;
+
+    // The override is not kept: the next open finds the generated id again.
+    let (engine, fourth) = bed.open().await;
+    assert_eq!(fourth.device_id, first.device_id);
+    engine.shutdown().await;
 }
 
 #[tokio::test]

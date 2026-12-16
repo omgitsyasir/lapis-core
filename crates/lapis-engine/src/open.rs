@@ -7,8 +7,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use lapis_domain::{
-    ConnectivityState, DiagnosticLevel, DiagnosticSource, ExtensionLoadError, device_id_key,
-    ipc_endpoint_key,
+    ConnectivityState, DiagnosticLevel, DiagnosticSource, ExtensionLoadError, ipc_endpoint_key,
 };
 use lapis_extensions::{ExtensionManager, ExtensionProviders, ReleaseSource, SidecarHost};
 use lapis_launch::{GameLauncher, LauncherConfig};
@@ -115,16 +114,12 @@ fn prepare(config: EngineConfig) -> Result<Prepared> {
     })
 }
 
+/// The configured id wins and is not kept; else the store's own.
 fn device_id(store: &Store, configured: Option<&str>) -> Result<String> {
-    if let Some(id) = configured {
-        return Ok(id.to_owned());
+    match configured {
+        Some(id) => Ok(id.to_owned()),
+        None => Ok(store.device_id()?),
     }
-    if let Some(id) = store.setting(&device_id_key())? {
-        return Ok(id);
-    }
-    let id = Uuid::new_v4().to_string();
-    store.set_setting(&device_id_key(), &id)?;
-    Ok(id)
 }
 
 /// Kept, so that a running game finds the next engine of this data folder.

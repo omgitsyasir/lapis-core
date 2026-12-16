@@ -96,11 +96,13 @@ impl Store {
                 }
             }
             let orphans: Vec<String> = tx
-                .prepare("SELECT id FROM games WHERE state IN ('Queued', 'Transferring')")?
+                .prepare(
+                    "SELECT game_id FROM device_installs WHERE state IN ('Queued', 'Transferring')",
+                )?
                 .query_map([], |row| row.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
             for id in orphans {
-                let id = uuid_from_text("games.id", &id)?;
+                let id = uuid_from_text("device_installs.game_id", &id)?;
                 revert_transferring(tx, id, GameState::Catalog)?;
             }
             Ok(count)

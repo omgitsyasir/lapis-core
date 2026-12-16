@@ -324,7 +324,23 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Fields:** TODO
 - **Used by:** `games`, `game` and most editing calls
 - **Example:** TODO
-- **Notes:** The library record of a game with what can be done with it right now. Since 0.1.0-beta.8 it carries `achievementSources: [AchievementSource]` (`{path, format}`, set with `set_achievement_sources`; `[]` in records written before) and `configPaths: [ConfigPathRule]` (set with `set_config_paths`; `[]` in records written before). Also since 0.1.0-beta.8: `suggestedSavePaths: [RuleSuggestion<SavePathRule>]` and `suggestedConfigPaths: [RuleSuggestion<ConfigPathRule>]`, the `savePathHints` / `configPathHints` its metadata provider sent in `describe` (reason prefixed with the capability key, e.g. `metadata:steam: cloud saves`); suggested by `suggestions` and `probe_game_folder`, never applied; `[]` in records written before. Defined in `lapis-domain`.
+- **Notes:** The library record of a game with what can be done with it right now. Since 0.1.0-beta.8 it carries `achievementSources: [AchievementSource]` (`{path, format}`, set with `set_achievement_sources`; `[]` in records written before) and `configPaths: [ConfigPathRule]` (set with `set_config_paths`; `[]` in records written before). Also since 0.1.0-beta.8: `suggestedSavePaths: [RuleSuggestion<SavePathRule>]` and `suggestedConfigPaths: [RuleSuggestion<ConfigPathRule>]`, the `savePathHints` / `configPathHints` its metadata provider sent in `describe` (reason prefixed with the capability key, e.g. `metadata:steam: cloud saves`); suggested by `suggestions` and `probe_game_folder`, never applied; `[]` in records written before. Shape unchanged. Stored since 0.1.0-beta.9 as a [`GameRecord`](#gamerecord) plus a [`DeviceInstall`](#deviceinstall); `GameEntity` is joined from both on read, with playtime from its own tables. Defined in `lapis-domain`.
+
+### GameRecord
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `id` `Uuid`, `canonicalId`, `title`; `dlc` `[DlcCatalogEntry]` (`canonicalId`, `name`, `description`, `owned`, `sizeBytes`, `releasedOn`, `header`: the DLC without install flags); `sources`, `metadata`, `artwork`, `actions`, `roms`, `savePaths`, `achievementSources`, `configPaths`, `configProfiles`, `user`: as on `GameEntity`
+- **Used by:** the `game_records` table; not an engine API value
+- **Example:** `{"id": "0b1c...", "canonicalId": "steam:70", "title": "Half-Life", "dlc": [], "actions": []}`
+- **Notes:** The synced part of a game (last writer wins), `protocol/v1/lapis-sync.md` §1. `configProfiles` stays here until config profiles are an entity of their own. Capabilities and effective details are derived and in neither part. Defined in `lapis-domain` (`game_split.rs`).
+
+### DeviceInstall
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `state`, `stateDetail`, `installDir`, `installOrigin`, `installSizeBytes`, `treeHash`, `version`, `availableVersion`, `versionCheck`, `scripts`, `overlay`, `probe`, `processor`, `suggestedSavePaths`, `suggestedConfigPaths`: as on `GameEntity`; `dlc` `[DlcInstall]` (`canonicalId`, `name`, `installed`, `activeOverride`: matched to the record's DLC by canonical id, else name)
+- **Used by:** the `device_installs` table; not an engine API value
+- **Example:** `{"state": "Installed", "installDir": "D:/Games/Half-Life", "dlc": [{"canonicalId": "steam:71", "name": "Extra", "installed": true, "activeOverride": null}]}`
+- **Notes:** What is true on this device only; never synced (`protocol/v1/lapis-sync.md` §1). Defined in `lapis-domain` (`game_split.rs`).
 
 ### RuleSuggestion
 

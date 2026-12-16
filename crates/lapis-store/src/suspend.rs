@@ -55,12 +55,12 @@ fn move_state(
     at: DateTime<Utc>,
 ) -> Result<bool> {
     let changed = tx.execute(
-        "UPDATE games SET state = ?3, state_detail = NULL, updated_at = ?4
-         WHERE id = ?1 AND state = ?2",
+        "UPDATE device_installs SET state = ?3, state_detail = NULL, updated_at = ?4
+         WHERE game_id = ?1 AND state = ?2",
         params![
             game_id.to_string(),
-            enum_to_text("games.state", &from)?,
-            enum_to_text("games.state", &to)?,
+            enum_to_text("device_installs.state", &from)?,
+            enum_to_text("device_installs.state", &to)?,
             time_to_text(at)
         ],
     )?;

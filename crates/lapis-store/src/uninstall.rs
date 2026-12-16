@@ -101,7 +101,10 @@ impl Store {
         let wanted = folder_key(path);
         self.write_resolving(|tx, paths| {
             let installs: Vec<String> = tx
-                .prepare("SELECT install_dir FROM games WHERE install_dir <> '' AND id <> ?1")?
+                .prepare(
+                    "SELECT install_dir FROM device_installs
+                 WHERE install_dir <> '' AND game_id <> ?1",
+                )?
                 .query_map([id.to_string()], |row| row.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
             let destinations = owning_jobs(tx)?
@@ -127,7 +130,7 @@ impl Store {
         self.write(|tx| {
             let key = id.to_string();
             if finish.remove_record {
-                tx.execute("DELETE FROM games WHERE id = ?1", [&key])?;
+                tx.execute("DELETE FROM game_records WHERE id = ?1", [&key])?;
             } else {
                 let mut game = game_in(tx, "WHERE id = ?1", &key)?
                     .ok_or_else(|| StoreError::not_found("game", id))?;

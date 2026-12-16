@@ -18,7 +18,7 @@ fn upgrading_from_version_15_adds_secret_pointers_and_keeps_rows() {
     migrate(&mut conn).unwrap();
 
     let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
-    assert_eq!(count("SELECT count(*) FROM games"), 1);
+    assert_eq!(count("SELECT count(*) FROM game_records"), 1);
     assert_eq!(count("SELECT count(*) FROM extension_configs"), 1);
     let value: String = conn
         .query_row(
@@ -37,5 +37,5 @@ fn upgrading_from_version_15_adds_secret_pointers_and_keeps_rows() {
         [],
     );
     assert!(dup.is_err(), "the id is case-insensitive");
-    assert_eq!(count("PRAGMA user_version"), 16);
+    assert_eq!(count("PRAGMA user_version"), 17);
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::StoreError;
 
 fn version(conn: &Connection) -> i64 {
     conn.query_row("PRAGMA user_version", [], |row| row.get(0))
@@ -28,14 +29,15 @@ fn creates_the_schema_once() {
         [
             "achievement_unlocks",
             "achievements",
+            "device_installs",
             "diagnostics",
             "extension_configs",
             "extension_errors",
             "extension_origins",
             "extension_secrets",
             "extensions",
+            "game_records",
             "game_stats",
-            "games",
             "play_intervals",
             "play_sessions",
             "playtime_totals",
@@ -164,7 +166,7 @@ fn upgrading_a_beta_1_database_adds_the_uninstall_journal() {
 
     assert_eq!(version(&conn), MIGRATIONS.len() as i64);
     let count = |sql: &str| -> i64 { conn.query_row(sql, [], |row| row.get(0)).unwrap() };
-    assert_eq!(count("SELECT count(*) FROM games"), 1);
+    assert_eq!(count("SELECT count(*) FROM game_records"), 1);
     assert_eq!(count("SELECT count(*) FROM uninstalls"), 0);
 }
 
@@ -181,7 +183,7 @@ fn upgrading_from_version_8_adds_achievements() {
 
     assert_eq!(version(&conn), MIGRATIONS.len() as i64);
     let count = |sql: &str| -> i64 { conn.query_row(sql, [], |row| row.get(0)).unwrap() };
-    assert_eq!(count("SELECT count(*) FROM games"), 1);
+    assert_eq!(count("SELECT count(*) FROM game_records"), 1);
     assert_eq!(count("SELECT count(*) FROM achievements"), 0);
     // Definitions may arrive after unlocks, so only the game is referred to.
     let parents: Vec<String> = conn
@@ -191,7 +193,7 @@ fn upgrading_from_version_8_adds_achievements() {
         .unwrap()
         .collect::<rusqlite::Result<_>>()
         .unwrap();
-    assert_eq!(parents, ["games"]);
+    assert_eq!(parents, ["game_records"]);
 }
 
 #[test]

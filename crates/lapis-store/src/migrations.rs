@@ -1,15 +1,23 @@
 //! Schema versions, tracked in `PRAGMA user_version`. Never edit a shipped migration:
 //! append a new one.
 
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::Connection;
 
+use crate::Result;
 use crate::migrations_v15::V15;
 use crate::migrations_v16::V16;
-use crate::{Result, StoreError};
+use crate::migrations_v17::{Step, apply, split_games};
 
-const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16,
-];
+/// Versions 1 to 16 are SQL; 17 is code.
+macro_rules! sql_steps {
+    ($($version:ident),* ; $code:expr) => {
+        &[$(Step::Sql($version),)* Step::Code($code)]
+    };
+}
+
+const MIGRATIONS: &[Step] = sql_steps!(
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16; split_games
+);
 
 const V1: &str = "
 CREATE TABLE games (
@@ -252,29 +260,6 @@ pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {
     apply(conn, MIGRATIONS)
 }
 
-/// Applies the pending migrations in one transaction: all of them, or none. The version is
-/// read under the write lock, so two processes opening together don't both migrate.
-fn apply(conn: &mut Connection, migrations: &[&str]) -> Result<()> {
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let found: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    let pending = usize::try_from(found)
-        .ok()
-        .and_then(|applied| migrations.get(applied..))
-        .ok_or(StoreError::UnsupportedSchema {
-            found,
-            supported: migrations.len(),
-        })?;
-
-    if !pending.is_empty() {
-        for sql in pending {
-            tx.execute_batch(sql)?;
-        }
-        tx.pragma_update(None, "user_version", migrations.len() as i64)?;
-    }
-    tx.commit()?;
-    Ok(())
-}
-
 #[cfg(test)]
 #[path = "migrations_tests.rs"]
 mod tests;
@@ -298,3 +283,7 @@ mod v15_tests;
 #[cfg(test)]
 #[path = "migrations_v16_tests.rs"]
 mod v16_tests;
+
+#[cfg(test)]
+#[path = "migrations_v17_tests.rs"]
+mod v17_tests;

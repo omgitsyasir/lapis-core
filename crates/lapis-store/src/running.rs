@@ -5,6 +5,7 @@ use lapis_domain::{ConfigProfile, CoreError, GameEntity, GameState, OverlayState
 use uuid::Uuid;
 
 use crate::codec::{enum_to_text, time_to_text};
+use crate::game_rows::ensure_install_row;
 use crate::games::game_in;
 use crate::uninstall::not_busy;
 use crate::{Result, Store, StoreError};
@@ -13,7 +14,7 @@ impl Store {
     /// Moves an `Installed` game to `Running` and returns it. One write transaction, so only
     /// one caller ever gets the game.
     pub fn claim_running(&self, game_id: Uuid) -> Result<GameEntity> {
-        let running = enum_to_text("games.state", &GameState::Running)?;
+        let running = enum_to_text("device_installs.state", &GameState::Running)?;
 
         self.write(|tx| {
             let mut game = game_in(tx, "WHERE id = ?1", &game_id.to_string())?
@@ -31,7 +32,8 @@ impl Store {
                 }
             }
             tx.execute(
-                "UPDATE games SET state = ?2, state_detail = NULL, updated_at = ?3 WHERE id = ?1",
+                "UPDATE device_installs SET state = ?2, state_detail = NULL, updated_at = ?3
+                 WHERE game_id = ?1",
                 rusqlite::params![
                     game_id.to_string(),
                     running,
@@ -47,14 +49,14 @@ impl Store {
     /// Moves a `Running` or `Suspended` game back to `Installed`. False, changing nothing,
     /// in any other state: a game found `Broken` stays so.
     pub fn release_running(&self, game_id: Uuid) -> Result<bool> {
-        let running = enum_to_text("games.state", &GameState::Running)?;
-        let suspended = enum_to_text("games.state", &GameState::Suspended)?;
-        let installed = enum_to_text("games.state", &GameState::Installed)?;
+        let running = enum_to_text("device_installs.state", &GameState::Running)?;
+        let suspended = enum_to_text("device_installs.state", &GameState::Suspended)?;
+        let installed = enum_to_text("device_installs.state", &GameState::Installed)?;
 
         self.write(|tx| {
             let changed = tx.execute(
-                "UPDATE games SET state = ?4, state_detail = NULL, updated_at = ?5
-                 WHERE id = ?1 AND state IN (?2, ?3)",
+                "UPDATE device_installs SET state = ?4, state_detail = NULL, updated_at = ?5
+                 WHERE game_id = ?1 AND state IN (?2, ?3)",
                 rusqlite::params![
                     game_id.to_string(),
                     running,
@@ -77,15 +79,13 @@ impl Store {
         let json = serde_json::to_string(overlay)?;
 
         self.write(|tx| {
-            let changed = tx.execute(
-                "UPDATE games SET document = json_set(document, '$.overlay', json(?2)),
+            ensure_install_row(tx, game_id)?;
+            tx.execute(
+                "UPDATE device_installs SET document = json_set(document, '$.overlay', json(?2)),
                      updated_at = ?3
-                 WHERE id = ?1",
+                 WHERE game_id = ?1",
                 rusqlite::params![game_id.to_string(), json, time_to_text(chrono::Utc::now())],
             )?;
-            if changed == 0 {
-                return Err(StoreError::not_found("game", game_id));
-            }
             Ok(())
         })
     }
@@ -97,7 +97,7 @@ impl Store {
         self.write(|tx| {
             not_busy(tx, game_id)?;
             let changed = tx.execute(
-                "UPDATE games SET document = json_set(document, '$.configProfiles', json(?2)),
+                "UPDATE game_records SET document = json_set(document, '$.configProfiles', json(?2)),
                      updated_at = ?3
                  WHERE id = ?1",
                 rusqlite::params![game_id.to_string(), json, time_to_text(chrono::Utc::now())],

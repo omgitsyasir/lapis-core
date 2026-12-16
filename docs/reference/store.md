@@ -10,10 +10,24 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 
 ### games
 
-- **Since:** 0.1.0-beta.5 or earlier (migration V1)
-- **Shape:** `id` (Uuid, PK), `canonical_id` (unique), `title`, `state`, `state_detail`, `install_dir`, `install_size_bytes`, `tree_hash`, `document` (JSON of the rest), `created_at`, `updated_at`
+- **Since:** 0.1.0-beta.5 or earlier (migration V1); renamed to `game_records` in 0.1.0-beta.9 (V17)
+- **Shape:** as `game_records` plus the install columns that moved to `device_installs`
 - **Owner:** `lapis-store`
-- **Notes:** One row per library game.
+- **Notes:** No longer exists after V17: see [`game_records`](#game_records) and [`device_installs`](#device_installs). Every foreign key that named `games(id)` names `game_records(id)` now, with the same `ON DELETE` rule.
+
+### game_records
+
+- **Since:** 0.1.0-beta.9 (migration V17; the table `games` of V1 renamed)
+- **Shape:** `id` (Uuid, PK), `canonical_id` (unique), `title`, `document` (JSON of the shared record: a `GameRecord`), `created_at`, `updated_at`
+- **Owner:** `lapis-store` (`games.rs`, `game_rows.rs`)
+- **Notes:** One row per library game: the part that is the same on every device and is synced (`protocol/v1/lapis-sync.md` §1 says which `GameEntity` fields it holds). Playtime, achievements, sessions and saves have their own tables. V17 wrote each former `games` document's record part here, kept unknown keys, and dropped the `state`, `state_detail`, `install_dir`, `install_size_bytes` and `tree_hash` columns.
+
+### device_installs
+
+- **Since:** 0.1.0-beta.9 (migration V17)
+- **Shape:** `game_id` (PK, references `game_records(id)` `ON DELETE CASCADE`), `state`, `state_detail`, `install_dir`, `install_size_bytes`, `tree_hash`, `document` (JSON of the rest: a `DeviceInstall`), `updated_at`
+- **Owner:** `lapis-store` (`games.rs`, `game_rows.rs`)
+- **Notes:** What is true of the game on this device only; never synced (`protocol/v1/lapis-sync.md` §1). A game without a row is not installed here and reads as the default `DeviceInstall`; a narrow write creates the row. The columns win over `document` on read. V17 created one row per former `games` row from its columns and install fields.
 
 ### playtime_totals
 
@@ -147,8 +161,8 @@ registry with the headings below. Values are JSON; a key's spelling never change
 
 - **Since:** 0.1.0-beta.5 or earlier
 - **Shape:** JSON string: a UUID
-- **Owner:** registry `DEVICE_ID_KEY`; lapis-engine (`open.rs`)
-- **Notes:** This device's id, generated once unless `EngineConfig.device_id` is set.
+- **Owner:** registry `DEVICE_ID_KEY`; lapis-store (`device.rs`, `Store::device_id`); lapis-engine (`open.rs`)
+- **Notes:** This device's id, generated once by the store as a lowercase hyphenated UUID v4 unless `EngineConfig.device_id` is set (that one is used as is and not stored).
 
 ### engine.ipcEndpoint
 

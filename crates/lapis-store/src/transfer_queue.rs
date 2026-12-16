@@ -148,7 +148,10 @@ fn check_destination(
     let wanted = folder_key(destination);
 
     let installs: Vec<String> = tx
-        .prepare("SELECT install_dir FROM games WHERE install_dir <> '' AND id <> ?1")?
+        .prepare(
+            "SELECT install_dir FROM device_installs
+                 WHERE install_dir <> '' AND game_id <> ?1",
+        )?
         .query_map([game.id.to_string()], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     let others: Vec<TransferJob> = tx

@@ -3,6 +3,7 @@ use lapis_domain::{
 };
 
 use super::*;
+use crate::StoreError;
 use crate::test_support::{at, game};
 
 fn store() -> Store {
@@ -41,7 +42,7 @@ fn a_document_from_before_ids_reads_the_same_ids_every_time() {
     );
     store
         .lock()
-        .execute("UPDATE games SET document = ?1", [old])
+        .execute("UPDATE game_records SET document = ?1", [old])
         .unwrap();
 
     let read = store.game(id).unwrap().unwrap();
@@ -163,7 +164,7 @@ fn a_document_without_user_reads_the_default() {
     let old = format!(r#"{{"id":"{id}","canonicalId":"steam:70","title":"Game"}}"#);
     store
         .lock()
-        .execute("UPDATE games SET document = ?1", [old])
+        .execute("UPDATE game_records SET document = ?1", [old])
         .unwrap();
 
     assert_eq!(
@@ -181,10 +182,10 @@ fn effective_is_never_persisted() {
 
     let document: String = store
         .lock()
-        .query_row("SELECT document FROM games", [], |row| row.get(0))
+        .query_row("SELECT document FROM game_records", [], |row| row.get(0))
         .unwrap();
-    let stored: GameEntity = serde_json::from_str(&document).unwrap();
-    assert_eq!(stored.effective, EffectiveDetails::default());
+    let stored: serde_json::Value = serde_json::from_str(&document).unwrap();
+    assert!(stored.get("effective").is_none() && stored.get("capabilities").is_none());
     let read = store.game(id).unwrap().unwrap();
     assert_eq!(read.effective, EffectiveDetails::default());
 }

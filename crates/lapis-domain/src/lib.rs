@@ -26,6 +26,8 @@ mod extension_parse;
 mod extension_record;
 mod extension_source;
 mod game;
+mod game_split;
+mod game_split_doc;
 mod glob;
 mod installed_version;
 mod language_tag;
@@ -101,6 +103,10 @@ pub use extension_capability::{
 pub use extension_record::{ExtensionLoadError, ReleaseOrigin};
 pub use extension_source::ExtensionSource;
 pub use game::{GameEntity, InstallOrigin};
+pub use game_split::{DeviceInstall, DlcCatalogEntry, DlcInstall, GameRecord};
+pub use game_split_doc::{
+    DERIVED_KEYS, DLC_DERIVED_KEYS, DLC_INSTALL_KEYS, INSTALL_KEYS, split_document,
+};
 pub use glob::glob_matches;
 pub use installed_version::{
     DepotRef, VersionCheck, VersionError, VersionSource, check_branch, check_build_id,

@@ -61,7 +61,7 @@ impl Store {
 
 fn game_exists(tx: &Transaction<'_>, game_id: Uuid) -> Result<()> {
     let found: bool = tx.query_row(
-        "SELECT EXISTS (SELECT 1 FROM games WHERE id = ?1)",
+        "SELECT EXISTS (SELECT 1 FROM game_records WHERE id = ?1)",
         [game_id.to_string()],
         |row| row.get(0),
     )?;
