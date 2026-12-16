@@ -20,7 +20,7 @@ use crate::diagnostics::Log;
 use crate::forward::Forwarder;
 use crate::ipc::Ipc;
 use crate::open::{Parts, open};
-use crate::probe::WikiClient;
+use crate::probe::Suggesters;
 use crate::refresh::Refreshes;
 use crate::{EngineConfig, EngineError, EngineEvent, Result, StartupReport};
 
@@ -33,7 +33,8 @@ pub(crate) struct Inner {
     pub manager: Arc<ExtensionManager>,
     pub sidecars: Arc<SidecarHost>,
     pub releases: Arc<dyn ReleaseSource>,
-    pub wiki: Arc<dyn WikiClient>,
+    /// Where suggestions come from: PCGamingWiki and the Ludusavi manifest.
+    pub suggesters: Suggesters,
     /// The metadata refreshes now running.
     pub refreshes: Refreshes,
     pub transfers: TransferManager,
@@ -93,7 +94,7 @@ impl LapisEngine {
             manager,
             sidecars,
             releases,
-            wiki,
+            suggesters,
             transfers,
             launcher,
             connectivity,
@@ -114,7 +115,7 @@ impl LapisEngine {
             manager,
             sidecars,
             releases,
-            wiki,
+            suggesters,
             refreshes: Refreshes::default(),
             transfers,
             launcher,

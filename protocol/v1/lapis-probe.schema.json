@@ -5,7 +5,8 @@
   "anyOf": [
     { "$ref": "#/$defs/GameProbe" },
     { "$ref": "#/$defs/ProbeTarget" },
-    { "$ref": "#/$defs/SaveSuggestions" }
+    { "$ref": "#/$defs/SaveSuggestions" },
+    { "$ref": "#/$defs/RuleSuggestions" }
   ],
   "$defs": {
     "nullableString": { "type": ["string", "null"] },
@@ -20,7 +21,79 @@
         "antiCheat": { "type": "array", "items": { "type": "string" } },
         "launchers": { "type": "array", "items": { "type": "string" } },
         "willUseEmu": { "type": "boolean" },
-        "probedAt": { "type": ["string", "null"], "format": "date-time" }
+        "probedAt": { "type": ["string", "null"], "format": "date-time" },
+        "suggestedSavePaths": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/SavePathSuggestion" },
+          "description": "Since 0.1.0-beta.8. Each rule exactly as set_save_paths takes it. Absent in older probes, read as []."
+        },
+        "suggestedAchievementSources": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/AchievementSourceSuggestion" },
+          "description": "Since 0.1.0-beta.8. Each rule exactly as set_achievement_sources takes it."
+        },
+        "suggestedConfigPaths": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/ConfigPathSuggestion" },
+          "description": "Since 0.1.0-beta.8. Each rule exactly as set_config_paths takes it."
+        },
+        "suggestionWarnings": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Since 0.1.0-beta.8. Error codes of sources that could not answer, e.g. wiki.unavailable, saveManifest.unavailable."
+        }
+      }
+    },
+    "reason": { "type": "string", "minLength": 1 },
+    "SavePathSuggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "reason"],
+      "properties": {
+        "rule": { "$ref": "#/$defs/SavePathRule" },
+        "reason": { "$ref": "#/$defs/reason" }
+      }
+    },
+    "AchievementSourceSuggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "reason"],
+      "properties": {
+        "rule": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "format"],
+          "properties": { "path": { "type": "string" }, "format": { "type": "string" } }
+        },
+        "reason": { "$ref": "#/$defs/reason" }
+      }
+    },
+    "ConfigPathSuggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "reason"],
+      "properties": {
+        "rule": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path"],
+          "properties": { "path": { "type": "string" }, "snapshot": { "type": "boolean" } }
+        },
+        "reason": { "$ref": "#/$defs/reason" }
+      }
+    },
+    "RuleSuggestions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["savePaths", "achievementSources", "configPaths", "warnings"],
+      "properties": {
+        "savePaths": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/SavePathSuggestion" } },
+        "achievementSources": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/AchievementSourceSuggestion" } },
+        "configPaths": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/ConfigPathSuggestion" } },
+        "warnings": { "type": "array", "items": { "type": "string" } }
       }
     },
     "ExeCandidate": {
@@ -91,7 +164,21 @@
       "required": ["source", "rules"],
       "properties": {
         "source": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/WikiSource" }] },
+        "manifest": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ManifestSource" }],
+          "description": "Since 0.1.0-beta.8. The Ludusavi manifest entry the 'ludusavi' rules come from."
+        },
         "rules": { "type": "array", "items": { "$ref": "#/$defs/SuggestedRule" } }
+      }
+    },
+    "matchedBy": { "enum": ["steamAppId", "title", "storeId"] },
+    "ManifestSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "matchedBy"],
+      "properties": {
+        "title": { "type": "string" },
+        "matchedBy": { "$ref": "#/$defs/matchedBy" }
       }
     },
     "WikiSource": {
@@ -100,7 +187,7 @@
       "required": ["page", "matchedBy"],
       "properties": {
         "page": { "type": "string" },
-        "matchedBy": { "enum": ["steamAppId", "title"] }
+        "matchedBy": { "$ref": "#/$defs/matchedBy" }
       }
     },
     "SuggestedRule": {
@@ -114,7 +201,11 @@
         "rule": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/SavePathRule" }] },
         "resolvedPath": { "$ref": "#/$defs/nullableString" },
         "exists": { "type": "boolean" },
-        "skipped": { "$ref": "#/$defs/nullableString" }
+        "skipped": { "$ref": "#/$defs/nullableString" },
+        "provider": {
+          "enum": ["pcgamingwiki", "ludusavi"],
+          "description": "Since 0.1.0-beta.8. Absent means pcgamingwiki."
+        }
       }
     },
     "SavePathRule": {

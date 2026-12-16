@@ -41,6 +41,12 @@ pub struct Description {
     pub logo: Option<DescribedMedia>,
     pub screenshots: Vec<DescribedScreenshot>,
     pub trailers: Vec<DescribedTrailer>,
+    /// `[{rule, reason}]` save path rules to suggest, never applied. Raw, so that one bad
+    /// item is dropped by the caller instead of refusing the description. `None` when the
+    /// member was left out (which keeps what is stored); `[]` clears.
+    pub save_path_hints: Option<Vec<Value>>,
+    /// `[{rule, reason}]` config path rules to suggest, as `save_path_hints`.
+    pub config_path_hints: Option<Vec<Value>>,
 }
 
 /// An image whose kind is implied by where it appears (logo, screenshot, poster).

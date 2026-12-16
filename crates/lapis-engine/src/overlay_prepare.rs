@@ -148,4 +148,4 @@ mod tests;
 
 #[cfg(test)]
 #[path = "overlay_prepare_support_tests.rs"]
-mod support;
+pub(crate) mod support;

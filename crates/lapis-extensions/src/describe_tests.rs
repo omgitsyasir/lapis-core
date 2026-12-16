@@ -86,9 +86,24 @@ fn every_member_is_optional_and_unknown_ones_are_ignored() {
         json!([]),
         json!({"artwork": [{"file": "a.png"}]}),
         json!({"savePaths": [{"include": "*.sav"}]}),
+        json!({"savePathHints": {"rule": {}}}),
     ] {
         assert!(description(broken.clone()).is_err(), "{broken}");
     }
+}
+
+#[test]
+fn hints_are_kept_raw_and_an_omitted_member_is_none() {
+    let read = description(json!({
+        "savePathHints": [{"rule": {"path": "%APPDATA%/G"}, "reason": "store"}, 7, "x"],
+        "configPathHints": [],
+    }))
+    .unwrap();
+    let hints = read.save_path_hints.unwrap();
+    assert_eq!(hints.len(), 3);
+    assert_eq!(hints[0]["rule"]["path"], "%APPDATA%/G");
+    assert_eq!(read.config_path_hints, Some(Vec::new()));
+    assert_eq!(description(json!({})).unwrap().save_path_hints, None);
 }
 
 #[tokio::test]
@@ -110,4 +125,22 @@ async fn a_result_that_cannot_be_read_breaks_the_protocol() {
     let error = answer(r#"{"actions":7}"#.into()).await.unwrap_err();
     assert_eq!(error.code, "sidecar.protocol");
     assert!(!error.retryable);
+}
+
+#[test]
+fn the_hints_fixture_matches_the_schema_and_reads() {
+    const SCHEMA: &str = include_str!("../../../protocol/v1/lapis-describe.schema.json");
+    const FIXTURE: &str = include_str!("../../../protocol/v1/fixtures/sidecar/describe/hints.json");
+    let fixture: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
+    let result = fixture["exchange"][1]["expect"]["result"].clone();
+    let schema: serde_json::Value = serde_json::from_str(SCHEMA).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    assert!(validator.is_valid(&result));
+    let mut bad = result.clone();
+    bad["savePathHints"][0]["reason"] = json!("");
+    assert!(!validator.is_valid(&bad));
+
+    let read = description(result).unwrap();
+    assert_eq!(read.save_path_hints.unwrap().len(), 2);
+    assert_eq!(read.config_path_hints.unwrap().len(), 2);
 }

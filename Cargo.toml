@@ -51,6 +51,9 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Reads the Ludusavi save manifest (lapis-engine only). The maintained serde_yaml line, same
+# API; MSRV 1.64, below ours. Pulls unsafe-libyaml, a dependency's unsafe, not ours.
+serde_yaml_ng = "0.10"
 # The system calls of `lapis-proc`. Both versions were already in the lock and build on our MSRV.
 rustix = { version = "1.1", default-features = false, features = ["process", "std"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }

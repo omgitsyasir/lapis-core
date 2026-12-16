@@ -4,15 +4,16 @@ use std::path::PathBuf;
 
 use chrono::{TimeZone, Utc};
 use lapis_domain::{
-    ExeCandidate, FeatureSource, GameProbe, Os, SavePathKind, SavePathRule, SteamFeatures,
-    SteamworksInfo,
+    AchievementSource, ConfigPathRule, ExeCandidate, FeatureSource, GameProbe, Os, RuleSuggestion,
+    RuleSuggestions, SavePathKind, SavePathRule, SteamFeatures, SteamworksInfo,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::probe_dto::{
-    MatchedBy, ProbeTarget, SaveSuggestions, SuggestedKind, SuggestedRule, WikiSource,
+    ManifestSource, MatchedBy, ProbeTarget, SaveSuggestions, SuggestedKind, SuggestedRule,
+    SuggestionProvider, WikiSource,
 };
 
 const SCHEMA: &str = include_str!("../../../../protocol/v1/lapis-probe.schema.json");
@@ -60,6 +61,34 @@ fn probe() -> GameProbe {
         launchers: vec!["EA app".into()],
         will_use_emu: true,
         probed_at: Some(Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap()),
+        suggested_save_paths: suggestions().save_paths,
+        suggested_achievement_sources: suggestions().achievement_sources,
+        suggested_config_paths: suggestions().config_paths,
+        suggestion_warnings: vec!["wiki.unavailable".into()],
+    }
+}
+
+fn suggestions() -> RuleSuggestions {
+    RuleSuggestions {
+        save_paths: vec![RuleSuggestion::new(
+            SavePathRule::file("%APPDATA%/Game", vec![Os::Windows]),
+            "Ludusavi manifest: Game",
+        )],
+        achievement_sources: vec![RuleSuggestion::new(
+            AchievementSource {
+                path: "%PUBLIC%/Documents/Steam/CODEX/*/achievements.ini".into(),
+                format: "codex".into(),
+            },
+            "found codex.ini in the install folder",
+        )],
+        config_paths: vec![RuleSuggestion::new(
+            ConfigPathRule {
+                path: "{InstallDir}/game.ini".into(),
+                snapshot: false,
+            },
+            "config file near Game.exe",
+        )],
+        warnings: vec!["saveManifest.unavailable".into()],
     }
 }
 
@@ -70,7 +99,16 @@ fn a_probe_has_exactly_the_documented_keys() {
     assert_eq!(steam["features"]["richPresence"], false);
     assert_eq!(steam["featureSource"], "game");
     assert_eq!(json["exeCandidates"][0]["reasons"][0], "name-exact +50");
+    assert_eq!(json["suggestedConfigPaths"][0]["rule"]["snapshot"], false);
+    assert_eq!(json["suggestionWarnings"][0], "wiki.unavailable");
     check("GameProbe", &GameProbe::default());
+}
+
+#[test]
+fn rule_suggestions_validate() {
+    let json = check("RuleSuggestions", &suggestions());
+    assert_eq!(json["achievementSources"][0]["rule"]["format"], "codex");
+    check("RuleSuggestions", &RuleSuggestions::default());
 }
 
 #[test]
@@ -102,6 +140,7 @@ fn targets_and_suggestions_validate() {
                 resolved_path: Some("C:/Users/me/AppData/Roaming/G".into()),
                 exists: true,
                 skipped: None,
+                provider: SuggestionProvider::Pcgamingwiki,
             },
             SuggestedRule {
                 kind: SuggestedKind::Config,
@@ -111,8 +150,13 @@ fn targets_and_suggestions_validate() {
                 resolved_path: None,
                 exists: false,
                 skipped: Some("unsupported variable 'steam'".into()),
+                provider: SuggestionProvider::Ludusavi,
             },
         ],
+        manifest: Some(ManifestSource {
+            title: "Celeste".into(),
+            matched_by: MatchedBy::StoreId,
+        }),
     };
     check("SaveSuggestions", &suggestions);
     check("SaveSuggestions", &SaveSuggestions::default());

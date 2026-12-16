@@ -7,8 +7,8 @@ use crate::{
     AchievementSource, ArtworkSet, CanonicalId, CapabilityContext, ConfigPathRule, ConfigProfile,
     CoreError, DlcEntry, EffectiveDetails, GameCapabilities, GameMetadata, GameProbe,
     GameProcessor, GameScripts, GameSource, GameState, GameVersion, LaunchAction, OverlayState,
-    PlaytimeLedger, ProtectionInfo, RomEntry, SavePathRule, UserDetails, UserDetailsError,
-    VersionCheck, check_title, derive_status,
+    PlaytimeLedger, ProtectionInfo, RomEntry, RuleSuggestion, SavePathRule, UserDetails,
+    UserDetailsError, VersionCheck, check_title, derive_status,
 };
 
 /// How the files of an install got there.
@@ -95,6 +95,12 @@ pub struct GameEntity {
     /// The executable processor choice and its last run.
     #[serde(default)]
     pub processor: GameProcessor,
+    /// Save path hints a provider's `describe` sent; suggested, never applied.
+    #[serde(default)]
+    pub suggested_save_paths: Vec<RuleSuggestion<SavePathRule>>,
+    /// Config path hints a provider's `describe` sent; suggested, never applied.
+    #[serde(default)]
+    pub suggested_config_paths: Vec<RuleSuggestion<ConfigPathRule>>,
 }
 
 impl GameEntity {
@@ -130,6 +136,8 @@ impl GameEntity {
             effective: EffectiveDetails::default(),
             probe: None,
             processor: GameProcessor::default(),
+            suggested_save_paths: Vec::new(),
+            suggested_config_paths: Vec::new(),
         }
     }
 

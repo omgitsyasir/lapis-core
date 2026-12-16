@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::engine::Inner;
 use crate::error::LibraryError;
 use crate::library::capability_context;
+use crate::refresh_wide::too_wide;
 use crate::saves::is_platform;
 use crate::{LapisEngine, Result};
 
@@ -84,10 +85,11 @@ impl LapisEngine {
     }
 
     /// Replaces where the game keeps its saves. Refused while it runs, suspended or not, or
-    /// while a restore of its saves is unfinished.
+    /// while a restore of its saves is unfinished, and for a rule that takes in a shared
+    /// folder (`rules.tooWide`).
     pub async fn set_save_paths(&self, id: Uuid, rules: Vec<SavePathRule>) -> Result<GameEntity> {
         self.blocking(move |inner| {
-            check_save_paths(&rules)?;
+            check_new_save_paths(&rules)?;
             let marker = inner.restore_marker(id);
             let (pending, game) = inner.store.edit_game(id, move |game| {
                 if game.state.is_running() {
@@ -193,6 +195,16 @@ pub(crate) fn check_save_paths(rules: &[SavePathRule]) -> Result<(), LibraryErro
         }
     }
     Ok(())
+}
+
+/// [`check_save_paths`], and that no rule takes in a shared folder: what a setter and a
+/// suggestion are held to. Rules already stored are not checked again.
+pub(crate) fn check_new_save_paths(rules: &[SavePathRule]) -> Result<(), LibraryError> {
+    check_save_paths(rules)?;
+    match rules.iter().find(|rule| too_wide(rule)) {
+        Some(wide) => Err(LibraryError::RuleTooWide(wide.path.clone())),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]

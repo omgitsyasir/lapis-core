@@ -85,6 +85,13 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Returned by:** TODO
 - **Notes:** From `LibraryError::MetadataFailed`. Source: `lapis-engine/src/library_error.rs`.
 
+### metadata.hintsDropped
+
+- **Since:** 0.1.0-beta.8
+- **Meaning:** Some `savePathHints` or `configPathHints` of a description were dropped.
+- **Returned by:** never; one warning diagnostic (source `extension`, the game set) per `refresh_metadata` that dropped any, its message giving the count and the capability key
+- **Notes:** A hint is dropped when it doesn't parse as `{rule, reason}`, its reason is blank or over 256 bytes, its `path` or `workingDir` starts with `/` or `\`, holds `:` or a `..` segment, it fails its setter's checks (too wide, a `{Store…}` token in a config rule, ...), it repeats an earlier hint, or it is past the 32nd. Each one is also listed in `RefreshResult.skipped` as `savePathHints:<path>` / `configPathHints:<path>` (`<index>` when no path could be read). The rest of the description is still written. Source: `lapis-engine/src/refresh_hints.rs`.
+
 ### metadata.invalid
 
 - **Since:** 0.1.0-beta.5 or earlier
@@ -129,6 +136,22 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Returned by:** TODO
 - **Notes:** From `LibraryError::VersionUnsupported`. Source: `lapis-engine/src/library_error.rs`.
 
+## `saveManifest.`
+
+### saveManifest.badResponse
+
+- **Since:** 0.1.0-beta.8
+- **Meaning:** The Ludusavi save manifest was downloaded but could not be read (not a map of games, or larger than 128 MiB).
+- **Returned by:** never; listed in `GameProbe.suggestionWarnings` and `RuleSuggestions.warnings`
+- **Notes:** The index held before, if any, is still used. From `ManifestError::BadResponse`. Source: `lapis-engine/src/probe/manifest_fetch.rs`.
+
+### saveManifest.unavailable
+
+- **Since:** 0.1.0-beta.8
+- **Meaning:** The Ludusavi save manifest could not be downloaded, or its cache folder could not be written.
+- **Returned by:** never; listed in `GameProbe.suggestionWarnings` and `RuleSuggestions.warnings`
+- **Notes:** A stale index is still used; without one there are no Ludusavi suggestions. From `ManifestError::Unavailable`. Source: `lapis-engine/src/probe/manifest_fetch.rs`.
+
 ## `wiki.`
 
 ### wiki.badResponse
@@ -149,5 +172,5 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 
 - **Since:** 0.1.0-beta.5 or earlier
 - **Meaning:** PCGamingWiki could not be reached.
-- **Returned by:** `suggest_save_paths`
+- **Returned by:** `suggest_save_paths`; listed in `GameProbe.suggestionWarnings` and `RuleSuggestions.warnings` (since 0.1.0-beta.8)
 - **Notes:** From `WikiError::Unavailable`. Source: `lapis-engine/src/probe/wiki.rs`.

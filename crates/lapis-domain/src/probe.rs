@@ -4,6 +4,8 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::{AchievementSource, ConfigPathRule, RuleSuggestion, SavePathRule};
+
 /// What a probe found in one game folder.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -20,6 +22,14 @@ pub struct GameProbe {
     pub will_use_emu: bool,
     /// When the probe ran.
     pub probed_at: Option<DateTime<Utc>>,
+    /// Save path rules worth adding, each as `set_save_paths` takes it.
+    pub suggested_save_paths: Vec<RuleSuggestion<SavePathRule>>,
+    /// Achievement sources worth adding, each as `set_achievement_sources` takes it.
+    pub suggested_achievement_sources: Vec<RuleSuggestion<AchievementSource>>,
+    /// Config path rules worth adding, each as `set_config_paths` takes it.
+    pub suggested_config_paths: Vec<RuleSuggestion<ConfigPathRule>>,
+    /// Error codes of suggestion providers that could not answer (e.g. `wiki.unavailable`).
+    pub suggestion_warnings: Vec<String>,
 }
 
 /// One executable the probe considers launchable.

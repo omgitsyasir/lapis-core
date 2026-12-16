@@ -1,23 +1,22 @@
 //! Asking a metadata provider about a game and writing what it says into the library.
 
-use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, absolute};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, PoisonError};
 
 use chrono::Utc;
 use lapis_domain::{Achievement, CanonicalId, GameEntity};
 use lapis_extensions::DescribeRequest;
 use lapis_store::StoreError;
 use lapis_transfers::CancelSignal;
-use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::engine::Inner;
 use crate::error::LibraryError;
 use crate::library_error::{game_not_found, provider_failure};
 use crate::refresh_check::{Proposal, Staging, check};
+pub(crate) use crate::refresh_running::Refreshes;
 use crate::{LapisEngine, RefreshOptions, RefreshResult, Result};
 use crate::{achievements, dlc, media, refresh_media, refresh_merge as merge};
 
@@ -46,78 +45,6 @@ impl LapisEngine {
     }
 }
 
-/// The refreshes now running, one for a game at most.
-#[derive(Debug, Default)]
-pub(crate) struct Refreshes(Mutex<Running>);
-
-#[derive(Debug, Default)]
-struct Running {
-    /// Set by shutdown: whatever starts from now on is cancelled.
-    closed: bool,
-    games: HashMap<Uuid, Refresh>,
-}
-
-#[derive(Debug)]
-struct Refresh {
-    cancel: watch::Sender<bool>,
-    /// Too late to cancel.
-    writing: bool,
-}
-
-impl Refreshes {
-    fn lock(&self) -> MutexGuard<'_, Running> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Whether a refresh of `id` is registered.
-    pub(crate) fn is_busy(&self, id: Uuid) -> bool {
-        self.lock().games.contains_key(&id)
-    }
-
-    fn begin(&self, id: Uuid) -> Result<CancelSignal, LibraryError> {
-        let mut running = self.lock();
-        if running.games.contains_key(&id) {
-            return Err(LibraryError::MetadataBusy(id));
-        }
-        let (cancel, signal) = CancelSignal::new();
-        cancel.send_replace(running.closed);
-        let refresh = Refresh {
-            cancel,
-            writing: false,
-        };
-        running.games.insert(id, refresh);
-        Ok(signal)
-    }
-
-    fn cancel(&self, id: Uuid) -> bool {
-        match self.lock().games.get(&id) {
-            Some(refresh) if !refresh.writing => {
-                refresh.cancel.send_replace(true);
-                true
-            }
-            _ => false,
-        }
-    }
-
-    /// The point of no return: `false` if the refresh has been cancelled.
-    fn start_writing(&self, id: Uuid) -> bool {
-        let mut running = self.lock();
-        let Some(refresh) = running.games.get_mut(&id) else {
-            return false;
-        };
-        refresh.writing = !*refresh.cancel.borrow();
-        refresh.writing
-    }
-
-    pub(crate) fn close(&self) {
-        let mut running = self.lock();
-        running.closed = true;
-        for refresh in running.games.values().filter(|r| !r.writing) {
-            refresh.cancel.send_replace(true);
-        }
-    }
-}
-
 /// Ends the game's refresh however its task ends.
 struct Ended {
     inner: Arc<Inner>,
@@ -126,7 +53,7 @@ struct Ended {
 
 impl Drop for Ended {
     fn drop(&mut self) {
-        self.inner.refreshes.lock().games.remove(&self.id);
+        self.inner.refreshes.end(self.id);
     }
 }
 
@@ -179,7 +106,7 @@ async fn ask_and_write(
 
     let (shared, replace) = (Arc::clone(inner), options.replace);
     tokio::task::spawn_blocking(move || {
-        let proposal = check(description, &asked.staging)?;
+        let proposal = check(description, &asked.staging, &asked.capability)?;
         write(&shared, id, asked.provider, proposal, replace)
     })
     .await?
@@ -270,6 +197,7 @@ fn apply(
         achievements,
         hidden_sent,
         mut skipped,
+        mut hints,
     } = proposal;
     let folder = inner.media_root().join(id.to_string());
     let artwork = media::copy(&folder, &id.to_string(), artwork)?;
@@ -289,9 +217,11 @@ fn apply(
         if available_version.is_some() {
             game.available_version = available_version;
         }
+        hints.store(game);
         let pending = marker.try_exists()?;
         merge::launch_details(game, actions, save_paths, replace, pending)
     })?;
+    hints.report(inner, id);
     if !achievements.is_empty() {
         let defined: Vec<_> = old.iter().map(|a| a.definition.clone()).collect();
         let merged = merge::achievements(&defined, achievements, &hidden_sent, replace);

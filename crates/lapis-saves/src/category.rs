@@ -3,41 +3,12 @@
 use std::path::Path;
 
 use lapis_domain::GameEntity;
-use serde::{Deserialize, Serialize};
+pub use lapis_domain::SnapshotCategory;
 
 use crate::{FileFilter, Resolution, ResolveContext, Result, SaveLocation, resolve_rules};
 
 /// The rule of the per-game emulator save folder.
 pub const EMULATOR_RULE: &str = "{EmulatorSaves}";
-
-/// The kind of a snapshot location. Saves come first wherever files are ordered.
-#[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
-)]
-#[serde(rename_all = "camelCase")]
-pub enum SnapshotCategory {
-    /// A save path rule; omitted from snapshot manifests.
-    #[default]
-    Save,
-    /// A config path rule with `snapshot` set.
-    Config,
-    /// The per-game emulator save folder.
-    Emulator,
-}
-
-impl SnapshotCategory {
-    pub fn is_save(&self) -> bool {
-        *self == Self::Save
-    }
-
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Save => "save",
-            Self::Config => "config",
-            Self::Emulator => "emulator",
-        }
-    }
-}
 
 /// Every location a snapshot of the game covers: its save rules, its config rules with
 /// `snapshot` set, then the emulator save folder at `emulator_dir`.

@@ -78,3 +78,52 @@ fn counts_and_duplicates_are_refused() {
     ];
     assert_eq!(code_of(&twice), Some("rules.invalidPattern"));
 }
+
+#[tokio::test]
+async fn a_rule_whose_anchor_this_device_lacks_matches_nothing_quietly() {
+    use lapis_domain::{DiagnosticFilter, Os};
+    use lapis_saves::HostEnv;
+
+    use crate::LapisEngine;
+    use crate::test_support::{Bed, request};
+
+    let bed = Bed::new();
+    let xdg = rule("$XDG_CONFIG_HOME/game/*.ini", true);
+    let id = bed.seed(70, |game| game.config_paths = vec![xdg.clone()]);
+    let (engine, _) = bed.open().await;
+    let tested = engine.test_config_path(id, xdg).await.unwrap();
+    assert!(tested.matched_files.is_empty() && tested.total_bytes == 0);
+    engine.snapshot_saves(request(id)).await.unwrap();
+    let filter = DiagnosticFilter {
+        game: Some(id),
+        ..Default::default()
+    };
+    assert_eq!(engine.diagnostics(filter.clone()).await.unwrap(), []);
+    engine.shutdown().await;
+
+    let mut config = bed.config();
+    config.host = Some(HostEnv::new(Os::Linux, bed.path("home")));
+    let (engine, _) = LapisEngine::open(config).await.unwrap();
+    let appdata = rule("%APPDATA%/Game/*.ini", false);
+    let tested = engine.test_config_path(id, appdata).await.unwrap();
+    assert!(tested.matched_files.is_empty());
+    assert_eq!(engine.diagnostics(filter).await.unwrap(), []);
+    engine.shutdown().await;
+}
+
+#[test]
+fn shared_folders_are_too_wide_for_config_rules() {
+    for folder in crate::refresh_wide::tests::SHARED {
+        for path in [format!("{folder}/*"), format!("{folder}/*.ini")] {
+            assert_eq!(
+                code_of(&[rule(&path, false)]),
+                Some("rules.tooWide"),
+                "{path}"
+            );
+        }
+    }
+    assert_eq!(
+        code_of(&[rule("%DOCUMENTS%/My Games/Foo/*.ini", false)]),
+        None
+    );
+}

@@ -1,8 +1,10 @@
-//! Which save rules from a metadata provider take in too much to be trusted.
+//! Which rules take in too much to be trusted, whoever sends them.
 
 use std::borrow::Cow;
 
 use lapis_domain::SavePathRule;
+
+use crate::wide_anchor::anchor_folder;
 
 /// Folders that hold far more than one game's saves, below whatever anchors a save rule.
 const TOO_WIDE: &[&str] = &[
@@ -23,6 +25,11 @@ const TOO_WIDE: &[&str] = &[
     ".config",
     ".local",
     ".local/share",
+    ".local/state",
+    ".cache",
+    "public",
+    "public/documents",
+    "programdata",
 ];
 
 /// Whether the rule would take in much more than one game keeps.
@@ -75,24 +82,26 @@ fn placed(rule: &SavePathRule) -> Cow<'_, str> {
     }
 }
 
-/// What follows the anchor of a save path, and whether that is inside the install folder.
-fn below_anchor(path: &str) -> (&str, bool) {
+/// What follows the anchor of a save path, the anchor itself turned into the folder below
+/// the profile it stands for, and whether that is inside the install folder.
+fn below_anchor(path: &str) -> (String, bool) {
     const INSTALL: &str = "{InstallDir}";
     let head = path.get(..INSTALL.len());
     if head.is_some_and(|h| h.eq_ignore_ascii_case(INSTALL)) {
-        return (&path[INSTALL.len()..], true);
+        return (path[INSTALL.len()..].to_owned(), true);
     }
-    if let Some(end) = path.strip_prefix('%').and_then(|rest| rest.find('%')) {
-        return (&path[end + 2..], false);
-    }
-    if path.starts_with(['~', '$']) {
-        let end = path.find(['/', '\\']).unwrap_or(path.len());
-        return (&path[end..], false);
-    }
-    // A relative path starts in the install folder.
-    (path, true)
+    let end = if let Some(end) = path.strip_prefix('%').and_then(|rest| rest.find('%')) {
+        end + 2
+    } else if path.starts_with(['~', '$']) {
+        path.find(['/', '\\']).unwrap_or(path.len())
+    } else {
+        // A relative path starts in the install folder.
+        return (path.to_owned(), true);
+    };
+    let (anchor, rest) = path.split_at(end);
+    (format!("{}{rest}", anchor_folder(anchor)), false)
 }
 
 #[cfg(test)]
 #[path = "refresh_wide_tests.rs"]
-mod tests;
+pub(crate) mod tests;

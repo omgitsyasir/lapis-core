@@ -197,10 +197,10 @@ Guide: [engine-api.md](../../engine-api.md#adding-and-editing-games). Source: `c
 - **Since:** 0.1.0-beta.5 or earlier
 - **Params:** `id: Uuid`, `rules: Vec<SavePathRule>`
 - **Result:** `Result<GameEntity>`
-- **Errors:** TODO
-- **Events:** TODO
-- **Example:** TODO
-- **Notes:** Replaces where the game keeps its saves. Refused while it runs, suspended or not, or while a restore of its saves is unfinished.
+- **Errors:** `game.notFound`, `game.running`, `saves.restorePending`, `library.invalidSavePath`, `rules.tooWide` (since 0.1.0-beta.8)
+- **Events:** `gameChanged`
+- **Example:** `set_save_paths(id, vec![SavePathRule::file("%DOCUMENTS%/My Games/Foo", vec![])])`
+- **Notes:** Replaces where the game keeps its saves. Refused while it runs, suspended or not, or while a restore of its saves is unfinished. Since 0.1.0-beta.8 a rule that takes in a shared folder is refused with `rules.tooWide` (see [errors](../errors/achievements.md#rulestoowide)); rules already stored are never rewritten.
 
 ## Title and user details
 

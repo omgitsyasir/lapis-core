@@ -69,10 +69,30 @@ async fn the_registry_shows_an_overlay_packs_role() {
     let overlay = &registry["overlay"][0];
     assert_eq!(overlay["role"], "emulator");
     assert_eq!(overlay["emulates"], "steam");
+    assert_eq!(
+        (&overlay["prepare"], &overlay["prepareOptional"]),
+        (&false.into(), &false.into())
+    );
     let acquisition = &registry["acquisition"][0];
     assert_eq!(acquisition["key"], "acquisition:depot");
     assert!(acquisition.get("role").is_none() && acquisition.get("emulates").is_none());
+    assert!(acquisition.get("prepare").is_none() && acquisition.get("prepareOptional").is_none());
     engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_registry_shows_whether_an_overlay_pack_prepares() {
+    use crate::overlay_prepare::support::{setup, staged};
+    for optional in [true, false] {
+        let bed = Bed::new();
+        let edit = |rules: &mut OverlayRules| rules.prepare_optional = optional;
+        let (engine, _, _) = setup(&bed, staged(&[]), edit).await;
+        let registry = serde_json::to_value(engine.registry().await.unwrap()).unwrap();
+        let overlay = &registry["overlay"][0];
+        assert_eq!(overlay["prepare"], true);
+        assert_eq!(overlay["prepareOptional"], optional);
+        engine.shutdown().await;
+    }
 }
 
 async fn enabled(bed: &Bed) -> LapisEngine {

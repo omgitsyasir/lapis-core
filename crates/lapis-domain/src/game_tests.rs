@@ -80,6 +80,17 @@ fn full_game() -> GameEntity {
         probed_at: Some(at),
         ..Default::default()
     });
+    game.suggested_save_paths = vec![RuleSuggestion::new(
+        SavePathRule::file("%APPDATA%/hl/cfg", vec![]),
+        "store: from the store",
+    )];
+    game.suggested_config_paths = vec![RuleSuggestion::new(
+        ConfigPathRule {
+            path: "{InstallDir}/hl.cfg".into(),
+            snapshot: false,
+        },
+        "store: config",
+    )];
     game.refresh_capabilities(&CapabilityContext::default());
     game
 }
@@ -91,6 +102,8 @@ fn a_fully_populated_entity_round_trips() {
 
     assert!(json.contains("\"canonicalId\":\"steam:70\""));
     assert!(json.contains("\"installSizeBytes\":5000000000"));
+    assert!(json.contains("\"suggestedSavePaths\":[{\"rule\""));
+    assert!(json.contains("\"suggestedConfigPaths\":[{\"rule\""));
     assert_eq!(serde_json::from_str::<GameEntity>(&json).unwrap(), game);
 }
 
@@ -107,6 +120,7 @@ fn a_minimal_document_reads_with_defaults() {
     assert_eq!((game.version, game.available_version), (None, None));
     assert!(game.dlc.is_empty());
     assert_eq!(game.capabilities, GameCapabilities::default());
+    assert!(game.suggested_save_paths.is_empty() && game.suggested_config_paths.is_empty());
 }
 
 #[test]

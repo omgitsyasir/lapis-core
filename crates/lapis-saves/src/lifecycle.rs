@@ -234,6 +234,7 @@ impl<'a> SaveSession<'a> {
             size_bytes: self.snapshots.load(save_id).ok().map(size),
             conflict: note == Some(CONFLICT_COPY),
             reason: None,
+            categories: Vec::new(),
         })?;
         Ok(())
     }

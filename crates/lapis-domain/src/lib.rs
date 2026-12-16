@@ -48,10 +48,12 @@ mod script;
 mod setting_key;
 mod settings_keys;
 mod setup;
+mod snapshot_category;
 mod source;
 mod stat;
 mod state;
 mod store_identity;
+mod suggestion;
 mod transfer;
 mod transfer_payload;
 mod transfer_state;
@@ -137,10 +139,12 @@ pub use settings_keys::{
     SCRIPTS_SETTINGS_KEY, STORE_IDENTITY_PREFIX, SUSPENDED_PREFIX, SettingKind, SettingSpec,
 };
 pub use setup::SetupStatus;
+pub use snapshot_category::SnapshotCategory;
 pub use source::{GameSource, GameSourceKind};
 pub use stat::GameStat;
 pub use state::GameState;
 pub use store_identity::{StoreIdentity, is_store_id, store_identity_key};
+pub use suggestion::{RuleSuggestion, RuleSuggestions};
 pub use transfer::{TransferError, TransferJob, TransferKind, TransferStep};
 pub use transfer_payload::{DeliveredContent, PendingCommit};
 pub use transfer_state::TransferState;

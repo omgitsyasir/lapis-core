@@ -1,7 +1,10 @@
 //! Saves outside a launch.
 
-use lapis_domain::{STORE_IDENTITY_PREFIX, SaveLineageEntry, StoreIdentity, is_store_id};
+use lapis_domain::{
+    STORE_IDENTITY_PREFIX, SaveLineageEntry, SnapshotCategory, StoreIdentity, is_store_id,
+};
 use lapis_launch::store_identity_key;
+use lapis_saves::SnapshotStore;
 use uuid::Uuid;
 
 use crate::error::LibraryError;
@@ -104,10 +107,18 @@ impl LapisEngine {
         .await
     }
 
-    /// The recorded save states of a game, newest first.
+    /// The recorded save states of a game, newest first. `categories` lists what each
+    /// snapshot held when its manifest is readable here; `[]` otherwise.
     pub async fn save_history(&self, game_id: Uuid, limit: u32) -> Result<Vec<SaveLineageEntry>> {
-        self.blocking(move |inner| Ok(inner.store.save_history(game_id, limit)?))
-            .await
+        self.blocking(move |inner| {
+            let mut history = inner.store.save_history(game_id, limit)?;
+            let snapshots = SnapshotStore::new(&inner.data_dir.join("save-snapshots"), game_id);
+            for entry in &mut history {
+                entry.categories = categories(&snapshots, &entry.save_id);
+            }
+            Ok(history)
+        })
+        .await
     }
 
     /// Names a recorded save state; `None` or a blank name takes the name away.
@@ -189,6 +200,17 @@ pub(crate) fn platform(name: &str) -> Result<String, LibraryError> {
 /// `[a-z0-9-]+`, in either case.
 pub(crate) fn is_platform(name: &str) -> bool {
     !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// The distinct categories of the snapshot's files, save first; `[]` when it can't be read.
+fn categories(snapshots: &SnapshotStore, save_id: &str) -> Vec<SnapshotCategory> {
+    let Ok(snapshot) = snapshots.load(save_id) else {
+        return Vec::new();
+    };
+    let mut found: Vec<SnapshotCategory> = snapshot.files.iter().map(|f| f.category).collect();
+    found.sort();
+    found.dedup();
+    found
 }
 
 #[cfg(test)]

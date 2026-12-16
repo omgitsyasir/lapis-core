@@ -48,6 +48,9 @@ extensions. A second engine on the same folder fails with `engine.alreadyRunning
 | `flush_delay` | 2 s: how long after a game's IPC `saveFlush` its saves are recorded |
 | `tool_runner` | `None`: [executable processor](#executable-processor) tools use `process_runner` |
 | `wiki` | `HttpWiki`: the PCGamingWiki client of [`suggest_save_paths`](#save-path-suggestions) |
+| `save_manifest` | `SaveManifestConfig`: the [Ludusavi manifest](#save-path-suggestions) URL, `id_namespaces: []`, `max_age: 7 days` (since 0.1.0-beta.8) |
+| `manifest_fetcher` | `HttpManifest`: downloads the manifest (HTTPS, 128 MiB, streamed to disk); `FixtureManifest` in tests (since 0.1.0-beta.8) |
+| `clock` | `SystemClock`: how old the cached manifest is; tests pass their own `Clock` (since 0.1.0-beta.8) |
 
 `shutdown` refuses new calls (`engine.shuttingDown`), waits for those in progress, stops
 transfers and their sidecars, **leaves games running**, resumes
@@ -936,6 +939,16 @@ enabled emulator overlay is bound to a Steamworks game. Links are not followed; 
 folders deep, at 20,000 entries and 128 MiB in all. `game.notFound`, or `game.notInstalled` when
 there is no folder. The shape is in [lapis-probe.schema.json](../protocol/v1/lapis-probe.schema.json).
 
+Since 0.1.0-beta.8 the probe also suggests rules (`suggestedSavePaths`,
+`suggestedAchievementSources`, `suggestedConfigPaths`, each `[{rule, reason}]` with `rule` exactly
+as its setter takes it), and `suggestions(id)` runs the same sources for a game of the library
+without storing anything: describe hints stored on the game, format markers in the folder
+(`steam_settings/`, `codex.ini`, `rune.ini`, `steam_emu.ini`, `OnlineFix.ini`, `ALI213.ini` ->
+achievement sources at the format's default paths), config files near the top executable, the
+Ludusavi manifest, then PCGamingWiki. Every suggestion passes its setter's checks, none repeats a
+rule the game holds, each list holds at most 32. A source that can't be reached never fails the
+call: its code goes into `suggestionWarnings` / `warnings`.
+
 ## Save-path suggestions
 
 `suggest_save_paths(game_id)` asks **PCGamingWiki over the network** (`www.pcgamingwiki.com`,
@@ -947,6 +960,17 @@ template, rule, resolvedPath, exists, skipped}]}`, Windows and Linux only, at mo
 shared folder...). A page that isn't found gives `{source: null, rules: []}`. Codes:
 `game.notFound`, `wiki.unavailable`, `wiki.badResponse`, `wiki.notFound`. Nothing is cached.
 `EngineConfig.wiki` replaces the client, e.g. with `FixtureWiki` in tests.
+
+Since 0.1.0-beta.8 the **Ludusavi manifest** sits beside the wiki: its rules follow the wiki's
+(`provider: "ludusavi"`, `manifest: {title, matchedBy}`). The manifest
+(`EngineConfig.save_manifest.url`, by default the `mtkennerly/ludusavi-manifest` YAML on GitHub)
+is downloaded on first use into `<data_dir>/cache/save-manifest/` (streamed to a temp file,
+indexed once into `index.jsonl`, the YAML deleted; `meta.json` keeps `url`, `etag`,
+`checkedAt`), and checked again with `If-None-Match` once `max_age` (7 days) has passed or the URL
+changed. A failed download keeps the index held; without one there are no Ludusavi rules. Only
+the manifest's URL leaves the machine. Games match by normalised title, one alias followed;
+matching the canonical id against the manifest's store ids is **opt-in**: list the namespaces in
+`save_manifest.id_namespaces` (e.g. `["steam"]`); core never interprets a namespace.
 
 ## Events
 
@@ -997,11 +1021,12 @@ The full list of codes `LapisEngine` calls return:
 | `script.` | `invalid` |
 | `processor.` | `invalidTool`, `invalidConfig`, `notConfigured` |
 | `wiki.` | `unavailable`, `badResponse`, `notFound` |
+| `saveManifest.` | `unavailable`, `badResponse` (only as suggestion warnings, since 0.1.0-beta.8) |
 | `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `integrity`, `wrongPlatform`, `tooLarge`, `notRunnable`, `notOverlay`, `nothingToReplace`, `invalidManifest`, `unsupportedKind`, `invalidRepo`, `releaseNotFound`, `assetNotFound`, `assetAmbiguous`, `unauthorized`, `rateLimited`, `downloadFailed`, `badArchive`, `sourceConflict`, `idMismatch`, `inUse`, `notFromRelease`, `bundled` |
 | `overlay.` | `invalidBinding`, `protectedTitle`, `needsConfirmation`, `pathConflict`, `blocked`, `stripIncomplete` |
 | `playtime.` | `invalidOffset` |
 | `achievements.` | `unknownFormat` (`sourceUnreadable` is a diagnostic and a dry-run result, not a call error) |
-| `rules.` | `invalidPattern`, `tooWide` |
+| `rules.` | `invalidPattern`, `tooWide` (also from `set_save_paths` since 0.1.0-beta.8) |
 | other | `store.unsupportedSchema`, `store.notFound`, `internal` |
 
 A failed transfer's `job.error.code` is a separate set: the provider's own code (an extension's

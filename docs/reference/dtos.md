@@ -186,11 +186,27 @@ compares this section with the code.
 
 ### MatchedBy
 
-- **Since:** 0.1.0-beta.5 or earlier
-- **Variants:** `steamAppId`; `title`
-- **Used by:** inside [`WikiSource`](#wikisource)
-- **Example:** TODO
-- **Notes:** How the wiki page was found. Source: `probe_dto.rs`.
+- **Since:** 0.1.0-beta.5 or earlier (`storeId` since 0.1.0-beta.8)
+- **Variants:** `steamAppId`; `title`; `storeId`
+- **Used by:** inside [`WikiSource`](#wikisource) and [`ManifestSource`](#manifestsource)
+- **Example:** `"title"`
+- **Notes:** How the wiki page or the Ludusavi manifest entry was found. `storeId`: the canonical id's key matched the manifest's store id, its namespace being one the host listed in `SaveManifestConfig.id_namespaces`. Source: `probe_dto.rs`.
+
+### ManifestSource
+
+- **Since:** 0.1.0-beta.8
+- **Fields:** `title` `String`: the manifest's own title; `matchedBy` `MatchedBy` (`title` or `storeId`)
+- **Used by:** inside [`SaveSuggestions`](#savesuggestions)
+- **Example:** `{"title": "The Witcher® 3: Wild Hunt", "matchedBy": "title"}`
+- **Notes:** Which Ludusavi manifest entry the `ludusavi` rules come from; an alias is followed once. Titles match normalised (lowercase, without `™ ® ©` and apostrophes, other punctuation runs as one space). Source: `probe_dto.rs`.
+
+### SuggestionProvider
+
+- **Since:** 0.1.0-beta.8
+- **Variants:** `pcgamingwiki`; `ludusavi`
+- **Used by:** inside [`SuggestedRule`](#suggestedrule)
+- **Example:** `"ludusavi"`
+- **Notes:** Where a suggested rule comes from; absent in older data reads as `pcgamingwiki`. Source: `probe_dto.rs`.
 
 ### WikiSource
 
@@ -211,18 +227,18 @@ compares this section with the code.
 ### SuggestedRule
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Fields:** `kind` `SuggestedKind`; `os` `Os`; `template` `String`: The wiki's own text; `rule` `Option<SavePathRule>`: The portable rule, when the template translated; `resolvedPath` `Option<PathBuf>`; `exists` `bool`: Whether `resolved_path` exists here; `skipped` `Option<String>`: Why there is no usable path
+- **Fields:** `kind` `SuggestedKind`; `os` `Os`: for a manifest path that names no OS, this device's; `template` `String`: The wiki's or the manifest's own text; `rule` `Option<SavePathRule>`: The portable rule, when the template translated; `resolvedPath` `Option<PathBuf>`; `exists` `bool`: Whether `resolved_path` exists here; `skipped` `Option<String>`: Why there is no usable path; `provider` `SuggestionProvider` (since 0.1.0-beta.8, default `pcgamingwiki`)
 - **Used by:** inside [`SaveSuggestions`](#savesuggestions)
-- **Example:** TODO
-- **Notes:** One path the wiki lists, translated and checked on this device. Source: `probe_dto.rs`.
+- **Example:** `{"kind": "save", "os": "windows", "template": "<winAppData>/Game", "rule": {"path": "%APPDATA%/Game", "os": ["windows"]}, "resolvedPath": "C:/Users/me/AppData/Roaming/Game", "exists": true, "skipped": null, "provider": "ludusavi"}`
+- **Notes:** One path the wiki or the Ludusavi manifest lists, translated and checked on this device. Ludusavi placeholders map as `<base>` and `<root>/<game>` -> `{InstallDir}`, `<home>` -> `%USERPROFILE%` (Windows) or `~`, `<winAppData>` -> `%APPDATA%`, `<winLocalAppData>` -> `%LOCALAPPDATA%`, `<winLocalAppDataLow>` -> `%LOCALLOW%`, `<winDocuments>` -> `%DOCUMENTS%`, `<winPublic>` -> `%PUBLIC%`, `<winProgramData>` -> `%PROGRAMDATA%`, `<xdgData>` -> `$XDG_DATA_HOME`, `<xdgConfig>` -> `$XDG_CONFIG_HOME`, `<storeUserId>` -> `{StoreUserId}`, `<game>` -> the first `installDir`; anything else (and `**`) is skipped. Source: `probe_dto.rs`.
 
 ### SaveSuggestions
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Fields:** `source` `Option<WikiSource>`; `rules` `Vec<SuggestedRule>`
+- **Fields:** `source` `Option<WikiSource>`; `manifest` `Option<ManifestSource>` (since 0.1.0-beta.8); `rules` `Vec<SuggestedRule>`
 - **Used by:** `suggest_save_paths`
-- **Example:** TODO
-- **Notes:** What the wiki says about where a game keeps its files. Never applied by itself. Source: `probe_dto.rs`.
+- **Example:** `{"source": {"page": "Celeste", "matchedBy": "steamAppId"}, "manifest": null, "rules": []}`
+- **Notes:** What the wiki and the Ludusavi manifest say about where a game keeps its files: the wiki's rules first. Never applied by itself. Schema: `protocol/v1/lapis-probe.schema.json`. Source: `probe_dto.rs`.
 
 ### LibraryCandidate
 
@@ -308,7 +324,47 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Fields:** TODO
 - **Used by:** `games`, `game` and most editing calls
 - **Example:** TODO
-- **Notes:** The library record of a game with what can be done with it right now. Since 0.1.0-beta.8 it carries `achievementSources: [AchievementSource]` (`{path, format}`, set with `set_achievement_sources`; `[]` in records written before) and `configPaths: [ConfigPathRule]` (set with `set_config_paths`; `[]` in records written before). Defined in `lapis-domain`.
+- **Notes:** The library record of a game with what can be done with it right now. Since 0.1.0-beta.8 it carries `achievementSources: [AchievementSource]` (`{path, format}`, set with `set_achievement_sources`; `[]` in records written before) and `configPaths: [ConfigPathRule]` (set with `set_config_paths`; `[]` in records written before). Also since 0.1.0-beta.8: `suggestedSavePaths: [RuleSuggestion<SavePathRule>]` and `suggestedConfigPaths: [RuleSuggestion<ConfigPathRule>]`, the `savePathHints` / `configPathHints` its metadata provider sent in `describe` (reason prefixed with the capability key, e.g. `metadata:steam: cloud saves`); suggested by `suggestions` and `probe_game_folder`, never applied; `[]` in records written before. Defined in `lapis-domain`.
+
+### RuleSuggestion
+
+- **Since:** 0.1.0-beta.8
+- **Fields:** `rule` `R` (`SavePathRule`, `AchievementSource` or `ConfigPathRule`): exactly as its setter takes it; `reason` `String`
+- **Used by:** inside [`RuleSuggestions`](#rulesuggestions), `GameProbe.suggested*`, `GameEntity.suggestedSavePaths` / `suggestedConfigPaths`
+- **Example:** `{"rule": {"path": "%PUBLIC%/Documents/Steam/CODEX/*/achievements.ini", "format": "codex"}, "reason": "found codex.ini in the install folder"}`
+- **Notes:** The rule already passes its setter's checks, so a host can apply it as is. Reasons: `<capability key>: <text>` (stored describe hints), `found <marker> in the install folder`, `config file near <exe>`, `config file in the install folder`, `Ludusavi manifest: <title>`, `PCGamingWiki: <page>`. Defined in `lapis-domain`.
+
+### RuleSuggestions
+
+- **Since:** 0.1.0-beta.8
+- **Fields:** `savePaths` `[RuleSuggestion<SavePathRule>]`; `achievementSources` `[RuleSuggestion<AchievementSource>]`; `configPaths` `[RuleSuggestion<ConfigPathRule>]` (each at most 32, best source first); `warnings` `[String]`: codes of sources that could not answer (`wiki.unavailable`, `wiki.badResponse`, `saveManifest.unavailable`, `saveManifest.badResponse`)
+- **Used by:** `suggestions`
+- **Example:** `{"savePaths": [], "achievementSources": [], "configPaths": [], "warnings": ["saveManifest.unavailable"]}`
+- **Notes:** Schema: `protocol/v1/lapis-probe.schema.json`. Defined in `lapis-domain`.
+
+### GameProbe
+
+- **Since:** 0.1.0-beta.5 or earlier (suggestion fields since 0.1.0-beta.8)
+- **Fields:** `exeCandidates`, `steamworks`, `antiCheat`, `launchers`, `willUseEmu`, `probedAt`; since 0.1.0-beta.8 `suggestedSavePaths`, `suggestedAchievementSources`, `suggestedConfigPaths` (each `[RuleSuggestion]`) and `suggestionWarnings` `[String]`
+- **Used by:** `probe_game_folder`, `GameEntity.probe`
+- **Example:** `{"exeCandidates": [], "suggestedConfigPaths": [{"rule": {"path": "{InstallDir}/game.ini", "snapshot": false}, "reason": "config file near Game.exe"}], "suggestionWarnings": [], ...}`
+- **Notes:** Older stored probes read the new members as `[]`. Schema: `protocol/v1/lapis-probe.schema.json`. Defined in `lapis-domain`.
+
+### SaveLineageEntry
+
+- **Since:** 0.1.0-beta.5 or earlier (`categories` since 0.1.0-beta.8)
+- **Fields:** `gameId`, `provider`, `saveId`, `parentSaveId`, `deviceId`, `savedAt`, `recordedAt`, `note`, `label`, `sizeBytes`, `conflict`, `reason`, `categories` `[SnapshotCategory]` (`save` \| `config` \| `emulator`)
+- **Used by:** `save_history`
+- **Example:** `{"saveId": "saves:blake3:…", "categories": ["save", "config"], ...}`
+- **Notes:** `categories` lists the categories holding files in the snapshot, ordered save, config, emulator, filled by `save_history` from the snapshot manifest on this device; `[]` when it isn't readable here (another provider, or older entries). Not stored in `records.db`. Old JSON without it reads as `[]`. Defined in `lapis-domain`.
+
+### SaveManifestConfig
+
+- **Since:** 0.1.0-beta.8
+- **Fields:** `url` `String` (default `https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/master/data/manifest.yaml`); `id_namespaces` `Vec<String>` (default empty); `max_age` `Duration` (default 7 days)
+- **Used by:** `EngineConfig.save_manifest`
+- **Example:** `SaveManifestConfig { id_namespaces: vec!["steam".into()], ..Default::default() }`
+- **Notes:** The Ludusavi manifest is downloaded to `<data_dir>/cache/save-manifest` (streamed to disk, indexed once into `index.jsonl`, the YAML then deleted) and checked again with its ETag once `max_age` has passed. Matching by id is opt-in: only canonical ids whose namespace is listed in `id_namespaces` are compared (key as a number) with the manifest's store id; core interprets no namespace itself. Defined in `crates/lapis-engine/src/config.rs`.
 
 ### ConfigPathRule
 
@@ -424,11 +480,11 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 
 ### CapabilityDto
 
-- **Since:** 0.1.0-beta.5 or earlier (`role`, `emulates` since 0.1.0-beta.7)
-- **Fields:** `extensionId`, `version`, `folder`, `key` (`<kind prefix>:<key>`), `permissions`, `entryPoints`; on `overlay[]` entries only: `role` (`emulator` \| `patch` \| `mod`, `patch` when the manifest names none) and `emulates?` (a canonical-id namespace the pack declares, when it does)
+- **Since:** 0.1.0-beta.5 or earlier (`role`, `emulates` since 0.1.0-beta.7; `prepare`, `prepareOptional` since 0.1.0-beta.8)
+- **Fields:** `extensionId`, `version`, `folder`, `key` (`<kind prefix>:<key>`), `permissions`, `entryPoints`; on `overlay[]` entries only: `role` (`emulator` \| `patch` \| `mod`, `patch` when the manifest names none), `emulates?` (a canonical-id namespace the pack declares, when it does), `prepare` `bool` and `prepareOptional` `bool` (the manifest's `overlay.prepare` / `overlay.prepareOptional`, `false` when not declared)
 - **Used by:** inside [`RegistryDto`](#registrydto)
 - **Example:** `{"extensionId": "example-emu", "key": "overlay:emu", "role": "emulator", "emulates": "steam", ...}`
-- **Notes:** Other kinds carry neither `role` nor `emulates`. Core never interprets either: they come from the manifest's `overlay` object ([manifest.md](manifest.md#overlay)). Defined in `crates/lapis-engine/src/report.rs`.
+- **Notes:** Other kinds carry none of `role`, `emulates`, `prepare`, `prepareOptional`. Core never interprets either: they come from the manifest's `overlay` object ([manifest.md](manifest.md#overlay)). Defined in `crates/lapis-engine/src/report.rs`.
 
 ### ExtensionConfigDto
 

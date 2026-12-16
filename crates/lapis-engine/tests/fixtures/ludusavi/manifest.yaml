@@ -1,0 +1,74 @@
+# A small slice in the shape of the Ludusavi manifest (data/manifest.yaml).
+"The Witcher® 3: Wild Hunt":
+  files:
+    <winDocuments>/The Witcher 3/gamesaves:
+      tags:
+        - save
+      when:
+        - os: windows
+    <winDocuments>/The Witcher 3/user.settings:
+      tags:
+        - config
+      when:
+        - os: windows
+    <base>/**/*.sav:
+      tags:
+        - save
+  installDir:
+    The Witcher 3 Wild Hunt: {}
+  registry:
+    HKEY_CURRENT_USER/Software/CD Projekt RED:
+      tags:
+        - config
+  steam:
+    id: 292030
+  gog:
+    id: 1207664663
+Witcher 3 GOTY:
+  alias: "The Witcher® 3: Wild Hunt"
+Hollow Knight:
+  files:
+    <winLocalAppDataLow>/Team Cherry/Hollow Knight:
+      tags:
+        - save
+      when:
+        - os: windows
+          store: steam
+        - os: windows
+          store: gog
+    <xdgConfig>/unity3d/Team Cherry/Hollow Knight:
+      tags:
+        - save
+      when:
+        - os: linux
+    <home>/Library/Application Support/unity.Team Cherry.Hollow Knight:
+      tags:
+        - save
+      when:
+        - os: mac
+    <base>/<storeUserId>/settings.cfg:
+      tags:
+        - config
+  installDir:
+    Hollow Knight: {}
+  steam:
+    id: 367520
+Registry Only Game:
+  registry:
+    HKEY_CURRENT_USER/Software/Registry Only:
+      tags:
+        - save
+  steam:
+    id: 111
+Shared Folder Game:
+  files:
+    <winDocuments>/My Games:
+      tags:
+        - save
+    <winAppData>/<game>/saves:
+      tags:
+        - save
+  installDir:
+    SharedGame: {}
+  unknownKey:
+    nested: [1, 2]

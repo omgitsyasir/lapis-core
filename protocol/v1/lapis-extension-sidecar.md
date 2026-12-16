@@ -229,6 +229,8 @@ blanks nothing.
 | `artwork` | images, `{kind, file?, thumbFile?, remoteUrl?, thumbUrl?, streamUrl?, streamKind?, title?, sortOrder?}`; `kind` is `Poster`, `Hero`, `Logo`, `Header`, `Icon`, `Screenshot`, `Video` or `Other`. Each needs a `file`, `remoteUrl` or `streamUrl` |
 | `actions` | as in the [result of `acquire`](#result), with the same leniency |
 | `savePaths` | as in the result of `acquire` |
+| `savePathHints` | since 0.1.0-beta.8: `[{rule, reason}]`, `rule` a save path rule exactly as `set_save_paths` takes it, `reason` text of at most 256 bytes; at most 32. Stored on the game as suggestions (`GameEntity.suggestedSavePaths`), never applied. See [hints](#hints) |
+| `configPathHints` | since 0.1.0-beta.8: `[{rule, reason}]`, `rule` a config path rule `{path, snapshot?}` exactly as `set_config_paths` takes it; at most 32. Stored as `GameEntity.suggestedConfigPaths`, never applied |
 | `availableVersion` | `{buildId?, branch?, label?, updatedAt?}`, the newest build on offer; ignored if it doesn't parse |
 | `dlc` | `{canonicalId?, name, description?, sizeBytes?, releasedOn?, header?}`; `header` is an image |
 | `achievements` | `{apiName, name, description?, hidden?, globalPercent?, icon?, iconLocked?}`; `icon` and `iconLocked` are images |
@@ -268,7 +270,17 @@ A save path that would take in far more than one game keeps is dropped without r
 rest, and the player is told: one whose part below `{InstallDir}`, `%NAME%`, `$NAME` or `~` (or
 the whole of a relative path) is empty, `AppData`, `AppData/Roaming`, `AppData/Local`,
 `AppData/LocalLow`, `Documents`, `Documents/My Games`, `Saved Games`, `Desktop`, `Downloads`,
-`Pictures`, `Videos`, `Music`, `Movies`, `.config`, `.local` or `.local/share`, ignoring case.
+`Pictures`, `Videos`, `Music`, `Movies`, `.config`, `.local`, `.local/share`, `.local/state`,
+`.cache`, `Public`, `Public/Documents` or `ProgramData`, ignoring case. Since 0.1.0-beta.8 an
+anchor is first replaced by the folder it stands for (`%APPDATA%` is `AppData/Roaming`,
+`%LOCALAPPDATA%` `AppData/Local`, `%LOCALLOW%` `AppData/LocalLow`, `%DOCUMENTS%` `Documents`,
+`%SAVEDGAMES%` `Saved Games`, `%PUBLIC%` `Public`, `%PROGRAMDATA%` `ProgramData`,
+`$XDG_DATA_HOME` `.local/share`, `$XDG_CONFIG_HOME` `.config`, `$XDG_STATE_HOME` `.local/state`,
+`$XDG_CACHE_HOME` `.cache`, any other `$XDG_*_HOME` nothing). So these are too wide: bare
+`%DOCUMENTS%`, `%DOCUMENTS%/My Games`, `%SAVEDGAMES%`, `%LOCALLOW%`, `%PROGRAMDATA%`, `%PUBLIC%`,
+`%USERPROFILE%/Documents/My Games`, and `$XDG_*_HOME` alone; deeper folders such as
+`%DOCUMENTS%/My Games/Foo` or `%PUBLIC%/Documents/Steam/CODEX/*` are not. The same list is
+enforced by `set_save_paths`, `set_config_paths` and `set_achievement_sources`.
 Outside the install folder a leading `OneDrive` or `OneDrive - <name>` is set aside first, so
 `OneDrive/Documents` is as wide as `Documents`. The install folder itself is allowed with an
 `include`.
@@ -277,6 +289,27 @@ A rule with a Windows short name (`DOCUME~1`) anywhere in `path` or `workingDir`
 too, since it can stand for any folder.
 
 `actions` and `savePaths` are only written for a game that is installed here.
+
+#### Hints
+
+`savePathHints` and `configPathHints` are checked one hint at a time and **never refuse the
+description**. A hint is dropped when:
+
+- it doesn't parse as `{rule, reason}`, or `reason` is blank or longer than 256 bytes;
+- its `path` (or a save rule's `workingDir`) starts with `/` or `\`, holds `:` or has a `..`
+  segment, as for `savePaths`;
+- it fails the checks of its setter: too wide (the list above), a bad pattern, or, in a config
+  rule, a `{Store…}` token (config rules may not use them);
+- it repeats an earlier hint of the same member, or it is past the 32nd.
+
+Each dropped hint is listed in the refresh's `skipped` as `savePathHints:<path>` or
+`configPathHints:<path>` (`<index>` when no path could be read), and one warning diagnostic
+`metadata.hintsDropped` gives their count. The hints kept are stored on the game, whether it is
+installed or not, with the reason `<capability key>: <reason>`, replacing what was stored only
+for a member that is present: an omitted member keeps the stored hints, `[]` clears them. A hint
+equal to a rule the game already holds is not suggested. A rule whose anchor doesn't exist on
+this OS (`$XDG_CONFIG_HOME` on Windows, `%APPDATA%` on Linux outside a prefix) simply matches
+nothing, without a diagnostic.
 
 ### Cancel
 

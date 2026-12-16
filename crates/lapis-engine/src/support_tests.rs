@@ -197,8 +197,10 @@ impl Bed {
         config.transfer.progress_save_interval = Duration::from_millis(10);
         config.transfer.cancel_grace = Duration::from_secs(5);
         config.sidecar.cancel_grace = Duration::from_millis(50);
-        // No test touches the OS keychain.
+        // No test touches the OS keychain, nor the network (no wiki page, no save manifest).
         config.secret_store = Arc::new(MemorySecretStore::default());
+        config.wiki = Arc::new(crate::FixtureWiki::new());
+        config.manifest_fetcher = Arc::new(crate::FixtureManifest::unavailable());
         config
     }
 

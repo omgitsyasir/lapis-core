@@ -27,6 +27,7 @@ fn keys_are_camel_case() {
         launchers: vec!["EA app".into()],
         will_use_emu: true,
         probed_at: None,
+        ..Default::default()
     };
     let json = serde_json::to_string(&probe).unwrap();
     for key in [

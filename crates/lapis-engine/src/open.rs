@@ -24,7 +24,7 @@ use crate::diagnostics::{Log, entry, startup_entries};
 use crate::extension_notices::LogNotices;
 use crate::forward::Forwarder;
 use crate::overlays::ManagerOverlays;
-use crate::probe::WikiClient;
+use crate::probe::{SaveManifest, Suggesters};
 use crate::refresh::STAGING_FOLDER;
 use crate::{BundledReport, EngineConfig, EngineEvent, Result, StartupReport};
 
@@ -42,7 +42,7 @@ pub(crate) struct Parts {
     pub manager: Arc<ExtensionManager>,
     pub sidecars: Arc<SidecarHost>,
     pub releases: Arc<dyn ReleaseSource>,
-    pub wiki: Arc<dyn WikiClient>,
+    pub suggesters: Suggesters,
     pub transfers: TransferManager,
     pub launcher: GameLauncher,
     pub connectivity: watch::Sender<ConnectivityState>,
@@ -248,7 +248,15 @@ pub(crate) async fn open(
         manager,
         sidecars,
         releases: config.release_source,
-        wiki: config.wiki,
+        suggesters: Suggesters {
+            wiki: config.wiki,
+            manifest: SaveManifest::new(
+                lock.data_dir(),
+                config.save_manifest,
+                config.manifest_fetcher,
+                config.clock,
+            ),
+        },
         transfers,
         launcher,
         connectivity,

@@ -31,10 +31,10 @@ Guide: [extensions.md](../../extensions.md#integrity). Source: `crates/lapis-eng
 - **Since:** 0.1.0-beta.5 or earlier
 - **Params:** -
 - **Result:** `Result<RegistryDto>`
-- **Errors:** TODO
-- **Events:** TODO
-- **Example:** TODO
-- **Notes:** What the usable extensions offer right now.
+- **Errors:** `extension.*`, `store.*`
+- **Events:** -
+- **Example:** `registry()` -> `{ overlay: [{ key: "overlay:emu", role: "emulator", prepare: true, prepareOptional: false, ... }], ... }`
+- **Notes:** What the usable extensions offer right now. Since 0.1.0-beta.8 each `overlay[]` entry reports `prepare` and `prepareOptional` from its manifest (`false` when not declared); entries of other kinds leave both out (see [CapabilityDto](../dtos.md#capabilitydto)).
 
 ### set_enabled
 

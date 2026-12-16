@@ -38,13 +38,13 @@ Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates
 
 ### save_history
 
-- **Since:** 0.1.0-beta.5 or earlier
+- **Since:** 0.1.0-beta.5 or earlier; `categories` since 0.1.0-beta.8
 - **Params:** `game_id: Uuid`, `limit: u32`
 - **Result:** `Result<Vec<SaveLineageEntry>>`
-- **Errors:** TODO
-- **Events:** TODO
-- **Example:** TODO
-- **Notes:** The recorded save states of a game, newest first.
+- **Errors:** `store.*`
+- **Events:** -
+- **Example:** `save_history(id, 10)` -> `[{ saveId: "saves:blake3:...", categories: ["save", "config", "emulator"], ... }]`
+- **Notes:** The recorded save states of a game, newest first. `categories` lists the categories holding files in each snapshot (ordered save, config, emulator), read from the snapshot manifest kept on this device; an entry whose manifest is not here (another provider, removed, or from before 0.1.0-beta.8 and unreadable) has `[]`.
 
 ### set_save_label
 

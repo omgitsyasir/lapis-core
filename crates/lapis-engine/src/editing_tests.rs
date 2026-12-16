@@ -253,3 +253,35 @@ async fn save_paths_are_not_changed_under_a_run_or_a_restore() {
     assert_eq!(game.save_paths, rules);
     engine.shutdown().await;
 }
+
+#[tokio::test]
+async fn every_setter_refuses_a_shared_folder_and_keeps_what_was_stored() {
+    use lapis_domain::{AchievementSource, ConfigPathRule};
+    let bed = Bed::new();
+    let id = bed.game(70);
+    let (engine, _) = bed.open().await;
+    for folder in crate::refresh_wide::tests::SHARED {
+        let save = vec![SavePathRule::file(*folder, vec![])];
+        let refused = engine.set_save_paths(id, save).await.unwrap_err();
+        assert_eq!(refused.code, "rules.tooWide", "{folder}");
+        let config = vec![ConfigPathRule {
+            path: format!("{folder}/*.ini"),
+            snapshot: false,
+        }];
+        let refused = engine.set_config_paths(id, config).await.unwrap_err();
+        assert_eq!(refused.code, "rules.tooWide", "{folder}");
+        let source = vec![AchievementSource {
+            path: format!("{folder}/*/achievements.ini"),
+            format: "codex".into(),
+        }];
+        let refused = engine
+            .set_achievement_sources(id, source)
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, "rules.tooWide", "{folder}");
+    }
+    let deeper = vec![SavePathRule::file("%DOCUMENTS%/My Games/Foo", vec![])];
+    let game = engine.set_save_paths(id, deeper.clone()).await.unwrap();
+    assert_eq!(game.save_paths, deeper);
+    engine.shutdown().await;
+}

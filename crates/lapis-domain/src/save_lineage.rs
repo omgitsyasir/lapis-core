@@ -2,6 +2,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::SnapshotCategory;
+
 /// One state of a game's saves and the state it came from. Append-only: conflicts are kept
 /// side by side, never resolved by deleting.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +33,10 @@ pub struct SaveLineageEntry {
     /// Why the state was pinned, like `preUpdate`.
     #[serde(default)]
     pub reason: Option<String>,
+    /// The categories holding files in the snapshot, ordered save, config, emulator; empty
+    /// when its manifest is not readable here (remote or older entries).
+    #[serde(default)]
+    pub categories: Vec<SnapshotCategory>,
 }
 
 #[cfg(test)]
@@ -55,6 +61,7 @@ mod tests {
             size_bytes: Some(3),
             conflict: true,
             reason: Some("preUpdate".into()),
+            categories: vec![SnapshotCategory::Save, SnapshotCategory::Config],
         };
         let json = serde_json::to_string(&entry).unwrap();
 
@@ -63,5 +70,16 @@ mod tests {
             serde_json::from_str::<SaveLineageEntry>(&json).unwrap(),
             entry
         );
+        assert!(json.contains("\"categories\":[\"save\",\"config\"]"));
+    }
+
+    #[test]
+    fn old_entries_read_without_categories() {
+        let json = r#"{"gameId":"00000000-0000-0000-0000-000000000000","provider":"local",
+            "saveId":"s","parentSaveId":null,"deviceId":null,"savedAt":"2026-01-01T00:00:00Z",
+            "recordedAt":"2026-01-01T00:00:00Z","note":null}"#;
+        let entry: SaveLineageEntry = serde_json::from_str(json).unwrap();
+
+        assert!(entry.categories.is_empty());
     }
 }

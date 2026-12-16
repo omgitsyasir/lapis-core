@@ -59,8 +59,10 @@ mod processor;
 mod redact;
 mod refresh;
 mod refresh_check;
+mod refresh_hints;
 mod refresh_media;
 mod refresh_merge;
+mod refresh_running;
 mod refresh_wide;
 mod report;
 mod rule_pattern;
@@ -77,6 +79,7 @@ mod user_dto;
 mod user_media;
 mod version;
 mod version_dto;
+mod wide_anchor;
 
 #[cfg(test)]
 #[path = "ipc_support_tests.rs"]
@@ -96,6 +99,7 @@ mod test_support;
 
 pub use achievement_source_dto::{AchievementFormatDto, AchievementSourceTest, SourceTestError};
 pub use config::EngineConfig;
+pub use config::SaveManifestConfig;
 pub use config_path_dto::ConfigPathTest;
 pub use dto::{
     CompatDto, EnqueueResult, LaunchRequestDto, LaunchResult, RefreshOptions, RefreshResult,
@@ -109,9 +113,13 @@ pub use installs::{ExtensionUpdate, InstallOptions, UpdateOptions};
 pub use library_dto::{
     AchievementInput, AchievementReport, ArtworkInput, ArtworkRequest, DlcInput, LocalGameDto,
 };
-pub use probe::{CargoQuery, FixtureWiki, HttpWiki, WikiClient, WikiError};
+pub use probe::{
+    CargoQuery, Clock, Fetched, FixtureManifest, FixtureWiki, HttpManifest, HttpWiki,
+    ManifestError, ManifestFetcher, SystemClock, WikiClient, WikiError,
+};
 pub use probe_dto::{
-    MatchedBy, ProbeTarget, SaveSuggestions, SuggestedKind, SuggestedRule, WikiSource,
+    ManifestSource, MatchedBy, ProbeTarget, SaveSuggestions, SuggestedKind, SuggestedRule,
+    SuggestionProvider, WikiSource,
 };
 pub use processor::GameProcessorConfig;
 pub use report::{
@@ -135,11 +143,11 @@ pub use lapis_domain::{
     InstalledExtension, KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition,
     MediaOverride, MultiplayerMode, Os, OverlayBinding, OverlayRole, OverlayTextFile, Permission,
     PlayInterval, PlaytimeDay, PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus,
-    ProcessorTool, ProtectionInfo, Rating, RomEntry, SaveLineageEntry, SavePathKind, SavePathRule,
-    ScriptHook, ScriptShell, ScriptsSettings, SteamFeatures, SteamworksInfo, StoreIdentity,
-    StreamKind, TransferJob, TransferKind, TransferState, TreeHash, UninstallCategory,
-    UninstallItem, UninstallOptions, UninstallPlan, UninstallReport, UserDetails, UserDetailsError,
-    VersionCheck, VersionSource,
+    ProcessorTool, ProtectionInfo, Rating, RomEntry, RuleSuggestion, RuleSuggestions,
+    SaveLineageEntry, SavePathKind, SavePathRule, ScriptHook, ScriptShell, ScriptsSettings,
+    SnapshotCategory, SteamFeatures, SteamworksInfo, StoreIdentity, StreamKind, TransferJob,
+    TransferKind, TransferState, TreeHash, UninstallCategory, UninstallItem, UninstallOptions,
+    UninstallPlan, UninstallReport, UserDetails, UserDetailsError, VersionCheck, VersionSource,
 };
 pub use lapis_extensions::{
     CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases,

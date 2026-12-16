@@ -88,3 +88,14 @@ fn a_game_holds_at_most_32_rules() {
 fn the_source_label_names_the_format() {
     assert_eq!(source_label("onlineFix"), "file:onlineFix");
 }
+
+#[test]
+fn shared_folders_are_refused_and_game_folders_in_them_are_not() {
+    for folder in crate::refresh_wide::tests::SHARED {
+        let path = format!("{folder}/*/achievements.ini");
+        assert_eq!(code_of(&path, "codex"), Some("rules.tooWide"), "{path}");
+    }
+    let codex = "%PUBLIC%/Documents/Steam/CODEX/*/achievements.ini";
+    assert_eq!(code_of(codex, "codex"), None);
+    assert_eq!(code_of("%DOCUMENTS%/My Games/Foo/a.ini", "codex"), None);
+}

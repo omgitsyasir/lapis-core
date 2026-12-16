@@ -204,13 +204,15 @@ fn hidden_changes_only_when_the_provider_says_so() {
     assert_eq!(read.hidden_sent, HashSet::from(["b".to_owned()]));
 }
 
+const KEY: &str = "metadata:steam";
+
 fn checked(answer: serde_json::Value) -> Result<Proposal, LibraryError> {
     // No image is named, so nothing is looked for here.
     let staging = Staging {
         dir: "staging".into(),
         real: "staging".into(),
     };
-    check(serde_json::from_value(answer).unwrap(), &staging)
+    check(serde_json::from_value(answer).unwrap(), &staging, KEY)
 }
 
 #[test]

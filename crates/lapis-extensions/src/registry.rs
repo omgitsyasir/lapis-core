@@ -24,6 +24,10 @@ pub struct CapabilityDescriptor {
     pub overlay_role: Option<OverlayRole>,
     /// The canonical-id namespace an overlay pack declares it emulates; never interpreted.
     pub emulates: Option<String>,
+    /// Whether an overlay pack runs a `prepare` step before launch; `None` for other kinds.
+    pub prepare: Option<bool>,
+    /// Whether a failed `prepare` only warns; `None` for other kinds.
+    pub prepare_optional: Option<bool>,
 }
 
 /// Two extensions claimed one key.
@@ -134,11 +138,15 @@ impl ExtensionManager {
                     entry_points: manifest.entry_points.clone(),
                     overlay_role: None,
                     emulates: None,
+                    prepare: None,
+                    prepare_optional: None,
                 };
                 if manifest.kind == ExtensionKind::Overlay {
                     let rules = manifest.overlay.as_ref();
                     descriptor.overlay_role = Some(rules.map(|r| r.role).unwrap_or_default());
                     descriptor.emulates = rules.and_then(|r| r.emulates.clone());
+                    descriptor.prepare = Some(rules.is_some_and(|r| r.prepare));
+                    descriptor.prepare_optional = Some(rules.is_some_and(|r| r.prepare_optional));
                 }
                 claimed.insert(key, (manifest.kind, descriptor));
             }

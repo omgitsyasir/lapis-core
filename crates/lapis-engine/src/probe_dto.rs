@@ -15,12 +15,32 @@ pub enum ProbeTarget {
     Path(PathBuf),
 }
 
-/// How the wiki page was found.
+/// How the wiki page or the manifest entry was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MatchedBy {
     SteamAppId,
     Title,
+    /// The canonical id's key, its namespace being one the host listed in
+    /// `SaveManifestConfig::id_namespaces`.
+    StoreId,
+}
+
+/// Which Ludusavi manifest entry the suggestions come from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestSource {
+    pub title: String,
+    pub matched_by: MatchedBy,
+}
+
+/// Where a suggested rule comes from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SuggestionProvider {
+    #[default]
+    Pcgamingwiki,
+    Ludusavi,
 }
 
 /// Which wiki page the suggestions come from.
@@ -39,13 +59,14 @@ pub enum SuggestedKind {
     Config,
 }
 
-/// One path the wiki lists, translated and checked on this device.
+/// One path the wiki or the manifest lists, translated and checked on this device.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SuggestedRule {
     pub kind: SuggestedKind,
+    /// For a manifest path that names no OS, this device's.
     pub os: Os,
-    /// The wiki's own text.
+    /// The wiki's or the manifest's own text.
     pub template: String,
     /// The portable rule, when the template translated.
     pub rule: Option<SavePathRule>,
@@ -54,12 +75,17 @@ pub struct SuggestedRule {
     pub exists: bool,
     /// Why there is no usable path.
     pub skipped: Option<String>,
+    #[serde(default)]
+    pub provider: SuggestionProvider,
 }
 
-/// What the wiki says about where a game keeps its files. Never applied by itself.
+/// What the wiki and the Ludusavi manifest say about where a game keeps its files: the
+/// wiki's rules first. Never applied by itself.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveSuggestions {
     pub source: Option<WikiSource>,
+    #[serde(default)]
+    pub manifest: Option<ManifestSource>,
     pub rules: Vec<SuggestedRule>,
 }

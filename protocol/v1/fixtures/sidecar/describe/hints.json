@@ -1,0 +1,59 @@
+{
+  "description": "A description with path hints. The host stores the first hint of each member on the game as a suggestion and drops the second (too wide), listing it in the refresh's skipped and in one metadata.hintsDropped diagnostic.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "describe",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "metadata:steam",
+          "canonicalId": "steam:367520",
+          "title": "Hollow Knight",
+          "language": "en",
+          "stagingDir": "/data/staging/describe-1",
+          "dataDir": "/data/extension-data/example"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "savePaths": [
+            {
+              "path": "%LOCALLOW%/Team Cherry/Hollow Knight",
+              "os": ["windows"]
+            }
+          ],
+          "savePathHints": [
+            {
+              "rule": {
+                "path": "$XDG_CONFIG_HOME/unity3d/Team Cherry/Hollow Knight",
+                "os": ["linux"]
+              },
+              "reason": "the store's cloud save folder on Linux"
+            },
+            {
+              "rule": { "path": "%DOCUMENTS%/My Games" },
+              "reason": "too wide: dropped"
+            }
+          ],
+          "configPathHints": [
+            {
+              "rule": { "path": "{InstallDir}/hollow_knight_Data/settings.ini", "snapshot": false },
+              "reason": "graphics settings"
+            },
+            {
+              "rule": { "path": "$XDG_CONFIG_HOME/*" },
+              "reason": "too wide: dropped"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

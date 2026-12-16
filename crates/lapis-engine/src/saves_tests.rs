@@ -208,3 +208,44 @@ async fn a_snapshot_before_an_update_is_refused_while_running_or_with_a_bad_reas
     bed.runner.exit(0);
     engine.shutdown().await;
 }
+
+#[tokio::test]
+async fn save_history_lists_what_each_snapshot_holds() {
+    use lapis_domain::{ConfigPathRule, SnapshotCategory};
+    let bed = Bed::new();
+    let id = bed.seed(70, |game| {
+        game.config_paths = vec![ConfigPathRule {
+            path: "{InstallDir}/video.ini".into(),
+            snapshot: true,
+        }];
+    });
+    let emulator = lapis_launch::emulator_save_dir(&bed.path("data"), id).join("slot.sav");
+    std::fs::create_dir_all(emulator.parent().unwrap()).unwrap();
+    std::fs::write(&emulator, "emu").unwrap();
+    let (engine, _) = bed.open().await;
+    let all = engine.snapshot_saves(request(id)).await.unwrap();
+    let all = all.fingerprint.unwrap();
+
+    std::fs::remove_file(&emulator).unwrap();
+    std::fs::remove_file(bed.path("games/70/video.ini")).unwrap();
+    bed.put("games/70/save/slot", "after");
+    let saves_only = engine.snapshot_saves(request(id)).await.unwrap();
+    let saves_only = saves_only.fingerprint.unwrap();
+
+    let history = engine.save_history(id, 10).await.unwrap();
+    let of = |save_id: &str| {
+        let entry = history.iter().find(|e| e.save_id == save_id).unwrap();
+        entry.categories.clone()
+    };
+    use SnapshotCategory::{Config, Emulator, Save};
+    assert_eq!(of(&all), [Save, Config, Emulator]);
+    assert_eq!(of(&saves_only), [Save]);
+
+    let hex = all.rsplit(':').next().unwrap();
+    let manifest = format!("data/save-snapshots/{id}/snapshots/{hex}.json");
+    std::fs::remove_file(bed.path(&manifest)).unwrap();
+    let history = engine.save_history(id, 10).await.unwrap();
+    let entry = history.iter().find(|e| e.save_id == all).unwrap();
+    assert!(entry.categories.is_empty());
+    engine.shutdown().await;
+}

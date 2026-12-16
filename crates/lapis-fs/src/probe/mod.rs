@@ -1,6 +1,7 @@
 //! A static, offline look at a game folder. Reads bytes, never runs anything.
 
 mod exclude;
+mod hints;
 mod launchers;
 mod pe_header;
 mod pe_version;
@@ -13,6 +14,9 @@ mod walk;
 #[cfg(test)]
 mod test_pe;
 
+#[cfg(test)]
+#[path = "hints_tests.rs"]
+mod hints_tests;
 #[cfg(test)]
 #[path = "pe_tests.rs"]
 mod pe_tests;
@@ -29,6 +33,8 @@ mod steamworks_tests;
 use std::path::{Path, PathBuf};
 
 use lapis_domain::GameProbe;
+
+pub use hints::{FolderHints, FormatMarker, MarkerKind, near_exe};
 
 use crate::Result;
 use crate::probe::pe_version::read_meta;
@@ -58,8 +64,17 @@ impl Default for ProbeLimits {
 }
 
 /// Probes the folder `root`. `title` guides executable ranking. The result has
-/// `will_use_emu: false` and no `probed_at`; the caller fills both.
+/// `will_use_emu: false`, no `probed_at` and no suggestions; the caller fills them.
 pub fn probe_folder(root: &Path, title: &str, limits: &ProbeLimits) -> Result<GameProbe> {
+    probe_folder_hints(root, title, limits).map(|(probe, _)| probe)
+}
+
+/// [`probe_folder`], plus the format markers and config files the same walk noticed.
+pub fn probe_folder_hints(
+    root: &Path,
+    title: &str,
+    limits: &ProbeLimits,
+) -> Result<(GameProbe, FolderHints)> {
     let walked = walk::walk(root, limits)?;
     let inputs: Vec<RankInput> = walked
         .exes
@@ -82,12 +97,17 @@ pub fn probe_folder(root: &Path, title: &str, limits: &ProbeLimits) -> Result<Ga
     let top: Option<PathBuf> = exe_candidates.first().map(|c| root.join(&c.path));
     let mut budget = limits.scan_bytes_total;
     let steamworks = steamworks::analyze(&walked, top, limits, &mut budget);
-    Ok(GameProbe {
-        exe_candidates,
-        steamworks,
+    let top_exe = exe_candidates.first().map(|c| c.path.as_str());
+    let folder = FolderHints {
+        config_files: hints::near_config_files(&walked.configs, top_exe),
+        markers: walked.markers.clone(),
+    };
+    let probe = GameProbe {
         anti_cheat: walked.anti_cheat.iter().map(|s| (*s).to_owned()).collect(),
         launchers: walked.launchers.iter().map(|s| (*s).to_owned()).collect(),
-        will_use_emu: false,
-        probed_at: None,
-    })
+        exe_candidates,
+        steamworks,
+        ..Default::default()
+    };
+    Ok((probe, folder))
 }

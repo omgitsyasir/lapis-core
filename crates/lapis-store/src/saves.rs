@@ -161,6 +161,7 @@ fn read_entry(row: &Row<'_>) -> Result<SaveLineageEntry> {
             .and_then(|s| u64::try_from(s).ok()),
         conflict: row.get("conflict")?,
         reason: row.get("reason")?,
+        categories: Vec::new(),
     })
 }
 

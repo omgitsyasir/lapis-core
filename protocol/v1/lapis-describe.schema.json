@@ -19,9 +19,33 @@
     "trailers": {
       "type": "array",
       "items": { "$ref": "#/$defs/trailer" }
+    },
+    "savePathHints": {
+      "description": "Since 0.1.0-beta.8. Save path rules to suggest, never applied. A hint the host can't use is dropped and reported; it never refuses the description.",
+      "type": "array",
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/hint" }
+    },
+    "configPathHints": {
+      "description": "Since 0.1.0-beta.8. Config path rules ({path, snapshot?}) to suggest, never applied; no {Store...} tokens.",
+      "type": "array",
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/hint" }
     }
   },
   "$defs": {
+    "hint": {
+      "type": "object",
+      "required": ["rule", "reason"],
+      "properties": {
+        "rule": {
+          "type": "object",
+          "required": ["path"],
+          "properties": { "path": { "type": "string", "minLength": 1 } }
+        },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    },
     "address": { "type": "string", "pattern": "^$|^[Hh][Tt][Tt][Pp][Ss]?://[^\\s\\u0000-\\u001f]+$" },
     "media": {
       "type": "object",

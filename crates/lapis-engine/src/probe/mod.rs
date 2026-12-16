@@ -2,14 +2,34 @@
 //! the wiki lookup, which only ever sends an AppID or a title.
 
 mod emu;
+mod manifest_cache;
+mod manifest_fetch;
+mod manifest_index;
+mod manifest_lookup;
 mod pcgw_parse;
 mod suggest;
+mod suggest_markers;
+mod suggest_merge;
+mod suggestions;
 mod wiki;
 mod wiki_http;
 
+pub(crate) use manifest_cache::SaveManifest;
+pub use manifest_cache::{Clock, SystemClock};
+pub use manifest_fetch::{Fetched, FixtureManifest, HttpManifest, ManifestError, ManifestFetcher};
 pub use wiki::{CargoQuery, FixtureWiki, WikiClient, WikiError};
 pub use wiki_http::HttpWiki;
 
+/// The sources of suggestions that are asked over the network.
+#[derive(Debug)]
+pub(crate) struct Suggesters {
+    pub wiki: std::sync::Arc<dyn WikiClient>,
+    pub manifest: SaveManifest,
+}
+
+#[cfg(test)]
+#[path = "manifest_tests.rs"]
+pub(crate) mod manifest_tests;
 #[cfg(test)]
 #[path = "pcgw_parse_tests.rs"]
 mod pcgw_parse_tests;
@@ -23,6 +43,9 @@ mod schema_tests;
 #[path = "suggest_tests.rs"]
 mod suggest_tests;
 #[cfg(test)]
+#[path = "suggestions_tests.rs"]
+mod suggestions_tests;
+#[cfg(test)]
 #[path = "wiki_live_tests.rs"]
 mod wiki_live_tests;
 
@@ -30,7 +53,7 @@ use std::path::PathBuf;
 
 use chrono::Utc;
 use lapis_domain::{GameEntity, GameProbe};
-use lapis_fs::{FsError, ProbeLimits, probe_folder};
+use lapis_fs::{FsError, ProbeLimits, probe_folder_hints};
 use lapis_store::StoreError;
 use uuid::Uuid;
 
@@ -48,15 +71,16 @@ pub(crate) fn known_game(inner: &Inner, id: Uuid) -> Result<GameEntity> {
 
 impl LapisEngine {
     /// Looks into a game folder without running anything in it: likely executables,
-    /// Steamworks use, anti-cheat and launcher markers. For a game of the library the result
-    /// is also stored on the game as `probe`; a bare path touches no game.
+    /// Steamworks use, anti-cheat and launcher markers, and rules worth adding (see
+    /// [`LapisEngine::suggestions`]). For a game of the library the result is also stored on
+    /// the game as `probe`; a bare path touches no game.
     pub async fn probe_game_folder(&self, target: ProbeTarget) -> Result<GameProbe> {
         self.blocking(move |inner| probe(inner, target)).await
     }
 }
 
 fn probe(inner: &Inner, target: ProbeTarget) -> Result<GameProbe> {
-    let (root, title, game_id) = match target {
+    let (root, title, game) = match target {
         ProbeTarget::Game(id) => {
             let game = known_game(inner, id)?;
             let root = game
@@ -68,17 +92,28 @@ fn probe(inner: &Inner, target: ProbeTarget) -> Result<GameProbe> {
                     message: format!("{} is not installed on this device", game.title),
                     notices: Vec::new(),
                 })?;
-            (root, game.title, Some(id))
+            (root, game.title.clone(), Some(game))
         }
         ProbeTarget::Path(path) => {
             let title = folder_name(&path);
             (path, title, None)
         }
     };
-    let mut result = probe_folder(&root, &title, &ProbeLimits::default())
+    let (mut result, hints) = probe_folder_hints(&root, &title, &ProbeLimits::default())
         .map_err(|error| lapis_fs_error(&error))?;
     result.probed_at = Some(Utc::now());
-    if let Some(id) = game_id {
+    let subject = suggestions::Subject {
+        title: &title,
+        canonical_id: game.as_ref().map(|g| &g.canonical_id),
+        game: game.as_ref(),
+        folder: Some((&result, &hints)),
+    };
+    let found = suggestions::suggest_all(inner, &subject);
+    result.suggested_save_paths = found.save_paths;
+    result.suggested_achievement_sources = found.achievement_sources;
+    result.suggested_config_paths = found.config_paths;
+    result.suggestion_warnings = found.warnings;
+    if let Some(id) = game.map(|g| g.id) {
         result.will_use_emu = result.steamworks.is_some() && emu::has_enabled_emulator(inner, id)?;
         let stored = result.clone();
         let ((), game) = inner.store.edit_game(id, move |game| {

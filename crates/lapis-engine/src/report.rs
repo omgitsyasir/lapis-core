@@ -174,6 +174,13 @@ pub struct CapabilityDto {
     /// The canonical-id namespace an overlay pack declares it emulates, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emulates: Option<String>,
+    /// Whether an overlay pack runs its `prepare` step before launch (`false` when its
+    /// manifest doesn't say); absent for other kinds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prepare: Option<bool>,
+    /// Whether a failed `prepare` of an overlay pack only warns; absent for other kinds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prepare_optional: Option<bool>,
 }
 
 /// An extension's config schema and its effective config.
@@ -224,6 +231,8 @@ impl From<CapabilityDescriptor> for CapabilityDto {
             entry_points: d.entry_points,
             role: d.overlay_role,
             emulates: d.emulates,
+            prepare: d.prepare,
+            prepare_optional: d.prepare_optional,
         }
     }
 }

@@ -72,7 +72,9 @@ pub use inspect::inspect_protection;
 pub use machine::read_machine;
 pub use overlay::{OverlayFile, OverlayRequest, OverlaySource, apply_overlay};
 pub use paths::{safe_overlay_path, safe_relative_path};
-pub use probe::{ProbeLimits, probe_folder};
+pub use probe::{
+    FolderHints, FormatMarker, MarkerKind, ProbeLimits, near_exe, probe_folder, probe_folder_hints,
+};
 pub use sha256::sha256_file;
 pub use strip::{
     enforce_overlay_guard, overlay_tree_hash, recover_overlay, strip_all, strip_overlay,

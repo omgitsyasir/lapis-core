@@ -12,7 +12,7 @@ use lapis_launch::{ProcessRunner, TokioRunner};
 use lapis_saves::HostEnv;
 use lapis_transfers::{AcquisitionProvider, TransferConfig};
 
-use crate::probe::{HttpWiki, WikiClient};
+use crate::probe::{Clock, HttpManifest, HttpWiki, ManifestFetcher, SystemClock, WikiClient};
 
 /// How to open a [`crate::LapisEngine`]. [`EngineConfig::new`] fills in the defaults.
 #[derive(Debug, Clone)]
@@ -51,6 +51,12 @@ pub struct EngineConfig {
     pub release_source: Arc<dyn ReleaseSource>,
     /// Where save-path suggestions come from.
     pub wiki: Arc<dyn WikiClient>,
+    /// The Ludusavi save manifest: where it is and how often it is checked again.
+    pub save_manifest: SaveManifestConfig,
+    /// Downloads the save manifest.
+    pub manifest_fetcher: Arc<dyn ManifestFetcher>,
+    /// What time it is, for how old the cached manifest is.
+    pub clock: Arc<dyn Clock>,
     /// Where extension secrets (`format: "secret"` config values) are kept: the OS keychain
     /// by default. Hosts and tests may replace it; nothing falls back to plaintext.
     pub secret_store: Arc<dyn SecretStore>,
@@ -77,8 +83,32 @@ impl EngineConfig {
             sidecar_runner: Arc::new(OsRunner),
             release_source: Arc::new(GitHubReleases::new()),
             wiki: Arc::new(HttpWiki::new()),
+            save_manifest: SaveManifestConfig::default(),
+            manifest_fetcher: Arc::new(HttpManifest::new()),
+            clock: Arc::new(SystemClock),
             // Touches no keychain until a secret is read or written.
             secret_store: Arc::new(KeyringSecretStore),
+        }
+    }
+}
+
+/// The Ludusavi manifest, a save-path source beside PCGamingWiki. Kept in
+/// `<data_dir>/cache/save-manifest` and checked again at most once per `max_age`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveManifestConfig {
+    pub url: String,
+    /// Canonical id namespaces whose key may be matched against the manifest's Steam ids
+    /// (e.g. `["steam"]`). Empty by default: then games are matched by title only.
+    pub id_namespaces: Vec<String>,
+    pub max_age: Duration,
+}
+
+impl Default for SaveManifestConfig {
+    fn default() -> Self {
+        Self {
+            url: "https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/master/data/manifest.yaml".to_owned(),
+            id_namespaces: Vec::new(),
+            max_age: Duration::from_secs(7 * 24 * 60 * 60),
         }
     }
 }

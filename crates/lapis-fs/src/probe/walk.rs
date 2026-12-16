@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::Result;
 use crate::markers::match_probe_anti_cheat;
 use crate::paths::{is_excluded_root, read_dir, require_root};
+use crate::probe::hints::{self, FormatMarker};
 use crate::probe::{ProbeLimits, exclude, launchers};
 
 #[derive(Debug, Clone)]
@@ -27,6 +28,10 @@ pub(crate) struct Walked {
     pub consumers: Vec<Found>,
     pub anti_cheat: BTreeSet<&'static str>,
     pub launchers: BTreeSet<&'static str>,
+    /// Format markers, at most 16.
+    pub markers: Vec<FormatMarker>,
+    /// Possible config files (relative), at most 256.
+    pub configs: Vec<String>,
 }
 
 fn lower(name: &str) -> String {
@@ -46,6 +51,21 @@ fn is_consumer(name: &str) -> bool {
         n.as_str(),
         "gameassembly.dll" | "com.rlabrecque.steamworks.net.dll" | "steamworks.net.dll"
     ) || (n.starts_with("facepunch.steamworks") && n.ends_with(".dll"))
+}
+
+/// Records a format marker or a config file candidate.
+fn note_hints(out: &mut Walked, prefix: &str, name: &str, rel: &str, is_dir: bool) {
+    if let Some(kind) = hints::marker_kind(name, is_dir) {
+        if out.markers.len() < hints::MAX_MARKERS {
+            let dir = prefix.trim_end_matches('/').to_owned();
+            out.markers.push(FormatMarker { kind, dir });
+        }
+    } else if !is_dir
+        && out.configs.len() < hints::MAX_CONFIG_CANDIDATES
+        && hints::is_config_candidate(rel)
+    {
+        out.configs.push(rel.to_owned());
+    }
 }
 
 pub(crate) fn walk(root: &Path, limits: &ProbeLimits) -> Result<Walked> {
@@ -83,6 +103,7 @@ pub(crate) fn walk(root: &Path, limits: &ProbeLimits) -> Result<Walked> {
             }
             out.launchers
                 .extend(launchers::detect(&rel, !kind.is_dir()));
+            note_hints(&mut out, &prefix, &name, &rel, kind.is_dir());
             if kind.is_dir() {
                 if depth < limits.max_depth {
                     queue.push_back((entry.path, format!("{rel}/"), depth + 1));

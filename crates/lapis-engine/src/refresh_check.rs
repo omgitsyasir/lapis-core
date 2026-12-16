@@ -12,6 +12,7 @@ use lapis_fs::safe_relative_path;
 use crate::editing::{check_actions, check_save_paths};
 use crate::error::LibraryError;
 use crate::media::Checked;
+use crate::refresh_hints::{Hints, check_hints};
 use crate::refresh_media::RichMedia;
 use crate::refresh_wide::too_wide;
 use crate::{AchievementInput, ArtworkInput, DlcInput, achievements, dlc, media};
@@ -42,16 +43,27 @@ pub(crate) struct Proposal {
     pub hidden_sent: HashSet<String>,
     /// What was left out without refusing the rest.
     pub skipped: Vec<String>,
+    /// Suggested rules, stored and never applied.
+    pub hints: Hints,
 }
 
-pub(crate) fn check(description: Description, staging: &Staging) -> Result<Proposal, LibraryError> {
-    inspect(description, staging).map_err(|error| match error {
+/// Checks what the provider of `capability` sent.
+pub(crate) fn check(
+    description: Description,
+    staging: &Staging,
+    capability: &str,
+) -> Result<Proposal, LibraryError> {
+    inspect(description, staging, capability).map_err(|error| match error {
         LibraryError::MetadataInvalid(_) => error,
         other => LibraryError::MetadataInvalid(other.to_string()),
     })
 }
 
-fn inspect(description: Description, staging: &Staging) -> Result<Proposal, LibraryError> {
+fn inspect(
+    description: Description,
+    staging: &Staging,
+    capability: &str,
+) -> Result<Proposal, LibraryError> {
     let mut metadata = description.metadata;
     if let Some(metadata) = &mut metadata {
         metadata.store_url = web(metadata.store_url.take())?;
@@ -60,6 +72,8 @@ fn inspect(description: Description, staging: &Staging) -> Result<Proposal, Libr
     check_launch(&description.actions)?;
     let mut skipped = Vec::new();
     let save_paths = check_rules(description.save_paths, &mut skipped)?;
+    let (save_hints, config_hints) = (description.save_path_hints, description.config_path_hints);
+    let hints = check_hints(capability, save_hints, config_hints, &mut skipped);
 
     let images = description.artwork.into_iter();
     let images = images.map(|i| input(i, staging));
@@ -96,6 +110,7 @@ fn inspect(description: Description, staging: &Staging) -> Result<Proposal, Libr
         achievements,
         hidden_sent,
         skipped,
+        hints,
     })
 }
 

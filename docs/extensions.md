@@ -397,6 +397,15 @@ Image files go in `stagingDir`, named relative to it. The host calls
 [`refresh_metadata`](engine-api.md#refreshing-metadata), which checks the whole answer before
 using any of it.
 
+Since 0.1.0-beta.8 a description may also carry **path hints**: `savePathHints` and
+`configPathHints`, each `[{rule, reason}]` with the rule exactly as `set_save_paths` /
+`set_config_paths` takes it, at most 32. Unlike `savePaths` they are never applied: the engine
+stores them on the game and offers them to the player through `suggestions` and
+`probe_game_folder`. Each hint is checked on its own (portable path, not too wide, no `{Store…}`
+token in a config rule, reason of at most 256 bytes); a bad one is dropped and reported in
+`skipped` and one `metadata.hintsDropped` diagnostic, never refusing the description. See
+[Hints](../protocol/v1/lapis-extension-sidecar.md#hints).
+
 The same program may also answer, each in its own process:
 
 | Method | Engine call |
