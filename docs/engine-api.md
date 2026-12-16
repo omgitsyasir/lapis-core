@@ -73,6 +73,9 @@ future does not leave the work half done. Every call can fail with `engine.shutt
 | `set_dlc(id, Vec<DlcInput>)`, `set_dlc_active(game_id, dlc_id, Option<bool>)` | `GameEntity` |
 | `set_achievements(game_id, Vec<AchievementInput>)`, `achievements(game_id)` | `Vec<Achievement>` |
 | `unlock_achievement(game_id, AchievementReport)` | `UnlockResult { first_unlock, unlocked_at, current, max }` |
+| `set_achievement_sources(id, Vec<AchievementSource>)` | `GameEntity` |
+| `achievement_formats()` (not `async`) | `Vec<AchievementFormatDto>` |
+| `test_achievement_source(id, AchievementSource)` | `AchievementSourceTest { matched_files, parsed, unlocked, error }` |
 | `set_version(id, version)`, `set_available_version(id, version)` | `GameEntity` |
 | `set_installed_version(game_id, Option<InstalledVersionInput>)` | `GameEntity` |
 | `check_latest_version(game_id)` | `VersionCheck` |
@@ -326,6 +329,41 @@ Progress is kept per device and merged: the earliest `unlocked_at` and the highe
 `max`, so reports may arrive in any order and repeat. An unlock needs no definition. It waits for
 one with its `api_name`, and replacing the definitions never deletes it.
 [`AchievementUnlocked`](#events) is sent only for the first unlock of an achievement.
+
+## Achievement sources
+
+Since 0.1.0-beta.8 a game can name the files it (or a layer applied to it) writes its unlocks to:
+`GameEntity.achievementSources`, a list of `AchievementSource { path, format }` set with
+`set_achievement_sources(id, rules)`. `path` is a pattern with the save-path variables and `*` /
+`?` within a segment (`{InstallDir}/steam_settings/saves/*/achievements.json`); `format` is one of
+the ids `achievement_formats()` lists, in this order: `gse`, `codex`, `rune`, `onlineFix`,
+`ali213`, each with a `displayName` and `defaultPaths` a host can offer. Layouts, pattern rules and
+limits are in [reference/achievement-formats.md](reference/achievement-formats.md).
+
+The setter checks every rule before changing anything: an unknown format (`smartSteamEmu`
+included, which has no parser yet) is `achievements.unknownFormat`; a bad pattern (blank, no
+anchor, a wildcard in the anchor, `.`/`..`/`**` segments, a trailing separator, over 1024
+characters, more than 32 rules) is `rules.invalidPattern`; a pattern that takes in a shared folder
+(`%APPDATA%/*/achievements.json`, `{InstallDir}/*/x.ini`, `%USERPROFILE%/Documents/*.ini`) is
+`rules.tooWide`. It emits `gameChanged` and may be called while the game runs.
+
+`test_achievement_source(id, rule)` is a dry run: the same checks, then the files the rule matches
+now, resolved as the game's open run resolves them (or natively), with `parsed` and `unlocked`
+counts and the first unreadable file as `error { code: "achievements.sourceUnreadable", message }`.
+It records nothing and sends no event.
+
+**Ingest.** Only runs this engine started are watched while they play. While one is going the
+engine polls the rules' files every `EngineConfig.achievement_poll` (default and most 2 s) and
+parses those whose modification time or size changed; when the game exits it reads every matched
+file once more. Other runs (such as one an earlier engine started and this one adopted) are read
+once, every matched file with native paths, when their end is seen.
+Unlocked entries go through the `unlock_achievement` merge (earliest time wins; a time in the
+future counts as now, a missing one is the file's modification time), so
+[`achievementUnlocked`](#events), with `source: "file:<format>"`, and the IPC
+`achievementUnlocked` notification to the run's connections are sent only for a first unlock. A
+file that exists but can't be read or parsed is logged as the game diagnostic
+`achievements.sourceUnreadable` (with its path) once per run per file; an unresolvable variable is
+not logged.
 
 ## Stats
 
@@ -889,7 +927,7 @@ events unchanged.
 | `gameStateChanged` | `gameId`, `state` (`null`: record gone) |
 | `gameChanged` | `gameId`: a call added or edited it, so read it again |
 | `saveConflict` | `gameId`, `reason` (`conflictCopy`, `changedOutside`, `diverged`), `saveId` |
-| `achievementUnlocked` | `gameId`, `apiName`, `unlockedAt`: the [first unlock](#achievements) only |
+| `achievementUnlocked` | `gameId`, `apiName`, `unlockedAt`, `source` (optional, `file:<format>` for [file ingest](#achievement-sources)): the [first unlock](#achievements) only |
 | `richPresence` | `gameId`, `platform`, `status`, `fields`: what a game reported over IPC; at most one a second, not kept |
 | `statsUpdated` | `gameId`, `platform`, `stats` (name to number): [stats](#stats) a game reported and the engine stored; at most one a second per run |
 | `processorStarted` | `gameId`, `toolId`, `trigger` (`auto`, `launch`, `rerun`) |
@@ -926,6 +964,8 @@ The full list of codes `LapisEngine` calls return:
 | `extension.` | `notFound`, `sourceChanged`, `disabled`, `notUsable`, `integrity`, `wrongPlatform`, `tooLarge`, `notRunnable`, `notOverlay`, `nothingToReplace`, `invalidManifest`, `unsupportedKind`, `invalidRepo`, `releaseNotFound`, `assetNotFound`, `assetAmbiguous`, `unauthorized`, `rateLimited`, `downloadFailed`, `badArchive`, `sourceConflict`, `idMismatch`, `inUse`, `notFromRelease`, `bundled` |
 | `overlay.` | `invalidBinding`, `protectedTitle`, `needsConfirmation`, `pathConflict`, `blocked`, `stripIncomplete` |
 | `playtime.` | `invalidOffset` |
+| `achievements.` | `unknownFormat` (`sourceUnreadable` is a diagnostic and a dry-run result, not a call error) |
+| `rules.` | `invalidPattern`, `tooWide` |
 | other | `store.unsupportedSchema`, `store.notFound`, `internal` |
 
 A failed transfer's `job.error.code` is a separate set: the provider's own code (an extension's

@@ -136,12 +136,20 @@ fn events_are_tagged_and_camel_case() {
             game_id: id,
             api_name: "A".into(),
             unlocked_at,
+            source: None,
         }),
         json!({
             "type": "achievementUnlocked", "gameId": id, "apiName": "A",
             "unlockedAt": "1970-01-01T00:00:00Z",
         })
     );
+    let from_file = shape(EngineEvent::AchievementUnlocked {
+        game_id: id,
+        api_name: "A".into(),
+        unlocked_at,
+        source: Some("file:gse".into()),
+    });
+    assert_eq!(from_file["source"], "file:gse");
     assert_eq!(
         shape(EngineEvent::RichPresence {
             game_id: id,

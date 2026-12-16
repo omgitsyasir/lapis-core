@@ -31,6 +31,7 @@ pub(crate) async fn pump(
                 game_id,
                 api_name,
                 unlocked_at,
+                ..
             } => {
                 let unlocked_at = unlocked_at.to_rfc3339_opts(SecondsFormat::AutoSi, true);
                 // Looked up only for a run that can be told.

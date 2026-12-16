@@ -109,6 +109,15 @@ pub(crate) enum LibraryError {
     #[error(transparent)]
     InvalidDetails(#[from] lapis_domain::UserDetailsError),
 
+    #[error("'{0}' takes in far more than one game's files")]
+    RuleTooWide(String),
+
+    #[error("'{path}' can't be used: {reason}")]
+    InvalidRulePattern { path: String, reason: &'static str },
+
+    #[error("'{0}' is not a known achievement file format")]
+    UnknownAchievementFormat(String),
+
     #[error(transparent)]
     Fs(#[from] FsError),
 }
@@ -146,6 +155,9 @@ pub(crate) fn library_code(error: &LibraryError) -> &'static str {
         LibraryError::VersionUnsupported(_) => "version.unsupported",
         LibraryError::InvalidReason => "saves.invalidReason",
         LibraryError::InvalidDetails(_) => "game.invalidDetails",
+        LibraryError::RuleTooWide(_) => "rules.tooWide",
+        LibraryError::InvalidRulePattern { .. } => "rules.invalidPattern",
+        LibraryError::UnknownAchievementFormat(_) => "achievements.unknownFormat",
         LibraryError::Fs(_) => INTERNAL,
     }
 }

@@ -33,6 +33,10 @@ fn the_matcher_follows_the_rule() {
     assert!(!is_code("game.a.b"));
     assert!(!is_code("game."));
     assert!(!is_code("internal"));
+    assert!(is_code("rules.tooWide"));
+    assert!(is_code("achievements.unknownFormat"));
+    assert!(!is_code("achievements.json"));
+    assert!(!is_code("achievements.ini"));
 }
 
 #[test]

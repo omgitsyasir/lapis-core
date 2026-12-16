@@ -2,6 +2,7 @@
 //! Callers pass in "now", device ids and reachability.
 
 mod achievement;
+mod achievement_source;
 mod artwork;
 mod artwork_media;
 mod canonical_id;
@@ -61,6 +62,7 @@ mod user_media_check;
 mod version;
 
 pub use achievement::{Achievement, AchievementDefinition, AchievementProgress, AchievementRarity};
+pub use achievement_source::AchievementSource;
 pub use artwork::{ArtworkImage, ArtworkKind, ArtworkSet, LogoPin, LogoPosition, StreamKind};
 pub use artwork_media::{MAX_SCREENSHOTS, MAX_TRAILERS, Screenshot, Trailer};
 pub use canonical_id::CanonicalId;

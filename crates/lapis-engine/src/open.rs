@@ -55,6 +55,7 @@ pub(crate) struct Parts {
     /// The IPC endpoint, not yet served.
     pub ipc: Option<Bound>,
     pub flush_delay: Duration,
+    pub achievement_poll: Duration,
     pub lock: EngineLock,
 }
 
@@ -259,6 +260,7 @@ pub(crate) async fn open(
         log,
         ipc,
         flush_delay: config.flush_delay,
+        achievement_poll: config.achievement_poll,
         lock,
     };
     Ok((parts, report))

@@ -15,6 +15,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{OwnedRwLockReadGuard, RwLock, broadcast, mpsc, watch};
 use uuid::Uuid;
 
+use crate::achievement_ingest::Ingest;
 use crate::diagnostics::Log;
 use crate::forward::Forwarder;
 use crate::ipc::Ipc;
@@ -60,6 +61,7 @@ pub(crate) struct Inner {
     closed: watch::Sender<bool>,
     forwarder: Mutex<Option<Forwarder>>,
     pub(crate) ipc: Mutex<Option<Ipc>>,
+    ingest: Mutex<Option<Ingest>>,
     lock: Mutex<Option<EngineLock>>,
 }
 
@@ -103,8 +105,10 @@ impl LapisEngine {
             log,
             ipc,
             flush_delay,
+            achievement_poll,
             lock,
         } = parts;
+        let ingested = events.subscribe();
         let inner = Arc::new(Inner {
             store,
             manager,
@@ -129,8 +133,11 @@ impl LapisEngine {
             closed: watch::Sender::new(false),
             forwarder: Mutex::new(Some(forwarder)),
             ipc: Mutex::default(),
+            ingest: Mutex::default(),
             lock: Mutex::new(Some(lock)),
         });
+        let ingest = Ingest::start(ingested, &inner, achievement_poll);
+        *inner.ingest.lock().unwrap_or_else(PoisonError::into_inner) = Some(ingest);
         if let Some(bound) = ipc {
             let serving = Ipc::start(bound, &inner, flush_delay);
             *inner.ipc.lock().unwrap_or_else(PoisonError::into_inner) = Some(serving);
@@ -260,6 +267,8 @@ async fn close(inner: Arc<Inner>) {
     if let Some(ipc) = ipc {
         ipc.stop().await;
     }
+    // Dropping it stops it, and every watcher with it.
+    let _ = inner.ingest.lock().map(|mut held| held.take());
     let _all_done = inner.gate.write().await;
     tokio::join!(inner.transfers.shutdown(), inner.launcher.shutdown());
     let forwarder = inner

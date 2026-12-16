@@ -4,11 +4,11 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    ArtworkSet, CanonicalId, CapabilityContext, ConfigProfile, CoreError, DlcEntry,
-    EffectiveDetails, GameCapabilities, GameMetadata, GameProbe, GameProcessor, GameScripts,
-    GameSource, GameState, GameVersion, LaunchAction, OverlayState, PlaytimeLedger, ProtectionInfo,
-    RomEntry, SavePathRule, UserDetails, UserDetailsError, VersionCheck, check_title,
-    derive_status,
+    AchievementSource, ArtworkSet, CanonicalId, CapabilityContext, ConfigProfile, CoreError,
+    DlcEntry, EffectiveDetails, GameCapabilities, GameMetadata, GameProbe, GameProcessor,
+    GameScripts, GameSource, GameState, GameVersion, LaunchAction, OverlayState, PlaytimeLedger,
+    ProtectionInfo, RomEntry, SavePathRule, UserDetails, UserDetailsError, VersionCheck,
+    check_title, derive_status,
 };
 
 /// How the files of an install got there.
@@ -68,6 +68,9 @@ pub struct GameEntity {
     pub roms: Vec<RomEntry>,
     #[serde(default)]
     pub save_paths: Vec<SavePathRule>,
+    /// Files the game (or a layer on it) writes its unlocks to; read while it runs.
+    #[serde(default)]
+    pub achievement_sources: Vec<AchievementSource>,
     #[serde(default)]
     pub config_profiles: Vec<ConfigProfile>,
     #[serde(default)]
@@ -114,6 +117,7 @@ impl GameEntity {
             scripts: GameScripts::default(),
             roms: Vec::new(),
             save_paths: Vec::new(),
+            achievement_sources: Vec::new(),
             config_profiles: Vec::new(),
             playtime: PlaytimeLedger::default(),
             overlay: OverlayState::default(),

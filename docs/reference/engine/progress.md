@@ -60,6 +60,36 @@ Guide: [engine-api.md](../../engine-api.md#achievements). Source: `crates/lapis-
 - **Example:** TODO
 - **Notes:** Records an unlock or progress on this device. `EngineEvent::AchievementUnlocked` is sent only the first time the achievement is unlocked anywhere.
 
+### set_achievement_sources
+
+- **Since:** 0.1.0-beta.8
+- **Params:** `id: Uuid`, `rules: Vec<AchievementSource>` (`{path, format}`)
+- **Result:** `Result<GameEntity>`
+- **Errors:** `achievements.unknownFormat`, `rules.invalidPattern`, `rules.tooWide`, `game.notFound`
+- **Events:** `gameChanged`
+- **Example:** `[{"path": "{InstallDir}/steam_settings/saves/*/achievements.json", "format": "gse"}]`
+- **Notes:** Replaces the game's achievement source rules (`GameEntity.achievementSources`), checking each in order: its `format` must be one of `achievement_formats()`, its `path` a valid [pattern](../achievement-formats.md#patterns), and not too wide (the save-rule list: `%APPDATA%/*/…`, `{InstallDir}/*/…`, `%USERPROFILE%/Documents/*.ini` are refused). At most 32 rules. Nothing changes if one is refused. Allowed while the game runs: the watcher reads the rules afresh on every poll. Source: `achievement_sources.rs`, `achievement_rules.rs`.
+
+### achievement_formats
+
+- **Since:** 0.1.0-beta.8
+- **Params:** none (not `async`)
+- **Result:** `Vec<AchievementFormatDto>`
+- **Errors:** -
+- **Events:** -
+- **Example:** `[{"id": "gse", "displayName": "Goldberg / GSE", "defaultPaths": ["%APPDATA%/GSE Saves/*/achievements.json", "..."]}, ...]`
+- **Notes:** The built-in achievement file parsers, always in the order `gse`, `codex`, `rune`, `onlineFix`, `ali213`. `smartSteamEmu` is not supported yet and is not listed. Layouts: [achievement-formats.md](../achievement-formats.md).
+
+### test_achievement_source
+
+- **Since:** 0.1.0-beta.8
+- **Params:** `id: Uuid`, `rule: AchievementSource`
+- **Result:** `Result<AchievementSourceTest>`
+- **Errors:** `achievements.unknownFormat`, `rules.invalidPattern`, `rules.tooWide`, `game.notFound`
+- **Events:** -
+- **Example:** `{"matchedFiles": ["C:/Games/X/steam_settings/saves/1/achievements.json", "C:/Games/X/steam_settings/saves/2/achievements.json"], "parsed": 2, "unlocked": 1, "error": {"code": "achievements.sourceUnreadable", "message": "C:/Games/X/steam_settings/saves/2/achievements.json: not JSON: ..."}}`
+- **Notes:** A dry run of one rule: refused with the setter's codes, then resolved as the game's open run resolves paths (its runtime, Wine/Proton prefix and store users), or natively when it isn't running (with no install here `{InstallDir}` matches nothing). Every matched file is read; `parsed` counts the achievements the readable files name, `unlocked` those unlocked. The first file that can't be read or parsed sets `error`; the others are still counted. A variable this device can't resolve matches nothing. Records nothing and sends no event.
+
 ## Playtime
 
 Guide: [engine-api.md](../../engine-api.md#play-history). Source: `crates/lapis-engine/src/playtime.rs`.

@@ -51,6 +51,7 @@ A filled-in entry:
 | [manifest.md](manifest.md) | `lapis-extension.json` | no |
 | [overlay-packs.md](overlay-packs.md) | `.lapis-vanilla/`, overlay packs, bindings, processor overlays | no |
 | [tree-hash.md](tree-hash.md) | `lapis-tree-v1` | no |
+| [achievement-formats.md](achievement-formats.md) | achievement file layouts, source patterns and limits | no |
 | [store.md](store.md) | `records.db` tables and settings keys | no |
 | [../local-development.md](../local-development.md) | building a downstream repo against a local lapis-core | no |
 

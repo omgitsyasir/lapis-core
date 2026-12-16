@@ -1,6 +1,7 @@
 //! Native saves and configs: where they are (Wine/Proton prefixes included), snapshots tied to
 //! the save lineage, and per-client config swapping. Every call blocks.
 
+pub mod achievements;
 mod broad;
 mod env;
 mod error;
@@ -20,6 +21,10 @@ mod snapshot;
 #[path = "rules_tests.rs"]
 mod rules_tests;
 
+pub use achievements::{
+    AchievementFileParser, FileUnlock, LocateError, ParseError, achievement_parser,
+    achievement_parsers, match_source_files,
+};
 pub use broad::is_shared_folder;
 pub use env::HostEnv;
 pub use error::{Result, SavesError};

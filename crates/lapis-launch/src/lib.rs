@@ -26,6 +26,7 @@ mod process;
 mod processor;
 mod recovery;
 mod request;
+mod run_context;
 mod save_ops;
 mod script_file;
 mod script_plan;

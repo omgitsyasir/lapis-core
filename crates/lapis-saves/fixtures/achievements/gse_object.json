@@ -1,0 +1,6 @@
+{
+  "ACH_WIN": { "earned": true, "earned_time": 1700000000 },
+  "ACH_LOSE": { "earned": false, "earned_time": 0 },
+  "ACH_NO_TIME": { "earned": true, "earned_time": 0 },
+  "": { "earned": true, "earned_time": 1700000001 }
+}

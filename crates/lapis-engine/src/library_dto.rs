@@ -103,4 +103,7 @@ pub struct AchievementReport {
     pub current: Option<u32>,
     #[serde(default)]
     pub max: Option<u32>,
+    /// Where the unlock was read: `file:<format>` for achievement-file ingest. Not stored.
+    #[serde(default)]
+    pub source: Option<String>,
 }

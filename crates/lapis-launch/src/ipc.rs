@@ -80,7 +80,7 @@ pub(crate) async fn hand_out_token(
 
 impl Engine {
     /// The record of a run that an earlier engine started and that isn't over.
-    fn open_record(&self, game_id: Uuid) -> Result<Option<RunRecord>> {
+    pub(crate) fn open_record(&self, game_id: Uuid) -> Result<Option<RunRecord>> {
         // One that can't be read proves nothing.
         let record: Option<RunRecord> = self.store.setting(&run_record_key(game_id)).ok().flatten();
         let Some(record) = record else {

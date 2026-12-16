@@ -21,6 +21,7 @@ Codes reach a host on four channels:
 | `transfer.`, `commit.`, `delivery.`, `destination.`, `finalize.`, `install.`, `job.`, `provider.`, `staging.`, `tree.` | [errors/transfers.md](errors/transfers.md) |
 | `extension.`, `sidecar.` | [errors/extensions.md](errors/extensions.md) |
 | `ipc.` | [errors/ipc.md](errors/ipc.md) |
+| `achievements.`, `rules.` | [errors/achievements.md](errors/achievements.md) |
 
 ## What `just docs-check` counts as a code
 

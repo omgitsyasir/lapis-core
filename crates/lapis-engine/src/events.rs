@@ -62,6 +62,9 @@ pub enum EngineEvent {
         game_id: Uuid,
         api_name: String,
         unlocked_at: DateTime<Utc>,
+        /// `file:<format>` when read from an achievement file; omitted for calls and IPC.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        source: Option<String>,
     },
     /// What a game says its player is doing; at most one a second for each, and not kept.
     RichPresence {

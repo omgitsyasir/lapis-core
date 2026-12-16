@@ -4,6 +4,11 @@
 //! Requests and results are serde types in camelCase, and every failure is an [`EngineError`]
 //! with a stable code. What a host needs from the crates underneath is re-exported here.
 
+mod achievement_ingest;
+mod achievement_ingest_read;
+mod achievement_rules;
+mod achievement_source_dto;
+mod achievement_sources;
 mod achievements;
 mod companion;
 mod config;
@@ -85,6 +90,7 @@ mod test_sidecar;
 #[path = "support_tests.rs"]
 mod test_support;
 
+pub use achievement_source_dto::{AchievementFormatDto, AchievementSourceTest, SourceTestError};
 pub use config::EngineConfig;
 pub use dto::{
     CompatDto, EnqueueResult, LaunchRequestDto, LaunchResult, RefreshOptions, RefreshResult,
@@ -113,8 +119,8 @@ pub use user_dto::{MediaOverrideInput, ScreenshotInput, TrailerInput, UserDetail
 pub use version_dto::{InstalledVersionInput, PreUpdateSnapshot};
 
 pub use lapis_domain::{
-    Achievement, AchievementDefinition, AchievementProgress, AchievementRarity, ActionKind,
-    AgeRating, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId, Compatibility,
+    Achievement, AchievementDefinition, AchievementProgress, AchievementRarity, AchievementSource,
+    ActionKind, AgeRating, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId, Compatibility,
     CompatibilityLevel, CompletionStatus, ConfigFileSwap, ConfigProfile, ConfigTarget,
     ConnectivityMode, ConnectivityState, ControllerSupport, DeliveredContent, DepotRef, Diagnostic,
     DiagnosticFilter, DiagnosticLevel, DiagnosticSource, DlcEntry, EffectiveDetails, EmulatorSaves,

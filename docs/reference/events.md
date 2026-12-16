@@ -91,11 +91,11 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 ### achievementUnlocked
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Payload:** `gameId`, `apiName`, `unlockedAt`
+- **Payload:** `gameId`, `apiName`, `unlockedAt`, `source` (optional, since 0.1.0-beta.8: `file:<format>` for an unlock read from an achievement file; omitted for calls and IPC)
 - **Emitted when:** The first unlock of an achievement on any device.
-- **Emitted by:** `unlock_achievement`, IPC `achievementUnlocked`
-- **Example:** TODO
-- **Notes:** Sent only the first time, whichever device reports it later.
+- **Emitted by:** `unlock_achievement`, IPC `achievementUnlocked`, achievement-file ingest (since 0.1.0-beta.8, see `set_achievement_sources`)
+- **Example:** `{"type": "achievementUnlocked", "gameId": "6f1c2f0e-8a57-4a1c-9b55-0d8f4a2b7c11", "apiName": "ACH_WIN", "unlockedAt": "2023-11-14T22:13:20Z", "source": "file:gse"}`
+- **Notes:** Sent only the first time, whichever device reports it later. The run's IPC connections get the `achievementUnlocked` notification for it either way.
 
 ### richPresence
 

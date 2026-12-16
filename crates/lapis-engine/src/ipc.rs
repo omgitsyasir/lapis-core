@@ -180,6 +180,7 @@ impl Handler {
             unlocked_at,
             current: report.current,
             max: report.max,
+            source: None,
         };
         let done = engine.unlock_achievement(game_id, report).await;
         let done = done.map_err(refusal)?;

@@ -17,7 +17,7 @@ use crate::syntax::is_cfg_test;
 /// The code that is always expected, though it has no dotted prefix.
 pub const INTERNAL: &str = "internal";
 
-pub const PREFIXES: [&str; 30] = [
+pub const PREFIXES: [&str; 32] = [
     "commit",
     "destination",
     "engine",
@@ -48,6 +48,8 @@ pub const PREFIXES: [&str; 30] = [
     "tree",
     "version",
     "wiki",
+    "rules",
+    "achievements",
 ];
 
 pub const EXTENSIONS: [&str; 17] = [

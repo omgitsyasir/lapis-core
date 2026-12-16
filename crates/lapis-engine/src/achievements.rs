@@ -181,7 +181,11 @@ fn check_api_name(name: &str) -> Result<(), LibraryError> {
     Ok(())
 }
 
-fn unlock(inner: &Inner, game_id: Uuid, report: AchievementReport) -> Result<UnlockResult> {
+pub(crate) fn unlock(
+    inner: &Inner,
+    game_id: Uuid,
+    report: AchievementReport,
+) -> Result<UnlockResult> {
     check_api_name(&report.api_name)?;
     if report.current.is_some() != report.max.is_some() {
         let reason = "current and max come together";
@@ -208,6 +212,7 @@ fn unlock(inner: &Inner, game_id: Uuid, report: AchievementReport) -> Result<Unl
             game_id,
             api_name: report.api_name,
             unlocked_at,
+            source: report.source,
         });
     }
     Ok(UnlockResult {

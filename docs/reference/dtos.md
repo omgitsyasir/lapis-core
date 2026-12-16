@@ -139,10 +139,34 @@ compares this section with the code.
 ### AchievementReport
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Fields:** `apiName` `String`; `unlockedAt` `Option<DateTime<Utc>>`; `current` `Option<u32>`; `max` `Option<u32>`
+- **Fields:** `apiName` `String`; `unlockedAt` `Option<DateTime<Utc>>`; `current` `Option<u32>`; `max` `Option<u32>`; `source` `Option<String>` (since 0.1.0-beta.8)
 - **Used by:** `unlock_achievement`
 - **Example:** TODO
-- **Notes:** What the player has done towards one achievement. Source: `library_dto.rs`.
+- **Notes:** What the player has done towards one achievement. `source` is passed on to the `achievementUnlocked` event and not stored; the engine sets `file:<format>` for achievement-file ingest. Source: `library_dto.rs`.
+
+### AchievementFormatDto
+
+- **Since:** 0.1.0-beta.8
+- **Fields:** `id` `String`: what a rule names in `format`; `displayName` `String`; `defaultPaths` `Vec<String>`: source patterns where the layout usually lives
+- **Used by:** `achievement_formats`
+- **Example:** `{"id": "codex", "displayName": "CODEX", "defaultPaths": ["%PUBLIC%/Documents/Steam/CODEX/*/achievements.ini", "%APPDATA%/Steam/CODEX/*/achievements.ini"]}`
+- **Notes:** One built-in achievement file parser; see [achievement-formats.md](achievement-formats.md). Source: `achievement_source_dto.rs`.
+
+### AchievementSourceTest
+
+- **Since:** 0.1.0-beta.8
+- **Fields:** `matchedFiles` `Vec<PathBuf>`: sorted, at most 64; `parsed` `u32`: achievements the readable files name, locked ones included; `unlocked` `u32`: of those, the unlocked ones; `error` `Option<SourceTestError>`: omitted when every file was read
+- **Used by:** `test_achievement_source`
+- **Example:** `{"matchedFiles": ["C:/Games/X/steam_settings/saves/1/achievements.json"], "parsed": 12, "unlocked": 3}`
+- **Notes:** What a source rule would read now. Nothing is recorded. Source: `achievement_source_dto.rs`.
+
+### SourceTestError
+
+- **Since:** 0.1.0-beta.8
+- **Fields:** `code` `String`: `achievements.sourceUnreadable`; `message` `String`: the path, `: `, and the reason
+- **Used by:** `AchievementSourceTest.error`
+- **Example:** `{"code": "achievements.sourceUnreadable", "message": "C:/Games/X/a.ini: line 3: neither a [section] nor key=value"}`
+- **Notes:** The first matched file that couldn't be read or parsed. Source: `achievement_source_dto.rs`.
 
 ### ProbeTarget
 
@@ -276,7 +300,7 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Fields:** TODO
 - **Used by:** `games`, `game` and most editing calls
 - **Example:** TODO
-- **Notes:** The library record of a game with what can be done with it right now. Defined in `lapis-domain`.
+- **Notes:** The library record of a game with what can be done with it right now. Since 0.1.0-beta.8 it carries `achievementSources: [AchievementSource]` (`{path, format}`, set with `set_achievement_sources`; `[]` in records written before). Defined in `lapis-domain`.
 
 ### LaunchNotice
 
