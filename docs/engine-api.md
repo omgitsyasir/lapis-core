@@ -365,6 +365,36 @@ file that exists but can't be read or parsed is logged as the game diagnostic
 `achievements.sourceUnreadable` (with its path) once per run per file; an unresolvable variable is
 not logged.
 
+## Config paths
+
+Since 0.1.0-beta.8 a game can name its config files: `GameEntity.configPaths`, a list of
+`ConfigPathRule { path, snapshot }` set with `set_config_paths(id, rules)`. `path` is a pattern
+like an achievement source's (`{InstallDir}/cfg/settings.ini`, `%APPDATA%/X/*.ini`).
+
+**Validation.** The setter checks every rule first: the achievement-source pattern rules (store
+variables refused), at most 32 rules and no path twice (`rules.invalidPattern`); a rule with
+`snapshot: true` may have wildcards only in its file name (`rules.invalidPattern`); a pattern
+whose folder is shared, or `{InstallDir}/*`, is `rules.tooWide`. Like `set_save_paths` it is
+refused while the game runs (`game.running`) or a restore is unfinished
+(`saves.restorePending`). It emits `gameChanged`.
+
+**Dry run.** `test_config_path(id, rule)` applies the same checks, then returns
+`ConfigPathTest { matchedFiles, totalBytes }`: the files matched now (sorted), resolved as the
+open run resolves them or natively, and their summed size. It records nothing.
+
+**Snapshots.** A rule with `snapshot: true` is captured with the saves under snapshot category
+`config` and restored with them; files are told apart by category and rule, so an older snapshot
+of saves only restores as before and leaves config and emulator files alone. The first launch
+after config or emulator files start being captured (a rule set to `snapshot: true`, a game that
+gains emulator saves, a new save rule) takes them as the baseline: no `changedOutside` notice, a
+history entry noted `newly covered`. Later changes to them outside Lapis are flagged as usual. An
+uninstall's safety snapshot covers the same locations (see [Uninstalling](#uninstalling)).
+
+**Profile fallback.** A config profile that lists no `files` swaps the game's wildcard-free config
+rules (any `snapshot` flag): live path the rule's path, stored under `rules/` with every
+character outside `[A-Za-z0-9._-]` replaced by `_`. Wildcard rules name no single file and are
+skipped.
+
 ## Stats
 
 A running game may report stats over IPC (`statsUpdated`, since 0.1.0-beta.7): named numbers such
@@ -595,7 +625,11 @@ the rule), `Missing` or `Changed` (a save written after it was planned). `stateA
 with `removeRecord`. The **report** is `{gameId, removed, kept, safetySaveId, recordRemoved}`.
 
 **Saves.** Unless `snapshots` is set, saves that are about to go, by `saves` or along with a
-folder, are first recorded in the save history (`safetySnapshot`, `safetySaveId`). With
+folder, are first recorded in the save history (`safetySnapshot`, `safetySaveId`). Since
+0.1.0-beta.8 an uninstall that removes `files`, `saves` or the record takes that snapshot
+whenever anything a launch snapshot covers holds files (saves, config paths with
+`snapshot: true`, the emulator save folder), even for a game with no save rules, and it covers
+all three. A Wine or Proton game with no save rules and no `prefix` gets none. With
 `removeRecord` that snapshot stays on disk but no longer appears in any history. **Saves in
 folders that no save rule names are removed with the install.**
 
@@ -698,7 +732,9 @@ returns `ScriptReport {hook, exitCode, timedOut, durationMs, stdoutTail, stderrT
 `set_emulator_saves_mode` for the next launch. With `perGame`, a launch with an emulator overlay
 bound sets `GseSavePath` to `<data_dir>/emulator-saves/<game id>` (in `Z:\` form under Wine or
 Proton) unless the action sets it. `emulator_save_dir(id)` says where that is and whether it
-exists, without creating it. **These folders are not in save snapshots yet.**
+exists, without creating it. Since 0.1.0-beta.8 save snapshots capture the folder under category
+`emulator` (rule `{EmulatorSaves}`) and `restore_saves` puts it back, removing files added since.
+A game with no such folder snapshots exactly as before.
 
 ## Executable processor
 

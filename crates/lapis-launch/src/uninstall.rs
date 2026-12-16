@@ -5,12 +5,16 @@
 use std::sync::Arc;
 
 use chrono::Utc;
+use lapis_domain::GameEntity;
 use lapis_domain::{UninstallItem, UninstallOptions, UninstallPlan, UninstallReport};
-use lapis_saves::SaveSession;
+use lapis_saves::{
+    ResolveContext, SaveLocation, SaveSession, SavesError, list_files, resolve_snapshot_locations,
+};
 use lapis_store::StoreError;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::emulator_saves::emulator_save_dir;
 use crate::launcher::Engine;
 use crate::uninstall_guard::Disk;
 use crate::uninstall_plan::{Built, build};
@@ -173,6 +177,62 @@ fn disk(engine: &Engine) -> Disk<'_> {
     }
 }
 
+/// What a safety snapshot would cover.
+pub(crate) struct Safety {
+    pub locations: Vec<SaveLocation>,
+    /// Whether any of them holds a file: saves, snapshotted config or emulator saves.
+    pub held: bool,
+}
+
+/// The locations of the safety snapshot when the uninstall removes something and keeps the
+/// save history. Without a context to resolve them in (a Wine or Proton game with no prefix
+/// given) there are none.
+pub(crate) fn safety_locations(
+    disk: &Disk<'_>,
+    context: Option<ResolveContext>,
+    game: &GameEntity,
+    options: &UninstallOptions,
+) -> Result<Safety> {
+    let removes = options.files || options.saves || options.remove_record;
+    let mut safety = Safety {
+        locations: Vec::new(),
+        held: false,
+    };
+    let Some(context) = context.filter(|_| removes && !options.snapshots) else {
+        return Ok(safety);
+    };
+    safety.locations = snapshot_locations(disk, &context, game)?;
+    for location in &safety.locations {
+        if !list_files(location)?.0.is_empty() {
+            safety.held = true;
+            break;
+        }
+    }
+    Ok(safety)
+}
+
+/// Every location a launch snapshot covers, with a full path. None while the prefix is missing.
+fn snapshot_locations(
+    disk: &Disk<'_>,
+    context: &ResolveContext,
+    game: &GameEntity,
+) -> Result<Vec<SaveLocation>> {
+    let emulator = emulator_save_dir(disk.data_dir, game.id);
+    match resolve_snapshot_locations(context, game, &emulator) {
+        Ok(resolution) => Ok(resolution
+            .locations
+            .into_iter()
+            .filter(|l| l.path.is_absolute())
+            .collect()),
+        Err(SavesError::PrefixNotFound(_)) => Ok(Vec::new()),
+        Err(error) => Err(error.into()),
+    }
+}
+
 #[cfg(test)]
 #[path = "uninstall_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "uninstall_snapshot_tests.rs"]
+mod snapshot_tests;

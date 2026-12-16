@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::ConfigPathRule;
+
 /// Who a config profile is for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
@@ -44,6 +46,30 @@ impl ConfigProfile {
             files: Vec::new(),
         }
     }
+
+    /// The files to swap: the profile's own when it lists any, else one per wildcard-free
+    /// config rule, stored under `rules/` with every character outside `[A-Za-z0-9._-]`
+    /// replaced by `_`. Wildcard rules name no single file and are skipped.
+    pub fn files_or_rules(&self, rules: &[ConfigPathRule]) -> Vec<ConfigFileSwap> {
+        if !self.files.is_empty() {
+            return self.files.clone();
+        }
+        rules
+            .iter()
+            .filter(|rule| !rule.has_wildcard())
+            .map(|rule| ConfigFileSwap {
+                live_path: rule.path.clone(),
+                stored_path: format!("rules/{}", sanitise(&rule.path)),
+            })
+            .collect()
+    }
+}
+
+fn sanitise(path: &str) -> String {
+    let keep = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-');
+    path.chars()
+        .map(|c| if keep(c) { c } else { '_' })
+        .collect()
 }
 
 /// The profile for a launch: the streaming client's, else this device's, else the default.
@@ -92,6 +118,33 @@ mod tests {
         assert_eq!(name("pc", Some("tv")), Some("tv"));
         assert_eq!(name("pc", Some("phone")), Some("pc"));
         assert_eq!(name("laptop", None), Some("default"));
+    }
+
+    #[test]
+    fn files_or_rules_falls_back_to_wildcard_free_rules() {
+        let rule = |path: &str, snapshot| ConfigPathRule {
+            path: path.into(),
+            snapshot,
+        };
+        let rules = [
+            rule("{InstallDir}/cfg/settings.ini", false),
+            rule("%APPDATA%/X/*.ini", true),
+            rule("~/.x/a b.cfg", true),
+        ];
+        let mut profile = ConfigProfile::new("tv", ConfigTarget::Default);
+
+        let swaps = profile.files_or_rules(&rules);
+        assert_eq!(swaps.len(), 2);
+        assert_eq!(swaps[0].live_path, "{InstallDir}/cfg/settings.ini");
+        assert_eq!(swaps[0].stored_path, "rules/_InstallDir__cfg_settings.ini");
+        assert_eq!(swaps[1].stored_path, "rules/__.x_a_b.cfg");
+
+        let own = ConfigFileSwap {
+            live_path: "~/.x/own.cfg".into(),
+            stored_path: "own.cfg".into(),
+        };
+        profile.files = vec![own.clone()];
+        assert_eq!(profile.files_or_rules(&rules), vec![own]);
     }
 
     #[test]

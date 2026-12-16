@@ -66,7 +66,7 @@ fn flush(engine: &Engine, game_id: Uuid) -> Result<FlushOutcome> {
     let Some((context, _)) = run_context(&engine.config.host, &game, record.clone()) else {
         return not_running();
     };
-    let Some(resolution) = resolve_saves(&context, &game)? else {
+    let Some(resolution) = resolve_saves(&context, &game, &engine.data_dir)? else {
         return Ok(FlushOutcome::Skipped(FlushSkip::PrefixNotInitialised));
     };
     let session = SaveSession::new(

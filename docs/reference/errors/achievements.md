@@ -24,12 +24,12 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 
 - **Since:** 0.1.0-beta.8
 - **Meaning:** '…' can't be used as a source pattern, with the reason.
-- **Returned by:** `set_achievement_sources`, `test_achievement_source`
-- **Notes:** Blank, over 1024 characters, a NUL, a `{Store…}` variable, no anchor (`{InstallDir}`, `%VAR%`, `~`, `$VAR`, `${VAR}`, a drive `C:` or a root `/`), a wildcard in the anchor, a `.`, `..` or empty segment, a `**` segment, a trailing separator, or more than 32 rules. See [achievement-formats.md](../achievement-formats.md#patterns). From `LibraryError::InvalidRulePattern`. Source: `lapis-engine/src/achievement_rules.rs`.
+- **Returned by:** `set_achievement_sources`, `test_achievement_source`, `set_config_paths`, `test_config_path`
+- **Notes:** For config paths also: a path listed twice, more than 32 config paths, or a `snapshot: true` rule with a wildcard before its file name. Blank, over 1024 characters, a NUL, a `{Store…}` variable, no anchor (`{InstallDir}`, `%VAR%`, `~`, `$VAR`, `${VAR}`, a drive `C:` or a root `/`), a wildcard in the anchor, a `.`, `..` or empty segment, a `**` segment, a trailing separator, or more than 32 rules. See [achievement-formats.md](../achievement-formats.md#patterns). From `LibraryError::InvalidRulePattern`. Source: `lapis-engine/src/achievement_rules.rs`.
 
 ### rules.tooWide
 
 - **Since:** 0.1.0-beta.8
 - **Meaning:** '…' takes in far more than one game's files.
-- **Returned by:** `set_achievement_sources`, `test_achievement_source`
-- **Notes:** The folder before the first wildcard (or the file's folder) is one the save rules also refuse as shared: the anchor itself, `AppData`, `Documents`, `Documents/My Games`, `Saved Games`, `.config`, `.local/share` and the like; `{InstallDir}` alone only with a file-name wildcard. Examples refused: `%APPDATA%/*/achievements.json`, `{InstallDir}/*/x.ini`, `%USERPROFILE%/Documents/*.ini`. From `LibraryError::RuleTooWide`. Source: `lapis-engine/src/achievement_rules.rs`, `lapis-engine/src/refresh_wide.rs`.
+- **Returned by:** `set_achievement_sources`, `test_achievement_source`, `set_config_paths`, `test_config_path`
+- **Notes:** For config paths a file name that is all `*` counts as the whole folder, so `{InstallDir}/*` is refused too. The folder before the first wildcard (or the file's folder) is one the save rules also refuse as shared: the anchor itself, `AppData`, `Documents`, `Documents/My Games`, `Saved Games`, `.config`, `.local/share` and the like; `{InstallDir}` alone only with a file-name wildcard. Examples refused: `%APPDATA%/*/achievements.json`, `{InstallDir}/*/x.ini`, `%USERPROFILE%/Documents/*.ini`. From `LibraryError::RuleTooWide`. Source: `lapis-engine/src/achievement_rules.rs`, `lapis-engine/src/refresh_wide.rs`.

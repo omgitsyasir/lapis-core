@@ -3,6 +3,8 @@
 
 pub mod achievements;
 mod broad;
+mod category;
+mod coverage;
 mod env;
 mod error;
 mod filter;
@@ -26,6 +28,7 @@ pub use achievements::{
     achievement_parsers, match_source_files,
 };
 pub use broad::is_shared_folder;
+pub use category::{EMULATOR_RULE, SnapshotCategory, resolve_snapshot_locations};
 pub use env::HostEnv;
 pub use error::{Result, SavesError};
 pub use filter::{FileFilter, Pattern};

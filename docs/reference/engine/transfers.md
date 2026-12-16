@@ -98,7 +98,7 @@ Guide: [engine-api.md](../../engine-api.md#uninstalling). Source: `crates/lapis-
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Removes what `options` asks for. Saves that are about to go are recorded in the save history first. When the install folder or the record goes, so does what the executable processor cached for the game (only the folder its last run recorded).
+- **Notes:** Removes what `options` asks for. Saves that are about to go are recorded in the save history first. Since 0.1.0-beta.8, unless `snapshots` is set, an uninstall that removes `files`, `saves` or the record first takes a safety snapshot whenever anything a launch snapshot covers holds files: saves, config paths with `snapshot: true` or the emulator save folder, even for a game with no save rules (`safetySnapshot`, `safetySaveId`). When the install folder or the record goes, so does what the executable processor cached for the game (only the folder its last run recorded).
 
 ### set_cache_paths
 

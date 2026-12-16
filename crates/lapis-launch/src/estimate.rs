@@ -1,6 +1,8 @@
 //! Ending the sessions of a run nobody saw end. The game is taken to have run until it was
 //! last seen, or until it last wrote a save, if that is later.
 
+use std::path::Path;
+
 use chrono::{DateTime, Utc};
 use lapis_domain::{GameEntity, PlaySession};
 use lapis_saves::{HostEnv, ResolveContext, newest_write};
@@ -50,6 +52,7 @@ pub(crate) struct Closing {
 pub(crate) fn close_runs(
     store: &Store,
     host: &HostEnv,
+    data_dir: &Path,
     game_id: Uuid,
     // Oldest first, as the store lists them.
     mut open: Vec<PlaySession>,
@@ -66,7 +69,16 @@ pub(crate) fn close_runs(
 
     if let Some(session) = run {
         let record = record.filter(|_| recorded.is_some());
-        close_run(store, host, &session, record, now, boot_time(), closing);
+        close_run(
+            store,
+            host,
+            data_dir,
+            &session,
+            record,
+            now,
+            boot_time(),
+            closing,
+        );
     }
     for stale in open {
         abandon(store, &stale, closing);
@@ -74,9 +86,11 @@ pub(crate) fn close_runs(
 }
 
 /// Ends the session of a run with the best estimate there is.
+#[allow(clippy::too_many_arguments)]
 fn close_run(
     store: &Store,
     host: &HostEnv,
+    data_dir: &Path,
     session: &PlaySession,
     record: Option<RunRecord>,
     now: DateTime<Utc>,
@@ -90,7 +104,7 @@ fn close_run(
     // A save made after a restart says nothing about this run.
     let cap = boot.filter(|boot| *boot > last_seen);
     let cap = cap.map_or(now, |boot| boot.min(now));
-    let written = match last_write(store, host, session.game_id, record, cap) {
+    let written = match last_write(store, host, data_dir, session.game_id, record, cap) {
         Ok(written) => written,
         Err(error) => {
             closing.fail(session.game_id, error);
@@ -111,6 +125,7 @@ fn close_run(
 fn last_write(
     store: &Store,
     host: &HostEnv,
+    data_dir: &Path,
     game_id: Uuid,
     record: Option<RunRecord>,
     cap: DateTime<Utc>,
@@ -121,7 +136,7 @@ fn last_write(
     let Some((context, _)) = run_context(host, &game, record) else {
         return Ok(None);
     };
-    let Some(resolution) = resolve_saves(&context, &game)? else {
+    let Some(resolution) = resolve_saves(&context, &game, data_dir)? else {
         return Ok(None);
     };
     Ok(newest_write(&resolution.locations, cap)?)

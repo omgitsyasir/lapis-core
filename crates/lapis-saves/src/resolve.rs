@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use lapis_domain::{Os, PrefixTarget, Runtime, SavePathKind, SavePathRule};
 
 use crate::prefix::{drive_c, known_folder, match_case};
-use crate::{FileFilter, HostEnv, Result, SavesError, StoreUsers};
+use crate::{FileFilter, HostEnv, Result, SavesError, SnapshotCategory, StoreUsers};
 
 const INSTALL_DIR: &str = "{InstallDir}";
 
@@ -50,6 +50,8 @@ pub struct SaveLocation {
     pub ignore_case: bool,
     /// Which of the files are saves.
     pub filter: FileFilter,
+    /// What the location holds; it and `rule` identify the location.
+    pub category: SnapshotCategory,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,6 +174,7 @@ impl<'a> Resolver<'a> {
             broad,
             ignore_case: self.windows(),
             filter: FileFilter::Tree,
+            category: SnapshotCategory::Save,
         })
     }
 

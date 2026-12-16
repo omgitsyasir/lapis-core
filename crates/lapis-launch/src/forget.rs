@@ -94,7 +94,16 @@ fn close(engine: &Engine, game_id: Uuid, watched: bool) -> Result<bool> {
     thaw(&engine.store, engine.runner.as_ref(), game_id)?;
     let host = &engine.config.host;
     let mut closing = Closing::default();
-    close_runs(&engine.store, host, game_id, open, now, &mut closing);
+    let data_dir = &engine.data_dir;
+    close_runs(
+        &engine.store,
+        host,
+        data_dir,
+        game_id,
+        open,
+        now,
+        &mut closing,
+    );
     // A save folder that can't be read leaves the sessions closed, which is no failure.
     let open = engine.store.list_open_sessions()?;
     if open.iter().any(|s| s.game_id == game_id) {

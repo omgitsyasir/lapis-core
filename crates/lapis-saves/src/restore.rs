@@ -16,7 +16,7 @@ use crate::error::{at, bad_json};
 use crate::lifecycle::CONFLICT_COPY;
 use crate::prefix::match_case;
 use crate::snapshot::{Snapshot, SnapshotFile, walk};
-use crate::{Result, SaveLocation, SaveSession, SavesError, capture};
+use crate::{Result, SaveLocation, SaveSession, SavesError, SnapshotCategory, capture};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RestoreReport {
@@ -130,7 +130,7 @@ impl SaveSession<'_> {
             let ignore_case = self
                 .locations
                 .iter()
-                .any(|l| l.rule == file.rule && l.ignore_case);
+                .any(|l| l.rule == file.rule && l.category == file.category && l.ignore_case);
             let unseen = if ignore_case {
                 folded.insert(fold(target))
             } else {
@@ -155,7 +155,7 @@ impl SaveSession<'_> {
         let files = std::mem::take(&mut captured.snapshot.files);
         let sources = std::mem::take(&mut captured.sources);
         let mut pairs: Vec<_> = files.into_iter().zip(sources).collect();
-        pairs.sort_by(|a, b| (&a.0.rule, &a.0.relative).cmp(&(&b.0.rule, &b.0.relative)));
+        pairs.sort_by(|a, b| a.0.sort_key().cmp(&b.0.sort_key()));
         (captured.snapshot.files, captured.sources) = pairs.into_iter().unzip();
 
         let saved_at = captured.newest.unwrap_or(now);
@@ -203,10 +203,10 @@ impl SaveSession<'_> {
     /// each file of the snapshot goes.
     fn plan_restore(&self, save_id: &str) -> Result<(Snapshot, Vec<PathBuf>)> {
         let snapshot = self.snapshots.load(save_id)?;
-        let locations: HashMap<&str, &SaveLocation> = self
+        let locations: HashMap<(SnapshotCategory, &str), &SaveLocation> = self
             .locations
             .iter()
-            .map(|l| (l.rule.as_str(), l))
+            .map(|l| ((l.category, l.rule.as_str()), l))
             .collect();
         let mut targets = Vec::new();
         for file in &snapshot.files {
@@ -214,7 +214,7 @@ impl SaveSession<'_> {
                 return Err(SavesError::CorruptBlob(self.snapshots.blob(&file.blake3)));
             }
             let location = locations
-                .get(file.rule.as_str())
+                .get(&(file.category, file.rule.as_str()))
                 .ok_or_else(|| SavesError::UnresolvedRule(file.rule.clone()))?;
             targets.push(target(location, &file.relative)?);
         }
@@ -229,8 +229,12 @@ impl SaveSession<'_> {
         let folded: HashSet<String> = targets.iter().map(|t| fold(t)).collect();
         // A location the snapshot has nothing for may hold saves the rule didn't reach when
         // it was taken, so it is left as it is.
-        let held: HashSet<&str> = snapshot.files.iter().map(|f| f.rule.as_str()).collect();
-        let own = |l: &&SaveLocation| !l.broad && held.contains(l.rule.as_str());
+        let held: HashSet<(SnapshotCategory, &str)> = snapshot
+            .files
+            .iter()
+            .map(|f| (f.category, f.rule.as_str()))
+            .collect();
+        let own = |l: &&SaveLocation| !l.broad && held.contains(&(l.category, l.rule.as_str()));
         for location in self.locations.iter().filter(own) {
             for (_, path) in walk(location, &mut Vec::new())? {
                 let kept = if location.ignore_case {

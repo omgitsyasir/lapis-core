@@ -160,6 +160,14 @@ compares this section with the code.
 - **Example:** `{"matchedFiles": ["C:/Games/X/steam_settings/saves/1/achievements.json"], "parsed": 12, "unlocked": 3}`
 - **Notes:** What a source rule would read now. Nothing is recorded. Source: `achievement_source_dto.rs`.
 
+### ConfigPathTest
+
+- **Since:** 0.1.0-beta.8
+- **Fields:** `matchedFiles` `Vec<PathBuf>`: sorted; `totalBytes` `u64`: their summed size
+- **Used by:** `test_config_path`
+- **Example:** `{"matchedFiles": ["C:/Games/X/cfg/a.ini", "C:/Games/X/cfg/b.ini"], "totalBytes": 8}`
+- **Notes:** What a config path rule names now. Nothing is recorded. Source: `config_path_dto.rs`.
+
 ### SourceTestError
 
 - **Since:** 0.1.0-beta.8
@@ -300,7 +308,23 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Fields:** TODO
 - **Used by:** `games`, `game` and most editing calls
 - **Example:** TODO
-- **Notes:** The library record of a game with what can be done with it right now. Since 0.1.0-beta.8 it carries `achievementSources: [AchievementSource]` (`{path, format}`, set with `set_achievement_sources`; `[]` in records written before). Defined in `lapis-domain`.
+- **Notes:** The library record of a game with what can be done with it right now. Since 0.1.0-beta.8 it carries `achievementSources: [AchievementSource]` (`{path, format}`, set with `set_achievement_sources`; `[]` in records written before) and `configPaths: [ConfigPathRule]` (set with `set_config_paths`; `[]` in records written before). Defined in `lapis-domain`.
+
+### ConfigPathRule
+
+- **Since:** 0.1.0-beta.8
+- **Fields:** `path` `String`: a pattern with the save-path variables and `*` / `?` within a segment; `snapshot` `bool`: captured in save snapshots under category `config` (default `false`)
+- **Used by:** `GameEntity.configPaths`, `set_config_paths`, `test_config_path`
+- **Example:** `{"path": "{InstallDir}/cfg/settings.ini", "snapshot": true}`
+- **Notes:** A wildcard-free rule is also what a config profile without `files` swaps. Defined in `lapis-domain`.
+
+### SnapshotFile
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Fields:** `rule` `String`; `relative` `String`; `size` `u64`; `blake3` `String`; `category` `SnapshotCategory`: `save` (omitted), `config` or `emulator`, since 0.1.0-beta.8
+- **Used by:** save snapshot manifests
+- **Example:** `{"rule": "{EmulatorSaves}", "relative": "slot1.sav", "size": 512, "blake3": "…", "category": "emulator"}`
+- **Notes:** One file of a save snapshot. Files are ordered by rule, path, then category (saves first); a file that is not a save adds its category to the fingerprint, so snapshots of saves only keep theirs. Defined in `lapis-saves`.
 
 ### LaunchNotice
 

@@ -93,7 +93,7 @@ pub(crate) fn recover(
     }
     let mut closing = Closing::default();
     for (game_id, sessions) in over {
-        close_runs(store, host, game_id, sessions, now, &mut closing);
+        close_runs(store, host, data_dir, game_id, sessions, now, &mut closing);
     }
     report.estimated_sessions = closing.estimated;
     report.abandoned_sessions = closing.abandoned;

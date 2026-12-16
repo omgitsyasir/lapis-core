@@ -7,7 +7,8 @@ use std::sync::Arc;
 use chrono::Utc;
 use lapis_domain::{GameEntity, select_profile};
 use lapis_saves::{
-    LaunchChange, Resolution, ResolveContext, SaveSession, SavesError, apply_profile, resolve_rules,
+    LaunchChange, Resolution, ResolveContext, SaveSession, SavesError, apply_profile,
+    resolve_snapshot_locations,
 };
 
 use crate::command::{Command, action_command, rom_command};
@@ -121,12 +122,15 @@ pub(crate) async fn pre_launch(
     })
 }
 
+/// Every location a snapshot covers: saves, snapshotted config and the emulator save folder.
 /// `None` while the Wine or Proton prefix doesn't exist yet.
 pub(crate) fn resolve_saves(
     context: &ResolveContext,
     game: &GameEntity,
+    data_dir: &Path,
 ) -> Result<Option<Resolution>> {
-    match resolve_rules(context, &game.save_paths) {
+    let emulator = emulator_saves::emulator_save_dir(data_dir, game.id);
+    match resolve_snapshot_locations(context, game, &emulator) {
         Ok(resolution) => Ok(Some(resolution)),
         Err(SavesError::PrefixNotFound(_)) => Ok(None),
         Err(error) => Err(error.into()),
@@ -172,7 +176,7 @@ async fn prepare_saves(
     let (record, ctx) = (Arc::clone(game), context.clone());
     let saved = engine
         .blocking(move |e| {
-            let Some(resolution) = resolve_saves(&ctx, &record)? else {
+            let Some(resolution) = resolve_saves(&ctx, &record, &e.data_dir)? else {
                 return Ok(None);
             };
             let skipped = !resolution.skipped.is_empty();
@@ -209,7 +213,12 @@ async fn prepare_saves(
         .blocking(move |e| {
             let device = &e.config.device_id;
             match select_profile(&record.config_profiles, device, client_id.as_deref()) {
-                Some(profile) => Ok(apply_profile(&ctx, &e.data_dir, record.id, profile)?),
+                Some(profile) => {
+                    // A profile that lists no files swaps the game's config rules.
+                    let mut profile = profile.clone();
+                    profile.files = profile.files_or_rules(&record.config_paths);
+                    Ok(apply_profile(&ctx, &e.data_dir, record.id, &profile)?)
+                }
                 None => Ok(Vec::new()),
             }
         })

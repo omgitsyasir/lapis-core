@@ -66,6 +66,7 @@ impl Run {
         close_run(
             &self.f.store,
             &self.host(),
+            &self.f.path("data"),
             &session,
             record,
             now,
@@ -115,7 +116,16 @@ fn a_record_of_another_session_says_nothing_about_saves() {
         let (store, game) = (&run.f.store, run.f.game);
         let mut closing = Closing::default();
         let now = run.at(1000);
-        close_runs(store, &run.host(), game, vec![session], now, &mut closing);
+        let data = run.f.path("data");
+        close_runs(
+            store,
+            &run.host(),
+            &data,
+            game,
+            vec![session],
+            now,
+            &mut closing,
+        );
 
         assert!(closing.failed.is_empty(), "{:?}", closing.failed);
         assert_eq!(run.counted(), counted);

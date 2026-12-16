@@ -39,9 +39,8 @@ impl LapisEngine {
 
     /// Where the game's emulated saves are. The folder is not created.
     ///
-    /// Not part of save snapshots yet. Snapshot locations are rule-keyed so that a restore
-    /// on another device finds them; a folder outside the rules needs a rule spelling and
-    /// restore support first. That is a follow-up.
+    /// Save snapshots capture it under category `emulator` and rule `{EmulatorSaves}`, and a
+    /// restore puts it back.
     pub async fn emulator_save_dir(&self, id: Uuid) -> Result<EmulatorSaveDir> {
         let mode = self.emulator_saves_mode().await?;
         self.blocking(move |inner| {

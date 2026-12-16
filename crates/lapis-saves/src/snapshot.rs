@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::error::{at, bad_json};
-use crate::{Result, SaveLocation, SavesError};
+use crate::{Result, SaveLocation, SavesError, SnapshotCategory};
 
 const PREFIX: &str = "saves:blake3:";
 
@@ -23,25 +23,39 @@ pub struct SnapshotFile {
     pub relative: String,
     pub size: u64,
     pub blake3: String,
+    /// What kind of location the file came from; omitted for saves.
+    #[serde(default, skip_serializing_if = "SnapshotCategory::is_save")]
+    pub category: SnapshotCategory,
+}
+
+impl SnapshotFile {
+    /// The order of files everywhere: by rule, path, then category with saves first.
+    pub(crate) fn sort_key(&self) -> (&str, &str, SnapshotCategory) {
+        (&self.rule, &self.relative, self.category)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
-    /// Ordered by (rule, relative).
+    /// Ordered by (rule, relative, category).
     pub files: Vec<SnapshotFile>,
 }
 
 impl Snapshot {
-    /// `saves:blake3:{hex}` over names, sizes and contents. Times don't count.
+    /// `saves:blake3:{hex}` over names, sizes and contents. Times don't count. A file of
+    /// another category than `save` has its category at the end of its line, so save-only
+    /// snapshots keep the fingerprints they always had.
     pub fn fingerprint(&self) -> String {
         let mut files: Vec<&SnapshotFile> = self.files.iter().collect();
-        files.sort_by(|a, b| (&a.rule, &a.relative).cmp(&(&b.rule, &b.relative)));
+        files.sort_by(|a, b| a.sort_key().cmp(&b.sort_key()));
         let mut stream = String::from("lapis-saves-v1\n");
         for f in files {
-            let line = format!(
-                "file\t{}\t{}\t{}\t{}\n",
-                f.size, f.blake3, f.rule, f.relative
-            );
+            let mut line = format!("file\t{}\t{}\t{}\t{}", f.size, f.blake3, f.rule, f.relative);
+            if !f.category.is_save() {
+                line.push('\t');
+                line.push_str(f.category.as_str());
+            }
+            line.push('\n');
             stream.push_str(&line);
         }
         format!("{PREFIX}{}", hash_bytes(stream.as_bytes()))
@@ -72,11 +86,12 @@ pub fn capture(locations: &[SaveLocation]) -> Result<Captured> {
                 relative,
                 size,
                 blake3,
+                category: location.category,
             };
             found.push((file, path));
         }
     }
-    found.sort_by(|a, b| (&a.0.rule, &a.0.relative).cmp(&(&b.0.rule, &b.0.relative)));
+    found.sort_by(|a, b| a.0.sort_key().cmp(&b.0.sort_key()));
     (captured.snapshot.files, captured.sources) = found.into_iter().unzip();
     Ok(captured)
 }

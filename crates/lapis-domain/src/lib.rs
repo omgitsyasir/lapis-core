@@ -7,6 +7,7 @@ mod artwork;
 mod artwork_media;
 mod canonical_id;
 mod capabilities;
+mod config_path;
 mod config_profile;
 mod config_schema;
 mod config_secrets;
@@ -67,6 +68,7 @@ pub use artwork::{ArtworkImage, ArtworkKind, ArtworkSet, LogoPin, LogoPosition, 
 pub use artwork_media::{MAX_SCREENSHOTS, MAX_TRAILERS, Screenshot, Trailer};
 pub use canonical_id::CanonicalId;
 pub use capabilities::{CapabilityContext, GameCapabilities};
+pub use config_path::{ConfigPathRule, pattern_folder_rule};
 pub use config_profile::{ConfigFileSwap, ConfigProfile, ConfigTarget, select_profile};
 pub use config_schema::{MAX_CONFIG_BYTES, SECRET_FORMAT, check_config_schema, is_secret};
 pub use config_secrets::{SecretChange, secret_pointers, split_secrets};

@@ -1,6 +1,6 @@
 # Engine methods: Saves
 
-Save snapshots, restores, history, store identities and emulator saves. Entry format: [README](../README.md#doc-standard).
+Save snapshots, restores, history, store identities, config paths and emulator saves. Entry format: [README](../README.md#doc-standard).
 
 ## Saves
 
@@ -14,7 +14,7 @@ Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Records the saves as they are now. `request` says which game and how it would be run, which decides where its saves are.
+- **Notes:** Records the saves as they are now. `request` says which game and how it would be run, which decides where its saves are. Since 0.1.0-beta.8 a snapshot covers three categories of location: the save rules (`save`, the default, omitted from manifests), config paths with `snapshot: true` (`config`) and the per-game emulator save folder (`emulator`, rule `{EmulatorSaves}`). Snapshots of saves only keep the fingerprints they had. The first launch after config or emulator files start being captured takes them as the baseline without a `changedOutside` notice; a later outside change to them is flagged as for saves.
 
 ### snapshot_before_update
 
@@ -34,7 +34,7 @@ Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Puts an earlier save state back, keeping the one it replaces.
+- **Notes:** Puts an earlier save state back, keeping the one it replaces. Files are matched to locations by category and rule, so `config` and `emulator` files go back where they came from, and a location the snapshot holds nothing for (an older snapshot taken before config or emulator saves were captured) is left as it is. A snapshot file whose location no longer resolves is `saves.unresolvedRule`.
 
 ### save_history
 
@@ -128,4 +128,28 @@ Guide: [engine-api.md](../../engine-api.md#emulator-saves). Source: `crates/lapi
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Where the game's emulated saves are. The folder is not created. Not part of save snapshots yet. Snapshot locations are rule-keyed so that a restore on another device finds them; a folder outside the rules needs a rule spelling and restore support first. That is a follow-up.
+- **Notes:** Where the game's emulated saves are. The folder is not created. Since 0.1.0-beta.8 save snapshots capture it under category `emulator` with rule `{EmulatorSaves}`, and `restore_saves` puts it back (files added since are removed, as the folder is the game's own).
+
+## Config paths
+
+Guide: [engine-api.md](../../engine-api.md#config-paths). Source: `crates/lapis-engine/src/config_paths.rs`.
+
+### set_config_paths
+
+- **Since:** 0.1.0-beta.8
+- **Params:** `id: Uuid`, `rules: Vec<ConfigPathRule>`
+- **Result:** `Result<GameEntity>`
+- **Errors:** `rules.invalidPattern`, `rules.tooWide`, `game.running`, `saves.restorePending`, `game.notFound`
+- **Events:** `gameChanged`
+- **Example:** `engine.set_config_paths(id, vec![ConfigPathRule { path: "{InstallDir}/cfg/settings.ini".into(), snapshot: true }]).await?`
+- **Notes:** Replaces `GameEntity.configPaths`. Every rule is checked before anything changes: the pattern rules of achievement sources (`{Store…}` variables refused), at most 32 rules, no path twice, a `snapshot: true` rule may have wildcards only in its file name, and a pattern whose folder is shared (`%APPDATA%/*.ini`, `{InstallDir}/*`) is `rules.tooWide`. Refused while the game runs or a restore of its saves is unfinished, as `set_save_paths` is.
+
+### test_config_path
+
+- **Since:** 0.1.0-beta.8
+- **Params:** `id: Uuid`, `rule: ConfigPathRule`
+- **Result:** `Result<ConfigPathTest>`
+- **Errors:** `rules.invalidPattern`, `rules.tooWide`, `game.notFound`
+- **Events:** -
+- **Example:** `let test = engine.test_config_path(id, rule).await?; // test.matched_files, test.total_bytes`
+- **Notes:** A dry run with the setter's checks: the files the rule matches now, sorted, resolved as the game's open run resolves them (or natively), and their summed size. A variable this device doesn't have matches nothing. Records nothing and sends no event.

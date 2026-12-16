@@ -5,8 +5,11 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use lapis_domain::{GameEntity, PrefixTarget, Runtime};
-use lapis_saves::{PreLaunch, ResolveContext, RestoreReport, SaveSession, resolve_rules};
+use lapis_saves::{
+    PreLaunch, ResolveContext, RestoreReport, SaveSession, resolve_snapshot_locations,
+};
 
+use crate::emulator_saves::emulator_save_dir;
 use crate::identity::store_users;
 use crate::launcher::{Engine, claim_error};
 use crate::select::{Choice, choose_for_saves};
@@ -96,7 +99,8 @@ async fn on_saves<T: Send + 'static>(
                 prefix,
                 users: store_users(&e.store, &game)?,
             };
-            let resolution = resolve_rules(&context, &game.save_paths)?;
+            let emulator = emulator_save_dir(&e.data_dir, game.id);
+            let resolution = resolve_snapshot_locations(&context, &game, &emulator)?;
             let session = SaveSession::new(
                 &e.store,
                 &e.snapshot_dir(),
@@ -134,3 +138,7 @@ fn runs_as(
 #[cfg(test)]
 #[path = "save_ops_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "save_categories_tests.rs"]
+mod category_tests;

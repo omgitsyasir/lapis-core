@@ -12,6 +12,9 @@ mod achievement_sources;
 mod achievements;
 mod companion;
 mod config;
+mod config_path_dto;
+mod config_paths;
+mod config_rules;
 mod diagnostics;
 mod dlc;
 mod dto;
@@ -60,6 +63,7 @@ mod refresh_media;
 mod refresh_merge;
 mod refresh_wide;
 mod report;
+mod rule_pattern;
 mod saves;
 mod scripts;
 mod search;
@@ -92,6 +96,7 @@ mod test_support;
 
 pub use achievement_source_dto::{AchievementFormatDto, AchievementSourceTest, SourceTestError};
 pub use config::EngineConfig;
+pub use config_path_dto::ConfigPathTest;
 pub use dto::{
     CompatDto, EnqueueResult, LaunchRequestDto, LaunchResult, RefreshOptions, RefreshResult,
     RestoreResult, SaveChange, SnapshotResult, TransferRequestDto, UnlockResult,

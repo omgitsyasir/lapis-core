@@ -115,7 +115,7 @@ pub(crate) async fn post_exit(
             let _saving = engine.saving.lock().await;
             let saved = engine
                 .blocking(move |e| {
-                    let Some(resolution) = resolve_saves(&context, &game)? else {
+                    let Some(resolution) = resolve_saves(&context, &game, &e.data_dir)? else {
                         return Ok(None);
                     };
                     let session = SaveSession::new(

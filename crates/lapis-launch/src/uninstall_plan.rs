@@ -12,7 +12,7 @@ use lapis_saves::{
 
 use crate::identity::store_users;
 use crate::select::{Choice, choose_for_saves};
-use crate::uninstall::Doomed;
+use crate::uninstall::{Doomed, safety_locations};
 use crate::uninstall_guard::{Disk, Spot, UNSAFE_PATH, refuse};
 use crate::uninstall_items::{Planner, delete_order, listed_once};
 use crate::uninstall_run::apply_changes;
@@ -22,7 +22,8 @@ pub(crate) struct Built {
     pub plan: UninstallPlan,
     /// The plan's items, in the order they are deleted.
     pub items: Vec<Doomed>,
-    /// Where the saves are, for the safety snapshot.
+    /// What the safety snapshot covers: the saves, the snapshotted config and the emulator
+    /// saves, as a launch snapshot does.
     pub locations: Vec<SaveLocation>,
 }
 
@@ -130,6 +131,8 @@ pub(crate) fn build(
         planner.add_data_folder(category)?;
     }
 
+    let fallback = || self::context(disk, game, options).ok();
+    let safety = safety_locations(disk, context.clone().or_else(fallback), game, options)?;
     let Planner { items, kept, .. } = planner;
     let spots: Vec<Spot> = items.iter().map(|d| Spot::of(&d.item.path)).collect();
     if adopted && let Some(dir) = &install {
@@ -138,7 +141,7 @@ pub(crate) fn build(
             return Err(adopted_refusal());
         }
     }
-    let safety_snapshot = check_saves(options, &items, &spots, &save_files)?;
+    let safety_snapshot = check_saves(options, &items, &spots, &save_files)? || safety.held;
 
     let (mut items, kept) = listed_once(items, kept, &spots);
     items.sort_by_key(|d| delete_order(d.item.category));
@@ -158,7 +161,7 @@ pub(crate) fn build(
     Ok(Built {
         plan,
         items,
-        locations: saves.locations,
+        locations: safety.locations,
     })
 }
 

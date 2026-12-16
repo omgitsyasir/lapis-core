@@ -72,7 +72,8 @@ impl<'a> SaveSession<'a> {
     }
 
     /// Records saves that are new, or were changed while Lapis wasn't watching. Finishes an
-    /// interrupted restore first.
+    /// interrupted restore first. Files in locations the last launch didn't cover (a new
+    /// rule, config or emulator saves) become the baseline without counting as a change.
     pub fn pre_launch(&self, now: DateTime<Utc>) -> Result<PreLaunch> {
         let conflict_copy = self.finish_restore(now)?.conflict_copy;
         let State {
@@ -95,12 +96,18 @@ impl<'a> SaveSession<'a> {
             Some(head) if self.selects_the_same(&head.save_id, &fingerprint) => {
                 LaunchChange::Unchanged
             }
+            Some(head) if self.only_newly_covered(&head.save_id, &fingerprint)? => {
+                let note = Some("newly covered");
+                self.record(&fingerprint, Some(head.save_id), saved_at, now, note)?;
+                LaunchChange::Unchanged
+            }
             Some(head) => {
                 let note = Some("changed outside Lapis");
                 self.record(&fingerprint, Some(head.save_id), saved_at, now, note)?;
                 LaunchChange::ChangedOutside
             }
         };
+        self.keep_coverage(&fingerprint);
         Ok(PreLaunch {
             fingerprint: Some(fingerprint),
             change,
@@ -172,7 +179,7 @@ impl<'a> SaveSession<'a> {
         (!snapshot.files.is_empty()).then(|| snapshot.fingerprint())
     }
 
-    fn selects_file(&self, file: &SnapshotFile) -> bool {
+    pub(crate) fn selects_file(&self, file: &SnapshotFile) -> bool {
         self.locations.iter().any(|location| {
             let name = match file.relative.rsplit('/').next() {
                 Some(name) if !name.is_empty() => name.to_owned(),
@@ -182,6 +189,7 @@ impl<'a> SaveSession<'a> {
                     .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
             };
             location.rule == file.rule
+                && location.category == file.category
                 && location
                     .filter
                     .selects(&file.relative, &name, location.ignore_case)
