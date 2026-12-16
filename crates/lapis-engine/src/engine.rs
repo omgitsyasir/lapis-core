@@ -53,6 +53,8 @@ pub(crate) struct Inner {
     pub sync: SyncConductor,
     /// The sync instances and the processes that serve them.
     pub remotes: Remotes,
+    /// The processes of `Service` extensions.
+    pub services: crate::services::Services,
     pub log: Arc<Log>,
     /// Held while artwork files and the record naming them change.
     pub artwork: Mutex<()>,
@@ -135,6 +137,7 @@ impl LapisEngine {
             device_id,
             sync: SyncConductor::default(),
             remotes: Remotes::default(),
+            services: crate::services::Services::default(),
             log,
             artwork: Mutex::new(()),
             edits,

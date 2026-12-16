@@ -153,11 +153,11 @@ pub(crate) fn remote_changed(inner: &Arc<Inner>, remote_id: &str) {
     inner.sync.schedule.request(remote_id);
 }
 
-fn usable(status: &RemoteStatus) -> bool {
+pub(crate) fn usable(status: &RemoteStatus) -> bool {
     matches!(status.state, RemoteState::Ok | RemoteState::Degraded)
 }
 
-fn announce_status(inner: &Inner, remote_id: &str, status: &RemoteStatus) {
+pub(crate) fn announce_status(inner: &Inner, remote_id: &str, status: &RemoteStatus) {
     let state = match status.state {
         RemoteState::Ok => SyncEventState::Idle,
         RemoteState::Degraded => SyncEventState::Degraded,
@@ -191,7 +191,7 @@ async fn publish_scrubbed(inner: &Arc<Inner>, ext: String, method: String, param
     });
 }
 
-fn forward(inner: &Arc<Inner>, ext: &str, method: String, params: Value) {
+pub(crate) fn forward(inner: &Arc<Inner>, ext: &str, method: String, params: Value) {
     let size = params.to_string().len();
     match inner.remotes.limits.admit(ext, size, Instant::now()) {
         Admit::Yes => {
@@ -248,7 +248,7 @@ pub(crate) fn log_line(inner: &Arc<Inner>, ext: &str, line: &str) {
 
 /// Runs `job` after every job queued before it for the extension: one task per extension
 /// drains its queue, so what a sidecar says is handled and published in the order it came.
-fn enqueue(inner: &Inner, ext: &str, job: Job) {
+pub(crate) fn enqueue(inner: &Inner, ext: &str, job: Job) {
     let mut queues = locked(&inner.remotes.ordered);
     let name = key(ext);
     let job = match queues.get(&name) {

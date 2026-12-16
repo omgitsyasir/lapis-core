@@ -1,6 +1,6 @@
 # Engine: Sync instances
 
-Entry format: [README](../README.md#doc-standard). An instance is one configured use of a `Remote` extension (`protocol/v1/lapis-sync.md` §5.2, §6). Its secrets live in the OS keychain; every call here runs on its own task. `extension_call` arrives with P4-core-07. Source: `crates/lapis-engine/src/remote_api.rs`, `remote_edit.rs`.
+Entry format: [README](../README.md#doc-standard). An instance is one configured use of a `Remote` extension (`protocol/v1/lapis-sync.md` §5.2, §6). Its secrets live in the OS keychain; every call here runs on its own task. [`extension_call`](extensions.md#extension_call) calls an instance's `authorize`, `test`, `unlock`, `lock`, `status` and `x.*` methods. Source: `crates/lapis-engine/src/remote_api.rs`, `remote_edit.rs`.
 
 ## Instances
 

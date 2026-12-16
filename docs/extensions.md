@@ -35,7 +35,8 @@ An overlay pack changes a game's files while it runs. This page is the guide; th
 - **Every** file except the manifest is listed, with its size and BLAKE3. An extra, missing or
   changed file refuses the package, so never write into your own package folder.
 - `kind` is `Acquisition`, `MetadataProvider`, `Overlay`, `Companion`, `Remote` or `Service`
-  ([Remote](#remote) runs when it has an instance; [Service](#service) is listed, not run yet).
+  ([Remote](#remote) runs when it has an instance; [Service](#service) runs when it is enabled
+  and, if it says `demand`, called).
 - A `provides` entry uses the kind's prefix, e.g. `acquisition:<key>`.
 - `permissions` are `network`, `server` and `gameFiles`. **They are not a sandbox:** an
   enabled program runs with the player's rights.
@@ -558,9 +559,48 @@ server, a folder. Since `0.1.0-beta.9` the engine runs it.
 
 ## Service
 
-`Service` (`provides: service:<key>`) packages are programs. From `0.1.0-beta.6` they are
-accepted, verified, listed in `registry()` (`service`) and start disabled like any program, but
-the engine does not run them yet (`extension.notRunnable`).
+A `Service` (`provides: service:<key>`) is a program the engine keeps running and a host talks
+to through `extension_call` (`protocol/v1/lapis-sync.md` §7). It owns nothing in the engine:
+no instances, no staging, nothing persisted. Since `0.1.0-beta.9` the engine runs it.
+
+- **Manifest.** `schemaVersion` 2 and at least one entry point, with an optional `service`
+  section: `start` (`open`, the default, or `demand`) and `events` (reserved names of engine
+  events it wants to hear of; each is checked against `^[a-z][A-Za-z0-9.]{0,63}$`, this version
+  sends none and warns once in the log about names it does not know). A version 1 Service, one
+  without an entry point or with a bad `service` section is listed with its reason and never
+  started. A `service` section on any other kind fails to load. See
+  [manifest.md](reference/manifest.md#service).
+- **Process.** One process per enabled, usable Service: started when the engine opens or the
+  extension is enabled (`open`), or at the first `extension_call` (`demand`). It gets
+  `LAPIS_EXTENSION_KIND=Service`, the extension's config file and `LAPIS_EXTENSION_SECRETS`
+  like any sidecar, and the engine sends `initialize` with `protocolVersion`, `kind`
+  (`Service`), `deviceId`, `engineVersion` and `hostParams` (no `remoteIds`); nothing else is
+  sent on its own. Host-owned parameters come from `set_extension_host_params` (also sent as
+  `hostParamsChanged`, never restarting it).
+- **Lifecycle.** Disabling, uninstalling, updating the package or closing the engine ends the
+  process (`shutdown`, a kill after 10 s); enabling starts an `open` Service again and forgets a
+  crash loop. Changing the extension's config or secrets restarts it (`shutdown`, `initialize`).
+  `reload` stops what is no longer usable and starts what became usable. Calls in flight when
+  it ends fail `extension.notRunning`.
+- **Supervision.** The same as for a [Remote](#remote): backoff of 1 s, 2 s, 4 s up to 5 min,
+  five exits in 10 min is `extension.crashLoop` until it is enabled again, another protocol is
+  `extension.protocolMismatch`; `extensionProcessChanged` reports each change and
+  `extension_processes()` lists the current states for a host that started later.
+- **Notifications.** Every notification of the process except `log` is forwarded as
+  `extensionNotification {id, method, params}`, in the order it came, at most 20 a second and
+  64 KiB of params for each extension (the rest is dropped with `extension.notificationDropped`);
+  that includes `progress` and names a Remote would handle itself. Strings are scrubbed of the
+  extension's secrets and host params. `log` and stderr reach only the engine's log (cut to
+  8 KiB, prefixed with the id).
+- **`extension_call(id, method, params)`.** Returns the answer unchanged within 60 s. A Service
+  takes any method except `initialize`, `shutdown` and names starting `$/`; a Remote takes
+  `authorize`, `test`, `unlock`, `lock` and `status` for one of its instances and `x.*`. `params`
+  is an object. Errors: `extension.callNotAllowed`, `extension.callFailed` (`data` `{code,
+  message, data}`), `extension.callTimeout`, `extension.notRunning`, `extension.protocolMismatch`.
+  Params, results and error data are never logged or stored. See
+  [extension_call](reference/engine/extensions.md#extension_call).
+- **No calls to the engine.** Protocol 1 has no request from a sidecar to the engine; one that
+  sends a request gets `-32601`.
 
 ## Manifest versions
 

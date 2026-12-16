@@ -1,0 +1,29 @@
+{
+  "description": "The first call after every start of a long-lived Service sidecar: who the host is, with no remoteIds (a Service has no instances); the sidecar answers with the protocol version it speaks.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": 1,
+          "kind": "Service",
+          "deviceId": "9e2a0000-0000-4000-8000-000000000001",
+          "engineVersion": "0.1.0-beta.9",
+          "hostParams": {}
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": 1
+        }
+      }
+    }
+  ]
+}

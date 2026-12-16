@@ -7,6 +7,7 @@ use lapis_extensions::ExtensionError;
 use crate::diagnostics::extension_entries;
 use crate::engine::Inner;
 use crate::remote_open::{after_reload, remove_instances, start_extension, stop_extension};
+use crate::services;
 use crate::{EngineEvent, ExtensionsOverview, LapisEngine, RegistryDto, Result};
 
 impl LapisEngine {
@@ -23,6 +24,7 @@ impl LapisEngine {
         // The processes of `Remote` extensions follow what is usable now.
         self.run(|inner| async move {
             after_reload(&inner).await;
+            services::after_reload(&inner).await;
             Ok(())
         })
         .await
@@ -49,8 +51,9 @@ impl LapisEngine {
     }
 
     /// Enabling checks the package's integrity again; an enabled, sound extension runs.
-    /// Disabling a `Remote` ends its process and stops syncing with its instances; enabling
-    /// one with instances starts it (a process that failed is started again).
+    /// Disabling a `Remote` or `Service` ends its process (a `Remote` also stops syncing with
+    /// its instances); enabling a `Remote` with instances or a `Service` that starts at open
+    /// starts it (a process that failed is started again).
     pub async fn set_enabled(&self, id: &str, enabled: bool) -> Result<()> {
         let id = id.to_owned();
         let named = id.clone();
@@ -58,8 +61,14 @@ impl LapisEngine {
             .await?;
         self.run(|inner| async move {
             match enabled {
-                true => drop(start_extension(&inner, &id).await),
-                false => stop_extension(&inner, &id).await,
+                true => {
+                    drop(start_extension(&inner, &id).await);
+                    services::enable(&inner, &id).await;
+                }
+                false => {
+                    stop_extension(&inner, &id).await;
+                    services::stop_extension(&inner, &id).await;
+                }
             }
             Ok(())
         })
@@ -91,6 +100,14 @@ impl LapisEngine {
             let id = record.id.clone();
             self.run(|inner| async move { remove_instances(&inner, &id).await })
                 .await?;
+        }
+        if record.kind == ExtensionKind::Service {
+            let id = record.id.clone();
+            self.run(|inner| async move {
+                services::stop_extension(&inner, &id).await;
+                Ok(())
+            })
+            .await?;
         }
         self.change(move |inner| {
             let beside_games = matches!(

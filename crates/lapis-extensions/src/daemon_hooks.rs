@@ -18,6 +18,8 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DaemonKind {
     Remote,
+    /// A program reached through `extension_call` (`protocol/v1/lapis-sync.md` §7).
+    Service,
 }
 
 impl DaemonKind {
@@ -25,6 +27,7 @@ impl DaemonKind {
     pub fn name(self) -> &'static str {
         match self {
             Self::Remote => "Remote",
+            Self::Service => "Service",
         }
     }
 }
@@ -35,7 +38,9 @@ impl DaemonKind {
 pub struct InitParams {
     pub device_id: String,
     pub engine_version: String,
-    pub remote_ids: Vec<String>,
+    /// The instances of a `Remote`, always `Some` for one; a `Service` has none, so its
+    /// `initialize` never carries `remoteIds` whatever is set here.
+    pub remote_ids: Option<Vec<String>>,
     /// `hostParams`; may hold secrets, so `Debug` hides it.
     pub host_params: Map<String, Value>,
 }

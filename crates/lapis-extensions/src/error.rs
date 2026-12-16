@@ -53,6 +53,10 @@ pub enum ExtensionError {
     #[error("extension '{0}' is not a Remote extension")]
     NotARemote(String),
 
+    /// Asked for as a long-lived program, but its manifest is not of kind `Remote` or `Service`.
+    #[error("{0} is not a Remote or Service extension")]
+    NotADaemon(String),
+
     #[error("extension '{0}' has no program that can be run")]
     NotRunnable(String),
 

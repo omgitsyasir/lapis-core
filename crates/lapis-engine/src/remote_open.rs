@@ -43,6 +43,7 @@ pub(crate) async fn load_all(inner: &Arc<Inner>) {
         // A refusal is the extension being unusable now; `reload` or enabling tries again.
         let _ = start_extension(inner, &extension).await;
     }
+    crate::services::start_at_open(inner).await;
 }
 
 /// Registers a transport for each instance of the extension (replacing any).
@@ -60,19 +61,34 @@ pub(crate) fn register_transport(inner: &Arc<Inner>, instance: &RemoteInstance) 
 /// Starts the extension's process when it has an instance and may run; one that failed is
 /// started again (its exits are forgotten). Fails when it may not run now.
 pub(crate) async fn start_extension(inner: &Arc<Inner>, extension_id: &str) -> Result<()> {
+    if inner.remotes.instances_of(extension_id).is_empty() {
+        return Ok(());
+    }
+    start_process(inner, extension_id).await.map(drop)
+}
+
+/// The process of a `Remote` extension for an `extension_call`: started when none runs, even
+/// with no instance. It then runs until the extension is disabled, uninstalled or updated,
+/// its last instance is removed, or the engine closes.
+pub(crate) async fn ensure_running(
+    inner: &Arc<Inner>,
+    extension_id: &str,
+) -> Result<Arc<SidecarDaemon>> {
+    let _gate = inner.services.start_gate.lock().await;
+    start_process(inner, extension_id).await
+}
+
+async fn start_process(inner: &Arc<Inner>, extension_id: &str) -> Result<Arc<SidecarDaemon>> {
     if inner.closing.load(std::sync::atomic::Ordering::SeqCst) {
         return Err(EngineError::shutting_down());
     }
     let instances = inner.remotes.instances_of(extension_id);
-    if instances.is_empty() {
-        return Ok(());
-    }
     if let Some(daemon) = inner.remotes.daemon(extension_id) {
         if matches!(daemon.state(), DaemonState::Failed | DaemonState::Stopped) {
             daemon.restart();
         }
         register_transports(inner, extension_id);
-        return Ok(());
+        return Ok(daemon);
     }
     let id = extension_id.to_owned();
     let info = blocking(inner, move |inner| {
@@ -88,12 +104,13 @@ pub(crate) async fn start_extension(inner: &Arc<Inner>, extension_id: &str) -> R
     let hooks = Arc::new(RemoteHooks::new(inner, &info.extension_id));
     let kind = DaemonKind::Remote;
     let daemon = SidecarDaemon::start(Arc::clone(&inner.sidecars), &info.extension_id, kind, hooks);
+    let daemon = Arc::new(daemon);
     inner
         .remotes
-        .set_daemon(&info.extension_id, Arc::new(daemon));
+        .set_daemon(&info.extension_id, Arc::clone(&daemon));
     register_transports(inner, &info.extension_id);
     inner.publish(EngineEvent::RemotesChanged);
-    Ok(())
+    Ok(daemon)
 }
 
 /// Stops syncing with the extension's instances and ends its process (`shutdown`, then a

@@ -118,6 +118,7 @@ pub(crate) async fn setup(
         overlay: Some(rules),
         config_schema: None,
         remote: None,
+        service: None,
     };
     let folder = bed.path(&format!("data/extensions/{PACK}/1.0.0"));
     for (path, bytes) in FILES {

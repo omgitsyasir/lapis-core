@@ -81,7 +81,7 @@ impl fmt::Debug for SidecarDaemon {
 }
 
 impl SidecarDaemon {
-    /// Starts supervising the program of `Remote` extension `id`. Inside a tokio runtime;
+    /// Starts supervising the program of the `Remote` or `Service` extension `id`. Inside a tokio runtime;
     /// returns at once (the state is `Starting`).
     pub fn start(
         host: Arc<SidecarHost>,
@@ -140,6 +140,18 @@ impl SidecarDaemon {
         self.call_with_progress(method, params, None).await
     }
 
+    /// [`call`](Self::call) with an explicit time limit, which also covers the wait for a
+    /// process that starts or is in backoff. At the limit the call fails with
+    /// [`CallError::Timeout`] and `$/cancel` is sent for it.
+    pub async fn call_with_limit(
+        &self,
+        method: &str,
+        params: Value,
+        limit: Duration,
+    ) -> Result<Value, CallError> {
+        self.call_limited(method, params, limit, None).await
+    }
+
     /// [`call`](Self::call), telling `progress` of the call's `progress` notifications.
     pub async fn call_with_progress(
         &self,
@@ -147,7 +159,18 @@ impl SidecarDaemon {
         params: Value,
         progress: Option<ProgressFn>,
     ) -> Result<Value, CallError> {
-        let deadline = Instant::now() + time_limit(method);
+        self.call_limited(method, params, time_limit(method), progress)
+            .await
+    }
+
+    async fn call_limited(
+        &self,
+        method: &str,
+        params: Value,
+        limit: Duration,
+        progress: Option<ProgressFn>,
+    ) -> Result<Value, CallError> {
+        let deadline = Instant::now() + limit;
         let mut status = self.shared.status.subscribe();
         loop {
             let (state, channel) = {
@@ -227,6 +250,9 @@ pub(crate) const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
 #[cfg(test)]
 #[path = "daemon_life_tests.rs"]
 mod life_tests;
+#[cfg(test)]
+#[path = "daemon_service_tests.rs"]
+mod service_tests;
 #[cfg(test)]
 #[path = "daemon_support_tests.rs"]
 mod support;

@@ -1,0 +1,24 @@
+{
+  "description": "A method the sidecar does not implement is answered with -32601.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "x.unknown",
+        "params": {}
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "error": {
+          "code": -32601,
+          "message": "method not found"
+        }
+      }
+    }
+  ]
+}

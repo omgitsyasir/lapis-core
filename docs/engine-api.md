@@ -1131,6 +1131,21 @@ starts.
 `extensionNotification`. **Errors**: [errors/sync.md](reference/errors/sync.md), with `data` on
 `sync.blobMissing`, `sync.remoteFailed` and `sync.invalidRemoteConfig`.
 
+### Extension calls and Services
+
+`extension_call(id, method, params) -> Value` calls a method of the long-lived process of a
+`Remote` or `Service` extension and returns its answer unchanged (60 s limit). A `Service`
+takes any method but `initialize`, `shutdown` and `$/` names, and is started for the call when
+its manifest says `service.start: "demand"`; a `Remote` takes `authorize`, `test`, `unlock`,
+`lock`, `status` (with an instance's `remoteId`) and `x.*`. Failures are
+`extension.callNotAllowed`, `extension.callFailed` (with `data` `{code, message, data}`),
+`extension.callTimeout`, `extension.notRunning` and `extension.protocolMismatch`; what a call
+carries and answers is never logged or stored. A process's notifications arrive as
+`extensionNotification`, its life as `extensionProcessChanged`, and `extension_processes()`
+lists where every process stands now, for a host that connects later. See
+[Service](extensions.md#service) and
+[reference/engine/extensions.md](reference/engine/extensions.md#extension_call).
+
 ## Changes in 0.1.0-beta.9
 
 Breaking for Rust hosts:
@@ -1144,7 +1159,7 @@ Breaking for Rust hosts:
 - `EngineError` gained `data: Option<Value>`.
 - `games()` hides records merged into another (see [Sync](#sync)).
 
-Added: the sync calls, events and error codes above, IPC 1.2 notifications, and the `device_id`
+Added: the sync calls, events and error codes above, `extension_call` and `extension_processes`, IPC 1.2 notifications, and the `device_id`
 filter.
 
 ## Known limitations

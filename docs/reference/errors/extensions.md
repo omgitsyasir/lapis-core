@@ -272,26 +272,47 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
 - **Notes:** Metadata calls report `metadata.unsupported`. Source: `lapis-engine/src/library_error.rs`, `lapis-extensions/src/wire.rs`.
 
+### extension.callNotAllowed
+
+- **Since:** 0.1.0-beta.9
+- **Meaning:** `extension_call` refused the call: the extension is not a `Remote` or `Service`, the method is not one its kind may be called with (a `Service`'s `initialize`, `shutdown` and `$/` names; every `Remote` method except `authorize`, `test`, `unlock`, `lock`, `status` and `x.*`), the method name is empty, over 128 bytes or has control characters, the params are not an object, or a `remoteId` is missing or not a string.
+- **Returned by:** `extension_call`
+- **Notes:** Nothing is sent to the process. `message` is `remoteId is required` for a missing `remoteId`. Source: `lapis-engine/src/call_codes.rs`, `call_rules.rs`, `error.rs`.
+
+### extension.callFailed
+
+- **Since:** 0.1.0-beta.9
+- **Meaning:** The extension's process answered an `extension_call` with an error (or does not implement the method).
+- **Returned by:** `extension_call`
+- **Notes:** `data` is `{code, message, data}`: the process's `data.code` (`remote.failed` when it sent none; `sidecar.unsupported` for an unknown method), its message cut to 1 KiB, and its `data` with every string cut to 4 KiB. All of it is scrubbed of the extension's secrets and host params (replaced with `***`). `message` only says `the extension answered <code>`. Source: `lapis-engine/src/call_codes.rs`.
+
+### extension.callTimeout
+
+- **Since:** 0.1.0-beta.9
+- **Meaning:** The process did not answer an `extension_call` within 60 s (waiting for a starting process counts).
+- **Returned by:** `extension_call`
+- **Notes:** `$/cancel` is sent for the request. The process may still be working on it. Source: `lapis-engine/src/call_codes.rs`.
+
 ### extension.notRunning
 
 - **Since:** 0.1.0-beta.9
 - **Meaning:** The extension's process is not running.
-- **Returned by:** a sync instance's `status` and passes (`code` of a transport error, retryable), `add_remote` when the process could not be started
+- **Returned by:** a sync instance's `status` and passes (`code` of a transport error, retryable), `add_remote` when the process could not be started, `extension_call` when it is not running, ends during the call or could not be started
 - **Notes:** Source: `lapis-engine/src/remote_codes.rs`.
 
 ### extension.protocolMismatch
 
 - **Since:** 0.1.0-beta.9
 - **Meaning:** The sidecar answered `initialize` with a protocol other than 1; it is not started again.
-- **Returned by:** `extensionProcessChanged.message`, the status of its instances
+- **Returned by:** `extensionProcessChanged.message`, `extension_processes`, the status of its instances, `extension_call`
 - **Notes:** Enable the extension again after updating it. Source: `lapis-engine/src/remote_codes.rs`.
 
 ### extension.crashLoop
 
 - **Since:** 0.1.0-beta.9
 - **Meaning:** The process exited five times within ten minutes and is not started again.
-- **Returned by:** a `diagnostic` log entry (warning), the status of its instances
-- **Notes:** Enabling the extension again starts it. Source: `lapis-engine/src/remote_codes.rs`.
+- **Returned by:** a `diagnostic` log entry (warning), `extensionProcessChanged.message`, `extension_processes`, the status of its instances
+- **Notes:** Enabling the extension again starts it. A `Service` call then fails `extension.notRunning`. Source: `lapis-engine/src/remote_codes.rs`.
 
 ### extension.notificationDropped
 
@@ -299,3 +320,10 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Meaning:** Notifications of an extension's process were dropped for exceeding 20 a second or 64 KiB.
 - **Returned by:** a `diagnostic` log entry (warning)
 - **Notes:** Logged at most once a second for each extension. Source: `lapis-engine/src/remote_events.rs`.
+
+### extension.serviceEventIgnored
+
+- **Since:** 0.1.0-beta.9
+- **Meaning:** A `Service` manifest lists names in `service.events` that this engine does not send; they are ignored.
+- **Returned by:** a `diagnostic` log entry (warning)
+- **Notes:** Logged once for each extension while the engine runs, when its process is first started. The names are reserved: the engine will send them as `event` notifications once it knows them. Source: `lapis-engine/src/services.rs`.

@@ -407,6 +407,7 @@ and nothing is stored; ops that a merge finds invalid (`sync.invalidOp`) are cou
 | `remotes()` | `Vec<RemoteDto>` |
 | `remove_remote(remote_id)` | `()` |
 | `extension_call(id, method, params: Value)` | `Value` |
+| `extension_processes()` | `Vec<ExtensionProcessDto>` (`{id, kind, state, restarts, message?}` of every running or failed process) |
 
 ```json
 // RemoteDto
@@ -445,8 +446,20 @@ and nothing is stored; ops that a merge finds invalid (`sync.invalidOp`) are cou
   (starting it if enabled) and returns its `result`. For a `Remote`: `authorize`, `test`,
   `unlock`, `lock`, `status` (all with `params.remoteId` naming an instance of that extension) and
   methods starting with `x.` (`remoteId` optional); the sync methods are the engine's. For a
-  `Service`: any method but `initialize` and `shutdown`. Params and results are never logged or
-  stored. Time limit: 60 s.
+  `Service`: any method but `initialize`, `shutdown` and names starting `$/`. Params and results
+  are never logged or stored. Time limit: 60 s. Beyond that:
+  - `params` must be an object (`null` is read as `{}`); a method name is 1 to 128 bytes without
+    control characters. Anything else is `extension.callNotAllowed` and nothing is sent.
+  - A `remoteId` that is not an instance of extension `id` is `sync.remoteNotFound`; a missing
+    one (for the five named methods) is `extension.callNotAllowed`.
+  - A `Remote` started for an `extension_call` that has no instance (an `x.*` call) runs until
+    it is disabled, uninstalled, updated or the engine shuts down.
+  - The members of the host's params (`set_extension_host_params`) are merged into `authorize`
+    called this way, as into the engine's own (they win over same-named members of `params`).
+  - A successful `unlock`, `lock` or `test` makes the engine ask `status` of that instance
+    (best effort) and store it; a `status` result is stored like a `statusChanged`.
+  - An answer (result or error) to a call naming an instance ends that instance's wait for the
+    user (�6.6).
 
 ### 5.3 Events
 | Event | Payload |
@@ -711,21 +724,29 @@ follow §6.3.
 
 A long-running sidecar for anything a host wants running beside the engine (a daemon bridge, a
 watcher). The manifest has `"kind":"Service"`, `provides: ["service:<key>"]`, its entry points and
-an optional `"service": {"start": "open" | "demand"}` (default `open`).
+an optional `"service": {"start": "open" | "demand", "events": [...]}` (`start` defaults to
+`open`). A Service needs `schemaVersion` 2 and at least one entry point; one that does not is
+listed as unusable and never started. `events` names (`^[a-z][A-Za-z0-9.]{0,63}$`) are reserved
+for engine-to-service notifications, sent as method `event` with params `{type, ...}`; a version
+that sends none ignores them and says so once in the log.
 
 It uses §6.2's environment and restart-on-config-change rule and §6.3's framing, with
-`initialize {protocolVersion: 1, kind: "Service", deviceId, engineVersion}` and `shutdown`. It has
+`initialize {protocolVersion: 1, kind: "Service", deviceId, engineVersion, hostParams}` (no
+`remoteIds`) and `shutdown`. It has
 no `remoteId`. Hosts reach it only through `extension_call(id, method, params)`; every
 notification except `log` is forwarded as engine event `extensionNotification {id, method,
 params}`, limited to 20 per second and 64 KiB of params per extension (excess dropped,
-`extension.notificationDropped`). A Service cannot call the engine in v1.
+`extension.notificationDropped`); that includes `progress` (a Service's `progress` is not
+routed to a call). A Service cannot call the engine in v1: a request from it is answered `-32601`.
 
 **Supervision (Service and Remote).** A Service starts at open (`start: open`) or at the first
 `extension_call` (`demand`), when enabled and intact (a Remote as §6.2 says), and stops when
-disabled, uninstalled or at shutdown. If it exits or breaks the protocol it is restarted after
+disabled, uninstalled, updated (an updated package's process is stopped and started again with
+the new version) or at shutdown. If it exits or breaks the protocol it is restarted after
 1 s, 2 s, 4 s, ... up to 5 min; the delay resets after 10 minutes up. Five exits within 10
 minutes: state `failed` (`extension.crashLoop`) until it is enabled again or the engine reopens.
-Every change emits `extensionProcessChanged`; in-flight calls fail with `extension.notRunning`.
+Every change emits `extensionProcessChanged`, and `extension_processes()` lists the current
+state of every process; in-flight calls fail with `extension.notRunning`.
 
 ## 8. Security
 

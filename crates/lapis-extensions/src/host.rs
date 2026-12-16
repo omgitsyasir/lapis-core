@@ -220,7 +220,7 @@ impl SidecarHost {
 }
 
 impl SidecarHost {
-    /// The checks that must pass before a long-lived sidecar of the `Remote` extension `id`
+    /// The checks that must pass before a long-lived sidecar of the `Remote` or `Service` extension `id`
     /// starts, as [`prepare`](Self::prepare) does for a capability.
     pub(crate) async fn prepare_daemon(&self, id: &str) -> Result<Prepared, ProviderError> {
         let manager = Arc::clone(&self.manager);

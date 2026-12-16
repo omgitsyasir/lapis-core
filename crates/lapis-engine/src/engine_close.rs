@@ -22,7 +22,10 @@ pub(crate) async fn close(inner: Arc<Inner>) {
     // Dropping it stops it, and every watcher with it.
     let _ = inner.ingest.lock().map(|mut held| held.take());
     // Pending calls of a pass fail, so that the pass ends and lets go of the gate.
-    crate::remote_open::stop_all(&inner).await;
+    tokio::join!(
+        crate::remote_open::stop_all(&inner),
+        crate::services::stop_all(&inner)
+    );
     let _all_done = inner.gate.write().await;
     tokio::join!(inner.transfers.shutdown(), inner.launcher.shutdown());
     let forwarder = inner

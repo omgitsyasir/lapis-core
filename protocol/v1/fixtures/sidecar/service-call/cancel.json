@@ -1,0 +1,40 @@
+{
+  "description": "The host gives up request 2 with $/cancel (a call that took over 60 s); the sidecar may answer it or not, and other requests go on.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "x.slow",
+        "params": {}
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "$/cancel",
+        "params": {
+          "id": 2
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "x.ping",
+        "params": {}
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "pong": true
+        }
+      }
+    }
+  ]
+}

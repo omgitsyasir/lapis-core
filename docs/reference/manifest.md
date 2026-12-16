@@ -34,7 +34,7 @@ Normative sources:
 - **Errors:** `extension.invalidManifest` when the manifest does not validate (also any `schemaVersion` other than 1 or 2)
 - **Events:** `extensionsChanged` when a package is (re)loaded
 - **Example:** see [Package and manifest](../extensions.md#package-and-manifest)
-- **Notes:** `"schemaVersion": 2` (required by the schema). No `publisherKey`/`signature`. `kind` is `Overlay`, `Acquisition`, `MetadataProvider`, `Companion`, `Remote` or `Service`; each `provides` entry starts with its prefix: `overlay:`, `acquisition:`, `metadata:`, `companion:`, `remote:`, `service:`. `Remote` runs as a long-lived sidecar (needs a `remote` section and an entry point); `Service` is accepted and listed, not run yet. `lapis-extpack pack` always writes v2. Per-field entries: TODO.
+- **Notes:** `"schemaVersion": 2` (required by the schema). No `publisherKey`/`signature`. `kind` is `Overlay`, `Acquisition`, `MetadataProvider`, `Companion`, `Remote` or `Service`; each `provides` entry starts with its prefix: `overlay:`, `acquisition:`, `metadata:`, `companion:`, `remote:`, `service:`. `Remote` runs as a long-lived sidecar (needs a `remote` section and an entry point); `Service` runs as a long-lived sidecar too (needs schema version 2 and an entry point; an optional [`service`](#service) section). `lapis-extpack pack` always writes v2. Per-field entries: TODO.
 
 ## Fields
 
@@ -67,3 +67,13 @@ Normative sources:
 - **Events:** -
 - **Example:** `"remote": {"protocol": 1, "datasets": ["playtime", "saves"], "maxInstances": 4, "instanceSchema": {"type": "object", "required": ["bucket"], "properties": {"bucket": {"type": "string"}, "accessKey": {"type": "string", "format": "secret"}}}}`
 - **Notes:** An extension that also acquires games ships its `Remote` as a second package, because a package has one kind. See [lapis-extension-package.md](../../protocol/v1/lapis-extension-package.md#remote).
+
+### service
+
+- **Since:** 0.1.0-beta.9 (schema version 2 only)
+- **Params:** `start` (optional: `open`, the default, or `demand`), `events` (optional array of names matching `^[a-z][A-Za-z0-9.]{0,63}$`, default empty)
+- **Result:** the extension is run as a long-lived sidecar ([sidecar.md](sidecar.md#service-sidecars)); `ServiceManifest` and `ServiceStart` in `lapis-domain` carry it; `ExtensionManager::daemon_info` returns `service_start`
+- **Errors:** `extension.invalidManifest` when the kind is `Service` and the schema version is 1 (`kind Service needs schema version 2`) or there is no entry point (`kind Service needs an entry point`), when another kind has the section (`service is only for kind Service`), when `start` is not `open` or `demand`, or when an `events` name does not match its pattern
+- **Events:** -
+- **Example:** `"service": {"start": "demand"}`
+- **Notes:** The section is optional: a `Service` without it starts at `open`. `open` starts the process when the engine opens and when the extension is enabled; `demand` at the first `extension_call`. `events` is reserved: names are accepted, the engine knows none in beta.9, and it warns once in the log about each it does not know; engine-to-service notifications are reserved as the method `event`. A `Service` with schema version 1 or no entry point does not load: it is a load error with the reason above, listed as unusable, and never started. See [lapis-extension-package.md](../../protocol/v1/lapis-extension-package.md#service).

@@ -76,3 +76,37 @@ async fn an_extension_secret_echoed_in_a_status_message_is_hidden() {
     );
     assert!(!format!("{seen:?}").contains(OWN), "{seen:?}");
 }
+
+/// A start that fails while the sidecar's answer echoes an instance secret is told in
+/// `extensionProcessChanged` and `extension_processes` without the secret (the reason names
+/// the code; whatever text it carries is scrubbed besides).
+#[tokio::test]
+async fn a_secret_in_why_a_process_failed_is_hidden() {
+    use crate::events::EngineEvent;
+    use crate::test_remote::{EXT, Rig, SECRET};
+    let rig = Rig::new().await;
+    rig.add("a").await;
+    rig.engine.set_enabled(EXT, false).await.unwrap();
+    rig.sidecar
+        .store
+        .fail("initialize", "remote.failed", &format!("no {SECRET} here"));
+    let mut events = rig.engine.subscribe();
+    rig.engine.set_enabled(EXT, true).await.unwrap();
+
+    let mut told = Vec::new();
+    for _ in 0..500 {
+        while let Ok(event) = events.try_recv() {
+            if let EngineEvent::ExtensionProcessChanged { message, .. } = event {
+                told.extend(message);
+            }
+        }
+        if told.iter().any(|m| m.contains("remote.failed")) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(told.iter().any(|m| m.contains("remote.failed")), "{told:?}");
+    assert!(told.iter().all(|m| !m.contains(SECRET)), "{told:?}");
+    let listed = rig.engine.extension_processes().await.unwrap();
+    assert!(format!("{listed:?}").find(SECRET).is_none(), "{listed:?}");
+}

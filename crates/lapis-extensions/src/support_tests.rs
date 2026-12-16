@@ -56,6 +56,7 @@ pub(crate) fn manifest(
         overlay: None,
         config_schema: None,
         remote: None,
+        service: None,
     }
 }
 

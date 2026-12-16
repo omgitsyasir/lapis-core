@@ -1,0 +1,57 @@
+{
+  "description": "Notifications of a Service may come at any time, with any method name except log (which only reaches the engine log): the host forwards the others as extensionNotification.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": 1,
+          "kind": "Service",
+          "deviceId": "9e2a0000-0000-4000-8000-000000000001",
+          "engineVersion": "0.1.0-beta.9",
+          "hostParams": {}
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "peerSeen",
+        "params": {
+          "peer": "laptop",
+          "at": "2026-12-16T10:00:00Z"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "log",
+        "params": {
+          "line": "listening on 2 ports"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "statusChanged",
+        "params": {
+          "anything": "goes"
+        }
+      }
+    }
+  ]
+}

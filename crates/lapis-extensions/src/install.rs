@@ -41,6 +41,13 @@ pub struct Fetched {
     pub(crate) _staging: Staging,
 }
 
+impl Fetched {
+    /// The id of the package, as its manifest spells it.
+    pub fn extension_id(&self) -> &str {
+        &self.manifest.id
+    }
+}
+
 impl ExtensionManager {
     /// Downloads and checks a package. Nothing that is installed is read or changed.
     pub fn fetch(

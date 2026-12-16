@@ -16,7 +16,7 @@
     },
     "kind": {
       "enum": ["Overlay", "Acquisition", "MetadataProvider", "Companion", "Remote", "Service"],
-      "description": "Remote runs as a long-lived sidecar that syncs with a remote (lapis-sync.md section 6); it needs a remote section and an entry point. Service is accepted and listed; nothing runs it yet."
+      "description": "Remote runs as a long-lived sidecar that syncs with a remote (lapis-sync.md section 6); it needs a remote section and an entry point. Service runs as a long-lived sidecar the engine supervises and that hosts reach through extension_call (lapis-sync.md section 7); it needs schemaVersion 2 and an entry point, and may carry a service section."
     },
     "displayName": { "$ref": "#/$defs/line" },
     "files": {
@@ -141,6 +141,24 @@
       },
       "description": "Since 0.1.0-beta.9. Only for kind Remote, which requires it."
     },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "enum": ["open", "demand"],
+          "default": "open",
+          "description": "open: the process starts when the engine opens and when the extension is enabled; demand: at the first extension_call."
+        },
+        "events": {
+          "type": "array",
+          "default": [],
+          "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9.]{0,63}$" },
+          "description": "Reserved: names of engine events the Service wants to hear of, as `event` notifications with params {type, ...}. Core 0.1.0-beta.9 sends none; names it does not know are ignored and warned once in the log."
+        }
+      },
+      "description": "Since 0.1.0-beta.9. Only for kind Service; optional."
+    },
     "configSchema": {
       "type": "object",
       "properties": { "type": { "const": "object" } },
@@ -181,7 +199,18 @@
     },
     {
       "if": { "required": ["kind"], "properties": { "kind": { "const": "Service" } } },
-      "then": { "properties": { "provides": { "items": { "pattern": "^service:" } } } }
+      "then": {
+        "required": ["entryPoints"],
+        "properties": {
+          "schemaVersion": { "const": 2 },
+          "provides": { "items": { "pattern": "^service:" } },
+          "entryPoints": { "minItems": 1 }
+        }
+      }
+    },
+    {
+      "if": { "required": ["service"] },
+      "then": { "properties": { "kind": { "const": "Service" } } }
     },
     {
       "if": { "required": ["overlay"], "properties": { "overlay": { "type": "object" } } },

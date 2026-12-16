@@ -28,6 +28,7 @@ mod extension_capability;
 mod extension_parse;
 mod extension_record;
 mod extension_remote;
+mod extension_service;
 mod extension_source;
 mod game;
 mod game_ops;
@@ -121,6 +122,7 @@ pub use extension_capability::{
 };
 pub use extension_record::{ExtensionLoadError, ReleaseOrigin};
 pub use extension_remote::{MAX_REMOTE_BLOB_BYTES, REMOTE_PROTOCOL, RemoteManifest};
+pub use extension_service::{ServiceManifest, ServiceStart};
 pub use extension_source::ExtensionSource;
 pub use game::{GameEntity, InstallOrigin};
 pub use game_ops::{

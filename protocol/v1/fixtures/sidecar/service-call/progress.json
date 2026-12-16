@@ -1,0 +1,47 @@
+{
+  "description": "A progress notification before the result: the host forwards it as an extension notification, it is not routed to anything else.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "x.long",
+        "params": {
+          "steps": 2
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "progress",
+        "params": {
+          "requestId": 2,
+          "bytesDone": 10,
+          "bytesTotal": 100
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "progress",
+        "params": {
+          "requestId": 2,
+          "bytesDone": 100,
+          "bytesTotal": 100
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "done": true
+        }
+      }
+    }
+  ]
+}

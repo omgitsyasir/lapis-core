@@ -149,6 +149,11 @@ fn every_sidecar_fixture_is_what_the_host_writes_and_reads() {
     for (name, fixture) in all {
         assert!(fixture["description"].is_string(), "{name}");
         assert_eq!(fixture["direction"], "host-sidecar", "{name}");
+        // So have those of `Service` sidecars.
+        if crate::service_fixture_tests::handles(&name) {
+            crate::service_fixture_tests::check(&name, &fixture);
+            continue;
+        }
         // The long-lived exchanges of `Remote` sidecars have their own readers.
         if crate::remote_fixture_tests::handles(&name) {
             crate::remote_fixture_tests::check(&name, &fixture);

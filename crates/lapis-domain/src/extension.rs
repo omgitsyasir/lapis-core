@@ -3,7 +3,9 @@ use std::collections::HashSet;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::{CoreError, ExtensionSource, OverlayRules, Permission, RemoteManifest};
+use crate::{
+    CoreError, ExtensionSource, OverlayRules, Permission, RemoteManifest, ServiceManifest,
+};
 
 /// The schema version new manifests are written with.
 pub const SCHEMA_VERSION: u32 = 2;
@@ -24,7 +26,7 @@ pub enum ExtensionKind {
     /// A program that syncs this device's data with a remote, run as a long-lived sidecar
     /// (`protocol/v1/lapis-sync.md` §6).
     Remote,
-    /// A long-running background program. Listed, not run yet.
+    /// A long-running program the engine supervises; reached through `extension_call`.
     Service,
 }
 
@@ -70,6 +72,9 @@ pub struct ExtensionManifest {
     /// What a `Remote` extension carries; required for that kind and refused for any other.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote: Option<RemoteManifest>,
+    /// What a `Service` extension says about its process; refused for any other kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<ServiceManifest>,
 }
 
 fn schema_version() -> u32 {
@@ -137,6 +142,7 @@ impl ExtensionManifest {
         self.check_single_lines()?;
         self.check_provides()?;
         self.check_overlay()?;
+        self.check_service()?;
         self.check_remote()?;
         self.check_config_schema()
     }

@@ -15,7 +15,7 @@ version 1 is kept as `lapis-extension.v1.schema.json`). This file holds what a s
 | `MetadataProvider` | `metadata:` | sidecar (`describe`, `search`, `discover`, `version`) |
 | `Companion` | `companion:` | beside a game ([companions](lapis-companion.md)) |
 | `Remote` | `remote:` | a long-lived sidecar that syncs with a remote, one per extension with an instance ([lapis-sync.md section 6](lapis-sync.md#6-remote-sidecar-protocol-p4-core-06), [sidecar protocol](lapis-extension-sidecar.md#long-lived-sidecars-remote)) |
-| `Service` | `service:` | listed, not run yet |
+| `Service` | `service:` | a long-lived sidecar the engine supervises, reached through `extension_call` ([lapis-sync.md section 7](lapis-sync.md#7-service-kind-p4-core-07), [sidecar protocol](lapis-extension-sidecar.md#long-lived-sidecars-service)) |
 
 A version 1 manifest still loads, with these differences: `publisherKey` and `signature` are
 ignored, and the kinds only version 1 had (`Discover`, `ManifestSource`, `Preset`, `SaveSync`)
@@ -140,6 +140,22 @@ second package). Each rule below is refused with `extension.invalidManifest`:
 
 A `Remote` that provides no `remote:<key>` capability is not listed in the registry and so is not
 started.
+
+## Service
+
+Since 0.1.0-beta.9 a manifest of kind `Service` may carry a `service` section, and no other kind
+may. Each rule below is refused with `extension.invalidManifest`; a refused package is a load
+error and never starts:
+
+| Member | Refused when |
+| :--- | :--- |
+| kind `Service` | `schemaVersion` is 1 (`kind Service needs schema version 2`) or there is no entry point (`kind Service needs an entry point`): the first entry point is the long-lived program |
+| `service` | the kind is another (`service is only for kind Service`). The section itself is optional |
+| `service.start` | not `open` or `demand`. `open` (the default) starts the process when the engine opens and when the extension is enabled, `demand` at the first `extension_call` |
+| `service.events` | not an array of strings that each match `^[a-z][A-Za-z0-9.]{0,63}$`. Default empty. Reserved: names the engine does not know are ignored and warned once in the log |
+
+A `Service` that provides no `service:<key>` capability is not listed in the registry and so is
+not started.
 
 ## Permissions are not a sandbox
 

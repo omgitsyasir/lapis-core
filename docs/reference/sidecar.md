@@ -320,6 +320,40 @@ Since 0.1.0-beta.9 a `Remote` extension is one process for all its instances, st
 - **Example:** [remote-notifications/notifications.json](../../protocol/v1/fixtures/sidecar/remote-notifications/notifications.json)
 - **Notes:** Stderr lines are logged the same way. Never log secrets.
 
+## Service sidecars
+
+Since 0.1.0-beta.9 a `Service` extension is one long-lived process, supervised like a `Remote` (same framing, limits, backoff, crash loop and `shutdown`; see [Long-lived sidecars](#long-lived-sidecars)) and started with `LAPIS_EXTENSION_KIND=Service`.
+
+### initialize (Service)
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `protocolVersion` (`1`), `kind` (`"Service"`), `deviceId`, `engineVersion`, `hostParams` (as for a `Remote`); no `remoteIds`
+- **Result:** `{"protocolVersion": 1}`; unknown members are ignored
+- **Errors:** another `protocolVersion` makes the daemon `Failed` with `extension.protocolMismatch` and no restart
+- **Events:** `extensionProcessChanged`
+- **Example:** [initialize/service.json](../../protocol/v1/fixtures/sidecar/initialize/service.json)
+- **Notes:** Nothing is sent after it: a `Service` has no `configure`. Time limit 10 s.
+
+### Service methods
+
+- **Since:** 0.1.0-beta.9
+- **Params:** an object (`null` is read as `{}`); the method is the extension's own name for it, 1 to 128 bytes without control characters, anything but `initialize`, `shutdown` and names starting with `$/` (a `Remote` uses the `x.` prefix by convention)
+- **Result:** any JSON value; returned unchanged to the caller of `extension_call`
+- **Errors:** `-32000` with `data.code`/`data.retryable`/`data` becomes `extension.callFailed`; `-32601` becomes `extension.callFailed` with `data.code` `sidecar.unsupported`; no answer in 60 s ends the call with `extension.callTimeout` and sends `$/cancel` (as in section 6.3: the sidecar may answer it or not)
+- **Events:** -
+- **Example:** [service-call/ok.json](../../protocol/v1/fixtures/sidecar/service-call/ok.json), [service-call/error.json](../../protocol/v1/fixtures/sidecar/service-call/error.json), [service-call/unsupported.json](../../protocol/v1/fixtures/sidecar/service-call/unsupported.json), [service-call/cancel.json](../../protocol/v1/fixtures/sidecar/service-call/cancel.json)
+- **Notes:** The host sends one when an application calls `extension_call`. Params and results are never logged by core.
+
+### Service notifications
+
+- **Since:** 0.1.0-beta.9
+- **Params:** any method name and params (notification, sidecar to host); `progress` of a call is forwarded too
+- **Result:** -
+- **Errors:** -
+- **Events:** `extensionNotification {id, method, params}`, at most 20 a second and 64 KiB of params per extension, the rest dropped with `extension.notificationDropped`; `log` is never forwarded and goes to the engine log, cut to 8 KiB
+- **Example:** [service-notifications/notifications.json](../../protocol/v1/fixtures/sidecar/service-notifications/notifications.json), [service-call/progress.json](../../protocol/v1/fixtures/sidecar/service-call/progress.json)
+- **Notes:** The method `event` is reserved for engine-to-service notifications with params `{type, ...}`; beta.9 sends none, and a sidecar ignores any it does not know. A request from the sidecar is answered `-32601`.
+
 ## The `remote.*` codes
 
 A `Remote` sidecar answers a failed call with a JSON-RPC error whose `data.code` matches

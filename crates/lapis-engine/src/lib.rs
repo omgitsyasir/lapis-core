@@ -13,11 +13,15 @@ mod achievements;
 mod blob_gc;
 mod blob_open;
 mod blocking_count;
+mod call_codes;
+mod call_rules;
 mod companion;
 mod config;
 mod config_path_dto;
 mod config_paths;
 mod config_rules;
+mod daemon_notify;
+mod daemon_swap;
 mod diagnostics;
 mod dlc;
 mod dto;
@@ -27,9 +31,13 @@ mod engine;
 mod engine_close;
 mod error;
 mod events;
+mod extension_call;
+mod extension_call_remote;
 mod extension_config;
 mod extension_host_params;
 mod extension_notices;
+mod extension_process_dto;
+mod extension_processes;
 mod extensions;
 mod forward;
 mod fs_codes;
@@ -93,6 +101,8 @@ mod saves;
 mod scripts;
 mod search;
 mod search_dto;
+mod service_hooks;
+mod services;
 mod stats;
 mod store_identity;
 mod sync_api;
@@ -124,11 +134,29 @@ mod version_dto;
 mod wide_anchor;
 
 #[cfg(test)]
+#[path = "extension_call_remote_tests.rs"]
+mod extension_call_remote_tests;
+#[cfg(test)]
+#[path = "extension_call_tests.rs"]
+mod extension_call_tests;
+#[cfg(test)]
+#[path = "service_lifecycle_tests.rs"]
+mod service_lifecycle_tests;
+#[cfg(test)]
+#[path = "service_processes_tests.rs"]
+mod service_processes_tests;
+#[cfg(test)]
+#[path = "service_tests.rs"]
+mod service_tests;
+#[cfg(test)]
 #[path = "ipc_support_tests.rs"]
 mod test_ipc;
 #[cfg(test)]
 #[path = "poll_support_tests.rs"]
 mod test_poll;
+#[cfg(test)]
+#[path = "service_recorder_tests.rs"]
+mod test_recorder;
 #[cfg(test)]
 #[path = "refresh_support_tests.rs"]
 mod test_refresh;
@@ -141,6 +169,9 @@ mod test_remote_store;
 #[cfg(test)]
 #[path = "remote_sync_tests.rs"]
 mod test_remote_sync;
+#[cfg(test)]
+#[path = "service_support_tests.rs"]
+mod test_service;
 #[cfg(test)]
 #[path = "sidecar_support_tests.rs"]
 mod test_sidecar;
@@ -163,6 +194,7 @@ pub use emulator_saves::EmulatorSaveDir;
 pub use engine::LapisEngine;
 pub use error::{EngineError, Result};
 pub use events::{ConflictReason, EngineEvent};
+pub use extension_process_dto::ExtensionProcessDto;
 pub use installs::{ExtensionUpdate, InstallOptions, UpdateOptions};
 pub use library_dto::{
     AchievementInput, AchievementReport, ArtworkInput, ArtworkRequest, DlcInput, LocalGameDto,

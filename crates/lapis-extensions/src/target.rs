@@ -39,7 +39,7 @@ impl ExtensionManager {
         let package = self.require_sound(state.as_mut(), &extension_id)?;
 
         let manifest = package.manifest;
-        // An overlay is data; remote and service programs are listed, not run yet.
+        // An overlay is data; remote and service programs are long-lived (`daemon_target`).
         let not_run = matches!(
             manifest.kind,
             ExtensionKind::Overlay | ExtensionKind::Remote | ExtensionKind::Service
@@ -64,9 +64,9 @@ impl ExtensionManager {
 
 impl ExtensionManager {
     /// Like [`sidecar_target`](Self::sidecar_target), for the long-lived program of the
-    /// `Remote` extension `id` (any case). Fails unless the extension is of kind `Remote`,
-    /// enabled, sound and in the registry for `connectivity` (a `server` extension is not
-    /// while offline). `capability_key` is the key it is listed under.
+    /// `Remote` or `Service` extension `id` (any case). Fails unless the extension is of one
+    /// of those kinds, enabled, sound and in the registry for `connectivity` (a `server`
+    /// extension is not while offline). `capability_key` is the key it is listed under.
     pub fn daemon_target(
         &self,
         id: &str,
@@ -74,16 +74,19 @@ impl ExtensionManager {
     ) -> Result<SidecarTarget> {
         let mut state = self.lock();
         let record = self.record(id)?;
-        if record.kind != ExtensionKind::Remote {
-            return Err(ExtensionError::NotARemote(record.id));
+        if !matches!(record.kind, ExtensionKind::Remote | ExtensionKind::Service) {
+            return Err(ExtensionError::NotADaemon(record.id));
         }
         if !record.enabled {
             return Err(ExtensionError::Disabled(record.id));
         }
         let package = self.require_sound(state.as_mut(), &record.id)?;
         let registry = self.registry_locked(state.as_ref(), connectivity)?;
-        let Some(listed) = registry
-            .remote
+        let list = match record.kind {
+            ExtensionKind::Service => &registry.service,
+            _ => &registry.remote,
+        };
+        let Some(listed) = list
             .iter()
             .find(|d| d.extension_id.eq_ignore_ascii_case(&record.id))
         else {

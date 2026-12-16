@@ -36,7 +36,11 @@ pub(crate) fn install_package(bed: &Bed, id: &str, kind: ExtensionKind, capabili
         max_blob_bytes: None,
     });
     let manifest = ExtensionManifest {
-        schema_version: if remote.is_some() { 2 } else { 1 },
+        schema_version: if remote.is_some() || kind == ExtensionKind::Service {
+            2
+        } else {
+            1
+        },
         id: id.into(),
         version: VERSION.into(),
         kind,
@@ -53,6 +57,7 @@ pub(crate) fn install_package(bed: &Bed, id: &str, kind: ExtensionKind, capabili
         overlay: None,
         config_schema: None,
         remote,
+        service: None,
     };
 
     let folder = bed.path(&format!("data/extensions/{id}/{VERSION}"));

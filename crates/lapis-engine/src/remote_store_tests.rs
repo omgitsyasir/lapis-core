@@ -131,6 +131,8 @@ pub(crate) fn answer(
             configured.insert(id);
             return Ok(json!({}));
         }
+        // Not an instance's: the engine does not look at them.
+        _ if method.starts_with("x.") => return Ok(json!({"echo": p})),
         _ if !configured.contains(&id) => return fail("remote.unknown-instance", json!({})),
         _ => {}
     }
@@ -145,6 +147,11 @@ pub(crate) fn answer(
             Ok(json!({}))
         }
         "authorize" => Ok(json!({"authUrl": "https://example.invalid/auth"})),
+        "test" | "lock" => Ok(json!({})),
+        "unlock" => {
+            state.status.insert(id, json!({"state": "ok"}));
+            Ok(json!({}))
+        }
         "pullOps" => {
             let from = p["cursor"]
                 .as_str()

@@ -233,16 +233,23 @@ impl Inner {
     }
 }
 
+/// Puts the package in place. A process of the extension that runs is stopped first and
+/// started again after, with the new package or, when the replace failed, the old one.
 async fn commit(inner: Arc<Inner>, fetched: Fetched) -> Result<InstalledExtension> {
-    crate::blocking_count::spawn(move || {
-        let installed = inner.manager.commit(fetched, Utc::now())?;
-        if let Ok(errors) = inner.manager.errors() {
-            inner.log.write(extension_entries(&errors));
+    let id = fetched.extension_id().to_owned();
+    let held = crate::daemon_swap::suspend(&inner, &id).await;
+    let shared = Arc::clone(&inner);
+    let committed = crate::blocking_count::spawn(move || {
+        let installed = shared.manager.commit(fetched, Utc::now())?;
+        if let Ok(errors) = shared.manager.errors() {
+            shared.log.write(extension_entries(&errors));
         }
-        inner.publish(EngineEvent::ExtensionsChanged);
+        shared.publish(EngineEvent::ExtensionsChanged);
         Ok(installed)
     })
-    .await?
+    .await;
+    crate::daemon_swap::resume(&inner, &id, held).await;
+    committed?
 }
 
 #[cfg(test)]

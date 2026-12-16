@@ -13,7 +13,7 @@ use crate::daemon::{
 use crate::daemon_channel::{CallError, ChannelEnd, DaemonChannel};
 use crate::daemon_state::{DaemonState, Next, Restarts};
 use crate::process::SidecarProcess;
-use crate::remote_wire::{initialize_params, initialize_result, time_limit};
+use crate::remote_wire::{initialize_params_for, initialize_result, time_limit};
 
 /// How long a killed tree is waited for.
 const REAP: Duration = Duration::from_secs(5);
@@ -143,7 +143,7 @@ async fn run_once(
     let log = Arc::clone(&hooks);
     let (channel, mut inbox) = DaemonChannel::start(pipes, Arc::new(move |line| log.on_log(line)));
 
-    let handshake = handshake(&channel, &shared.hooks);
+    let handshake = handshake(&channel, &shared.hooks, kind);
     tokio::pin!(handshake);
     let mut up_since = started;
     let mut ready = false;
@@ -192,12 +192,18 @@ async fn run_once(
 async fn handshake(
     channel: &DaemonChannel,
     hooks: &Arc<dyn DaemonHooks>,
+    kind: DaemonKind,
 ) -> Result<(), DaemonReason> {
     let init = hooks.init_params();
-    let params = initialize_params(
+    let remote_ids = match kind {
+        DaemonKind::Remote => Some(init.remote_ids.unwrap_or_default()),
+        DaemonKind::Service => None,
+    };
+    let params = initialize_params_for(
+        kind.name(),
         &init.device_id,
         &init.engine_version,
-        &init.remote_ids,
+        remote_ids.as_deref(),
         &init.host_params,
     );
     let answer = channel

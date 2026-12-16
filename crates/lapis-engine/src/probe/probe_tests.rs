@@ -41,6 +41,7 @@ fn install_pack(bed: &Bed, id: &str) {
         }),
         config_schema: None,
         remote: None,
+        service: None,
     };
     let folder = bed.path(&format!("data/extensions/{id}/1.0.0"));
     fs::create_dir_all(folder.join("files")).unwrap();

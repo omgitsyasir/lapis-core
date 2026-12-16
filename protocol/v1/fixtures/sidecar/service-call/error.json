@@ -1,0 +1,29 @@
+{
+  "description": "The sidecar fails a call with -32000 and its own data; data.code and data.retryable are read, all of data reaches the host.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "x.work",
+        "params": {}
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "error": {
+          "code": -32000,
+          "message": "busy right now",
+          "data": {
+            "code": "example.busy",
+            "retryable": true,
+            "queue": 3
+          }
+        }
+      }
+    }
+  ]
+}

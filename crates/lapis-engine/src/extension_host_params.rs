@@ -55,7 +55,9 @@ impl LapisEngine {
     /// A process of the extension gets them in `initialize.hostParams` at every start. For a
     /// `Remote` they are also members of every `configure` and `authorize`. A call while the
     /// process runs sends the notification `hostParamsChanged` and, for a `Remote`, every
-    /// instance's `configure` again; it never restarts the process. Errors:
+    /// instance's `configure` again; it never restarts the process. A `Service` gets
+    /// `initialize.hostParams` and `hostParamsChanged`, and `extension_call` leaves its
+    /// params alone. Errors:
     /// `extension.notFound`; `sync.invalidRemoteConfig` (`data.paths`, like `/remoteId`) for a
     /// member named `remoteId`, `config`, `secrets` or `protocolVersion`.
     pub async fn set_extension_host_params(
@@ -88,6 +90,9 @@ impl LapisEngine {
             {
                 // An instance the sidecar refuses shows it in its status.
                 let _ = configure_all(&inner, &record.id, Caller::Daemon(&daemon)).await;
+            } else if let Some(daemon) = inner.services.daemon(&record.id) {
+                // A `Service` has no instance to configure again.
+                daemon.notify(HOST_PARAMS_CHANGED, &host_params_changed_params(&params));
             }
             Ok(())
         })

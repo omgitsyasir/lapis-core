@@ -27,8 +27,8 @@ impl LapisEngine {
     /// absent field leaves it as it is. A call that sets or clears a secret while the
     /// keychain can't be used fails with `extension.secretStoreUnavailable` and changes
     /// nothing. Sidecars and companions get the stored secrets in `LAPIS_EXTENSION_SECRETS`.
-    /// The long-lived process of a `Remote` extension starts over (`shutdown`, `initialize`,
-    /// every `configure`).
+    /// The long-lived process of a `Remote` or `Service` extension starts over (`shutdown`,
+    /// `initialize`, and for a `Remote` every `configure`).
     pub async fn set_extension_config(&self, id: &str, value: Value) -> Result<()> {
         let id = id.to_owned();
         let id = self
@@ -42,6 +42,7 @@ impl LapisEngine {
         // A `Remote`'s process reads its config and secrets at start: it starts over.
         self.run(|inner| async move {
             restart_if_running(&inner, &id).await;
+            crate::services::restart_if_running(&inner, &id);
             Ok(())
         })
         .await

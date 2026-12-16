@@ -103,7 +103,7 @@ pub(super) fn bed() -> Bed {
     *hooks.init.lock().unwrap() = InitParams {
         device_id: "dev".into(),
         engine_version: "0.1.0".into(),
-        remote_ids: vec!["r1".into()],
+        remote_ids: Some(vec!["r1".into()]),
         host_params: serde_json::from_value(json!({"k": "sentinel-host-value"})).unwrap(),
     };
     let daemon = SidecarDaemon::start(Arc::clone(&host), "Far", DaemonKind::Remote, hooks.clone());

@@ -245,16 +245,16 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 
 - **Since:** 0.1.0-beta.9
 - **Payload:** `id` `String`; `state` (`starting`, `running`, `backoff`, `failed`, `stopped`); `restarts` `u32`; `message` `Option<String>`
-- **Emitted when:** The long-lived process of a `Remote` extension changed state.
+- **Emitted when:** The long-lived process of a `Remote` or `Service` extension changed state.
 - **Emitted by:** the process supervisor
 - **Example:** `{"type":"extensionProcessChanged","id":"Vault","state":"backoff","restarts":0,"message":"exited: exit code: 1"}`
-- **Notes:** `restarts` counts the starts after the first. `message` says why for `backoff` and `failed`; for a crash loop or a protocol mismatch it starts with `extension.crashLoop` or `extension.protocolMismatch`. Never holds call params.
+- **Notes:** `restarts` counts the starts after the first. `message` says why for `backoff` and `failed`; for a crash loop or a protocol mismatch it starts with `extension.crashLoop` or `extension.protocolMismatch`. Never holds call params. [`extension_processes`](engine/extensions.md#extension_processes) lists the current states.
 
 ### extensionNotification
 
 - **Since:** 0.1.0-beta.9
 - **Payload:** `id` `String`; `method` `String`; `params` `Value`
-- **Emitted when:** A process sent a notification the engine does not handle itself, or `authorized`.
+- **Emitted when:** A process sent a notification the engine does not handle itself, or `authorized`. For a `Service` every notification except `log` (which only reaches the engine log), including `progress`, is forwarded.
 - **Emitted by:** the process supervisor
 - **Example:** `{"type":"extensionNotification","id":"Vault","method":"authorized","params":{"remoteId":"...","ok":true}}`
-- **Notes:** At most 20 a second and 64 KiB of params for each extension; the excess is dropped with the diagnostic `extension.notificationDropped`.
+- **Notes:** At most 20 a second and 64 KiB of params for each extension; the excess is dropped with the diagnostic `extension.notificationDropped`. Forwarded in the order the process sent them; string values are scrubbed of the extension's secrets and host params.

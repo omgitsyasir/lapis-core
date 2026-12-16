@@ -448,6 +448,14 @@ compares this section with the code.
 - **Example:** TODO
 - **Notes:** `status` is `{state, code?, action?, message?, usedBytes?, quotaBytes?, detail?}` as the sidecar reports it. Source: `remote_dto.rs`.
 
+### ExtensionProcessDto
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `id` `String`: the extension's id as recorded; `kind` [`ExtensionKind`](#extensionkind): `Remote` or `Service`; `state` (`starting`, `running`, `backoff`, `failed`, `stopped`); `restarts` `u32`; `message` `Option<String>`: why, for `backoff` and `failed`
+- **Used by:** `extension_processes`
+- **Example:** `{"id": "Relay", "kind": "Service", "state": "running", "restarts": 0}`
+- **Notes:** The same facts as `extensionProcessChanged`. Source: `extension_process_dto.rs`.
+
 ## Other types
 
 Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` and others
@@ -693,6 +701,22 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Used by:** inside [`InstalledExtension`](#installedextension)
 - **Example:** `"Companion"`
 - **Notes:** `Discover`, `ManifestSource`, `Preset` and `SaveSync` were removed in 0.1.0-beta.6 (`extension.unsupportedKind`). Defined in `lapis-domain`.
+
+### ServiceManifest
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `start` [`ServiceStart`](#servicestart): default `open`; `events` `Vec<String>`: names of engine events it wants to hear of, each `^[a-z][A-Za-z0-9.]{0,63}$`, default `[]`
+- **Used by:** the `service` section of a manifest of kind `Service` ([manifest.md](manifest.md#service))
+- **Example:** `{"start": "demand"}`
+- **Notes:** `events` is reserved: this version sends none, ignores unknown names and warns once in the log (`extension.serviceEventIgnored`). Defined in `lapis-domain`.
+
+### ServiceStart
+
+- **Since:** 0.1.0-beta.9
+- **Variants:** `open` (the process starts when the engine opens or the extension is enabled), `demand` (at the first `extension_call`)
+- **Used by:** inside [`ServiceManifest`](#servicemanifest)
+- **Example:** `"open"`
+- **Notes:** Defined in `lapis-domain`.
 
 ### RegistryDto
 

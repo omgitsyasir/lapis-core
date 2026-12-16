@@ -241,6 +241,7 @@ fn extension_code(error: &ExtensionError) -> &'static str {
         ExtensionError::TooLarge(_) => "extension.tooLarge",
         ExtensionError::NotAnOverlay(_) => "extension.notOverlay",
         ExtensionError::NotARemote(_) => "sync.notARemote",
+        ExtensionError::NotADaemon(_) => "extension.callNotAllowed",
         ExtensionError::NotRunnable(_) => "extension.notRunnable",
         ExtensionError::NothingToReplace(_) => "extension.nothingToReplace",
         ExtensionError::SourceChanged(_) => "extension.sourceChanged",

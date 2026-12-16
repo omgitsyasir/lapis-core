@@ -17,7 +17,7 @@ Common to all calls that return `Result`: `engine.shuttingDown` once `shutdown` 
 | Saves, store identity, emulator saves | [engine/saves.md](engine/saves.md) |
 | Sync, devices, save conflicts, save nodes of every device | [engine/sync.md](engine/sync.md) |
 | Sync instances (`Remote` extensions): add, update, rename, remove | [engine/remotes.md](engine/remotes.md) |
-| Extensions | [engine/extensions.md](engine/extensions.md) |
+| Extensions, installs, `extension_call`, `extension_processes` | [engine/extensions.md](engine/extensions.md) |
 
 `just docs-check` reads this file and every `engine/*.md`, and compares their `###` headings (in
 any `##` section) with the `pub fn`s of the `impl LapisEngine` blocks.

@@ -49,6 +49,7 @@ fn manifest(version: &str) -> ExtensionManifest {
             max_instances: None,
             max_blob_bytes: None,
         }),
+        service: None,
     }
 }
 

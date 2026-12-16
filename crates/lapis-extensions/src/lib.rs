@@ -21,6 +21,7 @@ mod daemon;
 mod daemon_channel;
 mod daemon_error;
 mod daemon_hooks;
+mod daemon_info;
 mod daemon_io;
 mod daemon_run;
 mod daemon_state;
@@ -78,6 +79,18 @@ mod wire_lenient;
 mod test_support;
 
 #[cfg(test)]
+#[path = "service_support_tests.rs"]
+mod service_support;
+
+#[cfg(test)]
+#[path = "service_manifest_tests.rs"]
+mod service_manifest_tests;
+
+#[cfg(test)]
+#[path = "service_fixture_tests.rs"]
+mod service_fixture_tests;
+
+#[cfg(test)]
 #[path = "fixture_tests.rs"]
 mod fixture_tests;
 
@@ -94,6 +107,7 @@ pub use daemon::{
     BoxFuture, DaemonHandle, DaemonHooks, DaemonKind, DaemonReason, InitParams, SidecarDaemon,
 };
 pub use daemon_channel::{CallError, ChannelEnd, DaemonChannel, LogFn, Notification, ProgressFn};
+pub use daemon_info::DaemonInfo;
 pub use daemon_state::DaemonState;
 pub use daemon_wire::CallFailure;
 pub use describe::{
@@ -121,8 +135,8 @@ pub use remote_wire::{
     ConfigureParams, HOST_PARAMS_CHANGED, MAX_HAS_BLOBS, PulledOps, RESERVED_PARAMS, TestOutcome,
     UnlockParams, authorize_params, authorize_result, get_blob_params, get_blob_result,
     has_blobs_params, has_blobs_result, host_params_changed_params, initialize_params,
-    initialize_result, pull_ops_params, pull_ops_result, push_ops_params, push_ops_result,
-    put_blob_params, remote_params, status_result, test_result, time_limit,
+    initialize_params_for, initialize_result, pull_ops_params, pull_ops_result, push_ops_params,
+    push_ops_result, put_blob_params, remote_params, status_result, test_result, time_limit,
 };
 pub use search::{
     CandidateArtwork, DiscoverMode, DiscoverRequest, DiscoveredTag, Discovery, MAX_SEARCH_LIMIT,

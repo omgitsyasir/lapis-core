@@ -1,0 +1,79 @@
+//! The engine's side of a `Service` extension's process (`protocol/v1/lapis-sync.md` §7):
+//! what `initialize` carries, and what the process's life and voice become.
+
+use std::sync::{Arc, Weak};
+
+use lapis_extensions::{
+    BoxFuture, CallError, DaemonHandle, DaemonHooks, DaemonReason, DaemonState, InitParams, Note,
+    read_note,
+};
+use serde_json::Value;
+
+use crate::daemon_notify::state_changed;
+use crate::engine::Inner;
+use crate::remote_events::{forward, log_line};
+
+#[derive(Debug)]
+pub(crate) struct ServiceHooks {
+    inner: Weak<Inner>,
+    /// The extension's id as recorded.
+    extension: String,
+}
+
+impl ServiceHooks {
+    pub(crate) fn new(inner: &Arc<Inner>, extension: &str) -> Self {
+        Self {
+            inner: Arc::downgrade(inner),
+            extension: extension.to_owned(),
+        }
+    }
+}
+
+impl DaemonHooks for ServiceHooks {
+    fn init_params(&self) -> InitParams {
+        let Some(inner) = self.inner.upgrade() else {
+            return InitParams::default();
+        };
+        InitParams {
+            device_id: inner.device_id.clone(),
+            engine_version: env!("CARGO_PKG_VERSION").to_owned(),
+            remote_ids: None,
+            host_params: inner.remotes.host_params.get(&self.extension),
+        }
+    }
+
+    /// A `Service` has nothing to set up: the first thing it hears after `initialize` is a
+    /// call of a host.
+    fn on_ready(&self, _handle: DaemonHandle) -> BoxFuture<'_, Result<(), CallError>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn on_state(&self, state: DaemonState, restarts: u32, reason: Option<DaemonReason>) {
+        let Some(inner) = self.inner.upgrade() else {
+            return;
+        };
+        let failed = state_changed(&inner, &self.extension, state, restarts, reason);
+        inner.services.set_failure(&self.extension, failed);
+    }
+
+    fn on_notification(&self, method: String, params: Value) {
+        let Some(inner) = self.inner.upgrade() else {
+            return;
+        };
+        match method.as_str() {
+            // Only the engine's log hears of it.
+            "log" => {
+                if let Ok(Note::Log { line }) = read_note(&method, &params) {
+                    log_line(&inner, &self.extension, &line);
+                }
+            }
+            _ => forward(&inner, &self.extension, method, params),
+        }
+    }
+
+    fn on_log(&self, line: String) {
+        if let Some(inner) = self.inner.upgrade() {
+            log_line(&inner, &self.extension, &line);
+        }
+    }
+}

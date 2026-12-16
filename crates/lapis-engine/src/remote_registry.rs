@@ -134,6 +134,14 @@ impl Remotes {
         locked(&self.daemons).insert(key(extension_id), daemon);
     }
 
+    /// Every process, by its extension's id in lower case.
+    pub(crate) fn snapshot(&self) -> Vec<(String, Arc<SidecarDaemon>)> {
+        let held = locked(&self.daemons);
+        held.iter()
+            .map(|(k, d)| (k.clone(), Arc::clone(d)))
+            .collect()
+    }
+
     pub(crate) fn take_daemon(&self, extension_id: &str) -> Option<Arc<SidecarDaemon>> {
         locked(&self.daemons).remove(&key(extension_id))
     }

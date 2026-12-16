@@ -21,10 +21,10 @@ before this start, the package is:
 
 - enabled, and won the capability key;
 - intact: every file unchanged, as listed (this is checked again for every start);
-- not of kind `Overlay`, `Remote` or `Service`, and has an entry point. The exceptions: an
-  `Overlay` pack with `overlay.prepare` is started for [`prepare`](#prepare-host-to-sidecar)
-  only, and a `Remote` extension runs as a [long-lived sidecar](#long-lived-sidecars-remote)
-  instead (`Service` is listed, not run yet);
+- a one-shot sidecar's package: never of kind `Overlay`, `Remote` or `Service`, and it has an
+  entry point. The exceptions: an `Overlay` pack with `overlay.prepare` is started for
+  [`prepare`](#prepare-host-to-sidecar) only, and `Remote` and `Service` extensions run as
+  [long-lived sidecars](#long-lived-sidecars-remote) instead;
 - reachable: a package with the `server` permission is not started while the server is offline.
 
 The entry point must be a regular file inside the package folder, not a link. It is started
@@ -34,8 +34,9 @@ named `*.exe` is refused when `<entry point>.exe` also exists, because Windows w
 **Permissions are not a sandbox.** A started sidecar runs with the player's rights. The
 permissions tell the player what to expect before they enable it; nothing enforces them.
 
-A one-shot sidecar is started per operation, as below. A `Remote` extension is the exception:
-it runs for as long as it has an instance, see [Long-lived sidecars](#long-lived-sidecars-remote).
+A one-shot sidecar is started per operation, as below. `Remote` and `Service` extensions are the
+exception: they run for as long as they are enabled and in use, see
+[Long-lived sidecars](#long-lived-sidecars-remote).
 
 ## Process model
 
@@ -99,7 +100,8 @@ enabled and has an instance, started again with backoff when it exits, and stopp
 `shutdown`. It is described in `lapis-sync.md`, not here, and differs from the one-shot sidecars in
 these points:
 
-- The environment is the one above, plus `LAPIS_EXTENSION_KIND=Remote`.
+- The environment is the one above, plus `LAPIS_EXTENSION_KIND=Remote` (`Service` for a
+  [`Service`](#long-lived-sidecars-service)).
 - The framing is the one above, except that the host sends requests with increasing integer ids
   (up to 8 in flight, answered in any order), sends `$/cancel` and `shutdown`, and the sidecar may
   send notifications at any time. Its stdout lines may be up to 8 MiB.
@@ -118,6 +120,36 @@ these points:
   process is kept. Later versions add methods additively.
 - A response to an id that was never issued, a line that is not JSON and a line over 8 MiB are
   protocol errors: the process is killed and started again.
+
+### Long-lived sidecars (`Service`)
+
+Since 0.1.0-beta.9. A `Service` extension (see [lapis-sync.md section 7](lapis-sync.md#7-service-kind-p4-core-07))
+is one process with the same framing, supervision (backoff, crash loop, `shutdown`, 10 s grace)
+and limits as a `Remote`. It differs in these points:
+
+- The environment holds `LAPIS_EXTENSION_KIND=Service`.
+- `initialize` is `{protocolVersion: 1, kind: "Service", deviceId, engineVersion, hostParams}`:
+  there is no `remoteIds` member, because a `Service` has no instances. It answers
+  `{protocolVersion: 1}`; any other version fails the start for good. The engine sends nothing
+  else after it: there is no `configure`.
+- The method set is the extension's own. The host sends a request whenever an application calls
+  `extension_call(id, method, params)`; the method may be any name except `initialize`,
+  `shutdown` and names starting with `$/`, `params` is an object, and the result (or the error,
+  `-32000` with `data.code`, `-32601` for a method the sidecar does not have) goes back to the
+  caller unchanged. A call that is not answered in 60 s is given up with `$/cancel`.
+- Every notification the sidecar sends, whatever its name, is forwarded to the application as
+  `extensionNotification {id, method, params}` (at most 20 a second and 64 KiB of params for the
+  extension; the rest is dropped), except `log`, which only reaches the engine log. `progress`
+  during a call is forwarded the same way.
+- The method `event` is reserved for engine-to-service notifications with params
+  `{type, ...}`, for the names listed in the manifest's `service.events`. Core 0.1.0-beta.9 sends
+  none; a sidecar must ignore `event` notifications it does not know.
+- Sidecar-to-engine calls: none in v1; any request from the sidecar is answered -32601 and the
+  process is kept.
+- Host params reach it in `initialize.hostParams` and `hostParamsChanged`, as for a `Remote`
+  (never interpreted, never logged by core).
+- It restarts (shutdown, then `initialize`) when its config or secrets change, and stops when it
+  is disabled, uninstalled, updated or the engine closes.
 
 ## `acquire` (host to sidecar)
 

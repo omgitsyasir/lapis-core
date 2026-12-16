@@ -67,9 +67,11 @@ const COVERED: [&str; 21] = [
 
 /// Whether fixture `name` (`<folder>/<file>.json`) is one of these.
 pub(crate) fn handles(name: &str) -> bool {
-    name.split('/')
-        .next()
-        .is_some_and(|folder| FOLDERS.contains(&folder))
+    name != crate::service_fixture_tests::INITIALIZE
+        && name
+            .split('/')
+            .next()
+            .is_some_and(|folder| FOLDERS.contains(&folder))
 }
 
 fn text<'a>(params: &'a Value, member: &str) -> &'a str {

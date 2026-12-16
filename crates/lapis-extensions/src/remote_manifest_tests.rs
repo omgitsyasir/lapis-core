@@ -78,7 +78,7 @@ fn a_daemon_target_is_refused_unless_it_may_run() {
     ));
     assert!(matches!(
         f.manager.daemon_target("Pack", &connected),
-        Err(ExtensionError::NotARemote(_))
+        Err(ExtensionError::NotADaemon(_))
     ));
     assert!(matches!(
         f.manager.daemon_target("none", &connected),

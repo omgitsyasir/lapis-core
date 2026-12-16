@@ -30,21 +30,37 @@ pub fn time_limit(method: &str) -> Duration {
     Duration::from_secs(seconds)
 }
 
-/// `initialize`: who the host is and which instances exist. `host` is `hostParams`.
+/// `initialize` of a `Remote`: who the host is and which instances exist. `host` is
+/// `hostParams`.
 pub fn initialize_params(
     device_id: &str,
     engine_version: &str,
     remote_ids: &[String],
     host: &Map<String, Value>,
 ) -> Value {
-    json!({
+    initialize_params_for("Remote", device_id, engine_version, Some(remote_ids), host)
+}
+
+/// `initialize` of a daemon of `kind` (`Remote` or `Service`). `remote_ids` is left out of
+/// the params when `None`, as it is for a `Service`.
+pub fn initialize_params_for(
+    kind: &str,
+    device_id: &str,
+    engine_version: &str,
+    remote_ids: Option<&[String]>,
+    host: &Map<String, Value>,
+) -> Value {
+    let mut params = json!({
         "protocolVersion": REMOTE_PROTOCOL,
-        "kind": "Remote",
+        "kind": kind,
         "deviceId": device_id,
         "engineVersion": engine_version,
-        "remoteIds": remote_ids,
         "hostParams": host,
-    })
+    });
+    if let (Some(ids), Some(members)) = (remote_ids, params.as_object_mut()) {
+        members.insert("remoteIds".into(), json!(ids));
+    }
+    params
 }
 
 /// The `protocolVersion` an `initialize` answered with.

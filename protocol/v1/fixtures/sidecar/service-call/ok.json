@@ -1,0 +1,38 @@
+{
+  "description": "A call through extension_call: any method name the extension defines, with object params; the result is returned to the host unchanged.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "x.ping",
+        "params": {
+          "payload": {
+            "n": 1,
+            "tags": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "pong": true,
+          "payload": {
+            "n": 1,
+            "tags": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

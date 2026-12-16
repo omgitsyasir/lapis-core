@@ -99,3 +99,12 @@ checkout of `protocol/v1/fixtures` at the tag works for any language.
   or an error response with `error.data.code`. `shutdown/ok.json` ends with `expectClosed`: the
   sidecar exits. `configure/host-params.json` and `initialize/host-params.json` show host params
   with two neutral providers, `providerA` and `providerB`; their values are made up.
+- Since 0.1.0-beta.9 `initialize/service.json` and the folders `service-call` and
+  `service-notifications` show the long-lived `Service` sidecar
+  ([lapis-extension-sidecar.md "Service"](../lapis-extension-sidecar.md#long-lived-sidecars-service)).
+  The method names are the extension's own (`x.ping` and `x.work` are made up), so a `send` may
+  carry any method and object params, and the host passes them through unchanged. `initialize/service.json`
+  has `kind: "Service"` and no `remoteIds`. `service-call/` shows a result, an error with
+  `error.data.code` (`example.busy`, `retryable`), `-32601` for a method the sidecar does not have,
+  `progress` notifications before a result and `$/cancel`. `service-notifications/` shows notifications
+  at any time, with any name, and `log`. Exchanges may come in any order.

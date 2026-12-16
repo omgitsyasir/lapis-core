@@ -5,17 +5,15 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Weak};
 
-use lapis_domain::{DiagnosticLevel, DiagnosticSource};
 use lapis_extensions::{
     BoxFuture, CallError, DaemonHandle, DaemonHooks, DaemonReason, DaemonState, InitParams,
 };
 use serde_json::Value;
 
 use crate::EngineEvent;
-use crate::diagnostics::entry;
+use crate::daemon_notify::state_changed;
 use crate::engine::Inner;
 use crate::remote_call::{Caller, configure_all, refresh_status};
-use crate::remote_codes::{CRASH_LOOP, reason_code};
 use crate::remote_events::{log_line, on_notification};
 use crate::remote_staging as staging;
 
@@ -74,7 +72,7 @@ impl DaemonHooks for RemoteHooks {
         InitParams {
             device_id: inner.device_id.clone(),
             engine_version: env!("CARGO_PKG_VERSION").to_owned(),
-            remote_ids: instances.iter().map(|i| i.remote_id()).collect(),
+            remote_ids: Some(instances.iter().map(|i| i.remote_id()).collect()),
             host_params: inner.remotes.host_params.get(&self.extension),
         }
     }
@@ -87,34 +85,8 @@ impl DaemonHooks for RemoteHooks {
         let Some(inner) = self.inner.upgrade() else {
             return;
         };
-        let code = reason.as_ref().and_then(reason_code);
-        let failed = (state == DaemonState::Failed).then_some(code).flatten();
+        let failed = state_changed(&inner, &self.extension, state, restarts, reason);
         inner.remotes.set_failure(&self.extension, failed);
-        let message = reason.as_ref().map(|reason| match code {
-            Some(code) => format!("{code}: {reason}"),
-            None => reason.to_string(),
-        });
-        if code == Some(CRASH_LOOP) && state == DaemonState::Failed {
-            let text = format!(
-                "extension {} exited too often and is not started again until it is enabled again",
-                self.extension
-            );
-            let note = entry(
-                DiagnosticLevel::Warning,
-                DiagnosticSource::Extension,
-                CRASH_LOOP,
-                text,
-                None,
-            );
-            let log = Arc::clone(&inner.log);
-            tokio::spawn(async move { log.record(vec![note]).await });
-        }
-        inner.publish(EngineEvent::ExtensionProcessChanged {
-            id: self.extension.clone(),
-            state,
-            restarts,
-            message,
-        });
         // What an instance's status shows depends on the process.
         inner.publish(EngineEvent::RemotesChanged);
     }
