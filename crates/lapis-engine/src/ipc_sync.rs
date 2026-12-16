@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use lapis_domain::Dataset;
-use lapis_rpc::types::{ConflictDetectedNotice, MAX_SYNC_NAME, SyncStateChangedNotice};
+use lapis_rpc::types::{MAX_SYNC_NAME, SyncStateChangedNotice};
 use lapis_rpc::{IpcServer, Notification, Token};
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -30,6 +30,8 @@ struct Stream {
     /// The instance whose pass last put the stream in `syncing`.
     syncing_for: Option<String>,
     sent_at: Option<Instant>,
+    /// The newest state, as it would be told: what a connection that arrives now is told.
+    current: Option<SyncStateChangedNotice>,
     held: Option<SyncStateChangedNotice>,
     timer: bool,
 }
@@ -235,6 +237,7 @@ impl SyncNotifier {
             .then(|| remote_id.map(str::to_owned))
             .flatten();
         stream.seen = Some(seen);
+        stream.current = Some(notice.clone());
         let due = stream.sent_at.map(|at| at + EVERY);
         match due {
             Some(due) if due > now => {
@@ -279,28 +282,13 @@ impl SyncNotifier {
             self.send(&token, held);
         }
     }
-
-    /// A save conflict of the game's: its run is told at once, with no limit.
-    pub(crate) async fn conflict(&self, game: Uuid, conflict_id: String) {
-        if conflict_id.len() > MAX_SYNC_NAME {
-            return;
-        }
-        self.remember(game).await;
-        let token = self.runs().get(&game).map(|run| run.token.clone());
-        if let Some(token) = token {
-            let notice = ConflictDetectedNotice {
-                dataset: Dataset::Saves.as_str().to_owned(),
-                conflict_id,
-            };
-            self.server
-                .notify(&token, &Notification::ConflictDetected(notice));
-        }
-    }
 }
 
 #[cfg(test)]
 #[path = "ipc_sync_hold_tests.rs"]
 mod hold_tests;
+#[path = "ipc_sync_late.rs"]
+mod late;
 #[cfg(test)]
 #[path = "ipc_sync_tests.rs"]
 mod tests;

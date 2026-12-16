@@ -159,6 +159,7 @@ fn optional_members_are_left_out_and_ids_kept_apart_from_null() {
         protocol_version: PROTOCOL_VERSION,
         game_id: "g".into(),
         platform: None,
+        protocol_minor: None,
     };
     let written = serde_json::to_value(&result).unwrap();
     assert_eq!(written, json!({"protocolVersion": 1, "gameId": "g"}));

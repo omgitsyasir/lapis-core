@@ -98,7 +98,21 @@ impl ErrorObject {
         Self {
             code: REFUSED,
             message: code.clone(),
-            data: Some(ErrorData { code }),
+            data: Some(ErrorData {
+                code,
+                paths: Vec::new(),
+            }),
+        }
+    }
+
+    /// A `-32000` like [`refused`](Self::refused) whose `data.paths` point into the request's
+    /// params (RFC 6901), such as `/key`.
+    pub fn refused_with_paths(code: impl Into<String>, paths: Vec<String>) -> Self {
+        let code = code.into();
+        Self {
+            code: REFUSED,
+            message: code.clone(),
+            data: Some(ErrorData { code, paths }),
         }
     }
 }
@@ -107,6 +121,10 @@ impl ErrorObject {
 pub struct ErrorData {
     /// Stable, like `ipc.rateLimited`.
     pub code: String,
+    /// JSON Pointers (RFC 6901) into the request's params of what is at fault; left out when
+    /// empty. Since IPC 1.3.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<String>,
 }
 
 /// A message from the engine that is not answered.

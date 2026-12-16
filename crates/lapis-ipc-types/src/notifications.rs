@@ -2,6 +2,8 @@
 //! [`EmptyParams`](crate::EmptyParams). The sync notices (IPC 1.2) are about the run's own game
 //! and never carry a message, a URL or a path.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// `achievementUnlocked`: the first unlock of an achievement, however it was reported.
@@ -58,4 +60,12 @@ pub struct ConflictDetectedNotice {
     pub dataset: String,
     /// At most 128 bytes.
     pub conflict_id: String,
+}
+
+/// `runAttributesChanged` (since IPC 1.3): the run's attributes changed; always the full map.
+/// Sent to every connection of the run, the caller of `setRunAttribute` included, and only for
+/// a real change.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunAttributesChangedNotice {
+    pub attributes: BTreeMap<String, String>,
 }

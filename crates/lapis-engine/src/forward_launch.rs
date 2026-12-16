@@ -50,6 +50,17 @@ impl Tracker {
                 self.check(game_id).await;
                 self.publish(EngineEvent::GameChanged { game_id });
             }
+            LaunchEvent::RunAttributesChanged {
+                game_id,
+                run_id,
+                attributes,
+            } => {
+                self.publish(EngineEvent::RunAttributesChanged {
+                    game_id,
+                    run_id,
+                    attributes,
+                });
+            }
             LaunchEvent::Suspended { game_id } => {
                 self.publish(EngineEvent::GameSuspended { game_id });
                 self.moved(game_id, Some(GameState::Suspended));

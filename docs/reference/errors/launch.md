@@ -93,6 +93,15 @@ reason); they never fail a launch. See [dtos.md](../dtos.md#launchnotice).
 - **Returned by:** TODO
 - **Notes:** From `LaunchError::UnknownRom`. Source: `lapis-engine/src/error.rs`.
 
+## `run.`
+
+### run.invalidAttribute
+
+- **Since:** 0.1.0-beta.10
+- **Meaning:** Run attributes break the rules: a key outside `^[a-z][A-Za-z0-9.]{0,63}$`, a value over 256 bytes, or more than 32 attributes on a run.
+- **Returned by:** `launch` (`data.paths` like `['/attributes/Bad']`), `set_run_attributes` (`data.paths` like `['/Bad']`), and the IPC `setRunAttribute` (`-32000` with `data.paths` `['/key']` or `['/value']`)
+- **Notes:** From `LaunchError::InvalidAttributes`. `data.paths` are JSON Pointers (RFC 6901, `~` as `~0`, `/` as `~1`), one for each offending key; for too many attributes, one for every key the call adds. The message holds no key or value. Nothing changes and no event is sent. Source: `lapis-engine/src/run_attributes.rs`.
+
 ## `script.`
 
 ### script.failed

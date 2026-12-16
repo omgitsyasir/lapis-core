@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::endpoint::Listener;
 use crate::hub::{Hub, QUEUE};
-use crate::protocol::notification;
+use crate::protocol::{dedup_key, notification};
 use crate::{Admitted, Bound, ClientMessage, Notification, Refusal, Reply, Token, connection};
 
 pub type HandlerFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -21,6 +21,14 @@ pub trait RunHandler: fmt::Debug + Send + Sync {
     /// The game whose run `token` is, and its platform, or `None` to close the connection
     /// without a word.
     fn hello<'a>(&'a self, token: &'a Token) -> HandlerFuture<'a, Option<Admitted>>;
+
+    /// What a connection that has just said hello is told, in this order, right after the
+    /// answer to its `hello` and before any other notification of the run. Quick and not
+    /// waiting: it is called while the run's other notifications are held back. Nothing by
+    /// default. Since IPC 1.3.
+    fn opening(&self, _game_id: Uuid, _token: &Token) -> Vec<Notification> {
+        Vec::new()
+    }
 
     /// Any message but `hello`, from a connection bound to `game_id`. The future is dropped
     /// if the connection is closed, so work that must finish belongs on its own task.
@@ -60,7 +68,8 @@ impl Bound {
 impl IpcServer {
     /// Tells the run's connections. Never waits: a connection that isn't reading loses it.
     pub fn notify(&self, token: &Token, told: &Notification) {
-        self.hub.notify(token, &notification(told));
+        self.hub
+            .notify(token, &notification(told), dedup_key(told).as_deref());
     }
 
     /// Closes the game's connections that speak for any run but `current`.

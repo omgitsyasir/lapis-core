@@ -17,6 +17,15 @@ use crate::{EngineError, EngineEvent, Result};
 /// Loads every stored instance and starts the process of each extension that has some and
 /// may run now. Nothing here fails the open: what could not start shows in the statuses.
 pub(crate) async fn load_all(inner: &Arc<Inner>) {
+    // What sidecars hear as `language`. A setting that can't be read leaves it absent.
+    let language = blocking(inner, |inner| {
+        Ok(inner.store.setting(&lapis_domain::host_language_key())?)
+    })
+    .await;
+    inner
+        .remotes
+        .host_params
+        .set_language(language.ok().flatten());
     let rows = blocking(inner, |inner| Ok(inner.store.remotes()?)).await;
     let Ok(rows) = rows else {
         return;

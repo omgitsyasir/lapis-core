@@ -220,7 +220,7 @@ impl Client {
         self.last
     }
 
-    async fn receive(&mut self) -> Option<Value> {
+    pub(crate) async fn receive(&mut self) -> Option<Value> {
         let mut line = String::new();
         let read = timeout(PATIENCE, self.reader.read_line(&mut line)).await;
         match read.expect("nothing came") {

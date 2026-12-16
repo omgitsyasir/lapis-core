@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lapis.invalid/protocol/v1/lapis-ipc.schema.json",
-  "title": "Lapis local IPC, version 1 (1.1): one line",
+  "title": "Lapis local IPC, version 1 (1.3): one line",
   "anyOf": [
     {
       "$ref": "#/$defs/request"
@@ -58,7 +58,8 @@
             "statsUpdated",
             "sessionInfo",
             "achievementSummary",
-            "takeSnapshot"
+            "takeSnapshot",
+            "setRunAttribute"
           ]
         },
         "params": {
@@ -282,6 +283,40 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "setRunAttribute"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "required": [
+                  "key"
+                ],
+                "properties": {
+                  "key": {
+                    "description": "IPC 1.3. The content rule is the engine's: a key outside ^[a-z][A-Za-z0-9.]{0,63}$ is run.invalidAttribute.",
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "IPC 1.3. A string of at most 256 bytes (run.invalidAttribute beyond), or null to remove the key; absent reads as null.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -303,6 +338,11 @@
           "properties": {
             "protocolVersion": {
               "const": 1
+            },
+            "protocolMinor": {
+              "description": "hello (IPC 1.3): the minor version of protocol 1. Absent means 2 or less.",
+              "type": "integer",
+              "minimum": 3
             },
             "gameId": {
               "type": "string",
@@ -341,6 +381,10 @@
             },
             "gameName": {
               "type": "string"
+            },
+            "attributes": {
+              "description": "sessionInfo and setRunAttribute (IPC 1.3): the run's attributes. An engine of minor 3 or more always sends it on sessionInfo.",
+              "$ref": "#/$defs/attributes"
             },
             "unlocked": {
               "$ref": "#/$defs/count"
@@ -391,6 +435,13 @@
               "properties": {
                 "code": {
                   "type": "string"
+                },
+                "paths": {
+                  "description": "IPC 1.3: JSON Pointers (RFC 6901) into the request's params, such as /key (run.invalidAttribute).",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -432,7 +483,8 @@
             "suspended",
             "resumed",
             "syncStateChanged",
-            "conflictDetected"
+            "conflictDetected",
+            "runAttributesChanged"
           ]
         },
         "params": {
@@ -504,6 +556,10 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
+            },
+            "attributes": {
+              "description": "runAttributesChanged (IPC 1.3): the full map after the change.",
+              "$ref": "#/$defs/attributes"
             }
           }
         }
@@ -512,6 +568,18 @@
     "appId": {
       "type": "string",
       "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "attributes": {
+      "description": "Run attributes (IPC 1.3): at most 32, keys matching the pattern, values of at most 256 bytes. The key private means private only with the exact value \"true\".",
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {
+        "pattern": "^[a-z][A-Za-z0-9.]{0,63}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 256
+      }
     },
     "achievementBrief": {
       "type": "object",

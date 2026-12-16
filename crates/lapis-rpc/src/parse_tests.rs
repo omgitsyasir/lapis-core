@@ -1,4 +1,4 @@
-use lapis_ipc_types::PlatformParams;
+use lapis_ipc_types::{PlatformParams, SetRunAttributeParams};
 use serde_json::{Value, json};
 
 use super::*;
@@ -113,4 +113,42 @@ fn counts_fit_32_bits() {
 fn a_token_does_not_show() {
     let message = call("hello", json!({"token": "very-secret"})).unwrap();
     assert!(!format!("{message:?}").contains("very-secret"));
+}
+
+#[test]
+fn set_run_attribute_reads_a_value_a_null_and_an_absent_value() {
+    let want = |value: Option<&str>| {
+        Ok(ClientMessage::SetRunAttribute(SetRunAttributeParams {
+            key: "private".into(),
+            value: value.map(str::to_owned),
+        }))
+    };
+    let key = json!({"key": "private"});
+    assert_eq!(call("setRunAttribute", key), want(None));
+    let null = json!({"key": "private", "value": null});
+    assert_eq!(call("setRunAttribute", null), want(None));
+    let text = json!({"key": "private", "value": "true", "more": 1});
+    assert_eq!(call("setRunAttribute", text), want(Some("true")));
+}
+
+#[test]
+fn set_run_attribute_without_a_key_or_with_a_wrong_type_is_invalid_params() {
+    for bad in [
+        json!({}),
+        json!({"value": "x"}),
+        json!({"key": 1, "value": "x"}),
+        json!({"key": "private", "value": 1}),
+        json!({"key": "private", "value": true}),
+        json!({"key": null, "value": "x"}),
+    ] {
+        let got = call("setRunAttribute", bad.clone());
+        assert_eq!(got, Err(ErrorKind::InvalidParams), "{bad}");
+    }
+}
+
+#[test]
+fn the_content_of_an_attribute_is_the_engines_to_judge() {
+    // A key breaking the pattern parses: the engine answers it as run.invalidAttribute.
+    let params = json!({"key": "Not A Key", "value": "v".repeat(300)});
+    assert!(call("setRunAttribute", params).is_ok());
 }

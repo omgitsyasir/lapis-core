@@ -88,6 +88,11 @@ pub struct LaunchRequestDto {
     pub compat: Option<CompatDto>,
     #[serde(default)]
     pub extra_args: Vec<String>,
+    /// Opaque run attributes the run starts with (`private`: `"true"` marks it private).
+    /// Checked before the game is claimed: a bad map is `run.invalidAttribute`.
+    /// Since 0.1.0-beta.10.
+    #[serde(default)]
+    pub attributes: BTreeMap<String, String>,
 }
 
 /// The Wine or Proton to run a Windows game with.
@@ -117,6 +122,7 @@ impl From<LaunchRequestDto> for LaunchRequest {
                 prefix: c.prefix,
             }),
             extra_args: dto.extra_args,
+            attributes: dto.attributes,
         }
     }
 }

@@ -1,7 +1,9 @@
 //! The named pipe. Only this user and SYSTEM can open it, and no remote client gets in.
 
+use std::fs::File;
 use std::io;
 use std::mem;
+use std::os::windows::io::AsHandle;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -72,9 +74,32 @@ impl Listener {
     }
 }
 
+/// Waits until the client has read what was written to its pipe.
+///
+/// `DisconnectNamedPipe` (what dropping the [`Stream`] does) discards what the client has not
+/// read, so a connection that ends flushes first. It is a duplicate of the pipe's handle:
+/// `File::sync_all` is `FlushFileBuffers`, with no `unsafe` here.
+pub(crate) struct Flusher(Option<File>);
+
+pub(crate) fn flusher(stream: &Stream) -> Flusher {
+    let handle = stream.0.as_handle().try_clone_to_owned();
+    Flusher(handle.ok().map(File::from))
+}
+
+impl Flusher {
+    /// Blocks a thread of the runtime's blocking pool until the client has read everything or
+    /// the pipe is disconnected, which the caller does when its time is up.
+    pub(crate) async fn flush(self) {
+        if let Some(file) = self.0 {
+            let _ = tokio::task::spawn_blocking(move || file.sync_all()).await;
+        }
+    }
+}
+
 impl Drop for Stream {
     fn drop(&mut self) {
-        // Also ends a write the client never read, which would keep the instance alive.
+        // The last resort: also ends a write the client never read, which would keep the
+        // instance alive, and a flush still waiting on the client.
         let _ = self.0.disconnect();
     }
 }

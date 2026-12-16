@@ -154,3 +154,24 @@ async fn runs_and_datasets_do_not_throttle_each_other() {
     n.ended(A);
     assert_eq!(seen(&n, B, "saves").1.as_deref(), Some("synced"));
 }
+
+#[tokio::test(start_paused = true)]
+async fn what_a_connection_is_told_on_arrival_counts_as_a_send_of_the_dataset() {
+    let n = notifier(&[A]).await;
+    // Nothing yet: no state, nothing to tell.
+    assert!(n.opening(A).is_empty());
+    tell(&n, A, "saves", "syncing");
+    tokio::time::advance(Duration::from_secs(5)).await;
+    let before = seen(&n, A, "saves").0;
+
+    // Told now: not `synced`, and it takes the dataset's second.
+    assert_eq!(n.opening(A).len(), 1);
+    let after = seen(&n, A, "saves").0;
+    assert!(after > before);
+    tell(&n, A, "saves", "synced");
+    assert_eq!(seen(&n, A, "saves").1.as_deref(), Some("synced"));
+
+    // The newest state is what a later arrival is told, and a `synced` one is not told.
+    assert!(n.opening(A).is_empty());
+    assert!(n.opening(B).is_empty());
+}

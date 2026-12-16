@@ -76,6 +76,8 @@ impl RunHandler for Fake {
                 ClientMessage::SaveFlush(params) | ClientMessage::SuspendRequest(params) => {
                     params.platform.clone()
                 }
+                // A key named like a platform ends the run, or is refused, the same way.
+                ClientMessage::SetRunAttribute(params) => params.key.clone(),
                 _ => String::new(),
             };
             self.seen.lock().unwrap().push((game_id, message));

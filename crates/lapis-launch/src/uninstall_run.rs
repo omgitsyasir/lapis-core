@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::overlays::marker_key;
 use crate::postexit::run_record_key;
+use crate::run_attributes::run_attributes_key;
 use crate::suspend::journal_key;
 use crate::uninstall::{Doomed, Journal, Phase};
 use crate::uninstall_guard::{Disk, Spot, refuse, unsafe_path};
@@ -148,6 +149,7 @@ fn finish(disk: &Disk<'_>, game_id: Uuid, options: &UninstallOptions) -> Result<
     if options.remove_record {
         settings.push(cache_paths_key(game_id).into_name());
         settings.push(run_record_key(game_id).into_name());
+        settings.push(run_attributes_key(game_id).into_name());
         settings.push(journal_key(game_id).into_name());
         // What the game reported about the player.
         let reported = format!("@{game_id}");

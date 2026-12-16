@@ -58,6 +58,7 @@ mod profile_value;
 mod protection;
 mod remote_status;
 mod rom;
+mod run_attributes;
 mod save_dag;
 mod save_lineage;
 mod save_node;
@@ -122,6 +123,7 @@ pub use exe_processor_args::{
 pub use exe_processor_check::ProcessorError;
 pub use extension::{
     ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension, SCHEMA_VERSION,
+    is_valid_extension_id,
 };
 pub use extension_capability::{
     AddRule, MachineArch, OverlayRole, OverlayRules, Permission, ReplaceRule,
@@ -167,6 +169,11 @@ pub use profile_value::{ProfileBlobs, profile_op_value};
 pub use protection::ProtectionInfo;
 pub use remote_status::{RemoteAction, RemoteState, RemoteStatus};
 pub use rom::RomEntry;
+pub use run_attributes::{
+    InvalidRunAttributes, MAX_RUN_ATTRIBUTE_KEY, MAX_RUN_ATTRIBUTE_VALUE, MAX_RUN_ATTRIBUTES,
+    PRIVATE_ATTRIBUTE, RunAttributeFault, RunAttributes, apply_run_attribute_changes,
+    check_run_attributes, is_private, is_run_attribute_key,
+};
 pub use save_dag::{HeadsOutcome, NodeInfo, conflict_id, reduce_heads};
 pub use save_lineage::SaveLineageEntry;
 pub use save_node::{ManifestFile, SaveNodeValue, SnapshotManifest, canonical_json, save_node_id};
@@ -183,9 +190,9 @@ pub use setting_key::{
 pub use settings_keys::{
     ALL_SETTINGS, CACHE_PATHS_PREFIX, DEVICE_ID_KEY, EMULATOR_SAVES_KEY, EMULATOR_TEMPLATE_PREFIX,
     FixedSetting, HOST_LANGUAGE_KEY, IPC_ENDPOINT_KEY, OVERLAY_BINDINGS_PREFIX,
-    OVERLAY_MARKER_PREFIX, PROCESSOR_SETTINGS_KEY, PrefixSetting, RUN_RECORD_PREFIX,
-    SCRIPTS_SETTINGS_KEY, STORE_IDENTITY_PREFIX, SUSPENDED_PREFIX, SYNC_INTERVAL_KEY, SettingKind,
-    SettingSpec,
+    OVERLAY_MARKER_PREFIX, PROCESSOR_SETTINGS_KEY, PrefixSetting, RUN_ATTRIBUTES_PREFIX,
+    RUN_RECORD_PREFIX, SCRIPTS_SETTINGS_KEY, STORE_IDENTITY_PREFIX, SUSPENDED_PREFIX,
+    SYNC_INTERVAL_KEY, SettingKind, SettingSpec,
 };
 pub use setup::SetupStatus;
 pub use snapshot_category::SnapshotCategory;

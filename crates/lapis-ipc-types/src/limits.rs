@@ -2,7 +2,7 @@
 
 use crate::params::{
     AchievementUnlockedParams, EmptyParams, HelloParams, PlatformParams, RichPresenceParams,
-    StatsUpdatedParams, TakeSnapshotParams, UserIdentityParams,
+    SetRunAttributeParams, StatsUpdatedParams, TakeSnapshotParams, UserIdentityParams,
 };
 use crate::validate::{Invalid, Validate, bounded};
 
@@ -30,6 +30,15 @@ pub const MAX_LABEL: usize = 128;
 pub const MAX_RECENT: usize = 10;
 /// `inProgress` entries of an `achievementSummary`.
 pub const MAX_IN_PROGRESS: usize = 100;
+
+/// Run attributes of one run (`run.invalidAttribute` for a 33rd). Since IPC 1.3.
+pub const MAX_ATTRIBUTES: usize = 32;
+/// Bytes of an attribute key: 1 to this many. Since IPC 1.3.
+pub const MAX_ATTRIBUTE_KEY: usize = 64;
+/// Bytes of an attribute value. Since IPC 1.3.
+pub const MAX_ATTRIBUTE_VALUE: usize = 256;
+/// `setRunAttribute` requests per second one connection may make, on top of the run's budget.
+pub const ATTRIBUTE_REQUESTS_PER_SECOND: u32 = 10;
 
 /// Bytes of a `syncStateChanged` `remote` and of a `conflictDetected` `conflictId`.
 pub const MAX_SYNC_NAME: usize = 128;
@@ -64,6 +73,17 @@ pub fn normalize_platform(platform: &str) -> Option<String> {
     let allowed = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
     let fits = (1..=MAX_PLATFORM).contains(&name.len()) && name.bytes().all(allowed);
     fits.then_some(name)
+}
+
+/// An attribute key: `^[a-z][A-Za-z0-9.]{0,63}$`.
+pub fn is_attribute_key(key: &str) -> bool {
+    let bytes = key.as_bytes();
+    let first = bytes.first().is_some_and(u8::is_ascii_lowercase);
+    first
+        && bytes.len() <= MAX_ATTRIBUTE_KEY
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'.')
 }
 
 /// 1 to 64 of `A-Za-z0-9-_.`.
@@ -149,6 +169,14 @@ impl Validate for StatsUpdatedParams {
 impl Validate for TakeSnapshotParams {
     fn validate(&mut self) -> Result<(), Invalid> {
         bounded("label", self.label.as_deref(), MAX_LABEL)
+    }
+}
+
+/// Types only: the content rule (key, value, count) is the engine's, answered as
+/// `run.invalidAttribute`.
+impl Validate for SetRunAttributeParams {
+    fn validate(&mut self) -> Result<(), Invalid> {
+        Ok(())
     }
 }
 

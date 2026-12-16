@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{CoreError, GameEntity};
+use lapis_domain::{CoreError, GameEntity, check_run_attributes};
 use lapis_saves::ResolveContext;
 use lapis_store::{EngineLock, Store, StoreError};
 use tokio::sync::{Mutex, OwnedMutexGuard, broadcast, mpsc, oneshot, watch};
@@ -22,7 +22,7 @@ use crate::supervise::supervise;
 use crate::{
     ExitSummary, LaunchError, LaunchEvent, LaunchFailure, LaunchNotice, LaunchRequest,
     LauncherConfig, OverlayApplier, ProcessRunner, RecoveryReport, Result, RunningProcess,
-    liveness, orphans, recovery,
+    liveness, orphans, recovery, run_attributes,
 };
 
 /// Events a slow receiver may fall behind by.
@@ -96,6 +96,7 @@ impl GameLauncher {
             suspension: Arc::default(),
             saving: Mutex::default(),
             tokens: std::sync::Mutex::default(),
+            runs: std::sync::Mutex::default(),
             processing: std::sync::Mutex::default(),
         });
         clear_stale(&engine.data_dir);
@@ -103,6 +104,13 @@ impl GameLauncher {
         let report = engine
             .blocking(|e| {
                 recovery::recover(&e.store, e.runner.as_ref(), &e.data_dir, &e.config.host)
+            })
+            .await?;
+        let running = report.still_running.clone();
+        engine
+            .blocking(move |e| {
+                run_attributes::adopt_all(e, &running);
+                Ok(())
             })
             .await?;
         for &game_id in &report.still_running {
@@ -174,6 +182,9 @@ async fn start(
     notices: &mut Vec<LaunchNotice>,
 ) -> Result<(Run, Recording)> {
     let game_id = request.game_id;
+    // An invalid map touches nothing: the game is not claimed.
+    check_run_attributes(&request.attributes)?;
+    let attributes = request.attributes.clone();
     // A refused claim returns at once: whatever holds the game must not be touched.
     let game = engine
         .blocking(move |e| {
@@ -182,6 +193,7 @@ async fn start(
                 .claim_running(game_id)
                 .map_err(|error| claim_error(game_id, error))?;
             e.live().insert(game_id, None);
+            run_attributes::begin(e, game_id, attributes);
             Ok(game)
         })
         .await?;
@@ -194,6 +206,7 @@ async fn start(
         let _ = engine
             .blocking(move |e| {
                 e.live().remove(&game_id);
+                run_attributes::end(e, game_id);
                 Ok(e.store.release_running(game_id)?)
             })
             .await;

@@ -559,6 +559,15 @@ Each is left out when not known, never `null`. `syncStateChanged` is sent only o
 `state` per `dataset` (no repeated `syncing`), at most one per second per connection and
 dataset (a state inside the second is held and sent when it ends, replacing the one held); the
 final state of a pass is always sent, and what is held goes out before the connections close. Both may arrive during the run.
+The engine always sends `dataset` in `syncStateChanged`, never leaves it out; a consumer that meets
+a notice without one treats it as not about saves.
+
+**On arrival** (IPC 1.3, Since 0.1.0-beta.10). A connection that has just said `hello` is told,
+right after the answer and before any other notification, the current `syncStateChanged` of each
+dataset of its run whose last told state is `syncing`, `error` or `offline`, in the order of the
+dataset names. A `synced` dataset is the quiet default and is not told. Each counts as a send in
+the once-a-second limit of its run and dataset. A companion that connects in the middle of a pass
+thereby sees it.
 
 **After exit.** The post-exit save sync (§6.6) is part of the clean-up after the game; it is
 capped at **10 s** from the game's exit. Within it the run's connections may receive
@@ -567,9 +576,10 @@ capped at **10 s** from the game's exit. Within it the run's connections may rec
 A sync still running at the cap continues in the background, reported only by engine events.
 
 **Companion timing** (replaces the 5 s rule of [lapis-companion.md](lapis-companion.md)
-§Lifecycle): a companion is killed 5 s after the run's connections close, and never later than
-15 s after the game's exit. Without a post-exit sync the connections close as before, so the
-deadline is unchanged in practice.
+§Lifecycle): a companion is killed up to 5 s after the run's connections close, and never later
+than 15 s after the game's exit (the post-exit sync is capped at 10 s), so the time left after the
+sync ends can be shorter than 5 s. Without a post-exit sync the connections close as before, so
+the deadline is unchanged in practice.
 
 ## 6. `Remote` sidecar protocol (P4-core-06)
 
@@ -643,7 +653,7 @@ the extension does not implement the method.
 ### 6.4 Methods (engine to sidecar)
 | Method | Params | Result | Time limit |
 | :--- | :--- | :--- | :--- |
-| `initialize` | `{protocolVersion: 1, kind: "Remote", deviceId, engineVersion, remoteIds: [..]}` | `{protocolVersion: 1}` | 10 s |
+| `initialize` | `{protocolVersion: 1, kind: "Remote", deviceId, engineVersion, remoteIds: [..], hostParams: {..}}` | `{protocolVersion: 1}` | 10 s |
 | `configure` | `{remoteId, config, secrets: {"<pointer>": "<value>"}}` | `{}` | 60 s |
 | `forget` | `{remoteId}` | `{}` | 10 s |
 | `authorize` | `{remoteId}` | `{authUrl}` | 60 s |

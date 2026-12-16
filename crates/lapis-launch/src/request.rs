@@ -22,6 +22,8 @@ pub struct LaunchRequest {
     /// How to run a Wine or Proton action.
     pub compat: Option<Compat>,
     pub extra_args: Vec<String>,
+    /// Opaque attributes the run starts with; checked before the game is claimed.
+    pub attributes: BTreeMap<String, String>,
 }
 
 /// The Wine or Proton to run a Windows game with.
@@ -160,6 +162,13 @@ pub enum LaunchEvent {
     },
     /// The game ended and the clean-up after it is done.
     Exited { game_id: Uuid, summary: ExitSummary },
+    /// The attributes of a run really changed; `attributes` is the whole map. Never sent for a
+    /// change that alters nothing, and in the order the changes were made.
+    RunAttributesChanged {
+        game_id: Uuid,
+        run_id: Uuid,
+        attributes: BTreeMap<String, String>,
+    },
     /// The game's processes are frozen.
     Suspended { game_id: Uuid },
     /// A suspended game runs again.

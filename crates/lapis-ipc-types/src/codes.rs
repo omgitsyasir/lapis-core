@@ -15,6 +15,9 @@ pub const PLATFORM_UNKNOWN: &str = "ipc.platformUnknown";
 pub const TOO_MANY_ACHIEVEMENTS: &str = "ipc.tooManyAchievements";
 /// Over 10000 different stat names for one game and platform.
 pub const TOO_MANY_STATS: &str = "ipc.tooManyStats";
+/// `setRunAttribute` with a key or value that breaks the rules, or a 33rd attribute (since
+/// IPC 1.3). Answered as `-32000` with `data.paths`.
+pub const RUN_INVALID_ATTRIBUTE: &str = "run.invalidAttribute";
 /// Diagnostic: the `appId` of a `userIdentity` is not the game's canonical id. Never a refusal.
 pub const APP_ID_MISMATCH: &str = "ipc.appIdMismatch";
 /// Diagnostic: a flush was not recorded during the run.

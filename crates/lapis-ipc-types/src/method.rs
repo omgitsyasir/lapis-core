@@ -21,10 +21,12 @@ pub enum Method {
     AchievementSummary,
     /// Since IPC 1.1.
     TakeSnapshot,
+    /// Since IPC 1.3.
+    SetRunAttribute,
 }
 
 impl Method {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Hello,
         Self::UserIdentity,
         Self::AchievementUnlocked,
@@ -35,6 +37,7 @@ impl Method {
         Self::SessionInfo,
         Self::AchievementSummary,
         Self::TakeSnapshot,
+        Self::SetRunAttribute,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -49,6 +52,7 @@ impl Method {
             Self::SessionInfo => "sessionInfo",
             Self::AchievementSummary => "achievementSummary",
             Self::TakeSnapshot => "takeSnapshot",
+            Self::SetRunAttribute => "setRunAttribute",
         }
     }
 
@@ -69,15 +73,18 @@ pub enum NotificationMethod {
     SyncStateChanged,
     /// Since IPC 1.2.
     ConflictDetected,
+    /// Since IPC 1.3.
+    RunAttributesChanged,
 }
 
 impl NotificationMethod {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::AchievementUnlocked,
         Self::Suspended,
         Self::Resumed,
         Self::SyncStateChanged,
         Self::ConflictDetected,
+        Self::RunAttributesChanged,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -87,6 +94,7 @@ impl NotificationMethod {
             Self::Resumed => "resumed",
             Self::SyncStateChanged => "syncStateChanged",
             Self::ConflictDetected => "conflictDetected",
+            Self::RunAttributesChanged => "runAttributesChanged",
         }
     }
 

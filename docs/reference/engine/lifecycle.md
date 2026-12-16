@@ -58,7 +58,7 @@ What the host tells the engine about itself. Source: `crates/lapis-engine/src/ho
 - **Errors:** `engine.invalidLanguageTag` (not of the shape `^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$`; nothing is stored)
 - **Events:** -
 - **Example:** `engine.set_host_language("en-US").await?;`
-- **Notes:** Only the shape is checked, not whether the subtags are registered. Stored as given (no case folding) under `host.language`, replacing the previous tag.
+- **Notes:** Only the shape is checked, not whether the subtags are registered. Stored as given (no case folding) under `host.language`, replacing the previous tag. Since 0.1.0-beta.10 a tag equal to the stored one is a no-op (nothing written, nothing sent), and a changed one is sent to every running `Remote` and `Service` process as `hostParamsChanged` with the whole `hostParams` including `language`; no process restarts and no `configure` follows. Processes started later get it in `initialize.hostParams`. There is no event, and no way to unset the tag yet.
 
 ## Diagnostics
 

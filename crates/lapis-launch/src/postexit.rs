@@ -154,6 +154,7 @@ pub(crate) async fn post_exit(
             // Left behind, it matches no later session.
             let _ = e.store.remove_setting(&run_record_key(game_id));
             e.tokens().remove(&game_id);
+            crate::run_attributes::end(e, game_id);
             Ok(e.store.release_running(game_id)?)
         })
         .await;

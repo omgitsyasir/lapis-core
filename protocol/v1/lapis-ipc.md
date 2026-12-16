@@ -52,12 +52,19 @@ connection **without a byte written**. A second `hello` is `-32600`.
 
 ```
 > {"jsonrpc":"2.0","id":1,"method":"hello","params":{"token":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","protocolVersion":1}}
-< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"gameId":"6f1c2f0e-8a57-4a1c-9b55-0d8f4a2b7c11","platform":"steam"}}
+< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"protocolMinor":3,"gameId":"6f1c2f0e-8a57-4a1c-9b55-0d8f4a2b7c11","platform":"steam"}}
 ```
 
 `protocolVersion` is optional; the answer says which version the engine speaks. `platform`
 (since IPC 1.1) is the namespace of the game's canonical id, lower-cased, when it is a valid
 `platform` (see below); it is left out otherwise.
+
+**Detecting the minor version.** Later versions of protocol 1 only add: `protocolVersion` stays
+`1`. Since IPC 1.3 the answer also has `protocolMinor`, the minor version of protocol 1 the engine
+speaks (`3` now). **An answer without `protocolMinor` comes from an engine of minor 2 or less**;
+which of 1.1 and 1.2 it has can still be told only by trying. Every later additive change raises
+`protocolMinor` by one, so a client may rely on a feature when `protocolMinor` is at least the
+minor that introduced it.
 
 A connection speaks for its own game only. No parameter names a game.
 
@@ -161,11 +168,13 @@ platform; one more is `ipc.tooManyStats` and nothing of that call is stored.
 The run's play session. No params. `playtimeSeconds` is this session's time, as it would be
 counted if it ended now (time suspended left out); `totalPlaytimeSeconds` adds every device's
 recorded total; `gameName` is the game's display title. Without an open session the answer is
-`ipc.runOver`.
+`ipc.runOver`. Since IPC 1.3 it also has `attributes`, the run's [attributes](#run-attributes-added-in-ipc-13):
+**an engine of minor 3 or more always sends it** (`{}` when there are none), so a client treats
+it as missing only when `hello.protocolMinor` is absent or below 3.
 
 ```
 > {"jsonrpc":"2.0","id":9,"method":"sessionInfo"}
-< {"jsonrpc":"2.0","id":9,"result":{"startedAt":"2026-01-02T03:04:05Z","playtimeSeconds":754,"totalPlaytimeSeconds":36754,"gameName":"Half-Life"}}
+< {"jsonrpc":"2.0","id":9,"result":{"startedAt":"2026-01-02T03:04:05Z","playtimeSeconds":754,"totalPlaytimeSeconds":36754,"gameName":"Half-Life","attributes":{}}}
 ```
 
 ### `achievementSummary`
@@ -242,7 +251,9 @@ A running game's own connections also receive these, for **that game only**. The
 
 Each member is left out when it isn't known, and is never `null`. `syncStateChanged` is sent
 only when the `state` of a `dataset` changes (no repeated `syncing`), and at most once a second
-per connection and dataset; the final state of a sync is always sent. `conflictDetected` means the game's
+per connection and dataset; the final state of a sync is always sent. The engine always sends
+`dataset` in `syncStateChanged` and never leaves it out; a consumer that meets a notice without one
+treats it as not about saves. `conflictDetected` means the game's
 saves have diverged between devices; the player resolves it in the host, not through the IPC.
 
 **After the game exits.** The sync of the game's saves that follows an exit is part of the
@@ -250,7 +261,70 @@ clean-up after the game and is capped at 10 s from the exit. Within it the run's
 may still receive `syncStateChanged` for `saves` and `conflictDetected`; nothing else is sent
 after the exit. The connections close when the clean-up ends. A sync still running at the cap
 goes on in the background and is no longer reported here. A [companion](lapis-companion.md#lifecycle)
-is stopped 5 s after the connections close, and never later than 15 s after the exit.
+is stopped up to 5 s after the connections close, and never later than 15 s after the exit. The
+sync is capped at 10 s, so the time left after it ends can be shorter than 5 s.
+
+## Run attributes (added in IPC 1.3)
+
+Since 0.1.0-beta.10 (`protocolMinor` 3). A run has **attributes**: opaque string key/values the
+host sets when it launches the game or later, and that the game or its companion may also set.
+The engine never interprets them, except that the well-known key `private` means private only with
+the exact value `"true"` (`"True"`, `"1"` and an absent key are not). A key matches
+`^[a-z][A-Za-z0-9.]{0,63}$`, a value is at most 256 bytes, and a run holds at most 32. They live
+as long as the run, including across an engine restart while the game runs.
+
+### `setRunAttribute`
+
+Sets one attribute, or removes it with `null`. Any connection of the run may call it, a companion
+too. The answer is the whole map as it now is.
+
+| Param | | |
+| :--- | :--- | :--- |
+| `key` | required | a key as above |
+| `value` | optional | a string of at most 256 bytes, or `null` to remove the key; absent counts as `null` |
+
+```
+> {"jsonrpc":"2.0","id":12,"method":"setRunAttribute","params":{"key":"private","value":"true"}}
+< {"jsonrpc":"2.0","id":12,"result":{"attributes":{"private":"true"}}}
+> {"jsonrpc":"2.0","id":13,"method":"setRunAttribute","params":{"key":"private","value":null}}
+< {"jsonrpc":"2.0","id":13,"result":{"attributes":{}}}
+```
+
+- A key that breaks the pattern, or would be the 33rd attribute, is `-32000` with `data.code`
+  `run.invalidAttribute` and `data.paths` `["/key"]`; a value over 256 bytes is the same with
+  `["/value"]`. Paths are JSON Pointers (RFC 6901) into `params`. A wrong type (a `key` that is not a
+  string, a `value` that is neither a string nor `null`) is `-32602` as always. Nothing changes.
+- Setting the value a key already has, or removing a key that is not there, changes nothing: the
+  answer is the map and nobody is told.
+- **Rate.** At most 10 `setRunAttribute` a second on one connection (a burst of 10). That limit is
+  **in addition to** the run's request budget (100 at once, then 20 a second): a call counts
+  against both, and when either has nothing left the answer is `ipc.rateLimited`.
+- After the run is over the answer is `ipc.runOver` and the connection closes, as for every method.
+
+### `runAttributesChanged`
+
+```
+< {"jsonrpc":"2.0","method":"runAttributesChanged","params":{"attributes":{"private":"true"}}}
+```
+
+Sent to **every connection of the run, the one that made the change included**, when the
+attributes really change, whoever made the change (a game, a companion or the host). `attributes`
+is always the full map, `{}` once the last key is gone. Notifications are in the order of the
+changes. It may arrive before or after the answer to the `setRunAttribute` that caused it. Like
+any notification it is dropped for a connection whose queue is full; `sessionInfo` gives the
+current map. Another run's connections never get it.
+
+### Sync state on arrival
+
+Also since IPC 1.3. When a connection says `hello`, the engine sends it, right after the answer
+and before any other notification, the current `syncStateChanged` of each dataset of the run whose
+last told state is `syncing`, `error` or `offline`, in the order of the dataset names. A `synced`
+dataset is the quiet default and is not sent. Each counts in the once-a-second limit of its
+dataset, so a [companion](lapis-companion.md) that connects in the middle of a pass sees it. Only
+the new connection is told. The order is: the connection is subscribed first, then the snapshot is
+taken and sent, then what happened since is forwarded. A change that happens in between arrives
+after the snapshot, never before it and never lost, and a notice equal to the one already sent to
+that connection for the dataset is dropped, so the new state is told exactly once.
 
 ## Errors
 
@@ -277,6 +351,7 @@ A message never carries a path, a token or the engine's own error text. Codes un
 | `ipc.platformUnknown` | `userIdentity` for a platform the game has nothing to do with |
 | `ipc.tooManyAchievements` | Over 10000 different `apiName`s in one run |
 | `ipc.tooManyStats` | Over 10000 different stat names for the game on the platform |
+| `run.invalidAttribute` | `setRunAttribute` with a bad key, a value over 256 bytes or a 33rd attribute; `data.paths` (IPC 1.3) |
 
 Others are the engine's codes, such as `game.suspendUnsupported` or `engine.shuttingDown`. An
 `achievementUnlocked` whose `apiName` is empty or over 256 bytes, that has `current` without
@@ -290,6 +365,8 @@ Others are the engine's codes, such as `game.suspendUnsupported` or `engine.shut
 | Connections in all | 32, of which 8 may be before their `hello` |
 | Connections per run | 4 |
 | Requests per run | 100 at once, then 20 a second; reconnecting buys none |
+| `setRunAttribute` | 10 at once, then 10 a second, per connection, and also against the run's requests |
+| Run attributes | at most 32 per run; keys of 1 to 64 bytes; values of at most 256 bytes |
 | Over the limit | A request gets `ipc.rateLimited`; a notification is dropped |
 | `statsUpdated` | 100 entries a call, names of 1 to 256 bytes; 10000 names per game and platform |
 | `achievementSummary` | `recent` at most 10, `inProgress` at most 100 |
@@ -297,6 +374,15 @@ Others are the engine's codes, such as `game.suspendUnsupported` or `engine.shut
 
 A connection over the first limit is closed at once. The messages of one connection are
 handled one at a time, in order.
+
+**Closing.** When the engine ends a run's connections (the run is over, an `ipc.runOver` was
+answered, or the engine shuts down), the lines queued before are still written: it waits for them
+to be read for at most 1 second (the linger), and then closes the connection, even if the other end
+has not read everything. A client that reads late can lose the end of what it was sent; one that
+keeps reading gets it, final notices included. On Windows the engine also flushes the pipe to the
+reader (`FlushFileBuffers`) before it disconnects, within that same second. This is defence in
+depth for pipes where the OS would otherwise drop data the client has not read yet; it does not
+extend the second.
 
 ## Reconnecting
 

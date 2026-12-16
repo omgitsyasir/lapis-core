@@ -17,6 +17,17 @@ pub(crate) const MAX_SOCKET_PATH: usize = 103;
 
 pub(crate) type Stream = UnixStream;
 
+/// Nothing to wait for: a closed socket still delivers what was written.
+pub(crate) struct Flusher;
+
+pub(crate) fn flusher(_stream: &Stream) -> Flusher {
+    Flusher
+}
+
+impl Flusher {
+    pub(crate) async fn flush(self) {}
+}
+
 #[derive(Debug)]
 pub(crate) struct Listener {
     listener: UnixListener,

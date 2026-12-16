@@ -28,6 +28,7 @@ mod process;
 mod processor;
 mod recovery;
 mod request;
+mod run_attributes;
 mod run_context;
 mod save_ops;
 mod script_file;
@@ -67,6 +68,7 @@ pub use process::{
 pub use processor::{ProcessorTrigger, clear_exe_cache};
 pub use recovery::{RecoveryFailure, RecoveryReport};
 pub use request::{Compat, ExitSummary, Hook, LaunchEvent, LaunchNotice, LaunchRequest};
+pub use run_attributes::LiveRun;
 pub use save_ops::FastForward;
 pub use script_plan::ScriptScope;
 pub use scripts::ScriptReport;

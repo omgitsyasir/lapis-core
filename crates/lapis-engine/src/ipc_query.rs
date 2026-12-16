@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::engine::Inner;
 use crate::ipc_achievement::{MAX_NAME_BYTES, clipped, describe};
+use crate::run_attributes::live_run;
 use crate::{LapisEngine, Result};
 
 fn text(time: DateTime<Utc>) -> String {
@@ -53,11 +54,15 @@ fn session_of(
         .fold(TimeDelta::zero(), |sum, interval| sum + interval);
     let played = u64::try_from(played.num_seconds()).unwrap_or(0);
     let title = EffectiveDetails::of(&game).title;
+    let attributes = live_run(inner, game_id).map(|run| run.attributes);
+    let attributes = attributes.unwrap_or_default();
     Ok(Some(SessionInfoResult {
         started_at: text(session.started_at),
         playtime_seconds: played,
         total_playtime_seconds: game.playtime.total_seconds().saturating_add(played),
         game_name: Some(title).filter(|title| !title.is_empty()),
+        // Always sent (`{}` when there are none): a client reads its absence as an older engine.
+        attributes: Some(attributes),
     }))
 }
 

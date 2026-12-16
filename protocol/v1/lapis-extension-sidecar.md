@@ -117,6 +117,13 @@ these points:
   `remoteId`, `config`, `secrets` or `protocolVersion`). While the sidecar runs, a change is sent
   as the notification `hostParamsChanged {hostParams}` (the whole new object), followed by
   `configure` for every instance; it never restarts the process. A sidecar must not log host params.
+- `hostParams` also holds `language` (since 0.1.0-beta.10): the host's BCP 47 language tag, put
+  there by the engine and absent while the host has not set one. The names `remoteId`, `config`,
+  `secrets`, `protocolVersion` and `language` are reserved: a host may not use them for its own
+  members, and `language` is never a member of `configure` or `authorize`. When the language
+  changes, every running `Remote` and `Service` process gets `hostParamsChanged {hostParams}` with
+  the whole object, without `configure` and without a restart. A host may set params for an
+  extension that is not installed yet; they are delivered when it is installed and started.
 - **Sidecar-to-engine calls: reserved; protocol v1 answers -32601.** A request from the sidecar (an
   object with `method` and `id`) is not a protocol error: it is answered with
   `{"jsonrpc":"2.0","id":<same id>,"error":{"code":-32601,"message":"method not found"}}` and the
@@ -149,8 +156,8 @@ and limits as a `Remote`. It differs in these points:
   none; a sidecar must ignore `event` notifications it does not know.
 - Sidecar-to-engine calls: none in v1; any request from the sidecar is answered -32601 and the
   process is kept.
-- Host params reach it in `initialize.hostParams` and `hostParamsChanged`, as for a `Remote`
-  (never interpreted, never logged by core).
+- Host params reach it in `initialize.hostParams` and `hostParamsChanged`, as for a `Remote`,
+  `language` included (never interpreted, never logged by core).
 - It restarts (shutdown, then `initialize`) when its config or secrets change, and stops when it
   is disabled, uninstalled, updated or the engine closes.
 

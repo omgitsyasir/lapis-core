@@ -73,7 +73,7 @@ impl DaemonHooks for RemoteHooks {
             device_id: inner.device_id.clone(),
             engine_version: env!("CARGO_PKG_VERSION").to_owned(),
             remote_ids: Some(instances.iter().map(|i| i.remote_id()).collect()),
-            host_params: inner.remotes.host_params.get(&self.extension),
+            host_params: inner.remotes.host_params.for_sidecar(&self.extension),
         }
     }
 

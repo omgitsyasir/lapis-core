@@ -27,7 +27,7 @@ compares this section with the code.
 ### LaunchRequestDto
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Fields:** `gameId` `Uuid`; `action` `Option<String>`: A launch action by id, else by name. If `None`, a game action is chosen for the host; `rom` `Option<String>`: A ROM by its path in the game; wins over `action`; `clientId` `Option<String>`: The streaming client, which picks the config profile; `compat` `Option<CompatDto>`: How to run a Wine or Proton action; `extraArgs` `Vec<String>`
+- **Fields:** `gameId` `Uuid`; `action` `Option<String>`: A launch action by id, else by name. If `None`, a game action is chosen for the host; `rom` `Option<String>`: A ROM by its path in the game; wins over `action`; `clientId` `Option<String>`: The streaming client, which picks the config profile; `compat` `Option<CompatDto>`: How to run a Wine or Proton action; `extraArgs` `Vec<String>`; `attributes` `BTreeMap<String, String>`: The run's first [run attributes](engine/launch.md#run_attributes), default empty (since 0.1.0-beta.10)
 - **Used by:** `launch`, `restore_saves`, `snapshot_saves`
 - **Example:** TODO
 - **Notes:** Source: `dto.rs`.

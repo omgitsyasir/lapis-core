@@ -11,10 +11,10 @@ Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates
 - **Since:** 0.1.0-beta.5 or earlier
 - **Params:** `request: LaunchRequestDto`
 - **Result:** `Result<LaunchResult>`
-- **Errors:** TODO; for bound overlay packs also `overlay.archMismatch`, `overlay.prepareFailed`, `overlay.prepareTooLarge` (since 0.1.0-beta.8); `launch.actionPending` (since 0.1.0-beta.9)
+- **Errors:** TODO; for bound overlay packs also `overlay.archMismatch`, `overlay.prepareFailed`, `overlay.prepareTooLarge` (since 0.1.0-beta.8); `launch.actionPending` (since 0.1.0-beta.9); `run.invalidAttribute` (since 0.1.0-beta.10)
 - **Events:** `gameExited`; `diagnostic` for each notice (e.g. `launch.notice.overlayPrepareSkipped`, warning) and for the error of a failed launch
 - **Example:** TODO
-- **Notes:** Starts a game. `EngineEvent::GameExited` reports how it ends. Since 0.1.0-beta.8 each bound pack with `overlay.prepare` runs its [`prepare`](../overlay-packs.md#overlay-prepare) first, before any pack goes on; a failure stops the launch unless the pack sets `prepareOptional`, which turns it into the notice `overlayPrepareSkipped` ([LaunchNotice](../dtos.md#launchnotice)). Since 0.1.0-beta.9 an action another device wrote and this one has not accepted (`LaunchAction.pending`) is never run: naming it fails with [`launch.actionPending`](../errors/launch.md#launchactionpending), and the automatic choice skips it, falling to a disc, else the same error. Also since 0.1.0-beta.9, when a sync instance carries saves, the clean-up after the game exits ends with a sync of that game's saves (capped at 10 s from the exit; a slower one goes on in the background): `gameExited` and the closing of the game's IPC connections come after it, `syncStateChanged` and `conflictDetected` are sent to the run's own connections meanwhile, and a [companion](../../../protocol/v1/lapis-companion.md) is stopped 5 s after the clean-up ends and never later than 15 s after the exit. With no sync instance nothing changes.
+- **Notes:** Starts a game. `EngineEvent::GameExited` reports how it ends. Since 0.1.0-beta.8 each bound pack with `overlay.prepare` runs its [`prepare`](../overlay-packs.md#overlay-prepare) first, before any pack goes on; a failure stops the launch unless the pack sets `prepareOptional`, which turns it into the notice `overlayPrepareSkipped` ([LaunchNotice](../dtos.md#launchnotice)). Since 0.1.0-beta.9 an action another device wrote and this one has not accepted (`LaunchAction.pending`) is never run: naming it fails with [`launch.actionPending`](../errors/launch.md#launchactionpending), and the automatic choice skips it, falling to a disc, else the same error. Also since 0.1.0-beta.9, when a sync instance carries saves, the clean-up after the game exits ends with a sync of that game's saves (capped at 10 s from the exit; a slower one goes on in the background): `gameExited` and the closing of the game's IPC connections come after it, `syncStateChanged` and `conflictDetected` are sent to the run's own connections meanwhile, and a [companion](../../../protocol/v1/lapis-companion.md) is stopped 5 s after the clean-up ends and never later than 15 s after the exit. With no sync instance nothing changes. Since 0.1.0-beta.10 `request.attributes` gives the run its first [run attributes](#run_attributes); a map that breaks the rules is refused with `run.invalidAttribute` (`data.paths` like `['/attributes/Bad']`) before the game is claimed, so nothing changes.
 
 ### stop
 
@@ -55,6 +55,26 @@ Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates
 - **Events:** TODO
 - **Example:** TODO
 - **Notes:** Lets a suspended game run again. Does nothing if it is running already.
+
+### run_attributes
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `game_id: Uuid`
+- **Result:** `Result<BTreeMap<String, String>>`
+- **Errors:** `game.notRunning`
+- **Events:** -
+- **Example:** `let attributes = engine.run_attributes(game_id).await?;`
+- **Notes:** The attributes of the game's live run: opaque string key/values that a host or the running game set, never interpreted by core. `LaunchRequestDto.attributes` sets the first ones at launch; [`set_run_attributes`](#set_run_attributes) and the IPC method `setRunAttribute` change them. A key matches `^[a-z][A-Za-z0-9.]{0,63}$`, a value is at most 256 bytes and a run holds at most 32. The well-known key `private` marks a run private only when its value is exactly `"true"`; hosts send it only when set, and core never acts on it. Each launch gets a new `runId` (a UUID, carried by [`runAttributesChanged`](../events.md#runattributeschanged)); it and the attributes survive an engine restart while the game keeps running, are kept in the device-local setting [`launch.runAttributes.*`](../store.md#launchrunattributes) and are gone when the run ends. Values are never logged or put in an error message. Source: `crates/lapis-engine/src/run_attributes.rs`.
+
+### set_run_attributes
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `game_id: Uuid`, `changes: BTreeMap<String, Option<String>>`: `Some` sets a key, `None` removes it
+- **Result:** `Result<BTreeMap<String, String>>`: the whole map as it now is
+- **Errors:** `run.invalidAttribute` (`data.paths`: one JSON Pointer per offending key, `/<key>` with `~` as `~0` and `/` as `~1`; for a map that would hold more than 32, every key the call adds), `game.notRunning`
+- **Events:** `runAttributesChanged`, once, and only when something really changed
+- **Example:** `engine.set_run_attributes(id, BTreeMap::from([("private".into(), Some("true".into()))])).await?`
+- **Notes:** Applies all the changes or none. Removing a key the run lacks and setting a key to the value it has change nothing: no write, no event. A real change is stored and announced before the next one starts, so hosts, the game (over IPC, as `runAttributesChanged`) and services hear changes in the order they were made. The rules are those of [`run_attributes`](#run_attributes). Source: `crates/lapis-engine/src/run_attributes.rs`.
 
 ## Scripts
 

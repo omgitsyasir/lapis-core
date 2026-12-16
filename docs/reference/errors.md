@@ -15,7 +15,7 @@ Codes reach a host on four channels:
 | Prefixes | File |
 | :--- | :--- |
 | `engine.`, `game.`, `store.` | [errors/game.md](errors/game.md) |
-| `launch.`, `script.`, `processor.`, `companion.`, `playtime.` | [errors/launch.md](errors/launch.md) |
+| `launch.`, `run.`, `script.`, `processor.`, `companion.`, `playtime.` | [errors/launch.md](errors/launch.md) |
 | `saves.`, `uninstall.`, `overlay.` | [errors/saves.md](errors/saves.md) |
 | `library.`, `media.`, `metadata.`, `version.`, `wiki.` | [errors/library.md](errors/library.md) |
 | `transfer.`, `commit.`, `delivery.`, `destination.`, `finalize.`, `install.`, `job.`, `provider.`, `staging.`, `tree.` | [errors/transfers.md](errors/transfers.md) |

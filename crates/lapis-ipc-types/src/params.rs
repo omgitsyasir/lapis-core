@@ -90,6 +90,18 @@ pub struct TakeSnapshotParams {
     pub label: Option<String>,
 }
 
+/// `setRunAttribute`: sets one attribute of the run, or removes it with `null`. Since IPC 1.3.
+///
+/// An absent `value` reads as `null`; it is always written, as `null` when removing. The
+/// content rules (key pattern, value length, count) are the engine's, answered as
+/// `run.invalidAttribute`; [`is_attribute_key`](crate::is_attribute_key) lets a client check first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetRunAttributeParams {
+    pub key: String,
+    #[serde(default)]
+    pub value: Option<String>,
+}
+
 /// No params: `{}`, or none at all. Also the params of `suspended` and `resumed`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EmptyParams {}

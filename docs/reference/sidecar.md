@@ -113,7 +113,7 @@ Since 0.1.0-beta.9 a `Remote` extension is one process for all its instances, st
 ### initialize
 
 - **Since:** 0.1.0-beta.9
-- **Params:** `protocolVersion` (`1`), `kind` (`"Remote"`), `deviceId`, `engineVersion`, `remoteIds` (every instance of the extension), `hostParams` (an object the host set with `set_extension_host_params`, `{}` when none; never read by core)
+- **Params:** `protocolVersion` (`1`), `kind` (`"Remote"`), `deviceId`, `engineVersion`, `remoteIds` (every instance of the extension), `hostParams` (an object the host set with `set_extension_host_params`, plus the engine's `language` member (BCP 47 tag) from 0.1.0-beta.10 when the host set a language; `{}` when none; never read by core)
 - **Result:** `{"protocolVersion": 1}`; unknown members are ignored
 - **Errors:** a result with another `protocolVersion` makes the daemon `Failed` with `extension.protocolMismatch` and no restart; any other failure starts the backoff
 - **Events:** -
@@ -268,7 +268,7 @@ Since 0.1.0-beta.9 a `Remote` extension is one process for all its instances, st
 - **Errors:** -
 - **Events:** -
 - **Example:** [configure/host-params.json](../../protocol/v1/fixtures/sidecar/configure/host-params.json)
-- **Notes:** Sent when the host sets new host params while the sidecar runs; followed by `configure` for every instance. Never restarts the process.
+- **Notes:** Sent when the host sets new host params while the sidecar runs; followed by `configure` for every instance. Since 0.1.0-beta.10 also sent, alone (no `configure`), to every running `Remote` and `Service` process when the host's language changes; `hostParams` is then the whole object including `language`. Never restarts the process.
 
 ### authorized
 
@@ -327,7 +327,7 @@ Since 0.1.0-beta.9 a `Service` extension is one long-lived process, supervised l
 ### initialize (Service)
 
 - **Since:** 0.1.0-beta.9
-- **Params:** `protocolVersion` (`1`), `kind` (`"Service"`), `deviceId`, `engineVersion`, `hostParams` (as for a `Remote`); no `remoteIds`
+- **Params:** `protocolVersion` (`1`), `kind` (`"Service"`), `deviceId`, `engineVersion`, `hostParams` (as for a `Remote`, including `language`); no `remoteIds`
 - **Result:** `{"protocolVersion": 1}`; unknown members are ignored
 - **Errors:** another `protocolVersion` makes the daemon `Failed` with `extension.protocolMismatch` and no restart
 - **Events:** `extensionProcessChanged`

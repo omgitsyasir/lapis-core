@@ -1,9 +1,9 @@
 //! Taking the endpoint games connect to.
 
 #[cfg(unix)]
-pub(crate) use crate::unix::{Listener, Stream};
+pub(crate) use crate::unix::{Listener, Stream, flusher};
 #[cfg(windows)]
-pub(crate) use crate::windows::{Listener, Stream};
+pub(crate) use crate::windows::{Listener, Stream, flusher};
 use crate::{Error, Result};
 
 const MAX_NAME: usize = 64;

@@ -63,6 +63,10 @@ pub enum LaunchError {
     #[error("could not suspend or resume game {game_id}: {reason}")]
     SuspendFailed { game_id: Uuid, reason: String },
 
+    /// Run attributes that break the rules; the message holds no key or value.
+    #[error(transparent)]
+    InvalidAttributes(#[from] lapis_domain::InvalidRunAttributes),
+
     #[error("the launcher is shutting down")]
     ShuttingDown,
 

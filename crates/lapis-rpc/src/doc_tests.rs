@@ -32,11 +32,12 @@ fn every_example_of_a_client_parses() {
             ClientMessage::SessionInfo => "sessionInfo",
             ClientMessage::AchievementSummary => "achievementSummary",
             ClientMessage::TakeSnapshot(_) => "takeSnapshot",
+            ClientMessage::SetRunAttribute(_) => "setRunAttribute",
         });
     }
     methods.sort_unstable();
     methods.dedup();
-    assert_eq!(methods.len(), 10, "{methods:?}");
+    assert_eq!(methods.len(), 11, "{methods:?}");
 }
 
 #[test]

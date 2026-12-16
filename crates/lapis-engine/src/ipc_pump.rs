@@ -3,7 +3,7 @@
 use std::sync::{Arc, Weak};
 
 use chrono::SecondsFormat;
-use lapis_rpc::types::AchievementUnlockedNotice;
+use lapis_rpc::types::{AchievementUnlockedNotice, RunAttributesChangedNotice};
 use lapis_rpc::{IpcServer, Notification, Token};
 use tokio::sync::broadcast::{self, error::RecvError};
 use uuid::Uuid;
@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::engine::Inner;
 use crate::ipc_runs::Runs;
 use crate::ipc_sync::{StateEvent, SyncNotifier};
+use crate::run_attributes::live_run;
 use crate::{EngineEvent, LapisEngine, ipc_achievement};
 
 /// Reads its own subscription, so that it never holds up a publisher.
@@ -19,8 +20,8 @@ pub(crate) async fn pump(
     inner: Weak<Inner>,
     server: Arc<IpcServer>,
     runs: Arc<Runs>,
+    notifier: Arc<SyncNotifier>,
 ) {
-    let notifier = SyncNotifier::new(Arc::clone(&server), inner.clone());
     loop {
         let event = match events.recv().await {
             Ok(event) => event,
@@ -59,6 +60,20 @@ pub(crate) async fn pump(
             }
             EngineEvent::GameResumed { game_id } => {
                 tell(&inner, &server, game_id, Notification::Resumed).await;
+            }
+            EngineEvent::RunAttributesChanged {
+                game_id,
+                run_id,
+                attributes,
+            } => {
+                // Only the run the change was made on: a newer run has its own attributes.
+                let current = inner.upgrade().and_then(|i| live_run(&i, game_id));
+                if current.is_some_and(|run| run.run_id == run_id) {
+                    let told = Notification::RunAttributesChanged(RunAttributesChangedNotice {
+                        attributes,
+                    });
+                    tell(&inner, &server, game_id, told).await;
+                }
             }
             EngineEvent::GameStarted { game_id, .. } => notifier.started(game_id).await,
             EngineEvent::SyncStateChanged {

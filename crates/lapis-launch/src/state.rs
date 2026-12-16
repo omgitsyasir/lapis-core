@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::control::Live;
 use crate::forget::ForgetSender;
+use crate::run_attributes::LiveRun;
 use crate::{
     IpcToken, LaunchEvent, LauncherConfig, OverlayApplier, ProcessRunner, Result, overlays,
 };
@@ -40,6 +41,8 @@ pub(crate) struct Engine {
     pub saving: Mutex<()>,
     /// The IPC token of each run this launcher knows; `None` once it is refused.
     pub tokens: std::sync::Mutex<BTreeMap<Uuid, Option<IpcToken>>>,
+    /// The live runs: id and attributes. Held while a change is applied and announced.
+    pub runs: std::sync::Mutex<BTreeMap<Uuid, LiveRun>>,
     /// One lock per game: a launch, an automatic run and a rerun of its processor queue up.
     pub processing: std::sync::Mutex<BTreeMap<Uuid, Arc<Mutex<()>>>>,
 }

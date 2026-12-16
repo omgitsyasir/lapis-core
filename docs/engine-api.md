@@ -113,6 +113,7 @@ future does not leave the work half done. Every call can fail with `engine.shutt
 | `stop(game_id)` | `()` |
 | `suspend_game(game_id)`, `resume_game(game_id)` | `()` |
 | `forget_run(game_id)` | `()` |
+| `run_attributes(game_id)`, `set_run_attributes(game_id, changes)` | `BTreeMap<String, String>` |
 | `play_sessions(from, to, game)` | `Vec<PlayInterval>` |
 | `playtime_days(from, to, utc_offset_minutes, device_id: Option<&str>)` | `Vec<PlaytimeDay>` |
 | `sync_status()` | `SyncStatusDto` |
@@ -680,6 +681,16 @@ is discarded.
 `client_id` (picks a config profile), `compat` (Wine or Proton: `program`, `args`, `env`,
 `prefix`) and `extra_args`. `launch` returns once the game has started; `GameExited` reports
 the end, after clean-up. `stop` force-kills the game and its child processes.
+
+**Run attributes** (since 0.1.0-beta.10). A live run carries opaque string key/values that the
+host or the game sets and core never interprets: `LaunchRequestDto.attributes` at launch,
+`set_run_attributes(game_id, changes)` later (`Some` sets, `None` removes) and
+`run_attributes(game_id)` to read them. Keys match `^[a-z][A-Za-z0-9.]{0,63}$`, values are at most
+256 bytes, a run holds at most 32; a map that breaks that is `run.invalidAttribute` with
+`data.paths`, and nothing changes. `private` is the one well-known key: only the exact value
+`"true"` means private. `RunAttributesChanged { game_id, run_id, attributes }` is sent once for
+each real change (never for a no-op), in order; `run_id` names the run and survives an engine
+restart while the game runs. A game not running is `game.notRunning`.
 
 **Which action runs.** Without `action`, only `game` actions count that fit the host's OS and
 processor, the installed `branch` and the DLC owned (`requiresDlc`). The primary one wins, then

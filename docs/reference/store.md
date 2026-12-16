@@ -302,6 +302,13 @@ registry with the headings below. Values are JSON; a key's spelling never change
 - **Owner:** registry `RUN_RECORD_PREFIX`; lapis-launch (`postexit.rs`, `ipc.rs`)
 - **Notes:** What a later engine needs to finish a run it didn't start: snapshot the saves and know the game again on the IPC.
 
+### launch.runAttributes.*
+
+- **Since:** 0.1.0-beta.10
+- **Shape:** `launch.runAttributes.<gameId>`: JSON `RunAttributesRecord` (`runId`, `attributes`)
+- **Owner:** registry `RUN_ATTRIBUTES_PREFIX`; lapis-launch (`run_attributes.rs`)
+- **Notes:** The `runId` and [run attributes](engine/launch.md#run_attributes) of a live run, so that an engine that finds the game still running keeps both. Device-local, never synced. Written once when the run is claimed and then only when the map really changes; removed when the run ends, is forgotten or fails to start, and by an uninstall that removes the record. A run an earlier engine started without it gets a new `runId` and no attributes when the engine opens.
+
 ### launch.overlay.*
 
 - **Since:** 0.1.0-beta.5 or earlier

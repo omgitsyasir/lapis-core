@@ -1,10 +1,14 @@
 use std::fs;
 
+use std::sync::Arc;
+
 use lapis_domain::DiagnosticFilter;
+use lapis_extensions::MemorySecretStore;
 use serde_json::{Map, Value, json};
 
 use crate::test_remote::{EXT, Rig, SECRET};
-use crate::test_support::wait_until;
+use crate::test_service::{FakeServiceSidecar, Rig as ServiceRig, SVC, install_service};
+use crate::test_support::{Bed, wait_until};
 use crate::{DaemonState, EngineEvent};
 
 const SENTINEL: &str = "sentinel-host-value-4711";
@@ -74,9 +78,9 @@ async fn a_change_while_running_notifies_and_configures_again_without_a_restart(
 }
 
 #[tokio::test]
-async fn reserved_names_and_unknown_extensions_are_refused() {
+async fn reserved_names_and_invalid_ids_are_refused() {
     let rig = Rig::new().await;
-    let given = json!({"remoteId": "x", "secrets": 1, "fine": 2});
+    let given = json!({"remoteId": "x", "secrets": 1, "language": "en", "fine": 2});
     let error = rig
         .engine
         .set_extension_host_params(EXT, given.as_object().unwrap().clone())
@@ -85,14 +89,58 @@ async fn reserved_names_and_unknown_extensions_are_refused() {
     assert_eq!(error.code, "sync.invalidRemoteConfig");
     assert_eq!(
         error.data,
-        Some(json!({"paths": ["/remoteId", "/secrets"]}))
+        Some(json!({"paths": ["/remoteId", "/secrets", "/language"]}))
     );
+    let only = json!({"language": "en"});
     let error = rig
         .engine
-        .set_extension_host_params("Nothing", Map::new())
+        .set_extension_host_params(EXT, only.as_object().unwrap().clone())
         .await
         .unwrap_err();
-    assert_eq!(error.code, "extension.notFound");
+    assert_eq!(error.data, Some(json!({"paths": ["/language"]})));
+    for id in ["", "not an id", "../up", ".hidden", "trailing."] {
+        let error = rig
+            .engine
+            .set_extension_host_params(id, Map::new())
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "extension.notFound", "{id}");
+    }
+}
+
+#[tokio::test]
+async fn a_valid_id_that_is_not_installed_is_accepted() {
+    let rig = Rig::new().await;
+
+    rig.engine
+        .set_extension_host_params("Nothing", params())
+        .await
+        .unwrap();
+
+    let held = rig.engine.shared().remotes.host_params.get("nothing");
+    assert_eq!(held, params());
+}
+
+#[tokio::test]
+async fn params_set_before_install_reach_a_service_installed_afterwards() {
+    let bed = Bed::new();
+    let sidecar = Arc::new(FakeServiceSidecar::default());
+    let secrets = Arc::new(MemorySecretStore::default());
+    let engine = ServiceRig::open(&bed, &sidecar, &secrets).await;
+    engine
+        .set_extension_host_params(SVC, params())
+        .await
+        .unwrap();
+    assert_eq!(sidecar.spawned(), 0);
+
+    install_service(&bed, |_| {});
+    engine.reload().await.unwrap();
+    engine.set_enabled(SVC, true).await.unwrap();
+
+    wait_until(|| !sidecar.params_of("initialize").is_empty()).await;
+    let init = sidecar.params_of("initialize").remove(0);
+    assert_eq!(init["hostParams"], Value::Object(params()));
+    engine.shutdown().await;
 }
 
 #[tokio::test]

@@ -172,10 +172,10 @@ Guide: [extensions.md](../../extensions.md#installing-from-github-releases). Sou
 - **Since:** 0.1.0-beta.9
 - **Params:** `extension_id: &str`, `params: Map<String, Value>`
 - **Result:** `Result<()>`
-- **Errors:** `extension.notFound`, `sync.invalidRemoteConfig`
+- **Errors:** `extension.notFound` (the id is not a valid extension id; an extension need not be installed, since 0.1.0-beta.10), `sync.invalidRemoteConfig`
 - **Events:** -
 - **Example:** `set_extension_host_params("Vault", params).await?`
-- **Notes:** Host-owned parameters for an extension's long-lived process, such as OAuth client ids. Memory only: never stored, logged, announced or shown; replaced whole on each call; gone when the engine closes; core never reads them. They reach `initialize.hostParams` at every start and, for a `Remote`, every `configure` and `authorize` as top-level members. A call while the process runs sends `hostParamsChanged` and re-sends every `configure`; it never restarts the process. Members named `remoteId`, `config`, `secrets` or `protocolVersion` are refused with `data.paths` like `['/remoteId']`.
+- **Notes:** Host-owned parameters for an extension's long-lived process, such as OAuth client ids. Memory only: never stored, logged, announced or shown; replaced whole on each call; gone when the engine closes; core never reads them. They reach `initialize.hostParams` at every start and, for a `Remote`, every `configure` and `authorize` as top-level members. A call while the process runs sends `hostParamsChanged` and re-sends every `configure`; it never restarts the process. Members named `remoteId`, `config`, `secrets`, `protocolVersion` or `language` are refused with `data.paths` like `['/remoteId']`. Since 0.1.0-beta.10 any valid extension id (the rule of a manifest's `id`) is accepted, installed or not: the params wait in memory and are delivered when the extension is installed and its process starts; an id that is not valid is `extension.notFound`. Also since 0.1.0-beta.10 the engine adds a `language` member (the `host.language` tag, absent while none is set) to `initialize.hostParams` and `hostParamsChanged.hostParams` of every `Remote` and `Service` process, never to `configure` or `authorize` and never to what log scrubbing hides; see [`set_host_language`](lifecycle.md#set_host_language).
 
 ## Extension calls and processes
 

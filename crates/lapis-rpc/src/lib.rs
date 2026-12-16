@@ -21,8 +21,20 @@ mod unix;
 mod windows;
 
 #[cfg(test)]
+#[path = "attribute_limit_tests.rs"]
+mod attribute_limit_tests;
+
+#[cfg(test)]
+#[path = "opening_tests.rs"]
+mod opening_tests;
+
+#[cfg(test)]
 #[path = "support_tests.rs"]
 mod test_support;
+
+#[cfg(all(test, windows))]
+#[path = "windows_close_tests.rs"]
+mod windows_close_tests;
 
 #[cfg(test)]
 #[path = "doc_tests.rs"]
@@ -40,6 +52,6 @@ pub use endpoint::{Bound, bind};
 pub use error::{Error, Result};
 /// The wire types, so that a host needs only this crate.
 pub use lapis_ipc_types as types;
-pub use lapis_ipc_types::PROTOCOL_VERSION;
+pub use lapis_ipc_types::{PROTOCOL_MINOR, PROTOCOL_VERSION};
 pub use protocol::{Admitted, ClientMessage, Notification, Refusal, Reply, Token};
 pub use server::{HandlerFuture, IpcServer, RunHandler};

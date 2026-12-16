@@ -180,6 +180,13 @@ pub const RUN_RECORD_PREFIX: PrefixSetting = prefix(
     "<gameId>: what a later engine needs to finish a run it didn't start.",
 );
 
+pub const RUN_ATTRIBUTES_PREFIX: PrefixSetting = prefix(
+    "launch.runAttributes.",
+    "lapis-launch",
+    "RunAttributesRecord",
+    "<gameId>: the runId and attributes of a live run.",
+);
+
 pub const OVERLAY_MARKER_PREFIX: PrefixSetting = prefix(
     "launch.overlay.",
     "lapis-launch",
@@ -220,6 +227,7 @@ pub const ALL_SETTINGS: &[&SettingSpec] = &[
     &OVERLAY_BINDINGS_PREFIX.0,
     &STORE_IDENTITY_PREFIX.0,
     &RUN_RECORD_PREFIX.0,
+    &RUN_ATTRIBUTES_PREFIX.0,
     &OVERLAY_MARKER_PREFIX.0,
     &SUSPENDED_PREFIX.0,
     &EMULATOR_TEMPLATE_PREFIX.0,

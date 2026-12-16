@@ -4,22 +4,25 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use lapis_ipc_types::{RATE_LIMITED, TOO_MANY_CONNECTIONS};
+use lapis_ipc_types::{ATTRIBUTE_REQUESTS_PER_SECOND, RATE_LIMITED, TOO_MANY_CONNECTIONS};
 use serde_json::Value;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout};
 use uuid::Uuid;
 
-use crate::endpoint::Stream;
+use crate::endpoint::{Stream, flusher};
 use crate::frame::read_line;
 use crate::hub::{Closed, Hub, Queue};
+use crate::limit::Bucket;
 use crate::parse::{Incoming, parse};
-use crate::protocol::{ErrorKind, response};
+use crate::protocol::{ErrorKind, dedup_key, notification, response};
 use crate::{ClientMessage, Refusal, Reply, RunHandler, Token};
 
 /// How long a new connection has to say hello.
 pub(crate) const HELLO_DEADLINE: Duration = Duration::from_secs(5);
+/// `setRunAttribute` requests one connection may make at once, on top of the run's allowance.
+const ATTRIBUTE_BURST: u32 = ATTRIBUTE_REQUESTS_PER_SECOND;
 /// How long a last answer has to be read before the connection goes.
 const LINGER: Duration = Duration::from_secs(1);
 
@@ -39,6 +42,7 @@ pub(crate) async fn run(
     (queue, lines): (Queue, mpsc::Receiver<Vec<u8>>),
     closed: Closed,
 ) {
+    let flush = flusher(&stream);
     let (read, write) = tokio::io::split(stream);
     let mut reader = BufReader::new(read);
     let mut writer = pin!(write_lines(write, lines));
@@ -55,6 +59,8 @@ pub(crate) async fn run(
     if end == End::AfterWriting {
         let _ = timeout(LINGER, async {
             writer.await;
+            // On Windows, closing a pipe drops what the client has not read yet.
+            flush.flush().await;
             drain(&mut reader).await;
         })
         .await;
@@ -98,23 +104,37 @@ async fn converse(
         return End::Now;
     };
     let game_id = admitted.game_id;
-    if !hub.prove(id, game_id, &token) {
-        let refused = Err(ErrorKind::Refused(TOO_MANY_CONNECTIONS));
+    let first = || {
+        let hello = hello_id
+            .as_ref()
+            .map(|id| response(id, Ok(&Reply::Hello(admitted))));
+        hello.into_iter().collect()
+    };
+    if !hub.prove(id, game_id, &token, first) {
+        let refused = Err(ErrorKind::Refused(Refusal::new(TOO_MANY_CONNECTIONS)));
         return match answer(queue, hello_id.as_ref(), refused).await {
             true => End::AfterWriting,
             false => End::Now,
         };
     }
-    if !answer(queue, hello_id.as_ref(), Ok(&Reply::Hello(admitted))).await {
-        return End::Now;
-    }
+    // Bound, so subscribed: what the run is sent from now on is held until the snapshot is sent.
+    let snapshot = handler.opening(game_id, &token);
+    let snapshot = snapshot
+        .iter()
+        .map(|told| (notification(told), dedup_key(told)));
+    hub.open(id, snapshot.collect());
+    let rate = (ATTRIBUTE_BURST, ATTRIBUTE_REQUESTS_PER_SECOND);
+    let mut attributes = Bucket::with_rate(Instant::now(), rate.0, rate.1);
     loop {
         if !matches!(read_line(reader, &mut line).await, Ok(true)) {
             return End::Now;
         }
         let Incoming { id, message } = parse(&line);
-        if !hub.allow(&token) {
-            let limited = Err(ErrorKind::Refused(RATE_LIMITED));
+        // A `setRunAttribute` counts against the run's allowance and then the connection's.
+        let attribute = matches!(message, Ok(ClientMessage::SetRunAttribute(_)));
+        let allowed = hub.allow(&token) && (!attribute || attributes.take(Instant::now()));
+        if !allowed {
+            let limited = Err(ErrorKind::Refused(Refusal::new(RATE_LIMITED)));
             if !answer(queue, id.as_ref(), limited).await {
                 return End::Now;
             }

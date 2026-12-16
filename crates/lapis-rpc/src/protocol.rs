@@ -1,14 +1,16 @@
 //! The messages: what a game may send, what it gets back and what it is told. The shapes are
 //! those of `lapis-ipc-types`; this only says which goes with which.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use lapis_ipc_types::{
     AchievementSummaryResult, AchievementUnlockedNotice, AchievementUnlockedParams,
     AchievementUnlockedResult, ConflictDetectedNotice, EmptyParams, EmptyResult, ErrorObject,
     HelloResult, INVALID_PARAMS_CODE, INVALID_REQUEST, METHOD_NOT_FOUND, NotificationMethod,
-    PARSE_ERROR, PROTOCOL_VERSION, PlatformParams, Response, RichPresenceParams, ScheduledResult,
-    SessionInfoResult, StatsUpdatedParams, SyncStateChangedNotice, TakeSnapshotParams,
+    PARSE_ERROR, PROTOCOL_MINOR, PROTOCOL_VERSION, PlatformParams, Response, RichPresenceParams,
+    RunAttributesChangedNotice, ScheduledResult, SessionInfoResult, SetRunAttributeParams,
+    SetRunAttributeResult, StatsUpdatedParams, SyncStateChangedNotice, TakeSnapshotParams,
     UserIdentityParams,
 };
 use serde::Serialize;
@@ -51,6 +53,8 @@ pub enum ClientMessage {
     SessionInfo,
     AchievementSummary,
     TakeSnapshot(TakeSnapshotParams),
+    /// Since IPC 1.3.
+    SetRunAttribute(SetRunAttributeParams),
 }
 
 /// Who a proven connection speaks for: what `hello` answers.
@@ -70,26 +74,38 @@ pub enum Reply {
     Scheduled,
     SessionInfo(SessionInfoResult),
     AchievementSummary(AchievementSummaryResult),
+    /// The run's attributes as they now are. Since IPC 1.3.
+    Attributes(BTreeMap<String, String>),
 }
 
-/// Why a request was not carried out: a stable code and nothing else.
+/// Why a request was not carried out: a stable code and, for some, JSON Pointers into the
+/// request's params (`data.paths`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Refusal {
     pub code: &'static str,
+    /// What is at fault, like `/key`; usually empty. Since IPC 1.3.
+    pub paths: &'static [&'static str],
 }
 
 impl Refusal {
     /// The run has ended: the connection is closed after saying so.
     pub const RUN_OVER: Self = Self {
         code: lapis_ipc_types::RUN_OVER,
+        paths: &[],
     };
     /// Answered as JSON-RPC's `-32602`.
     pub const INVALID_PARAMS: Self = Self {
         code: lapis_ipc_types::INVALID_PARAMS,
+        paths: &[],
     };
 
     pub fn new(code: &'static str) -> Self {
-        Self { code }
+        Self { code, paths: &[] }
+    }
+
+    /// A refusal that says where in the params the fault is.
+    pub fn with_paths(code: &'static str, paths: &'static [&'static str]) -> Self {
+        Self { code, paths }
     }
 }
 
@@ -103,6 +119,8 @@ pub enum Notification {
     SyncStateChanged(SyncStateChangedNotice),
     /// Since IPC 1.2.
     ConflictDetected(ConflictDetectedNotice),
+    /// Since IPC 1.3.
+    RunAttributesChanged(RunAttributesChangedNotice),
 }
 
 /// JSON-RPC's own errors and the one for everything else.
@@ -112,7 +130,7 @@ pub(crate) enum ErrorKind {
     InvalidRequest,
     MethodNotFound,
     InvalidParams,
-    Refused(&'static str),
+    Refused(Refusal),
 }
 
 impl ErrorKind {
@@ -122,16 +140,19 @@ impl ErrorKind {
             Self::InvalidRequest => ErrorObject::plain(INVALID_REQUEST, "invalid request"),
             Self::MethodNotFound => ErrorObject::plain(METHOD_NOT_FOUND, "method not found"),
             Self::InvalidParams => ErrorObject::plain(INVALID_PARAMS_CODE, "invalid params"),
-            Self::Refused(code) => ErrorObject::refused(code),
+            Self::Refused(refusal) => {
+                let paths = refusal.paths.iter().map(|path| (*path).to_owned());
+                ErrorObject::refused_with_paths(refusal.code, paths.collect())
+            }
         }
     }
 }
 
 impl From<Refusal> for ErrorKind {
     fn from(refusal: Refusal) -> Self {
-        match refusal {
-            Refusal::INVALID_PARAMS => Self::InvalidParams,
-            Refusal { code } => Self::Refused(code),
+        match refusal.code == lapis_ipc_types::INVALID_PARAMS {
+            true => Self::InvalidParams,
+            false => Self::Refused(refusal),
         }
     }
 }
@@ -158,11 +179,24 @@ fn reply_value(reply: &Reply) -> Value {
             protocol_version: PROTOCOL_VERSION,
             game_id: admitted.game_id.to_string(),
             platform: admitted.platform.clone(),
+            protocol_minor: Some(PROTOCOL_MINOR),
         }),
         Reply::Achievement(result) => value(result),
         Reply::Scheduled => value(&ScheduledResult::default()),
         Reply::SessionInfo(result) => value(result),
         Reply::AchievementSummary(result) => value(result),
+        Reply::Attributes(attributes) => value(&SetRunAttributeResult {
+            attributes: attributes.clone(),
+        }),
+    }
+}
+
+/// What makes a notification a repeat of an earlier one to the same connection: a sync notice
+/// is one per dataset; nothing else is ever dropped.
+pub(crate) fn dedup_key(notification: &Notification) -> Option<String> {
+    match notification {
+        Notification::SyncStateChanged(notice) => notice.dataset.clone(),
+        _ => None,
     }
 }
 
@@ -179,6 +213,9 @@ pub(crate) fn notification(notification: &Notification) -> Vec<u8> {
         }
         Notification::ConflictDetected(notice) => {
             (NotificationMethod::ConflictDetected, value(notice))
+        }
+        Notification::RunAttributesChanged(notice) => {
+            (NotificationMethod::RunAttributesChanged, value(notice))
         }
     };
     let told = lapis_ipc_types::Notification::new(method.as_str(), params);

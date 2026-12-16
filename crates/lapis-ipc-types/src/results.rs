@@ -2,6 +2,8 @@
 //! and `statsUpdated` answer [`EmptyResult`]; `saveFlush` and `takeSnapshot` answer
 //! [`ScheduledResult`].
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// `{}`.
@@ -31,6 +33,10 @@ pub struct HelloResult {
     /// `platform`. Since IPC 1.1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub platform: Option<String>,
+    /// The minor version of protocol 1 the engine speaks (3 since IPC 1.3). Absent means a
+    /// minor of 2 or less. Since IPC 1.3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol_minor: Option<u32>,
 }
 
 /// `achievementUnlocked`.
@@ -58,6 +64,16 @@ pub struct SessionInfoResult {
     pub total_playtime_seconds: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game_name: Option<String>,
+    /// The run's attributes. An engine of minor 3 or more always sends it (`{}` when there are
+    /// none); absent means an engine of minor 2 or less. Since IPC 1.3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attributes: Option<BTreeMap<String, String>>,
+}
+
+/// `setRunAttribute`: the run's attributes as they now are. Since IPC 1.3.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetRunAttributeResult {
+    pub attributes: BTreeMap<String, String>,
 }
 
 /// `achievementSummary`. Since IPC 1.1.

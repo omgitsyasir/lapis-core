@@ -39,6 +39,7 @@ fn method_of(message: &ClientMessage) -> Method {
         ClientMessage::SessionInfo => Method::SessionInfo,
         ClientMessage::AchievementSummary => Method::AchievementSummary,
         ClientMessage::TakeSnapshot(_) => Method::TakeSnapshot,
+        ClientMessage::SetRunAttribute(_) => Method::SetRunAttribute,
     }
 }
 
@@ -71,7 +72,15 @@ fn answer(method: Method, expected: &Value) -> Option<Answer> {
         return match error["code"].as_i64() {
             Some(REFUSED) => {
                 let code = error["data"]["code"].as_str().unwrap().to_owned();
-                Some(Err(Refusal::new(Box::leak(code.into_boxed_str()))))
+                let paths: Vec<&'static str> = error["data"]["paths"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|path| &*Box::leak(path.as_str().unwrap().to_owned().into_boxed_str()))
+                    .collect();
+                let code = Box::leak(code.into_boxed_str());
+                let paths = Box::leak(paths.into_boxed_slice());
+                Some(Err(Refusal::with_paths(code, paths)))
             }
             Some(-32602) => Some(Err(Refusal::INVALID_PARAMS)),
             _ => None,
@@ -84,6 +93,9 @@ fn answer(method: Method, expected: &Value) -> Option<Answer> {
         Method::SessionInfo => Reply::SessionInfo(serde_json::from_value(result).unwrap()),
         Method::AchievementSummary => {
             Reply::AchievementSummary(serde_json::from_value(result).unwrap())
+        }
+        Method::SetRunAttribute => {
+            Reply::Attributes(serde_json::from_value(result["attributes"].clone()).unwrap())
         }
         _ => Reply::Empty,
     }))
@@ -102,6 +114,9 @@ fn notification(told: &Value) -> Notification {
         "conflictDetected" => {
             Notification::ConflictDetected(serde_json::from_value(told["params"].clone()).unwrap())
         }
+        "runAttributesChanged" => Notification::RunAttributesChanged(
+            serde_json::from_value(told["params"].clone()).unwrap(),
+        ),
         other => panic!("no notification {other}"),
     }
 }

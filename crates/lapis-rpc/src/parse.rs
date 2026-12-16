@@ -82,6 +82,7 @@ fn message(method: &str, params: Option<Value>) -> Result<ClientMessage, ErrorKi
             ClientMessage::AchievementSummary
         }
         Method::TakeSnapshot => ClientMessage::TakeSnapshot(checked(params)?),
+        Method::SetRunAttribute => ClientMessage::SetRunAttribute(checked(params)?),
     })
 }
 

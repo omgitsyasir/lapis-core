@@ -61,6 +61,15 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 - **Example:** TODO
 - **Notes:** -
 
+### runAttributesChanged
+
+- **Since:** 0.1.0-beta.10
+- **Payload:** `gameId`, `runId` (the run's id, kept across an engine restart while the game runs), `attributes` (the whole map)
+- **Emitted when:** The attributes of a run really changed. Never for a change that alters nothing; in the order the changes were made.
+- **Emitted by:** `set_run_attributes`, the IPC method `setRunAttribute`
+- **Example:** TODO
+- **Notes:** The same change is told to the run's IPC connections as the notification `runAttributesChanged`. Attribute values are never logged.
+
 ### gameStateChanged
 
 - **Since:** 0.1.0-beta.5 or earlier

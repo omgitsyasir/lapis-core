@@ -1,6 +1,6 @@
 //! What running games ask of the engine over the local IPC, each bound to its own run.
 
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -9,16 +9,19 @@ use lapis_rpc::types::{
     normalize_platform,
 };
 use lapis_rpc::{
-    Admitted, Bound, ClientMessage, HandlerFuture, IpcServer, Refusal, Reply, RunHandler, Token,
+    Admitted, Bound, ClientMessage, HandlerFuture, IpcServer, Notification, Refusal, Reply,
+    RunHandler, Token,
 };
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::engine::Inner;
+use crate::ipc_attributes::set_run_attribute;
 use crate::ipc_identity::identify;
 use crate::ipc_query::{achievement_summary, session_info};
 use crate::ipc_runs::Runs;
 use crate::ipc_stats::stats_updated;
+use crate::ipc_sync::SyncNotifier;
 use crate::{AchievementReport, EngineError, LapisEngine, ipc_pump};
 
 /// The longest api name worth remembering; a longer one is refused anyway.
@@ -37,16 +40,22 @@ impl Ipc {
         let runs = Arc::new(Runs::new(flush_delay));
         // Subscribed before anything is served, so nothing a game does is missed.
         let events = LapisEngine::of(Arc::clone(inner)).subscribe();
+        let sync = Arc::new(OnceLock::new());
         let handler = Handler {
             inner: Arc::downgrade(inner),
             runs: Arc::clone(&runs),
+            sync: Arc::clone(&sync),
         };
         let server = Arc::new(bound.serve(Arc::new(handler)));
+        // The notifier needs the server, which needs the handler: the handler finds it here.
+        let notifier = SyncNotifier::new(Arc::clone(&server), Arc::downgrade(inner));
+        let _ = sync.set(Arc::clone(&notifier));
         let pump = ipc_pump::pump(
             events,
             Arc::downgrade(inner),
             Arc::clone(&server),
             Arc::clone(&runs),
+            notifier,
         );
         Self {
             server,
@@ -67,6 +76,8 @@ impl Ipc {
 struct Handler {
     inner: Weak<Inner>,
     runs: Arc<Runs>,
+    /// Set once the server is up.
+    sync: Arc<OnceLock<Arc<SyncNotifier>>>,
 }
 
 impl RunHandler for Handler {
@@ -86,6 +97,14 @@ impl RunHandler for Handler {
             let platform = game.and_then(|game| normalize_platform(game.canonical_id.namespace()));
             Some(Admitted { game_id, platform })
         })
+    }
+
+    /// The run's sync states that are not `synced`, so that a companion that connects in the
+    /// middle of a pass sees it.
+    fn opening(&self, game_id: Uuid, _token: &Token) -> Vec<Notification> {
+        self.sync
+            .get()
+            .map_or_else(Vec::new, |sync| sync.opening(game_id))
     }
 
     fn handle<'a>(
@@ -147,6 +166,9 @@ impl Handler {
             }
             ClientMessage::SessionInfo => session_info(&engine, game_id).await,
             ClientMessage::AchievementSummary => achievement_summary(&engine, game_id).await,
+            ClientMessage::SetRunAttribute(params) => {
+                set_run_attribute(&inner, game_id, params).await
+            }
             ClientMessage::TakeSnapshot(snapshot) => {
                 let label = snapshot.label;
                 self.runs

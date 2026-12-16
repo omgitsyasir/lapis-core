@@ -65,6 +65,7 @@ pub(crate) async fn forget(engine: &Arc<Engine>, game_id: Uuid, watched: bool) -
         .blocking(move |e| {
             // Left behind, it matches no later session.
             let _ = e.store.remove_setting(&run_record_key(game_id));
+            crate::run_attributes::end(e, game_id);
             if running {
                 e.store.release_running(game_id)?;
             }

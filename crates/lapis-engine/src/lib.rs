@@ -51,6 +51,7 @@ mod install_dir;
 mod installs;
 mod ipc;
 mod ipc_achievement;
+mod ipc_attributes;
 mod ipc_flush;
 mod ipc_identity;
 mod ipc_pump;
@@ -100,6 +101,7 @@ mod remote_start;
 mod remote_transport;
 mod report;
 mod rule_pattern;
+mod run_attributes;
 mod saves;
 mod scripts;
 mod search;
@@ -145,6 +147,9 @@ mod extension_call_remote_tests;
 #[cfg(test)]
 #[path = "extension_call_tests.rs"]
 mod extension_call_tests;
+#[cfg(test)]
+#[path = "host_params_language_tests.rs"]
+mod host_params_language_tests;
 #[cfg(test)]
 #[path = "service_lifecycle_tests.rs"]
 mod service_lifecycle_tests;

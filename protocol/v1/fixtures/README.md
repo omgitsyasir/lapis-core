@@ -43,7 +43,16 @@ Every file has the same shape:
 
 - The run's token is `fixture-token`, its game `00000000-0000-4000-8000-000000000001` and its
   platform `steam`. A token that is not `fixture-token` belongs to no run.
-- Every fixture that is not about the handshake starts with the `hello` send/expect pair.
+- Every fixture that is not about the handshake starts with the `hello` send/expect pair. Since
+  IPC 1.3 (0.1.0-beta.10) the `hello` result of every fixture carries `"protocolMinor": 3`, and the
+  `sessionInfo` result carries `attributes`.
+- The run attributes fixtures (since 0.1.0-beta.10, IPC 1.3) are `set-run-attribute.json` (a game
+  sets `private` to `"true"`, reads it back with `sessionInfo`, and removes it with `value: null`,
+  each real change followed by a `runAttributesChanged` to the caller),
+  `set-run-attribute-invalid.json` (a bad key is `-32000` `run.invalidAttribute` with
+  `data.paths` `["/key"]`) and `notify-run-attributes-changed.json` (the notification alone, as
+  after a host's change). The answer and the notification of one change may arrive in either order;
+  the fixtures show the answer first.
 - Some answers depend on the engine's state (`ipc.runOver`, `ipc.rateLimited`,
   `ipc.tooManyAchievements`, `ipc.tooManyStats`, `ipc.tooManyConnections`): the fixture shows the
   exchange once that state is reached. For `hello-too-many-connections`, the run already has 4

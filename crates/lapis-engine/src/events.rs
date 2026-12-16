@@ -37,6 +37,14 @@ pub enum EngineEvent {
         game_id: Uuid,
         summary: ExitSummary,
     },
+    /// The attributes of a run really changed. `attributes` is the whole map, and `run_id`
+    /// names the run, which an engine restart does not change. Never sent for a change that
+    /// alters nothing; sent in the order the changes were made. Since 0.1.0-beta.10.
+    RunAttributesChanged {
+        game_id: Uuid,
+        run_id: Uuid,
+        attributes: BTreeMap<String, String>,
+    },
     /// The game's processes are frozen.
     GameSuspended {
         game_id: Uuid,

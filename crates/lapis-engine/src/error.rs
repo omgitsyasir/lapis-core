@@ -14,6 +14,7 @@ use serde_json::Value;
 use crate::extension_codes::{extension_code, extension_data};
 use crate::fs_codes::fs_code;
 use crate::library_error::library_code;
+use crate::run_attributes::{INVALID_ATTRIBUTE, invalid_attributes};
 use crate::sync_codes::saves_data;
 
 pub(crate) use crate::library_error::LibraryError;
@@ -145,6 +146,7 @@ fn launch_code(error: &LaunchError) -> &'static str {
         LaunchError::Io(_) => "launch.startFailed",
         LaunchError::AlreadyRunning(_) | LaunchError::Watched(_) => "game.running",
         LaunchError::NotRunning(_) => "game.notRunning",
+        LaunchError::InvalidAttributes(_) => INVALID_ATTRIBUTE,
         LaunchError::ForgetFailed { .. } => "game.forgetFailed",
         LaunchError::StillStarting(_) => "game.stillStarting",
         LaunchError::StopFailed { .. } => "game.stopFailed",
@@ -196,6 +198,10 @@ impl From<SavesError> for EngineError {
 
 impl From<LaunchError> for EngineError {
     fn from(error: LaunchError) -> Self {
+        // A launch's attributes are in its request's `attributes` member.
+        if let LaunchError::InvalidAttributes(invalid) = &error {
+            return invalid_attributes(invalid, "/attributes");
+        }
         let data = match &error {
             LaunchError::Saves(error) => saves_data(error),
             _ => None,

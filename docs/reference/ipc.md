@@ -10,8 +10,9 @@ Entry format: [README](README.md#doc-standard). `just docs-check` compares `## M
 The wire types (params, results, notifications, error codes and the stateless checks) are the
 serde-only crate `crates/lapis-ipc-types`, which games, HUDs and emulators can depend on by git tag.
 Conformance fixtures for every method are in
-[protocol/v1/fixtures/](../../protocol/v1/fixtures/README.md). IPC 1.1 (0.1.0-beta.7) and IPC 1.2 (0.1.0-beta.9, the sync notifications) only add:
-`protocolVersion` stays `1`.
+[protocol/v1/fixtures/](../../protocol/v1/fixtures/README.md). IPC 1.1 (0.1.0-beta.7), IPC 1.2 (0.1.0-beta.9, the sync notifications) and IPC 1.3 (0.1.0-beta.10,
+run attributes, `hello.protocolMinor`, the sync state on arrival) only add: `protocolVersion` stays
+`1`, and `hello.protocolMinor` (3 since IPC 1.3; absent means 2 or less) tells the minor.
 
 Every method but `hello`, `sessionInfo`, `achievementSummary` and `takeSnapshot` takes `platform`
 (1 to 32 of `a-z`, `0-9`, `-`). Engine errors come back as
@@ -23,11 +24,11 @@ Every method but `hello`, `sessionInfo`, `achievementSummary` and `takeSnapshot`
 
 - **Since:** 0.1.0-beta.5 or earlier
 - **Params:** `token` (required, this run's `LAPIS_IPC_TOKEN`), `protocolVersion` (optional)
-- **Result:** `{protocolVersion, gameId, platform?}`
+- **Result:** `{protocolVersion, protocolMinor, gameId, platform?}`
 - **Errors:** a wrong or missing token, or any other first line, closes the connection without a reply; a second `hello` is `-32600`; `ipc.tooManyConnections`
 - **Events:** -
 - **Example:** `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"token":"<64 hex>","protocolVersion":1}}`
-- **Notes:** Must be the first line, within 5 seconds. [Handshake](../../protocol/v1/lapis-ipc.md#handshake). `platform` (since 0.1.0-beta.7) is the namespace of the game's canonical id, lower-cased, when it is a valid `platform`; otherwise it is left out.
+- **Notes:** Must be the first line, within 5 seconds. [Handshake](../../protocol/v1/lapis-ipc.md#handshake). `platform` (since 0.1.0-beta.7) is the namespace of the game's canonical id, lower-cased, when it is a valid `platform`; otherwise it is left out. `protocolMinor` (since 0.1.0-beta.10, IPC 1.3) is the minor version of protocol 1 the engine speaks, `3`; a result without it comes from an engine of minor 2 or less.
 
 ### userIdentity
 
@@ -93,11 +94,11 @@ Every method but `hello`, `sessionInfo`, `achievementSummary` and `takeSnapshot`
 
 - **Since:** 0.1.0-beta.7
 - **Params:** none (`{}` or absent)
-- **Result:** `{startedAt, playtimeSeconds, totalPlaytimeSeconds, gameName?}`
+- **Result:** `{startedAt, playtimeSeconds, totalPlaytimeSeconds, gameName?, attributes}`
 - **Errors:** `ipc.runOver` when the game has no open play session
 - **Events:** -
 - **Example:** `{"jsonrpc":"2.0","id":9,"method":"sessionInfo"}`
-- **Notes:** `playtimeSeconds` counts this session as it would be counted if it ended now (time suspended left out); `totalPlaytimeSeconds` adds every device's recorded total. `gameName` is the game's display title.
+- **Notes:** `playtimeSeconds` counts this session as it would be counted if it ended now (time suspended left out); `totalPlaytimeSeconds` adds every device's recorded total. `gameName` is the game's display title. `attributes` (since 0.1.0-beta.10, IPC 1.3) is the run's [attributes](engine/launch.md#run_attributes): an engine of minor 3 or more always sends it, as `{}` when there are none, and a client treats it as missing only for an engine of minor 2 or less.
 
 ### achievementSummary
 
@@ -118,6 +119,16 @@ Every method but `hello`, `sessionInfo`, `achievementSummary` and `takeSnapshot`
 - **Events:** `gameChanged` (when a save is recorded or marked)
 - **Example:** `{"jsonrpc":"2.0","id":11,"method":"takeSnapshot","params":{"label":"Before the boss"}}`
 - **Notes:** A save flush due now, with no delay, under the same rules as `saveFlush` (skips are logged as `ipc.flushSkipped`). The save it records, or the latest one when nothing changed, gets the reason `manual` unless it has one, and the label when one was given. Nothing is marked when the flush is skipped.
+
+### setRunAttribute
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `key` (required), `value` (a string, or `null` to remove the key; absent reads as `null`, and is answered as such)
+- **Result:** `{attributes}`, the whole map as it now is
+- **Errors:** `run.invalidAttribute` (`-32000` with `data.paths` `["/key"]` for a key outside `^[a-z][A-Za-z0-9.]{0,63}$` or a 33rd attribute, `["/value"]` for a value over 256 bytes), `ipc.runOver`, `ipc.rateLimited`; `-32602` for a `key` that is missing or not a string, or a `value` that is neither a string nor `null`
+- **Events:** `runAttributesChanged`, only when the map really changes
+- **Example:** `{"jsonrpc":"2.0","id":12,"method":"setRunAttribute","params":{"key":"private","value":"true"}}`
+- **Notes:** Sets or removes one attribute of this run, by the same path as the host's [`set_run_attributes`](engine/launch.md#set_run_attributes); any connection of the run may call it. The content rules are the engine's, so a breach is `-32000` with `data.code` `run.invalidAttribute` and not `-32602`; nothing changes. Setting the value a key already has, or removing an absent key, answers the map and tells nobody. Limits: at most 10 a second on one connection (a burst of 10), **in addition to** the run's request budget of [the limits](../../protocol/v1/lapis-ipc.md#limits): a call counts against both, and either one empty answers `ipc.rateLimited`. `ipc.runOver` closes the connection, like for any other method. The well-known key `private` means private only with the exact value `"true"`.
 
 ## Notifications
 
@@ -162,7 +173,7 @@ is dropped.
 - **Errors:** -
 - **Events:** derived from the engine event `syncStateChanged` for the run's game; `authRequired` and `locked` are sent as `error`, `degraded` as `synced`, `idle` is not sent
 - **Example:** `{"jsonrpc":"2.0","method":"syncStateChanged","params":{"state":"synced","dataset":"saves","remote":"My bucket"}}`
-- **Notes:** Sent to the run's own connections, for that game only, and only when the `state` of a `dataset` changes (no repeated `syncing`), at most once a second per connection and dataset; the final state of a sync is always sent. Members are left out when unknown, never `null`; never a message, URL or path. During the clean-up after the game the connections get it for `saves` while the post-exit sync runs (capped at 10 s from the exit); they close when the clean-up ends. A companion is stopped 5 s after they close, and never later than 15 s after the exit ([lapis-companion.md](../../protocol/v1/lapis-companion.md#lifecycle)).
+- **Notes:** Sent to the run's own connections, for that game only, and only when the `state` of a `dataset` changes (no repeated `syncing`), at most once a second per connection and dataset; the final state of a sync is always sent. Members are left out when unknown, never `null`; never a message, URL or path. During the clean-up after the game the connections get it for `saves` while the post-exit sync runs (capped at 10 s from the exit); they close when the clean-up ends. A companion is stopped up to 5 s after they close, and never later than 15 s after the exit ([lapis-companion.md](../../protocol/v1/lapis-companion.md#lifecycle)). The engine always sends `dataset`; a consumer that meets a notice without one treats it as not about saves. Since 0.1.0-beta.10 (IPC 1.3) a connection that has just said `hello` is told, right after the answer and before any other notification, the current notice of each dataset of its run whose last told state is `syncing`, `error` or `offline` (not `synced`), counted in the once-a-second limit. The connection is subscribed first, then the snapshot is sent, then later notices follow, any equal to what that connection was already sent for the dataset being dropped; a change in between arrives once, after the snapshot.
 
 ### conflictDetected
 
@@ -173,3 +184,13 @@ is dropped.
 - **Events:** derived from the engine event `conflictDetected` for the run's game
 - **Example:** `{"jsonrpc":"2.0","method":"conflictDetected","params":{"dataset":"saves","conflictId":"sc_0f3a9c1d"}}`
 - **Notes:** The game's saves have diverged between devices. Sent to the run's own connections only, also during the post-exit clean-up. Resolving it is done through the engine's `resolve_conflict`, not the IPC.
+
+### runAttributesChanged
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `attributes` (the whole map after the change)
+- **Result:** -
+- **Errors:** -
+- **Events:** derived from the engine event `runAttributesChanged` of the run's game, when its `runId` is the live run's
+- **Example:** `{"jsonrpc":"2.0","method":"runAttributesChanged","params":{"attributes":{"private":"true"}}}`
+- **Notes:** Sent to every connection of the run, the caller of `setRunAttribute` included, and only for a real change, whether the game or the host made it, in the order the changes were made. It may arrive before or after the answer to the `setRunAttribute` that caused it. The map is always the full one, `{}` once the last key is removed. Never sent to another run's connections.

@@ -19,6 +19,7 @@
         "id": 0,
         "result": {
           "protocolVersion": 1,
+          "protocolMinor": 3,
           "gameId": "00000000-0000-4000-8000-000000000001",
           "platform": "steam"
         }

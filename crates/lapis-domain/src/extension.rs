@@ -215,6 +215,11 @@ impl ExtensionManifest {
     }
 }
 
+/// Whether `id` is a valid extension id: the rule a manifest's `id` follows.
+pub fn is_valid_extension_id(id: &str) -> bool {
+    is_safe_name(id, b".-_")
+}
+
 pub(crate) fn is_safe_name(value: &str, punctuation: &[u8]) -> bool {
     !value.is_empty()
         && value.len() <= 64

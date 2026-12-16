@@ -1,0 +1,113 @@
+{
+  "description": "A game sets the run's private attribute, reads it back with sessionInfo and removes it with null (IPC 1.3). Every change is told to every connection of the run, the caller included.",
+  "direction": "game-engine",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "hello",
+        "params": {
+          "token": "fixture-token",
+          "protocolVersion": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": 1,
+          "protocolMinor": 3,
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "platform": "steam"
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "setRunAttribute",
+        "params": {
+          "key": "private",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "attributes": {
+            "private": "true"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "runAttributesChanged",
+        "params": {
+          "attributes": {
+            "private": "true"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "sessionInfo"
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "startedAt": "2026-01-02T03:04:05Z",
+          "playtimeSeconds": 754,
+          "totalPlaytimeSeconds": 36754,
+          "gameName": "Example Game",
+          "attributes": {
+            "private": "true"
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "setRunAttribute",
+        "params": {
+          "key": "private",
+          "value": null
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "attributes": {}
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "runAttributesChanged",
+        "params": {
+          "attributes": {}
+        }
+      }
+    }
+  ]
+}

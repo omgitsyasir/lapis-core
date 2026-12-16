@@ -34,10 +34,18 @@ struct State {
     buckets: HashMap<Token, (Uuid, Bucket)>,
 }
 
+/// A line and the key by which an equal repeat is dropped, when it has one.
+pub(crate) type Told = (Vec<u8>, Option<String>);
+
 #[derive(Debug)]
 struct Connection {
     run: Option<(Uuid, Token)>,
     queue: Queue,
+    /// While the connection is being opened (bound, but its arrival snapshot not taken yet):
+    /// what was sent to the run meanwhile, in order, to go after the snapshot.
+    pending: Option<Vec<Told>>,
+    /// The last line sent for each dedup key (a sync notice's dataset): an equal one is dropped.
+    last: HashMap<String, Vec<u8>>,
     /// Dropped with the entry, which is what closes the connection.
     _open: oneshot::Sender<()>,
 }
@@ -61,14 +69,25 @@ impl Hub {
         let connection = Connection {
             run: None,
             queue,
+            pending: None,
+            last: HashMap::new(),
             _open: open,
         };
         state.connections.insert(id, connection);
         Some((id, closed))
     }
 
-    /// Binds the connection to a run; false when the run has enough of them.
-    pub(crate) fn prove(&self, id: u64, game_id: Uuid, token: &Token) -> bool {
+    /// Binds the connection to a run, which subscribes it to the run's notifications; false when
+    /// the run has enough connections. `first` makes the lines it is sent before anything else
+    /// (its `hello` answer). Until [`open`](Self::open) what the run is sent is held back for
+    /// this connection, so that it comes after the snapshot taken on arrival.
+    pub(crate) fn prove(
+        &self,
+        id: u64,
+        game_id: Uuid,
+        token: &Token,
+        first: impl FnOnce() -> Vec<Vec<u8>>,
+    ) -> bool {
         let mut state = self.state();
         let held = state.connections.values();
         let held = held.filter(|c| c.run.as_ref().is_some_and(|(_, t)| t == token));
@@ -76,12 +95,33 @@ impl Hub {
             return false;
         }
         match state.connections.get_mut(&id) {
-            Some(connection) => connection.run = Some((game_id, token.clone())),
+            Some(connection) => {
+                connection.run = Some((game_id, token.clone()));
+                // A queue that was just made has room.
+                first().into_iter().for_each(|line| {
+                    let _ = connection.queue.try_send(line);
+                });
+                connection.pending = Some(Vec::new());
+            }
             None => return false,
         }
         let bucket = (game_id, Bucket::new(Instant::now()));
         state.buckets.entry(token.clone()).or_insert(bucket);
         true
+    }
+
+    /// Sends the snapshot taken on arrival, then what the run was sent since the connection was
+    /// bound, dropping any line equal to the last one sent for its key. From now on the
+    /// connection is told as it happens.
+    pub(crate) fn open(&self, id: u64, snapshot: Vec<Told>) {
+        let mut state = self.state();
+        let Some(connection) = state.connections.get_mut(&id) else {
+            return;
+        };
+        let held = connection.pending.take().unwrap_or_default();
+        for (line, key) in snapshot.into_iter().chain(held) {
+            connection.deliver(line, key);
+        }
     }
 
     /// Takes one request of the run's allowance.
@@ -101,12 +141,18 @@ impl Hub {
         state.buckets.clear();
     }
 
-    /// Queues `line` for the run's connections and drops it for those with no room.
-    pub(crate) fn notify(&self, token: &Token, line: &[u8]) {
-        let state = self.state();
-        for connection in state.connections.values() {
+    /// Queues `line` for the run's connections and drops it for those with no room. A line
+    /// with a `key` is dropped for a connection that was last sent exactly that for the key.
+    pub(crate) fn notify(&self, token: &Token, line: &[u8], key: Option<&str>) {
+        let mut state = self.state();
+        for connection in state.connections.values_mut() {
             if connection.run.as_ref().is_some_and(|(_, t)| t == token) {
-                let _ = connection.queue.try_send(line.to_vec());
+                let key = key.map(str::to_owned);
+                match connection.pending.as_mut() {
+                    Some(held) if held.len() < QUEUE => held.push((line.to_vec(), key)),
+                    Some(_) => {}
+                    None => connection.deliver(line.to_vec(), key),
+                }
             }
         }
     }
@@ -119,5 +165,18 @@ impl Hub {
             .connections
             .retain(|_, c| !c.run.as_ref().is_some_and(|(g, t)| over(*g, t)));
         state.buckets.retain(|t, (g, _)| !over(*g, t));
+    }
+}
+
+impl Connection {
+    /// Queues the line unless it repeats the last one sent for its key.
+    fn deliver(&mut self, line: Vec<u8>, key: Option<String>) {
+        if let Some(key) = key {
+            if self.last.get(&key) == Some(&line) {
+                return;
+            }
+            self.last.insert(key, line.clone());
+        }
+        let _ = self.queue.try_send(line);
     }
 }
