@@ -52,6 +52,7 @@ A filled-in entry:
 | [overlay-packs.md](overlay-packs.md) | `.lapis-vanilla/`, overlay packs, bindings, processor overlays | no |
 | [tree-hash.md](tree-hash.md) | `lapis-tree-v1` | no |
 | [achievement-formats.md](achievement-formats.md) | achievement file layouts, source patterns and limits | no |
+| [blobs.md](blobs.md) | the blob store, save manifests and nodes, blob GC | no |
 | [store.md](store.md) | `records.db` tables and settings keys | no |
 | [../../protocol/v1/lapis-sync.md](../../protocol/v1/lapis-sync.md) | sync between devices, Remote and Service extension kinds (spec; API from beta.9) | no |
 | [../local-development.md](../local-development.md) | building a downstream repo against a local lapis-core | no |

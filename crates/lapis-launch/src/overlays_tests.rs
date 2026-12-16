@@ -155,7 +155,7 @@ async fn overlays_are_on_for_the_run_and_off_after_it() {
 
     assert_overlaid(&f);
     assert_eq!(f.read("seen"), "overlaid");
-    let snapshots = f.path("data/save-snapshots");
+    let snapshots = f.path("data/blobs");
     assert!(holds(&snapshots, "before") && !holds(&snapshots, "overlaid"));
 
     f.runner.exit(0);

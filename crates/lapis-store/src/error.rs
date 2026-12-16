@@ -70,6 +70,9 @@ pub enum StoreError {
     #[error("game {game_id} has too many different stats on '{platform}'")]
     TooManyStats { game_id: Uuid, platform: String },
 
+    #[error("'{0}' is not a blob name")]
+    InvalidBlob(String),
+
     #[error("file error: {0}")]
     Io(#[from] std::io::Error),
 }

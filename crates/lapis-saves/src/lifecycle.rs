@@ -220,8 +220,9 @@ impl<'a> SaveSession<'a> {
         now: DateTime<Utc>,
         note: Option<&str>,
     ) -> Result<()> {
-        let size = |s: Snapshot| s.files.iter().fold(0, |t, f| f.size.saturating_add(t));
-        self.store.append_save(&SaveLineageEntry {
+        let size = |s: &Snapshot| s.files.iter().fold(0, |t, f| f.size.saturating_add(t));
+        let snapshot = self.snapshots.load(save_id).ok();
+        let entry = SaveLineageEntry {
             game_id: self.game_id,
             provider: LOCAL_PROVIDER.to_owned(),
             save_id: save_id.to_owned(),
@@ -231,11 +232,20 @@ impl<'a> SaveSession<'a> {
             recorded_at: now,
             note: note.map(str::to_owned),
             label: None,
-            size_bytes: self.snapshots.load(save_id).ok().map(size),
+            size_bytes: snapshot.as_ref().map(size),
             conflict: note == Some(CONFLICT_COPY),
             reason: None,
             categories: Vec::new(),
-        })?;
+        };
+        match snapshot {
+            Some(snapshot) => {
+                let manifest = self.snapshots.put_manifest(&snapshot)?;
+                self.store.append_local_save(&entry, &manifest)?;
+            }
+            None => {
+                self.store.append_save(&entry)?;
+            }
+        }
         Ok(())
     }
 }

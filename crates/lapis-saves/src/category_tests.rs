@@ -196,6 +196,10 @@ fn an_old_manifest_keeps_its_fingerprint_and_restores() {
     )
     .unwrap();
 
+    let blobs = lapis_fs::BlobStore::in_data_dir(f.dir.path());
+    let report = crate::migrate_snapshot_blobs(&f.store_dir(), &blobs).unwrap();
+    assert_eq!(report.moved, 2);
+
     let old = f.snapshot(GOLDEN);
     assert_eq!(old.fingerprint(), GOLDEN);
     let json = serde_json::to_string(&old).unwrap();

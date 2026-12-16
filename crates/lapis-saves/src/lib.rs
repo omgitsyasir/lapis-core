@@ -2,6 +2,7 @@
 //! the save lineage, and per-client config swapping. Every call blocks.
 
 pub mod achievements;
+mod blob_migrate;
 mod broad;
 mod category;
 mod coverage;
@@ -15,10 +16,12 @@ mod network;
 mod pcgw;
 mod prefix;
 mod profile;
+mod profile_blobs;
 mod profile_journal;
 mod resolve;
 mod restore;
 mod snapshot;
+mod snapshot_store;
 
 #[cfg(test)]
 #[path = "rules_tests.rs"]
@@ -27,6 +30,9 @@ mod rules_tests;
 pub use achievements::{
     AchievementFileParser, FileUnlock, LocateError, ParseError, achievement_parser,
     achievement_parsers, match_source_files,
+};
+pub use blob_migrate::{
+    MigrateReport, backfill_save_nodes, migrate_snapshot_blobs, snapshot_blob_roots,
 };
 pub use broad::is_shared_folder;
 pub use category::{EMULATOR_RULE, SnapshotCategory, resolve_snapshot_locations};
@@ -40,10 +46,10 @@ pub use pcgw::{PcgwSkip, pcgw_rule, split_pcgw_cell};
 pub use profile::{
     SkippedSession, apply_profile, recover_profiles, restore_profile, swapped_files,
 };
+pub use profile_blobs::{profile_blobs, publish_profiles};
 pub use resolve::{
     Resolution, ResolveContext, SaveLocation, SkipReason, SkippedRule, resolve_rules,
 };
 pub use restore::RestoreReport;
-pub use snapshot::{
-    Captured, Snapshot, SnapshotFile, SnapshotStore, capture, list_files, newest_write,
-};
+pub use snapshot::{Captured, Snapshot, SnapshotFile, capture, list_files, newest_write};
+pub use snapshot_store::SnapshotStore;

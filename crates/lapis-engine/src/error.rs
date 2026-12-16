@@ -94,6 +94,7 @@ fn store_code(error: &StoreError) -> &'static str {
         | StoreError::Corrupt { .. }
         | StoreError::Hlc(_)
         | StoreError::Op(_)
+        | StoreError::InvalidBlob(_)
         | StoreError::Io(_) => INTERNAL,
     }
 }

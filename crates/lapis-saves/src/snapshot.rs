@@ -5,14 +5,13 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use chrono::{DateTime, Utc};
-use lapis_fs::{copy_atomic, hash_bytes, hash_file, remove_file_if_exists, write_atomic};
+use lapis_fs::{hash_bytes, hash_file};
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
-use crate::error::{at, bad_json};
+use crate::error::at;
 use crate::{Result, SaveLocation, SavesError, SnapshotCategory};
 
-const PREFIX: &str = "saves:blake3:";
+pub(crate) const PREFIX: &str = "saves:blake3:";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -168,91 +167,6 @@ pub(crate) fn walk(
         }
     }
     Ok(files)
-}
-
-/// `{store_dir}/{game_id}/`: `blobs/{blake3}` and `snapshots/{hex}.json`.
-#[derive(Debug, Clone)]
-pub struct SnapshotStore {
-    dir: PathBuf,
-}
-
-impl SnapshotStore {
-    pub fn new(store_dir: &Path, game_id: Uuid) -> Self {
-        Self {
-            dir: store_dir.join(game_id.to_string()),
-        }
-    }
-
-    pub(crate) fn dir(&self) -> &Path {
-        &self.dir
-    }
-
-    pub(crate) fn blob(&self, blake3: &str) -> PathBuf {
-        self.dir.join("blobs").join(blake3)
-    }
-
-    fn manifest(&self, hex: &str) -> PathBuf {
-        self.dir.join("snapshots").join(format!("{hex}.json"))
-    }
-
-    /// Stores the captured files and returns their fingerprint; `None` when there are none.
-    pub fn save(&self, captured: &Captured) -> Result<Option<String>> {
-        let snapshot = &captured.snapshot;
-        if snapshot.files.is_empty() {
-            return Ok(None);
-        }
-        for (file, source) in snapshot.files.iter().zip(&captured.sources) {
-            let blob = self.blob(&file.blake3);
-            if self.holds(&file.blake3)? {
-                continue;
-            }
-            copy_atomic(source, &blob)?;
-            if hash_file(&blob)?.1 != file.blake3 {
-                remove_file_if_exists(&blob)?;
-                return Err(SavesError::SaveChanged(source.clone()));
-            }
-        }
-        let fingerprint = snapshot.fingerprint();
-        let path = self.manifest(fingerprint.trim_start_matches(PREFIX));
-        let json = serde_json::to_vec_pretty(snapshot).map_err(bad_json(&path))?;
-        write_atomic(&path, &json)?;
-        Ok(Some(fingerprint))
-    }
-
-    /// The snapshot with this fingerprint, checked to be what it says.
-    pub fn load(&self, save_id: &str) -> Result<Snapshot> {
-        let hex = save_id
-            .strip_prefix(PREFIX)
-            .filter(|h| is_hash(h))
-            .ok_or_else(|| SavesError::MissingSnapshot(save_id.to_owned()))?;
-        let path = self.manifest(hex);
-        let bytes = match fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Err(SavesError::MissingSnapshot(save_id.to_owned()));
-            }
-            Err(e) => return Err(at(&path)(e)),
-        };
-        let snapshot: Snapshot = serde_json::from_slice(&bytes).map_err(bad_json(&path))?;
-        let safe = snapshot
-            .files
-            .iter()
-            .all(|f| is_hash(&f.blake3) && is_plain_relative(&f.relative));
-        if !safe || snapshot.fingerprint() != save_id {
-            return Err(SavesError::CorruptSnapshot(save_id.to_owned()));
-        }
-        Ok(snapshot)
-    }
-
-    /// Whether the blob is there and intact.
-    pub(crate) fn holds(&self, blake3: &str) -> Result<bool> {
-        let blob = self.blob(blake3);
-        Ok(blob.is_file() && hash_file(&blob)?.1 == blake3)
-    }
-}
-
-fn is_hash(text: &str) -> bool {
-    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Empty, or names only: nothing that could leave the folder it is joined to.

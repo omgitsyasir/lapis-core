@@ -1042,6 +1042,7 @@ dependencies = [
 name = "lapis-domain"
 version = "0.1.0-beta.8"
 dependencies = [
+ "blake3",
  "chrono",
  "regex",
  "serde",
@@ -1130,6 +1131,7 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "thiserror",
+ "uuid",
 ]
 
 [[package]]

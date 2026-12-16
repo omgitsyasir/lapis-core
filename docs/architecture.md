@@ -49,8 +49,10 @@ and to make a named pipe that only the current user can open.
   extension-data/<id>/              each sidecar's own files
   media/<game>/                     artwork copies; achievements/, dlc/ and user/ below
   metadata-staging/<game>/          a metadata provider's files during a refresh, cleared at open
-  save-snapshots/<game>/            blobs/ by BLAKE3, snapshots/ listing them
-  config-profiles/<game>/           the profile copies of config files
+  blobs/<2 hex>/<64 hex>            the blob store: snapshot files, manifests, config profile copies
+  blobs/.incoming/<uuid>            a blob being written, hashed, then renamed in
+  save-snapshots/<game>/            snapshots/ listing the files of each save (older builds: blobs/)
+  config-profiles/<game>/           the profile copies of config files (working copies; hashed into blobs/)
   config-sessions/<game>/           journal and backups while a profile is swapped in
   emulator-saves/<game>/            GseSavePath of a game in perGame emulator-saves mode
   exe-cache/<sha256>/<tool>/        output of the executable processor, by original's hash

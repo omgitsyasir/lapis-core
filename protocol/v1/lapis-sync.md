@@ -171,7 +171,8 @@ One op per profile holds the whole profile; each file's `storedPath` becomes a b
  "files":[{"livePath":"%APPDATA%/Game/settings.ini","blob":"a3f1...64 hex","sizeBytes":812}]}
 ```
 
-Deleting a profile is a `""` tombstone. A profile active (swapped in) here when a newer version
+A file whose stored copy does not exist yet carries only `livePath`; receivers keep what they
+have for it until a later op carries the blob. Deleting a profile is a `""` tombstone. A profile active (swapped in) here when a newer version
 arrives is updated after the swap ends.
 
 ### 3.6 Saves: content-addressed DAG
@@ -184,11 +185,22 @@ sorted, no spaces) of `{gameId, manifest, parents}` with `parents` sorted.
   "deviceId":"6f1c...","savedAt":"2026-12-15T10:00:05Z","sizeBytes":1048576,"playtimeSeconds":3600,"reason":null}}
 ```
 
-`manifest` is a blob: canonical JSON `{"files":[{"rule":0,"path":"slot1.sav","size":1024,
-"blake3":"<hex>"}]}` (`rule` indexes `savePaths`, then config paths, as snapshots already list
-them); each file is a blob. `playtimeSeconds` is the device's playtime for the game when it
-saved (for the conflict dialog and the snapshot browser). Nodes never change. `saveLabel` carries a node's name (LWW).
-`saveHead` is the node each device's live saves are at, written only by that device.
+`manifest` is a blob: canonical JSON `{"files":[{"rule":"{InstallDir}/save","path":"slot1.sav",
+"size":1024,"blake3":"<hex>"}]}`, files ordered by `rule`, `path`, `category`; each file is a blob.
+`rule` is the snapshot's rule key string (the portable path a save location resolves from, or
+`{EmulatorSaves}` for the emulator folder) and not an index into the rule lists, because an index
+shifts when rules are edited and has no slot for the emulator folder. An optional `"category"`
+(`"config"` or `"emulator"`) is present for files that are not saves. `playtimeSeconds` is the
+device's playtime for the game when it saved (for the conflict dialog and the snapshot browser).
+Nodes never change.
+
+Value shapes of the other two kinds:
+| `kind` | `entity` | `value` |
+| :--- | :--- | :--- |
+| `saveLabel` | the node id | `{"label": "Before the boss"}`; `{"label": null}` takes the name away (a value, not a tombstone) |
+| `saveHead` | `<gameId>/<deviceId>` | `{"node": "<64 hex>"}`: the node each device's live saves are at, written only by that device |
+
+`saveLabel` is LWW per node.
 
 **Heads.** For one game, take every device's `saveHead`, drop any head that is an ancestor of
 another (or equal to it). A node whose ancestry is not fully known yet makes the game wait; no
@@ -249,7 +261,10 @@ that instance (`sync.blobTooLarge`).
 ```
 
 Snapshots, config profile copies and user media overrides all store their bytes here (migration
-moves `save-snapshots/<game>/blobs/*`, which are already BLAKE3-named, and hashes the others). A
+moves `save-snapshots/<game>/blobs/*`, which are already BLAKE3-named, and hashes the others;
+user media overrides as blobs land with a later item). Config profile copies also stay as the
+working copies a swap reads and writes under `config-profiles/<game>/`; their bytes are hashed
+into the store whenever a `configProfile` op is written. A
 blob written locally is verified by hashing while writing; a blob received is hashed again before
 the rename, and a mismatch is discarded (`sync.blobCorrupt`).
 
@@ -265,8 +280,9 @@ demand (restoring an older save, opening a profile).
 
 **Garbage collection.** Mark and sweep, at open (after 1 min) and daily. Roots: every save node kept by the
 local save history retention, every device's head for games installed here, live config profiles,
-media overrides in live records, blobs referenced by ops not yet pushed to every remote, and
-`.incoming/`. Unmarked blobs older than 24 hours are deleted. The engine never asks a remote to
+media overrides in live records, blobs referenced by ops not yet pushed to every remote (from
+P4-core-06, when remotes exist), and `.incoming/`. A blob that is reused or written again starts
+its 24 hours over. Unmarked blobs older than 24 hours are deleted. The engine never asks a remote to
 delete a blob in v1.
 
 ## 5. Engine API (P4-core-05)

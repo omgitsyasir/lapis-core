@@ -59,10 +59,17 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 
 ### save_lineage
 
-- **Since:** 0.1.0-beta.5 or earlier (migration V1, V5, V11)
-- **Shape:** `seq`, `game_id`, `provider`, `save_id`, `parent_save_id`, `device_id`, `saved_at`, `recorded_at`, `note`, `label`, `size_bytes`, `conflict`, `reason`
+- **Since:** 0.1.0-beta.5 or earlier (migration V1, V5, V11, V19)
+- **Shape:** `seq`, `game_id`, `provider`, `save_id`, `parent_save_id`, `device_id`, `saved_at`, `recorded_at`, `note`, `label`, `size_bytes`, `conflict`, `reason`, `node_id`, `manifest`
 - **Owner:** `lapis-store`
-- **Notes:** The save history. V5 added names, sizes and conflict copies; V11 why a state was pinned (`snapshot_before_update`).
+- **Notes:** The save history. V5 added names, sizes and conflict copies; V11 why a state was pinned (`snapshot_before_update`). V19 (`0.1.0-beta.9`) added `node_id` (the save node, [Save node](blobs.md#save-node)) and `manifest` (the blob holding its manifest, [Save manifest](blobs.md#save-manifest)). Only a row with provider `local` written by this device's op device gets them; others stay NULL. A new such row gets its node, and appends `saveNode` and `saveHead` (plus `saveLabel` when it carries a name), in the same transaction (`Store::append_local_save`); `append_save`, which has no manifest, appends nothing. Rows recorded before V19 get their nodes at the first open (`Store::saves_without_node`, `attach_save_node`), oldest first, once their snapshot loads. `set_save_label` appends one `saveLabel` per affected node when the name changes (clearing is `{"label":null}`); `set_save_reason` appends nothing, as nodes never change. A game's uninstall deletes the rows of its provider; the files they kept are freed by the next [Blob GC](blobs.md#blob-gc).
+
+### game_records.configProfiles
+
+- **Since:** 0.1.0-beta.9
+- **Shape:** the `configProfiles` array of the `game_records` document
+- **Owner:** `lapis-store`
+- **Notes:** Not a synced game field (`protocol/v1/lapis-sync.md` §1): each profile is a `configProfile` op instead (§3.5), `{gameId, name, target, files: [{livePath, blob, sizeBytes}]}`, one per profile id, appended when it differs from the newest op. `Store::set_config_profiles` does it in the transaction that writes the document; `note_config_profiles` does it alone, after a session wrote its edits back and at every open (`ProfileBlobs` carries the blob of each stored copy). A profile removed from the record gets a `""` tombstone; a file whose stored copy does not exist yet carries only `livePath`. Deleting a game does not tombstone its profiles: the game's tombstone hides them.
 
 ### extensions
 

@@ -8,8 +8,9 @@ use crate::migrations_v15::V15;
 use crate::migrations_v16::V16;
 use crate::migrations_v17::{Step, apply, split_games};
 use crate::migrations_v18::V18;
+use crate::migrations_v19::V19;
 
-/// Versions 1 to 16 and 18 are SQL; 17 is code.
+/// Versions 1 to 16, 18 and 19 are SQL; 17 is code.
 macro_rules! sql_steps {
     ($($version:ident),* ; $code:expr ; $($after:ident),*) => {
         &[$(Step::Sql($version),)* Step::Code($code), $(Step::Sql($after),)*]
@@ -17,7 +18,7 @@ macro_rules! sql_steps {
 }
 
 const MIGRATIONS: &[Step] = sql_steps!(
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16; split_games; V18
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16; split_games; V18, V19
 );
 
 const V1: &str = "
@@ -292,3 +293,7 @@ mod v17_tests;
 #[cfg(test)]
 #[path = "migrations_v18_tests.rs"]
 mod v18_tests;
+
+#[cfg(test)]
+#[path = "migrations_v19_tests.rs"]
+mod v19_tests;

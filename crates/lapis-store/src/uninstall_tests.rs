@@ -115,8 +115,12 @@ fn nothing_else_touches_a_claimed_game() {
         Ok(())
     });
     assert!(busy(edited.unwrap_err()));
-    assert!(busy(store.set_config_profiles(id, &[]).unwrap_err()));
-    let unknown = store.set_config_profiles(Uuid::new_v4(), &[]);
+    assert!(busy(
+        store
+            .set_config_profiles(id, &[], &Default::default())
+            .unwrap_err()
+    ));
+    let unknown = store.set_config_profiles(Uuid::new_v4(), &[], &Default::default());
     assert!(matches!(unknown, Err(StoreError::NotFound { .. })));
     assert_eq!(store.game(id).unwrap().unwrap(), before);
     assert_eq!(store.transfers(None, 10).unwrap(), [old.clone()]);

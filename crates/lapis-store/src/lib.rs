@@ -2,6 +2,7 @@
 //! so async callers should run them on a blocking thread.
 
 mod achievements;
+mod blob_roots;
 mod codec;
 mod db;
 mod device;
@@ -27,13 +28,17 @@ mod migrations_v17;
 #[cfg(test)]
 mod migrations_v17_fixture;
 mod migrations_v18;
+mod migrations_v19;
 mod op_backfill;
 mod op_clock;
 mod op_emit;
 mod op_log;
 mod op_received;
 mod playtime_rows;
+mod profile_ops;
 mod running;
+mod save_nodes;
+mod save_ops;
 mod saves;
 mod sessions;
 mod settings;
@@ -49,6 +54,7 @@ mod uninstall;
 mod test_support;
 
 pub use achievements::Recorded;
+pub use blob_roots::BlobRoots;
 pub use db::Store;
 pub use error::{Result, StoreError};
 pub use history::Closed;

@@ -3,7 +3,9 @@
 use std::sync::atomic::Ordering;
 
 use lapis_domain::{CapabilityContext, ConfigProfile, ConnectivityState, GameEntity, Permission};
+use lapis_fs::BlobStore;
 use lapis_launch::{EmulatorTemplate, emulator_setting_key};
+use lapis_saves::profile_blobs;
 use uuid::Uuid;
 
 use crate::engine::Inner;
@@ -58,8 +60,14 @@ impl LapisEngine {
         game_id: Uuid,
         profiles: Vec<ConfigProfile>,
     ) -> Result<()> {
-        self.blocking(move |inner| Ok(inner.store.set_config_profiles(game_id, &profiles)?))
-            .await
+        self.blocking(move |inner| {
+            let blobs = BlobStore::in_data_dir(&inner.data_dir);
+            let copies = profile_blobs(&inner.data_dir, &blobs, game_id, &profiles)?;
+            Ok(inner
+                .store
+                .set_config_profiles(game_id, &profiles, &copies)?)
+        })
+        .await
     }
 
     /// What the host found it can reach; capabilities and extensions follow it.

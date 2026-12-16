@@ -16,6 +16,7 @@ use tokio::sync::{OwnedRwLockReadGuard, RwLock, broadcast, mpsc, watch};
 use uuid::Uuid;
 
 use crate::achievement_ingest::Ingest;
+use crate::blob_gc;
 use crate::diagnostics::Log;
 use crate::forward::Forwarder;
 use crate::ipc::Ipc;
@@ -53,17 +54,17 @@ pub(crate) struct Inner {
     edits: mpsc::UnboundedSender<Uuid>,
     events: broadcast::Sender<EngineEvent>,
     /// Read by every operation in progress; shutdown writes it.
-    gate: Arc<RwLock<()>>,
+    pub(crate) gate: Arc<RwLock<()>>,
     /// True once shutdown has begun.
-    closing: AtomicBool,
+    pub(crate) closing: AtomicBool,
     /// The same, for what is waiting on the network and has to give up.
     pub(crate) stopping: watch::Sender<bool>,
     /// True once shutdown has finished.
-    closed: watch::Sender<bool>,
-    forwarder: Mutex<Option<Forwarder>>,
+    pub(crate) closed: watch::Sender<bool>,
+    pub(crate) forwarder: Mutex<Option<Forwarder>>,
     pub(crate) ipc: Mutex<Option<Ipc>>,
-    ingest: Mutex<Option<Ingest>>,
-    lock: Mutex<Option<EngineLock>>,
+    pub(crate) ingest: Mutex<Option<Ingest>>,
+    pub(crate) lock: Mutex<Option<EngineLock>>,
 }
 
 /// The engine of one data folder. Clones share it.
@@ -137,6 +138,10 @@ impl LapisEngine {
             ingest: Mutex::default(),
             lock: Mutex::new(Some(lock)),
         });
+        drop(blob_gc::start(
+            Arc::downgrade(&inner),
+            inner.stopping.subscribe(),
+        ));
         let ingest = Ingest::start(ingested, &inner, achievement_poll);
         *inner.ingest.lock().unwrap_or_else(PoisonError::into_inner) = Some(ingest);
         if let Some(bound) = ipc {
@@ -164,7 +169,7 @@ impl LapisEngine {
     pub async fn shutdown(&self) {
         let mut closed = self.inner.closed.subscribe();
         if !self.inner.closing.swap(true, Ordering::SeqCst) {
-            tokio::spawn(close(Arc::clone(&self.inner)));
+            tokio::spawn(crate::engine_close::close(Arc::clone(&self.inner)));
         }
         // The sender lives as long as `self`, so this can't fail.
         let _ = closed.wait_for(|closed| *closed).await;
@@ -243,7 +248,7 @@ impl Inner {
         let _ = self.edits.send(game_id);
     }
 
-    fn enter(&self) -> Result<OwnedRwLockReadGuard<()>> {
+    pub(crate) fn enter(&self) -> Result<OwnedRwLockReadGuard<()>> {
         let permit = Arc::clone(&self.gate)
             .try_read_owned()
             .map_err(|_| EngineError::shutting_down())?;
@@ -252,45 +257,6 @@ impl Inner {
         }
         Ok(permit)
     }
-}
-
-async fn close(inner: Arc<Inner>) {
-    // Before waiting on the gate, which a hung metadata provider would otherwise hold.
-    inner.refreshes.close();
-    // Likewise a download, which may take as long as it likes.
-    inner.stopping.send_replace(true);
-    // First, so that no game asks for anything more.
-    let ipc = inner
-        .ipc
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .take();
-    if let Some(ipc) = ipc {
-        ipc.stop().await;
-    }
-    // Dropping it stops it, and every watcher with it.
-    let _ = inner.ingest.lock().map(|mut held| held.take());
-    let _all_done = inner.gate.write().await;
-    tokio::join!(inner.transfers.shutdown(), inner.launcher.shutdown());
-    let forwarder = inner
-        .forwarder
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .take();
-    if let Some(forwarder) = forwarder {
-        forwarder.finish().await;
-    }
-    inner.publish(EngineEvent::ShutDown);
-    let store = Arc::clone(&inner.store);
-    // Only tidying: the write-ahead log is read on the next open either way.
-    let _ = tokio::task::spawn_blocking(move || store.checkpoint()).await;
-    let lock = inner
-        .lock
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .take();
-    drop(lock);
-    inner.closed.send_replace(true);
 }
 
 #[cfg(test)]

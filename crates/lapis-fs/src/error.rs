@@ -62,6 +62,12 @@ pub enum FsError {
     #[error("originals are missing or damaged, so these stay overlaid: {}", paths.join(", "))]
     StripIncomplete { paths: Vec<String> },
 
+    #[error("'{0}' is not a blob name")]
+    InvalidBlobName(String),
+
+    #[error("blob {expected} holds other content (hash {actual})")]
+    BlobCorrupt { expected: String, actual: String },
+
     #[cfg(test)]
     #[error("injected failure")]
     Injected { crash: bool },

@@ -54,7 +54,7 @@ Guide: [engine-api.md](../../engine-api.md#calls). Source: `crates/lapis-engine/
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Replaces the game's config profiles and nothing else of its record.
+- **Notes:** Replaces the game's config profiles and nothing else of its record. Since 0.1.0-beta.9 each stored copy under `config-profiles/<game>/` is hashed into the blob store and one `configProfile` op is appended per changed profile, a `""` tombstone per removed one, nothing when unchanged, all in the transaction that writes the record. The profile folder stays the working copy a swap uses; see [Blob store layout](../blobs.md#blob-store-layout).
 
 ### set_connectivity
 

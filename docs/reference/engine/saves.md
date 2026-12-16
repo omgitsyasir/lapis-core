@@ -14,7 +14,7 @@ Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Records the saves as they are now. `request` says which game and how it would be run, which decides where its saves are. Since 0.1.0-beta.8 a snapshot covers three categories of location: the save rules (`save`, the default, omitted from manifests), config paths with `snapshot: true` (`config`) and the per-game emulator save folder (`emulator`, rule `{EmulatorSaves}`). Snapshots of saves only keep the fingerprints they had. The first launch after config or emulator files start being captured takes them as the baseline without a `changedOutside` notice; a later outside change to them is flagged as for saves.
+- **Notes:** Records the saves as they are now. `request` says which game and how it would be run, which decides where its saves are. Since 0.1.0-beta.8 a snapshot covers three categories of location: the save rules (`save`, the default, omitted from manifests), config paths with `snapshot: true` (`config`) and the per-game emulator save folder (`emulator`, rule `{EmulatorSaves}`). Snapshots of saves only keep the fingerprints they had. The first launch after config or emulator files start being captured takes them as the baseline without a `changedOutside` notice; a later outside change to them is flagged as for saves. Since 0.1.0-beta.9 the files are stored in the shared blob store (`<data_dir>/blobs/`, not `save-snapshots/<game>/blobs/`; the first open moves older ones), and each new own-device save also stores its [manifest](../blobs.md#save-manifest) and appends a `saveNode` and a `saveHead` op with its history row. `saves:blake3:` ids are unchanged.
 
 ### snapshot_before_update
 
@@ -34,7 +34,7 @@ Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Puts an earlier save state back, keeping the one it replaces. Files are matched to locations by category and rule, so `config` and `emulator` files go back where they came from, and a location the snapshot holds nothing for (an older snapshot taken before config or emulator saves were captured) is left as it is. A snapshot file whose location no longer resolves is `saves.unresolvedRule`.
+- **Notes:** Puts an earlier save state back, keeping the one it replaces. Files are matched to locations by category and rule, so `config` and `emulator` files go back where they came from, and a location the snapshot holds nothing for (an older snapshot taken before config or emulator saves were captured) is left as it is. A snapshot file whose location no longer resolves is `saves.unresolvedRule`. Files are read from the blob store and checked against their hash first; a missing or altered one is `saves.snapshotDamaged`.
 
 ### save_history
 
@@ -54,7 +54,7 @@ Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Names a recorded save state; `None` or a blank name takes the name away.
+- **Notes:** Names a recorded save state; `None` or a blank name takes the name away. Since 0.1.0-beta.9 one `saveLabel` op `{"label": ...}` is appended for each affected [save node](../blobs.md#save-node) whose name changed; clearing a name is `{"label": null}`, a value rather than a tombstone.
 
 ### set_store_identity
 

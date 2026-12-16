@@ -52,10 +52,13 @@ struct Marker {
     folders: BTreeMap<String, PathBuf>,
 }
 
+/// A snapshot, where each of its files goes, and where each is read from.
+type Plan = (Snapshot, Vec<PathBuf>, Vec<PathBuf>);
+
 impl SaveSession<'_> {
     pub fn restore(&self, save_id: &str, now: DateTime<Utc>) -> Result<RestoreReport> {
         self.finish_restore(now)?;
-        let (snapshot, targets) = self.plan_restore(save_id)?;
+        let (snapshot, targets, sources) = self.plan_restore(save_id)?;
 
         let kept = self.keep_current(&snapshot, &targets, now)?;
         let head = self.head()?.map(|h| h.save_id);
@@ -79,7 +82,7 @@ impl SaveSession<'_> {
         let path = self.marker();
         let json = serde_json::to_vec(&marker).map_err(bad_json(&path))?;
         write_atomic(&path, &json)?;
-        self.write_restore(&snapshot, &targets)?;
+        self.write_restore(&snapshot, &targets, &sources)?;
         self.complete(marker, now)?;
         Ok(RestoreReport {
             diverged,
@@ -98,7 +101,7 @@ impl SaveSession<'_> {
         };
         let mut marker: Marker = serde_json::from_slice(&bytes).map_err(bad_json(&path))?;
         let session = self.in_folders(&marker.folders);
-        let (snapshot, targets) = session.plan_restore(&marker.save_id)?;
+        let (snapshot, targets, sources) = session.plan_restore(&marker.save_id)?;
         let mut finished = Finished::default();
         if let Some((id, saved_at)) = session.keep_current(&snapshot, &targets, now)?.saved
             && id != marker.save_id
@@ -108,7 +111,7 @@ impl SaveSession<'_> {
             marker.parent = Some(id.clone());
             finished.conflict_copy = Some(id);
         }
-        session.write_restore(&snapshot, &targets)?;
+        session.write_restore(&snapshot, &targets, &sources)?;
         self.complete(marker, now)?;
         Ok(finished)
     }
@@ -201,7 +204,7 @@ impl SaveSession<'_> {
 
     /// Checks everything that can be checked before a file is written, and returns where
     /// each file of the snapshot goes.
-    fn plan_restore(&self, save_id: &str) -> Result<(Snapshot, Vec<PathBuf>)> {
+    fn plan_restore(&self, save_id: &str) -> Result<Plan> {
         let snapshot = self.snapshots.load(save_id)?;
         let locations: HashMap<(SnapshotCategory, &str), &SaveLocation> = self
             .locations
@@ -209,21 +212,28 @@ impl SaveSession<'_> {
             .map(|l| ((l.category, l.rule.as_str()), l))
             .collect();
         let mut targets = Vec::new();
+        let mut sources = Vec::new();
         for file in &snapshot.files {
-            if !self.snapshots.holds(&file.blake3)? {
-                return Err(SavesError::CorruptBlob(self.snapshots.blob(&file.blake3)));
-            }
+            let Some(source) = self.snapshots.locate(&file.blake3)? else {
+                return Err(SavesError::CorruptBlob(self.snapshots.blob(&file.blake3)?));
+            };
+            sources.push(source);
             let location = locations
                 .get(&(file.category, file.rule.as_str()))
                 .ok_or_else(|| SavesError::UnresolvedRule(file.rule.clone()))?;
             targets.push(target(location, &file.relative)?);
         }
-        Ok((snapshot, targets))
+        Ok((snapshot, targets, sources))
     }
 
-    fn write_restore(&self, snapshot: &Snapshot, targets: &[PathBuf]) -> Result<()> {
-        for (file, target) in snapshot.files.iter().zip(targets) {
-            copy_atomic(&self.snapshots.blob(&file.blake3), target)?;
+    fn write_restore(
+        &self,
+        snapshot: &Snapshot,
+        targets: &[PathBuf],
+        sources: &[PathBuf],
+    ) -> Result<()> {
+        for (source, target) in sources.iter().zip(targets) {
+            copy_atomic(source, target)?;
         }
         let exact: HashSet<&PathBuf> = targets.iter().collect();
         let folded: HashSet<String> = targets.iter().map(|t| fold(t)).collect();

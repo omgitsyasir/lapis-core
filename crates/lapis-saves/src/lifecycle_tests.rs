@@ -193,7 +193,7 @@ fn a_damaged_blob_stops_the_restore_before_any_write() {
     f.put("game/save/slot", "a");
     let a = saves.pre_launch(at(1)).unwrap().fingerprint.unwrap();
     let blob = lapis_fs::hash_bytes(b"a");
-    f.put(&format!("snapshots/{}/blobs/{blob}", f.game), "rot");
+    f.put(&format!("blobs/{}/{blob}", &blob[..2]), "rot");
     f.put("game/save/slot", "b");
 
     assert!(saves.restore(&a, at(2)).is_err());

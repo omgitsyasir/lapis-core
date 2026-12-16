@@ -218,6 +218,8 @@ fn a_beta_1_snapshot_restores_under_include_rules() {
     f.put(&format!("{dir}/snapshots/{hex}.json"), &manifest);
     f.put("game/save/slot.sav", "since");
     f.put("game/save/other.bin", "keep");
+    let blobs = lapis_fs::BlobStore::in_data_dir(f.dir.path());
+    crate::migrate_snapshot_blobs(&f.path("snapshots"), &blobs).unwrap();
 
     let rules = [
         include(rule, &["*.sav"], false),

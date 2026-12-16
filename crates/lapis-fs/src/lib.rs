@@ -2,6 +2,8 @@
 //! guard, `.lapis-vanilla/` overlay layering and POSIX executable bits. Every call blocks.
 
 mod atomic;
+mod blob;
+mod blob_sweep;
 mod error;
 mod exec_bits;
 mod hash;
@@ -65,6 +67,8 @@ mod fault_point {
 }
 
 pub use atomic::{copy_atomic, remove_file_if_exists, write_atomic};
+pub use blob::{BlobStore, is_blob_hex};
+pub use blob_sweep::{BLOB_GC_MIN_AGE, SweepReport};
 pub use error::{FsError, Result};
 pub use exec_bits::{qualifies, restore as restore_exec_bits};
 pub use hash::{hash_bytes, hash_file};

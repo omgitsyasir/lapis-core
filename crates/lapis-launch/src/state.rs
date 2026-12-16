@@ -56,8 +56,16 @@ impl Engine {
 
     pub(crate) async fn restore_profile(self: &Arc<Self>, game_id: Uuid) -> Result<bool> {
         let _guard = self.profiles.lock().await;
-        self.blocking(move |e| Ok(lapis_saves::restore_profile(&e.data_dir, game_id)?))
-            .await
+        self.blocking(move |e| {
+            let restored = lapis_saves::restore_profile(&e.data_dir, game_id)?;
+            if restored {
+                // The edits the session wrote back become `configProfile` ops. Never a reason
+                // to fail the restore: the next open publishes them.
+                let _ = lapis_saves::publish_profiles(&e.store, &e.data_dir, game_id);
+            }
+            Ok(restored)
+        })
+        .await
     }
 
     /// See [`overlays::strip`].

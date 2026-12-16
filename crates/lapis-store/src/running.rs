@@ -1,12 +1,13 @@
 //! A game's `Running` state, claimed and released atomically, and the launch's other
 //! narrow writes.
 
-use lapis_domain::{ConfigProfile, CoreError, GameEntity, GameState, OverlayState};
+use lapis_domain::{ConfigProfile, CoreError, GameEntity, GameState, OverlayState, ProfileBlobs};
 use uuid::Uuid;
 
 use crate::codec::{enum_to_text, time_to_text};
 use crate::game_rows::ensure_install_row;
 use crate::games::game_in;
+use crate::profile_ops::profile_ops_in;
 use crate::uninstall::not_busy;
 use crate::{Result, Store, StoreError};
 
@@ -90,8 +91,15 @@ impl Store {
         })
     }
 
-    /// Replaces the game's config profiles, leaving the rest of the record as stored.
-    pub fn set_config_profiles(&self, game_id: Uuid, profiles: &[ConfigProfile]) -> Result<()> {
+    /// Replaces the game's config profiles, leaving the rest of the record as stored, and
+    /// appends their `configProfile` ops in the same transaction. `blobs` holds the stored
+    /// copy of each profile file.
+    pub fn set_config_profiles(
+        &self,
+        game_id: Uuid,
+        profiles: &[ConfigProfile],
+        blobs: &ProfileBlobs,
+    ) -> Result<()> {
         let json = serde_json::to_string(profiles)?;
 
         self.write(|tx| {
@@ -105,6 +113,7 @@ impl Store {
             if changed == 0 {
                 return Err(StoreError::not_found("game", game_id));
             }
+            profile_ops_in(tx, game_id, blobs)?;
             Ok(())
         })
     }
@@ -206,13 +215,15 @@ mod tests {
         let before = store.game(id).unwrap().unwrap();
         let profiles = [ConfigProfile::new("tv", ConfigTarget::Default)];
 
-        store.set_config_profiles(id, &profiles).unwrap();
+        store
+            .set_config_profiles(id, &profiles, &ProfileBlobs::new())
+            .unwrap();
 
         let mut expected = before;
         expected.config_profiles = profiles.to_vec();
         assert_eq!(store.game(id).unwrap().unwrap(), expected);
         assert!(matches!(
-            store.set_config_profiles(Uuid::new_v4(), &profiles),
+            store.set_config_profiles(Uuid::new_v4(), &profiles, &ProfileBlobs::new()),
             Err(StoreError::NotFound { .. })
         ));
     }
