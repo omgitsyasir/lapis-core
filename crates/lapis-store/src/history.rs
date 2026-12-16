@@ -7,6 +7,7 @@ use rusqlite::{Row, params};
 use uuid::Uuid;
 
 use crate::codec::{opt_time_from_text, time_from_text, time_to_text, uuid_from_text};
+use crate::op_emit::session_op_in;
 use crate::sessions::{abandon_in, count_session, session_in};
 use crate::{Result, Store};
 
@@ -74,7 +75,9 @@ impl Store {
                 "UPDATE play_sessions SET ended_at = ?2, estimated = 1 WHERE id = ?1",
                 bounds,
             )?;
-            count_session(tx, &session).map(Closed::Counted)
+            let seconds = count_session(tx, &session)?;
+            session_op_in(tx, &key)?;
+            Ok(Closed::Counted(seconds))
         })
     }
 

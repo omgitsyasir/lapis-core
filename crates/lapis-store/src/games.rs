@@ -10,7 +10,8 @@ use uuid::Uuid;
 
 use crate::codec::{enum_from_text, enum_to_text, time_to_text};
 use crate::game_rows::{SELECT, ensure_install_row, find_record, read_game, write_game_in};
-use crate::sessions::{load_ledgers, merge_ledger};
+use crate::op_emit::game_tombstone_in;
+use crate::playtime_rows::{load_ledgers, merge_ledger};
 use crate::{Result, Store};
 
 impl Store {
@@ -69,7 +70,11 @@ impl Store {
     /// Deletes the game with its sessions, playtime and save lineage; its transfer jobs stay.
     pub fn delete_game(&self, id: Uuid) -> Result<bool> {
         self.write(|tx| {
-            let deleted = tx.execute("DELETE FROM game_records WHERE id = ?1", [id.to_string()])?;
+            let key = id.to_string();
+            let deleted = tx.execute("DELETE FROM game_records WHERE id = ?1", [&key])?;
+            if deleted > 0 {
+                game_tombstone_in(tx, &key)?;
+            }
             Ok(deleted > 0)
         })
     }

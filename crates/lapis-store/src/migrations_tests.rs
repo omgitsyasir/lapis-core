@@ -43,6 +43,8 @@ fn creates_the_schema_once() {
             "playtime_totals",
             "save_lineage",
             "settings",
+            "sync_clock",
+            "sync_ops",
             "transfer_jobs",
             "uninstalls",
         ]

@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
-use crate::{Result, migrations};
+use crate::device::device_id_in;
+use crate::{Result, migrations, op_backfill};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -17,21 +18,42 @@ pub struct Store {
 impl Store {
     /// Opens (creating if needed) and migrates the database at `path`, in WAL mode.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        Self::setup(Connection::open(path)?)
+        Self::open_as(path, None)
+    }
+
+    /// Like [`open`](Self::open), writing ops as `device_id` when given (else as the stored
+    /// `engine.deviceId`).
+    pub fn open_as(path: impl AsRef<Path>, device_id: Option<&str>) -> Result<Self> {
+        Self::setup(Connection::open(path)?, device_id)
     }
 
     /// A private, migrated database that lives as long as the value.
     pub fn open_in_memory() -> Result<Self> {
-        Self::setup(Connection::open_in_memory()?)
+        Self::open_in_memory_as(None)
     }
 
-    fn setup(mut conn: Connection) -> Result<Self> {
+    pub fn open_in_memory_as(device_id: Option<&str>) -> Result<Self> {
+        Self::setup(Connection::open_in_memory()?, device_id)
+    }
+
+    fn setup(mut conn: Connection, device_id: Option<&str>) -> Result<Self> {
         conn.busy_timeout(BUSY_TIMEOUT)?;
         // In-memory databases answer "memory" and stay that way.
         conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", true)?;
         migrations::migrate(&mut conn)?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let device = match device_id {
+            Some(id) => id.to_owned(),
+            None => device_id_in(&tx)?,
+        };
+        tx.execute(
+            "UPDATE sync_clock SET device_id = ?1 WHERE id = 1",
+            [device],
+        )?;
+        op_backfill::run_if_pending(&tx)?;
+        tx.commit()?;
         Ok(Self {
             conn: Mutex::new(conn),
         })

@@ -200,7 +200,8 @@ async fn removing_the_record_removes_its_settings() {
         .unwrap();
 
     assert!(f.store.game(f.game).unwrap().is_none());
-    assert!(f.store.all_setting_keys().unwrap().is_empty());
+    let keys = f.store.all_setting_keys().unwrap();
+    assert!(keys.iter().all(|key| key == "engine.deviceId"), "{keys:?}");
     assert_eq!(f.read("game/game.exe"), "MZ");
 }
 

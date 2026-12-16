@@ -1,0 +1,178 @@
+//! One change of a synced value (`protocol/v1/lapis-sync.md` §2.1).
+
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
+
+use crate::Hlc;
+
+/// The op schema this build writes.
+pub const OP_SCHEMA: u32 = 1;
+/// The largest serialized op.
+pub const MAX_OP_BYTES: usize = 262_144;
+/// The longest `entity`.
+pub const MAX_ENTITY_BYTES: usize = 512;
+/// The most ops in a batch.
+pub const MAX_BATCH_OPS: usize = 2000;
+/// The most bytes in a batch.
+pub const MAX_BATCH_BYTES: usize = 4_194_304;
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum OpError {
+    #[error("the op is {bytes} bytes; the limit is {MAX_OP_BYTES}")]
+    TooLarge { bytes: usize },
+
+    #[error("invalid op: {reason}")]
+    Invalid { reason: String },
+}
+
+/// The entity kinds of §3. A [`SyncOp`] keeps its kind as text so unknown ones round-trip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpKind {
+    Game,
+    Alias,
+    Playtime,
+    AchievementDefinitions,
+    Achievement,
+    Session,
+    ConfigProfile,
+    SaveNode,
+    SaveLabel,
+    SaveHead,
+    Device,
+}
+
+impl OpKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Game => "game",
+            Self::Alias => "alias",
+            Self::Playtime => "playtime",
+            Self::AchievementDefinitions => "achievementDefinitions",
+            Self::Achievement => "achievement",
+            Self::Session => "session",
+            Self::ConfigProfile => "configProfile",
+            Self::SaveNode => "saveNode",
+            Self::SaveLabel => "saveLabel",
+            Self::SaveHead => "saveHead",
+            Self::Device => "device",
+        }
+    }
+}
+
+/// What an op does to its target.
+#[derive(Debug, Clone, PartialEq)]
+pub enum OpChange {
+    Set(Value),
+    Tombstone,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncOp {
+    pub op_id: String,
+    pub schema: u32,
+    pub hlc: Hlc,
+    pub device_id: String,
+    pub kind: String,
+    pub entity: String,
+    /// A JSON pointer into the entity; `""` is the entity itself.
+    pub field: String,
+    #[serde(
+        default,
+        deserialize_with = "some_value",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub value: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tombstone: Option<bool>,
+    /// Fields of a newer schema, kept as received.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// So that `"value": null` is a value, not an absent one.
+fn some_value<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(deserializer).map(Some)
+}
+
+impl SyncOp {
+    /// An op written here, with its id built from the device and clock.
+    pub fn local(
+        device_id: &str,
+        hlc: Hlc,
+        kind: OpKind,
+        entity: &str,
+        field: &str,
+        change: OpChange,
+    ) -> Self {
+        let (value, tombstone) = match change {
+            OpChange::Set(value) => (Some(value), None),
+            OpChange::Tombstone => (None, Some(true)),
+        };
+        Self {
+            op_id: format!("{device_id}/{hlc}"),
+            schema: OP_SCHEMA,
+            hlc,
+            device_id: device_id.to_owned(),
+            kind: kind.as_str().to_owned(),
+            entity: entity.to_owned(),
+            field: field.to_owned(),
+            value,
+            tombstone,
+            extra: Map::new(),
+        }
+    }
+
+    /// Whether the op is well formed and within the size limits.
+    pub fn check(&self) -> Result<(), OpError> {
+        let invalid = |reason: &str| OpError::Invalid {
+            reason: reason.to_owned(),
+        };
+        if self.device_id.is_empty() {
+            return Err(invalid("deviceId is empty"));
+        }
+        if self.op_id != format!("{}/{}", self.device_id, self.hlc) {
+            return Err(invalid("opId is not deviceId/hlc"));
+        }
+        if self.entity.is_empty() || self.entity.len() > MAX_ENTITY_BYTES {
+            return Err(invalid("entity is empty or longer than 512 bytes"));
+        }
+        if !self.field.is_empty() && !self.field.starts_with('/') {
+            return Err(invalid("field is not a JSON pointer"));
+        }
+        if self.value.is_some() == (self.tombstone == Some(true)) {
+            return Err(invalid("exactly one of value and tombstone is needed"));
+        }
+        if self.tombstone == Some(false) {
+            return Err(invalid("tombstone must be true when present"));
+        }
+        let bytes = serde_json::to_vec(self)
+            .map_err(|e| OpError::Invalid {
+                reason: e.to_string(),
+            })?
+            .len();
+        if bytes > MAX_OP_BYTES {
+            return Err(OpError::TooLarge { bytes });
+        }
+        Ok(())
+    }
+}
+
+/// The entity of a `playtime` op.
+pub fn playtime_entity(game: &str, device: &str) -> String {
+    format!("{game}/{device}")
+}
+
+/// The entity of an `achievement` op.
+pub fn achievement_entity(game: &str, api_name: &str) -> String {
+    format!("{game}/{api_name}")
+}
+
+/// The field of an `achievement` op: one device's progress.
+pub fn achievement_field(device: &str) -> String {
+    format!("/devices/{device}")
+}
+
+#[cfg(test)]
+#[path = "sync_op_tests.rs"]
+mod tests;

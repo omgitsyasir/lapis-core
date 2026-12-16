@@ -10,6 +10,7 @@ use rusqlite::{OptionalExtension, Row, Transaction, params};
 use uuid::Uuid;
 
 use crate::codec::{enum_from_text, enum_to_text, time_to_text, to_sql_int, uuid_from_text};
+use crate::op_emit::{record_ops_in, record_value};
 use crate::{Result, StoreError};
 
 /// A game's record joined with its install row, when it has one.
@@ -23,6 +24,14 @@ pub(crate) fn write_game_in(tx: &Transaction<'_>, game: &GameEntity, id: Uuid) -
     let (mut record, install) = entity.split();
     assign_action_ids(&mut record.actions);
     let now = time_to_text(Utc::now());
+    let new_document = serde_json::to_string(&record)?;
+    let old_document: Option<String> = tx
+        .query_row(
+            "SELECT document FROM game_records WHERE id = ?1",
+            [id.to_string()],
+            |row| row.get(0),
+        )
+        .optional()?;
 
     tx.execute(
         "INSERT INTO game_records (id, canonical_id, title, document, created_at, updated_at)
@@ -34,9 +43,16 @@ pub(crate) fn write_game_in(tx: &Transaction<'_>, game: &GameEntity, id: Uuid) -
             id.to_string(),
             record.canonical_id.to_string(),
             record.title,
-            serde_json::to_string(&record)?,
+            new_document,
             now,
         ],
+    )?;
+    let old = old_document.as_deref().map(record_value).transpose()?;
+    record_ops_in(
+        tx,
+        &id.to_string(),
+        old.as_ref(),
+        &record_value(&new_document)?,
     )?;
 
     let size = install

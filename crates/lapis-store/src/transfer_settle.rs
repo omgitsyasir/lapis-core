@@ -6,6 +6,7 @@ use rusqlite::params;
 use uuid::Uuid;
 
 use crate::games::{game_in, upsert_game_in};
+use crate::op_emit::game_tombstone_in;
 use crate::transfer_queue::job_in;
 use crate::transfers::write_job;
 use crate::{NEEDS_ACTION, Result, Store, StoreError};
@@ -100,14 +101,18 @@ impl Store {
             }
             tx.execute("DELETE FROM transfer_jobs WHERE id = ?1", [id.to_string()])?;
             if let (true, Some(game_id)) = (job.record_created, job.game_id) {
-                tx.execute(
+                let key = game_id.to_string();
+                let deleted = tx.execute(
                     "DELETE FROM game_records WHERE id = ?1
                          AND NOT EXISTS (SELECT 1 FROM device_installs
                              WHERE game_id = ?1 AND COALESCE(install_dir, '') <> '')
                          AND NOT EXISTS (SELECT 1 FROM transfer_jobs WHERE game_id = ?1)
                          AND NOT EXISTS (SELECT 1 FROM uninstalls WHERE game_id = ?1)",
-                    [game_id.to_string()],
+                    [&key],
                 )?;
+                if deleted > 0 {
+                    game_tombstone_in(tx, &key)?;
+                }
             }
             Ok(true)
         })

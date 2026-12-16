@@ -76,7 +76,10 @@ fn prepare(config: EngineConfig) -> Result<Prepared> {
     // What a crash left of a metadata refresh. Nothing else reads it, so a failure only
     // leaves it for next time.
     let _ = fs::remove_dir_all(lock.data_dir().join(STAGING_FOLDER));
-    let store = Arc::new(Store::open(lock.data_dir().join(DATABASE))?);
+    let store = Arc::new(Store::open_as(
+        lock.data_dir().join(DATABASE),
+        config.device_id.as_deref(),
+    )?);
     let device_id = device_id(&store, config.device_id.as_deref())?;
     let host = match &config.host {
         Some(host) => host.clone(),

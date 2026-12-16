@@ -8,6 +8,7 @@ use rusqlite::{OptionalExtension, Row, Transaction, params};
 use uuid::Uuid;
 
 use crate::codec::{opt_time_from_text, time_to_text};
+use crate::op_emit::{achievement_op_in, definitions_op_in, synced_definitions};
 use crate::uninstall::not_busy;
 use crate::{Result, Store, StoreError};
 
@@ -34,6 +35,8 @@ impl Store {
             let key = game_id.to_string();
             exists(tx, game_id)?;
             not_busy(tx, game_id)?;
+            let before = synced_definitions(&definitions_in(tx, &key)?)?;
+            let after = synced_definitions(definitions)?;
             tx.execute("DELETE FROM achievements WHERE game_id = ?1", [&key])?;
             let mut insert = tx.prepare(
                 "INSERT INTO achievements (game_id, api_name, position, document)
@@ -42,6 +45,9 @@ impl Store {
             for (position, definition) in (0_i64..).zip(definitions) {
                 let document = serde_json::to_string(definition)?;
                 insert.execute(params![key, definition.api_name, position, document])?;
+            }
+            if before != after {
+                definitions_op_in(tx, &key, &after)?;
             }
             Ok(())
         })
@@ -108,10 +114,12 @@ impl Store {
             let mut statement =
                 tx.prepare(&format!("{PROGRESS} WHERE game_id = ?1 AND api_name = ?2"))?;
             let mut was_unlocked = false;
+            let mut before = None;
             for row in statement.query_and_then([&key, api_name], read_progress)? {
                 let (_, from, one) = row?;
                 was_unlocked |= one.unlocked_at.is_some();
                 if from == device {
+                    before = Some(one);
                     mine.merge(&one);
                 } else {
                     others.merge(&one);
@@ -134,6 +142,9 @@ impl Store {
                     mine.max
                 ],
             )?;
+            if before != Some(mine) {
+                achievement_op_in(tx, &key, api_name, device, &mine)?;
+            }
             let mut progress = others;
             progress.merge(&mine);
             Ok(Recorded {
@@ -142,6 +153,26 @@ impl Store {
             })
         })
     }
+}
+
+/// Every row of one device's progress: game id, api name and what it reported.
+pub(crate) fn progress_of_device(
+    tx: &Transaction<'_>,
+    device: &str,
+) -> Result<Vec<(String, String, AchievementProgress)>> {
+    tx.prepare(
+        "SELECT game_id, api_name, unlocked_at, \"current\", \"max\" FROM achievement_unlocks
+         WHERE device = ?1 ORDER BY game_id, api_name",
+    )?
+    .query_and_then([device], |row| {
+        let progress = AchievementProgress {
+            unlocked_at: opt_time_from_text("achievement_unlocks.unlocked_at", row.get(2)?)?,
+            current: row.get(3)?,
+            max: row.get(4)?,
+        };
+        Ok((row.get(0)?, row.get(1)?, progress))
+    })?
+    .collect()
 }
 
 /// Rewrites the game's definitions without their cached icons.
@@ -156,7 +187,10 @@ pub(crate) fn forget_achievement_icons(tx: &Transaction<'_>, game: &str) -> Resu
     Ok(())
 }
 
-fn definitions_in(tx: &Transaction<'_>, game: &str) -> Result<Vec<AchievementDefinition>> {
+pub(crate) fn definitions_in(
+    tx: &Transaction<'_>,
+    game: &str,
+) -> Result<Vec<AchievementDefinition>> {
     tx.prepare("SELECT document FROM achievements WHERE game_id = ?1 ORDER BY position")?
         .query_and_then([game], |row| {
             Ok(serde_json::from_str(&row.get::<_, String>(0)?)?)

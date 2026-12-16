@@ -149,10 +149,10 @@ fn an_empty_document_and_unknown_keys_migrate() {
 }
 
 #[test]
-fn the_schema_is_version_17_without_the_install_columns() {
+fn the_schema_is_version_18_without_the_install_columns() {
     let store = Store::open_in_memory().unwrap();
 
-    assert_eq!(count(&store, "PRAGMA user_version"), 17);
+    assert_eq!(count(&store, "PRAGMA user_version"), 18);
     let columns = |table: &str| -> Vec<String> {
         store
             .lock()

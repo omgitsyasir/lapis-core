@@ -80,7 +80,7 @@ and `<counter>` is 6 decimal digits. String order is clock order.
 Each device keeps `(l, c)`, persisted in `records.db` before an op using it is committed.
 
 - **Local op:** `pt = now()`. If `pt > l` then `l = pt, c = 0`, else `c = c + 1`. The op gets
-  `(l, c)`. When `c` would pass 999999, wait for the next millisecond.
+  `(l, c)`. When `c` would pass 999999, take the next millisecond: the wall moves to `l + 1` with `c = 0` logically, without waiting, and a later `pt` catches up.
 - **Received op `(lm, cm)`:** `l' = max(l, lm, pt)`; `c'` is `max(c, cm) + 1` if
   `l' == l == lm`, else `c + 1` if `l' == l`, else `cm + 1` if `l' == lm`, else `0`.
 - **Skew guard:** a received `lm` more than 5 minutes ahead of `pt` is stored and merged as
@@ -99,7 +99,7 @@ except the re-add and alias ops of §3.1/§3.7.
 
 **Storage.** Table `sync_ops(seq PRIMARY KEY, op_id UNIQUE, hlc, device_id, kind, entity,
 field, schema, op /* JSON exactly as received */, from_remote, applied)`; `seq` is local and orders
-pushes. Per remote instance the engine keeps `pushed_seq` and the pull `cursor`.
+pushes. A single-row table `sync_clock` holds `(l, c)`, the op device id and the backfill flag. Per remote instance the engine keeps `pushed_seq` and the pull `cursor`.
 
 **Compaction.** An op is removable when (a) a later op replaces it under its kind's rule (§3: LWW on the same
 `kind`+`entity`+`field`, or the same `entity` for per-device and per-profile values) and (b) every

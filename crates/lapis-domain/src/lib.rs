@@ -26,9 +26,11 @@ mod extension_parse;
 mod extension_record;
 mod extension_source;
 mod game;
+mod game_ops;
 mod game_split;
 mod game_split_doc;
 mod glob;
+mod hlc;
 mod installed_version;
 mod language_tag;
 mod launch;
@@ -56,6 +58,7 @@ mod stat;
 mod state;
 mod store_identity;
 mod suggestion;
+mod sync_op;
 mod transfer;
 mod transfer_payload;
 mod transfer_state;
@@ -103,11 +106,13 @@ pub use extension_capability::{
 pub use extension_record::{ExtensionLoadError, ReleaseOrigin};
 pub use extension_source::ExtensionSource;
 pub use game::{GameEntity, InstallOrigin};
+pub use game_ops::{GAME_RECORD_FIELDS, diff_fields, game_fields, strip_cache_paths};
 pub use game_split::{DeviceInstall, DlcCatalogEntry, DlcInstall, GameRecord};
 pub use game_split_doc::{
     DERIVED_KEYS, DLC_DERIVED_KEYS, DLC_INSTALL_KEYS, INSTALL_KEYS, split_document,
 };
 pub use glob::glob_matches;
+pub use hlc::{HLC_MAX_COUNTER, HLC_MAX_WALL, HLC_SKEW_LIMIT_MS, Hlc, HlcError, Received};
 pub use installed_version::{
     DepotRef, VersionCheck, VersionError, VersionSource, check_branch, check_build_id,
     check_depots, check_label, derive_status, is_digit_id,
@@ -151,6 +156,10 @@ pub use stat::GameStat;
 pub use state::GameState;
 pub use store_identity::{StoreIdentity, is_store_id, store_identity_key};
 pub use suggestion::{RuleSuggestion, RuleSuggestions};
+pub use sync_op::{
+    MAX_BATCH_BYTES, MAX_BATCH_OPS, MAX_ENTITY_BYTES, MAX_OP_BYTES, OP_SCHEMA, OpChange, OpError,
+    OpKind, SyncOp, achievement_entity, achievement_field, playtime_entity,
+};
 pub use transfer::{TransferError, TransferJob, TransferKind, TransferStep};
 pub use transfer_payload::{DeliveredContent, PendingCommit};
 pub use transfer_state::TransferState;

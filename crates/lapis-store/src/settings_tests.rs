@@ -36,7 +36,7 @@ fn lists_keys_by_exact_prefix() {
 
 #[test]
 fn lists_keys_under_a_spec_and_scope() {
-    let store = Store::open_in_memory().unwrap();
+    let store = Store::open_in_memory_as(Some("op-device")).unwrap();
     let bindings: Vec<OverlayBinding> = Vec::new();
     for id in [Uuid::from_u128(2), Uuid::from_u128(1)] {
         store
@@ -75,7 +75,7 @@ fn lists_keys_under_a_spec_and_scope() {
 /// Rows written before the typed API, raw, read back unchanged under the same keys.
 #[test]
 fn values_stored_before_typed_keys_stay_readable() {
-    let store = Store::open_in_memory().unwrap();
+    let store = Store::open_in_memory_as(Some("op-device")).unwrap();
     let game = Uuid::parse_str("8a1c3f4e-0000-4000-8000-000000000001").unwrap();
     let raw = |key: &str, json: &str| {
         store

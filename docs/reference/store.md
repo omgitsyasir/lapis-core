@@ -141,6 +141,20 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 - **Owner:** `lapis-store`
 - **Notes:** Each device's progress; no key to the definitions, since unlocks may arrive first.
 
+### sync_ops
+
+- **Since:** 0.1.0-beta.9 (migration V18)
+- **Shape:** `seq` (INTEGER PK AUTOINCREMENT; local, orders pushes), `op_id` (unique), `hlc`, `device_id`, `kind`, `entity`, `field`, `schema`, `op` (the op's JSON as written or received), `from_remote`, `applied`; indexes `sync_ops_target (kind, entity, field, hlc)` and `sync_ops_device (device_id, hlc)`
+- **Owner:** `lapis-store` (`op_log.rs`, `op_emit.rs`, `op_received.rs`, `op_backfill.rs`); read with `Store::ops_since` / `newest_op_seq`, received ops stored with `Store::append_received`
+- **Notes:** The op log of `protocol/v1/lapis-sync.md` §2. No foreign key to `game_records`: ops outlive the records they edit. A store write that changes a synced value appends its ops in the same transaction, one per changed field: game record fields (`/title`, `/user/<f>`, ...) with a `""` create for a new record and a `""` tombstone for a deleted one; this device's `playtime` rows; `achievementDefinitions` when the definitions (without icon paths) change; this device's `achievement` progress; and each ended session as a `session` op (abandoned and open ones write none). Rows of other devices never append ops. An unchanged write appends nothing; a failed write leaves no ops. A local op over 256 KiB fails the write. `localPath` and `thumbPath` of artwork, DLC and achievement icons are never in an op value. Received ops are stored with `from_remote = 1, applied = 0`, de-duplicated by `op_id`, unknown kinds and newer schemas included. Not yet written: `configProfile`, `saveNode`, `saveLabel`, `saveHead` (their values need blob references), `device` and `alias` ops. The first open of a database that has values and no ops (`sync_clock.backfilled = 0`) writes every existing synced value as ops from this device in one transaction, then sets the flag; later opens add nothing.
+
+### sync_clock
+
+- **Since:** 0.1.0-beta.9 (migration V18)
+- **Shape:** `id` (always 1), `wall` (Unix ms, `l`), `counter` (`c`), `device_id` (the device ops are written as), `backfilled`
+- **Owner:** `lapis-store` (`op_clock.rs`); read with `Store::clock` / `op_device_id`
+- **Notes:** The hybrid logical clock `(l, c)` of `protocol/v1/lapis-sync.md` §2.2, updated in the transaction of the op that uses it, so it never repeats or goes back across restarts or a wall clock that moves backwards. When the counter would pass 999999 the wall moves on by one millisecond logically (it never sleeps; a later real time catches up). `device_id` is `EngineConfig.device_id` when the store is opened with one, else `engine.deviceId`.
+
 ### settings
 
 - **Since:** 0.1.0-beta.5 or earlier (migration V1)
@@ -162,7 +176,7 @@ registry with the headings below. Values are JSON; a key's spelling never change
 - **Since:** 0.1.0-beta.5 or earlier
 - **Shape:** JSON string: a UUID
 - **Owner:** registry `DEVICE_ID_KEY`; lapis-store (`device.rs`, `Store::device_id`); lapis-engine (`open.rs`)
-- **Notes:** This device's id, generated once by the store as a lowercase hyphenated UUID v4 unless `EngineConfig.device_id` is set (that one is used as is and not stored).
+- **Notes:** This device's id, generated once by the store as a lowercase hyphenated UUID v4 unless `EngineConfig.device_id` is set (that one is used as is and not stored). From 0.1.0-beta.9 the store writes its ops as this id: `EngineConfig.device_id` when set, else the stored one (generated on first open).
 
 ### engine.ipcEndpoint
 

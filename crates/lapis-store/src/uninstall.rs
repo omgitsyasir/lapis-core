@@ -13,6 +13,7 @@ use crate::codec::{time_to_text, uuid_from_text};
 use crate::editing::owning_jobs;
 use crate::folders::{folder_key, overlaps};
 use crate::games::{game_in, upsert_game_in};
+use crate::op_emit::game_tombstone_in;
 use crate::transfers::{SELECT, read_job, write_job};
 use crate::{Result, Store, StoreError};
 
@@ -130,7 +131,9 @@ impl Store {
         self.write(|tx| {
             let key = id.to_string();
             if finish.remove_record {
-                tx.execute("DELETE FROM game_records WHERE id = ?1", [&key])?;
+                if tx.execute("DELETE FROM game_records WHERE id = ?1", [&key])? > 0 {
+                    game_tombstone_in(tx, &key)?;
+                }
             } else {
                 let mut game = game_in(tx, "WHERE id = ?1", &key)?
                     .ok_or_else(|| StoreError::not_found("game", id))?;

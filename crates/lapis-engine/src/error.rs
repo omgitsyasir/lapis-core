@@ -92,6 +92,8 @@ fn store_code(error: &StoreError) -> &'static str {
         StoreError::Sqlite(_)
         | StoreError::Json(_)
         | StoreError::Corrupt { .. }
+        | StoreError::Hlc(_)
+        | StoreError::Op(_)
         | StoreError::Io(_) => INTERNAL,
     }
 }

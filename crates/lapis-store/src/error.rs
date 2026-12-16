@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use lapis_domain::CoreError;
+use lapis_domain::{CoreError, HlcError, OpError};
 use uuid::Uuid;
 
 pub type Result<T, E = StoreError> = std::result::Result<T, E>;
@@ -15,6 +15,12 @@ pub enum StoreError {
 
     #[error(transparent)]
     Domain(#[from] CoreError),
+
+    #[error(transparent)]
+    Hlc(#[from] HlcError),
+
+    #[error(transparent)]
+    Op(#[from] OpError),
 
     #[error("no {entity} with id {id}")]
     NotFound { entity: &'static str, id: String },

@@ -4,7 +4,7 @@ use crate::Store;
 
 #[test]
 fn a_config_round_trips_by_id_in_any_case_and_is_overwritten() {
-    let store = Store::open_in_memory().unwrap();
+    let store = Store::open_in_memory_as(Some("op-device")).unwrap();
     assert_eq!(store.extension_config("ext").unwrap(), None);
 
     store
