@@ -23,6 +23,7 @@ use crate::ipc::Ipc;
 use crate::open::{Parts, open};
 use crate::probe::Suggesters;
 use crate::refresh::Refreshes;
+use crate::remote_registry::Remotes;
 use crate::sync_conductor::SyncConductor;
 use crate::{EngineConfig, EngineError, EngineEvent, Result, StartupReport};
 
@@ -50,6 +51,8 @@ pub(crate) struct Inner {
     pub device_id: String,
     /// The sync instances and the passes with them.
     pub sync: SyncConductor,
+    /// The sync instances and the processes that serve them.
+    pub remotes: Remotes,
     pub log: Arc<Log>,
     /// Held while artwork files and the record naming them change.
     pub artwork: Mutex<()>,
@@ -131,6 +134,7 @@ impl LapisEngine {
             host,
             device_id,
             sync: SyncConductor::default(),
+            remotes: Remotes::default(),
             log,
             artwork: Mutex::new(()),
             edits,
@@ -148,6 +152,12 @@ impl LapisEngine {
         drop(blob_gc::start(
             Arc::downgrade(&inner),
             inner.stopping.subscribe(),
+        ));
+        crate::remote_open::load_all(&inner).await;
+        drop(crate::sync_scheduler::start(
+            Arc::downgrade(&inner),
+            inner.stopping.subscribe(),
+            inner.connectivity.subscribe(),
         ));
         let ingest = Ingest::start(ingested, &inner, achievement_poll);
         *inner.ingest.lock().unwrap_or_else(PoisonError::into_inner) = Some(ingest);
@@ -219,7 +229,7 @@ impl LapisEngine {
         &self,
         work: impl FnOnce(&Inner) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        self.run(|inner| async move { tokio::task::spawn_blocking(move || work(&inner)).await? })
+        self.run(|inner| async move { crate::blocking_count::spawn(move || work(&inner)).await? })
             .await
     }
 }

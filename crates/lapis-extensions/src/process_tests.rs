@@ -23,7 +23,7 @@ fn shell(dir: &Path, script: &str) -> SpawnSpec {
         program: program.into(),
         args: flags.iter().chain([&script]).map(Into::into).collect(),
         cwd: dir.to_path_buf(),
-        env: sidecar_env("test", dir, &config_file_path(dir), None, |name| {
+        env: sidecar_env("test", dir, &config_file_path(dir), None, None, |name| {
             std::env::var_os(name)
         }),
     }
@@ -146,7 +146,7 @@ async fn a_sidecar_gets_its_own_console() {
 #[test]
 fn only_the_documented_variables_are_passed() {
     let config = Path::new("data/.lapis/extension-config.json");
-    let env = sidecar_env("Depot", Path::new("data"), config, None, |name| {
+    let env = sidecar_env("Depot", Path::new("data"), config, None, None, |name| {
         Some(name.into())
     });
     let names: Vec<_> = env.iter().map(|(name, _)| name.to_str().unwrap()).collect();
@@ -172,7 +172,14 @@ fn only_the_documented_variables_are_passed() {
 fn secrets_are_passed_only_when_stored_and_never_shown() {
     let config = Path::new("data/.lapis/extension-config.json");
     let secrets = r#"{"/webApiKey":"hunter2"}"#;
-    let env = sidecar_env("Depot", Path::new("data"), config, Some(secrets), |_| None);
+    let env = sidecar_env(
+        "Depot",
+        Path::new("data"),
+        config,
+        Some(secrets),
+        None,
+        |_| None,
+    );
     let (_, value) = env
         .iter()
         .find(|(name, _)| name == SECRETS_VARIABLE)
@@ -192,6 +199,24 @@ fn secrets_are_passed_only_when_stored_and_never_shown() {
         "{shown}"
     );
 
-    let without = sidecar_env("Depot", Path::new("data"), config, None, |_| None);
+    let without = sidecar_env("Depot", Path::new("data"), config, None, None, |_| None);
     assert!(!without.iter().any(|(name, _)| name == SECRETS_VARIABLE));
+}
+
+#[test]
+fn the_kind_is_passed_only_to_a_long_lived_sidecar() {
+    let config = Path::new("data/.lapis/extension-config.json");
+    let with = sidecar_env(
+        "Far",
+        Path::new("data"),
+        config,
+        None,
+        Some("Remote"),
+        |_| None,
+    );
+    let (_, value) = with.iter().find(|(name, _)| name == KIND_VARIABLE).unwrap();
+    assert_eq!(value, "Remote");
+
+    let without = sidecar_env("Far", Path::new("data"), config, None, None, |_| None);
+    assert!(!without.iter().any(|(name, _)| name == KIND_VARIABLE));
 }

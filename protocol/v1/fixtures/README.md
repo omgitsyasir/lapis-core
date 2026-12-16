@@ -89,3 +89,13 @@ checkout of `protocol/v1/fixtures` at the tag works for any language.
 - `sidecar/prepare/` (since 0.1.0-beta.8) shows the overlay pack `prepare` call: `ok.json` with
   every param (DLC, language, store identity, empty `stats`) and a result naming a nested
   settings file and a file at a target folder's root; `error.json` a failure with a stable code.
+- Since 0.1.0-beta.9 the folders `initialize`, `configure`, `forget`, `authorize`, `test`, `unlock`,
+  `lock`, `status`, `pushOps`, `pullOps`, `hasBlobs`, `putBlob`, `getBlob`, `remote-cancel`,
+  `shutdown` and `remote-notifications` show the long-lived `Remote` sidecar
+  ([lapis-extension-sidecar.md "Long-lived sidecars"](../lapis-extension-sidecar.md#long-lived-sidecars-remote)).
+  One process lives through a whole exchange, so ids increase within a fixture and a `send` may be
+  a notification (`$/cancel`, `shutdown`, `hostParamsChanged`: no `id`). An `expect` may be a
+  notification of the sidecar (`authorized`, `progress`, `statusChanged`, `remoteChanged`, `log`)
+  or an error response with `error.data.code`. `shutdown/ok.json` ends with `expectClosed`: the
+  sidecar exits. `configure/host-params.json` and `initialize/host-params.json` show host params
+  with two neutral providers, `providerA` and `providerB`; their values are made up.

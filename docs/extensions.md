@@ -35,7 +35,7 @@ An overlay pack changes a game's files while it runs. This page is the guide; th
 - **Every** file except the manifest is listed, with its size and BLAKE3. An extra, missing or
   changed file refuses the package, so never write into your own package folder.
 - `kind` is `Acquisition`, `MetadataProvider`, `Overlay`, `Companion`, `Remote` or `Service`
-  ([Remote and Service](#remote-and-service) are listed, not run yet).
+  ([Remote](#remote) runs when it has an instance; [Service](#service) is listed, not run yet).
 - A `provides` entry uses the kind's prefix, e.g. `acquisition:<key>`.
 - `permissions` are `network`, `server` and `gameFiles`. **They are not a sandbox:** an
   enabled program runs with the player's rights.
@@ -513,15 +513,54 @@ path.
   per engine run per extension), and uninstalling logs the same warning. Secrets never fall back
   to plaintext. An extension without secret fields never touches the keychain.
 - The stored config survives uninstalling, so a reinstall finds it.
-- A `Remote` counts as **configured** for `canSyncSaves` once it is enabled and listed in
-  `registry()`; that definition will tighten when Remotes run.
+- A `Remote` counts as **configured** for `canSyncSaves` when it is enabled, listed in
+  `registry()` and has an instance whose datasets include `saves` (see [Remote](#remote)).
 
-## Remote and Service
+## Remote
 
-`Remote` (`provides: remote:<key>`) and `Service` (`provides: service:<key>`) packages are
-programs. From `0.1.0-beta.6` they are accepted, verified, listed in `registry()` (`remote`,
-`service`) and start disabled like any program, but the engine does not run them yet
-(`extension.notRunnable`).
+A `Remote` (`provides: remote:<key>`) package is a program that moves the sync ops and blobs of
+[`protocol/v1/lapis-sync.md`](../protocol/v1/lapis-sync.md) to and from a store: a bucket, a
+server, a folder. Since `0.1.0-beta.9` the engine runs it.
+
+- **Manifest.** `schemaVersion` 2, at least one entry point and a `remote` section:
+  `protocol` (1), `instanceSchema` (a [config schema](#config); secret fields are stored in the
+  keychain), optional `datasets` (default all six), `maxInstances` and `maxBlobBytes` (at most
+  256 MiB; a bigger blob is never sent). A `remote` section on any other kind, or a Remote
+  without it, fails to load. See [manifest.md](reference/manifest.md#remote).
+- **Instances.** One extension, any number of *instances*, each its own configuration (a bucket,
+  an account): `add_remote`, `update_remote`, `rename_remote`, `set_remote_datasets`,
+  `remove_remote` ([remotes.md](reference/engine/remotes.md)). The config is stored without
+  secrets; secrets are in the keychain under service `lapis-extension/<id>`, account
+  `/remotes/<remoteId><pointer>`, and go away with the instance or the package.
+- **Process.** One long-lived process per enabled Remote that has at least one instance, none
+  without. It gets `LAPIS_EXTENSION_KIND=Remote`; the engine sends `initialize`, then
+  `configure` for every instance, before any other call (up to 8 requests in flight, both ways
+  of the [sidecar protocol](../protocol/v1/lapis-extension-sidecar.md)). Changing the extension's
+  config or secrets restarts it; disabling it or uninstalling the package ends it
+  (`shutdown`, a kill after 10 s) and the instances report `extension.disabled`. Host-owned
+  parameters (OAuth client ids and the like) come from `set_extension_host_params` and never
+  restart it.
+- **Supervision.** A process that exits is started again after 1 s, 2 s, 4 s and so on up to
+  5 min (the delay starts over after 10 min up); five exits within 10 min stop it with a
+  diagnostic `extension.crashLoop` until it is enabled again or the engine is reopened. A
+  sidecar that answers `initialize` with another protocol version is stopped for good
+  (`extension.protocolMismatch`). `extensionProcessChanged` reports every change.
+- **Staging.** A sidecar never gets a path in the blob store. Blobs it uploads are linked or
+  copied into `<extension data>/.lapis/staging/<remoteId>/up/`, those it downloads are written
+  into `down/` and checked by the engine (a regular file, at most `maxBlobBytes`, then hashed)
+  before they are kept. The folders are emptied after every pass and at every start.
+- **Scheduler.** Passes start by themselves: after local changes, every
+  `sync.intervalMinutes`, on `remoteChanged`, at open, on reconnect and as retries; see
+  [Automatic passes](reference/engine/sync.md#automatic-passes).
+- **Blobs that do not fit.** A blob over `maxBlobBytes` is marked unpushable for that instance
+  (diagnostic `sync.blobTooLarge`) and its ops still go; `remote.quota-exceeded` stops the blobs
+  of the pass, still pushes the ops and ends the pass in error.
+
+## Service
+
+`Service` (`provides: service:<key>`) packages are programs. From `0.1.0-beta.6` they are
+accepted, verified, listed in `registry()` (`service`) and start disabled like any program, but
+the engine does not run them yet (`extension.notRunnable`).
 
 ## Manifest versions
 

@@ -200,6 +200,23 @@ async fn notifications_reach_their_run_until_it_is_dropped() {
 }
 
 #[tokio::test]
+async fn what_was_queued_before_a_run_is_dropped_still_arrives() {
+    let (server, _, endpoint) = server().await;
+    let mut one = Client::hello(&endpoint, 1).await;
+
+    // Queued and dropped at once: the connection must write the line before it closes.
+    for _ in 0..20 {
+        server.notify(&token(1), &Notification::Resumed);
+    }
+    server.retain(game(1), Some(&token(9)));
+    let rest = one.rest().await;
+    let lines = String::from_utf8(rest).unwrap();
+    assert_eq!(lines.lines().count(), 20, "{lines}");
+    assert!(lines.lines().all(|l| l.contains("resumed")));
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_client_that_never_reads_holds_nothing_up() {
     let name = name();
     let (server, _, endpoint) = server_named(&name).await;

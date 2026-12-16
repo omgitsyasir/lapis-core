@@ -206,7 +206,7 @@ fn failure(error: Failure) -> ProviderError {
 }
 
 /// `^[a-z0-9][a-z0-9._-]{0,63}$`
-fn is_code(code: &str) -> bool {
+pub(crate) fn is_code(code: &str) -> bool {
     let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
     let bytes = code.as_bytes();
     bytes.len() <= 64
@@ -215,7 +215,7 @@ fn is_code(code: &str) -> bool {
 }
 
 /// Cuts to at most [`MAX_TEXT`] bytes, on a character boundary.
-fn clip(mut text: String) -> String {
+pub(crate) fn clip(mut text: String) -> String {
     if text.len() > MAX_TEXT {
         let mut end = MAX_TEXT;
         while !text.is_char_boundary(end) {

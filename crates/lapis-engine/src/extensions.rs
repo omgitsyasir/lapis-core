@@ -6,6 +6,7 @@ use lapis_extensions::ExtensionError;
 
 use crate::diagnostics::extension_entries;
 use crate::engine::Inner;
+use crate::remote_open::{after_reload, remove_instances, start_extension, stop_extension};
 use crate::{EngineEvent, ExtensionsOverview, LapisEngine, RegistryDto, Result};
 
 impl LapisEngine {
@@ -16,6 +17,12 @@ impl LapisEngine {
             if let Ok(errors) = inner.manager.errors() {
                 inner.log.write(extension_entries(&errors));
             }
+            Ok(())
+        })
+        .await?;
+        // The processes of `Remote` extensions follow what is usable now.
+        self.run(|inner| async move {
+            after_reload(&inner).await;
             Ok(())
         })
         .await
@@ -42,10 +49,21 @@ impl LapisEngine {
     }
 
     /// Enabling checks the package's integrity again; an enabled, sound extension runs.
+    /// Disabling a `Remote` ends its process and stops syncing with its instances; enabling
+    /// one with instances starts it (a process that failed is started again).
     pub async fn set_enabled(&self, id: &str, enabled: bool) -> Result<()> {
         let id = id.to_owned();
-        self.change(move |inner| Ok(inner.manager.set_enabled(&id, enabled)?))
-            .await
+        let named = id.clone();
+        self.change(move |inner| Ok(inner.manager.set_enabled(&named, enabled)?))
+            .await?;
+        self.run(|inner| async move {
+            match enabled {
+                true => drop(start_extension(&inner, &id).await),
+                false => stop_extension(&inner, &id).await,
+            }
+            Ok(())
+        })
+        .await
     }
 
     /// Removes an extension's package and record; its data folder is kept. Refused for a
@@ -53,17 +71,28 @@ impl LapisEngine {
     /// (`extension.inUse`): a sidecar of it is running, or it is an overlay or companion and a
     /// game is running.
     pub async fn uninstall_extension(&self, id: &str) -> Result<()> {
-        let id = id.to_owned();
+        let named = id.to_owned();
+        let record = self
+            .blocking(move |inner| {
+                let record = inner
+                    .manager
+                    .list()?
+                    .into_iter()
+                    .find(|r| r.id.eq_ignore_ascii_case(&named))
+                    .ok_or_else(|| ExtensionError::NotFound(named.clone()))?;
+                if record.source == ExtensionSource::Bundled {
+                    return Err(ExtensionError::Bundled(record.id).into());
+                }
+                Ok(record)
+            })
+            .await?;
+        if record.kind == ExtensionKind::Remote {
+            // Its process would count as in use, and its instances go with the package.
+            let id = record.id.clone();
+            self.run(|inner| async move { remove_instances(&inner, &id).await })
+                .await?;
+        }
         self.change(move |inner| {
-            let record = inner
-                .manager
-                .list()?
-                .into_iter()
-                .find(|r| r.id.eq_ignore_ascii_case(&id))
-                .ok_or_else(|| ExtensionError::NotFound(id.clone()))?;
-            if record.source == ExtensionSource::Bundled {
-                return Err(ExtensionError::Bundled(record.id).into());
-            }
             let beside_games = matches!(
                 record.kind,
                 ExtensionKind::Overlay | ExtensionKind::Companion

@@ -15,9 +15,11 @@ Codes the host itself produces (`extension.unusable`, `sidecar.*`) are in
 | `acquire`, `cancel` | `acquisition:<key>` / `Acquisition` |
 | `describe`, `search`, `discover`, `version` | `metadata:<namespace>` / `MetadataProvider` |
 | `prepare` | an overlay pack with `overlay.prepare` / `Overlay` |
+| `initialize`, `configure`, `forget`, `authorize`, `test`, `unlock`, `lock`, `status`, `pushOps`, `pullOps`, `hasBlobs`, `putBlob`, `getBlob`, `$/cancel`, `shutdown`, `hostParamsChanged` | `remote:<key>` / `Remote` ([long-lived sidecars](#long-lived-sidecars)) |
 
-Packages of kind `Overlay` are started only for `prepare`; `Remote` and `Service` are loaded and listed but
-not run yet (`extension.notRunnable`). The manifest v1 kinds `Discover`, `ManifestSource`,
+Packages of kind `Overlay` are started only for `prepare`; `Remote` runs as a long-lived sidecar
+([below](#long-lived-sidecars)); `Service` is loaded and listed but not run yet
+(`extension.notRunnable`). The manifest v1 kinds `Discover`, `ManifestSource`,
 `Preset` and `SaveSync` no longer load (`extension.unsupportedKind`).
 
 ## Environment
@@ -103,3 +105,237 @@ not run yet (`extension.notRunnable`). The manifest v1 kinds `Discover`, `Manife
 - **Events:** a `diagnostic` `launch.notice.overlayPrepareSkipped` (warning) when skipped
 - **Example:** [fixtures/sidecar/prepare/ok.json](../../protocol/v1/fixtures/sidecar/prepare/ok.json)
 - **Notes:** Run before each launch of a game the pack is bound to; the program is `entryPoints[0]` of the platform's package. One request (id `1`) per process, no `cancel`. The sidecar writes only into `stagingDir`, never into `installDir`; each returned path must be under a `targetDirs` entry. See [overlay prepare](overlay-packs.md#overlay-prepare).
+
+## Long-lived sidecars
+
+Since 0.1.0-beta.9 a `Remote` extension is one process for all its instances, started with `LAPIS_EXTENSION_KIND=Remote` and otherwise the environment above. The host sends requests with increasing integer ids, up to 8 in flight; the sidecar answers each, in any order, and may send notifications at any time. Stdout lines may be up to 8 MiB. A request from the sidecar (method and id) is answered `-32601` and the process is kept: sidecar-to-engine calls are reserved and protocol v1 has none. A time limit that passes ends the request with `sidecar.timedOut` and sends `$/cancel`. Errors carry `data.code`, `data.retryable`, and optionally `data.paths` (JSON pointers) and `data.detail`. Supervision: restart after 1 s, doubling to 5 min, reset after 10 min up; 5 exits within 10 min is `Failed` until `restart`; another protocol is `Failed` with no restart loop. Normative: [lapis-sync.md section 6](../../protocol/v1/lapis-sync.md#6-remote-sidecar-protocol-p4-core-06) and the [sidecar protocol](../../protocol/v1/lapis-extension-sidecar.md#long-lived-sidecars-remote).
+
+### initialize
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `protocolVersion` (`1`), `kind` (`"Remote"`), `deviceId`, `engineVersion`, `remoteIds` (every instance of the extension), `hostParams` (an object the host set with `set_extension_host_params`, `{}` when none; never read by core)
+- **Result:** `{"protocolVersion": 1}`; unknown members are ignored
+- **Errors:** a result with another `protocolVersion` makes the daemon `Failed` with `extension.protocolMismatch` and no restart; any other failure starts the backoff
+- **Events:** -
+- **Example:** [initialize/ok.json](../../protocol/v1/fixtures/sidecar/initialize/ok.json)
+- **Notes:** The first call after every start, before any other. Time limit 10 s. Host params may be secrets: they are never logged or shown in `Debug`; a sidecar must not log them.
+
+### configure
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`, `config` (the instance's config without secrets), `secrets` (`{"<json pointer>": "<value>"}`), plus every member of the host params at top level, never replacing `remoteId`, `config`, `secrets` or `protocolVersion`
+- **Result:** `{}`
+- **Errors:** `remote.invalid-config` with `data.paths` when the config is refused
+- **Events:** -
+- **Example:** [configure/ok.json](../../protocol/v1/fixtures/sidecar/configure/ok.json)
+- **Notes:** Sent for every instance after `initialize`, after an instance is added or changed, and after a host params change. Time limit 60 s. See also [configure/host-params.json](../../protocol/v1/fixtures/sidecar/configure/host-params.json) and [invalid-config.json](../../protocol/v1/fixtures/sidecar/configure/invalid-config.json).
+
+### forget
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`
+- **Result:** `{}`
+- **Errors:** any `remote.*` code
+- **Events:** -
+- **Example:** [forget/ok.json](../../protocol/v1/fixtures/sidecar/forget/ok.json)
+- **Notes:** Sent when an instance is removed; the sidecar deletes what it stored for it, the engine deletes its keychain secrets. Time limit 10 s.
+
+### authorize
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`, and the host params as members
+- **Result:** `{"authUrl": "<url>"}`
+- **Errors:** `remote.invalid-config`, any `remote.*` code
+- **Events:** `authorized` (notification) when the flow ends
+- **Example:** [authorize/ok.json](../../protocol/v1/fixtures/sidecar/authorize/ok.json)
+- **Notes:** Starts an interactive flow; the host opens `authUrl` for the person. Time limit 60 s for the answer; the flow itself ends with the notification, which may come much later. See also [denied.json](../../protocol/v1/fixtures/sidecar/authorize/denied.json).
+
+### test
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`
+- **Result:** `{"ok": bool, "message"?: string}`
+- **Errors:** any `remote.*` code
+- **Events:** -
+- **Example:** [test/ok.json](../../protocol/v1/fixtures/sidecar/test/ok.json)
+- **Notes:** Checks that the instance works; `ok: false` is an answer, not an error. Time limit 60 s.
+
+### unlock
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`, `passphrase` (a secret: never logged), `create` (`false` opens an existing remote, `true` creates it)
+- **Result:** `{}`
+- **Errors:** `remote.not-initialized` (`create: false` on an empty remote), `remote.wrong-passphrase`, any `remote.*` code
+- **Events:** -
+- **Example:** [unlock/ok.json](../../protocol/v1/fixtures/sidecar/unlock/ok.json)
+- **Notes:** For an instance whose status is `locked`. Time limit 60 s. See also [not-initialized.json](../../protocol/v1/fixtures/sidecar/unlock/not-initialized.json).
+
+### lock
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`
+- **Result:** `{}`
+- **Errors:** any `remote.*` code
+- **Events:** -
+- **Example:** [lock/ok.json](../../protocol/v1/fixtures/sidecar/lock/ok.json)
+- **Notes:** The sidecar forgets the key and keeps the instance. Time limit 10 s.
+
+### status
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`
+- **Result:** `{"state": "ok"|"degraded"|"offline"|"authRequired"|"locked"|"error", "code"?, "message"?, "action"?: "authorize"|"editConfig"|"unlock"|"create", "usedBytes"?, "quotaBytes"?, "detail"?}`; unknown members are ignored, an unknown `state` reads as `error`
+- **Errors:** as above
+- **Events:** any `remote.*` code
+- **Example:** [`statusChanged` (notification) when it changes without being asked](../../protocol/v1/fixtures/sidecar/`statusChanged` (notification) when it changes without being asked)
+- **Notes:** status/ok.json
+
+### pushOps
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`, `batchId` (lowercase UUID; the same batch pushed again is accepted again), `ops` (op-log entries, `lapis-sync.md` section 3)
+- **Result:** `{"accepted": n}`, the number of ops stored
+- **Errors:** `remote.offline`, `remote.quota-exceeded`, any `remote.*` code
+- **Events:** -
+- **Example:** [pushOps/ok.json](../../protocol/v1/fixtures/sidecar/pushOps/ok.json)
+- **Notes:** Idempotent per `batchId`. Time limit 120 s.
+
+### pullOps
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`, `cursor` (`null` from the beginning, else the last one returned), `limit` (at most 2000)
+- **Result:** `{"ops": [...], "cursor": "<printable ASCII, 1 to 65536 bytes>", "more": bool}`
+- **Errors:** `remote.cursor-expired` (the host pulls again from `null`), any `remote.*` code
+- **Events:** -
+- **Example:** [pullOps/pages.json](../../protocol/v1/fixtures/sidecar/pullOps/pages.json)
+- **Notes:** The cursor is opaque. Time limit 120 s. See also [cursor-expired.json](../../protocol/v1/fixtures/sidecar/pullOps/cursor-expired.json).
+
+### hasBlobs
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`, `hashes` (at most 1000 lowercase BLAKE3 hex strings)
+- **Result:** `{"present": [hash...]}`; hashes that were not asked are dropped
+- **Errors:** any `remote.*` code
+- **Events:** -
+- **Example:** [hasBlobs/ok.json](../../protocol/v1/fixtures/sidecar/hasBlobs/ok.json)
+- **Notes:** Hashes are of the plaintext. Time limit 60 s.
+
+### putBlob
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`, `hash`, `sizeBytes` (at most the manifest's `maxBlobBytes`), `path` (absolute, a file in the engine's staging folder for the instance)
+- **Result:** `{}`
+- **Errors:** `remote.quota-exceeded`, `remote.offline`, any `remote.*` code
+- **Events:** `progress` (notification) while it runs
+- **Example:** [putBlob/ok.json](../../protocol/v1/fixtures/sidecar/putBlob/ok.json)
+- **Notes:** The sidecar reads the file and does not change it. Time limit 30 min.
+
+### getBlob
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`, `hash`, `path` (absolute, does not exist yet)
+- **Result:** `{"sizeBytes": n}`
+- **Errors:** `remote.blob-not-found`, `remote.offline`, any `remote.*` code
+- **Events:** `progress` (notification) while it runs
+- **Example:** [getBlob/ok.json](../../protocol/v1/fixtures/sidecar/getBlob/ok.json)
+- **Notes:** The sidecar writes the plaintext to `path`; the engine checks its hash. Time limit 30 min. See also [not-found.json](../../protocol/v1/fixtures/sidecar/getBlob/not-found.json).
+
+### $/cancel
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `id` (the request to give up)
+- **Result:** -  (a notification)
+- **Errors:** -
+- **Events:** -
+- **Example:** [remote-cancel/cancel.json](../../protocol/v1/fixtures/sidecar/remote-cancel/cancel.json)
+- **Notes:** Sent when the host gives up a request, for example after its time limit. The sidecar may answer the request with an error or not at all; an answer to a cancelled id is ignored.
+
+### shutdown
+
+- **Since:** 0.1.0-beta.9
+- **Params:** none (a notification)
+- **Result:** -
+- **Errors:** -
+- **Events:** -
+- **Example:** [shutdown/ok.json](../../protocol/v1/fixtures/sidecar/shutdown/ok.json)
+- **Notes:** The sidecar exits within 10 s, or its process tree is killed.
+
+### hostParamsChanged
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `hostParams` (the whole new object; a notification)
+- **Result:** -
+- **Errors:** -
+- **Events:** -
+- **Example:** [configure/host-params.json](../../protocol/v1/fixtures/sidecar/configure/host-params.json)
+- **Notes:** Sent when the host sets new host params while the sidecar runs; followed by `configure` for every instance. Never restarts the process.
+
+### authorized
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`, `ok`, `message`? (notification, sidecar to host)
+- **Result:** -
+- **Errors:** -
+- **Events:** reported as an event for the instance
+- **Example:** [authorize/ok.json](../../protocol/v1/fixtures/sidecar/authorize/ok.json)
+- **Notes:** Ends an `authorize` flow.
+
+### remoteChanged
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId` (notification, sidecar to host)
+- **Result:** -
+- **Errors:** -
+- **Events:** starts a sync pass for the instance
+- **Example:** [remote-notifications/notifications.json](../../protocol/v1/fixtures/sidecar/remote-notifications/notifications.json)
+- **Notes:** Tells the host the remote has new ops, for example a push from a peer.
+
+### statusChanged
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `remoteId`, `state`, `code`?, `message`?, `action`?, `usedBytes`?, `quotaBytes`?, `detail`? (notification, sidecar to host; the same members as the result of `status`)
+- **Result:** -
+- **Errors:** -
+- **Events:** `syncStateChanged`
+- **Example:** [remote-notifications/notifications.json](../../protocol/v1/fixtures/sidecar/remote-notifications/notifications.json)
+- **Notes:** The host does not ask `status` again for it.
+
+### progress
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `requestId`, `bytesDone`, `bytesTotal`? (notification, sidecar to host)
+- **Result:** -
+- **Errors:** -
+- **Events:** reported for the call it names
+- **Example:** [putBlob/ok.json](../../protocol/v1/fixtures/sidecar/putBlob/ok.json)
+- **Notes:** Only for `putBlob` and `getBlob`; an unknown `requestId` is ignored.
+
+### log
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `line` (notification, sidecar to host)
+- **Result:** -
+- **Errors:** -
+- **Events:** written to the extension's log, cut to 8 KiB
+- **Example:** [remote-notifications/notifications.json](../../protocol/v1/fixtures/sidecar/remote-notifications/notifications.json)
+- **Notes:** Stderr lines are logged the same way. Never log secrets.
+
+## The `remote.*` codes
+
+A `Remote` sidecar answers a failed call with a JSON-RPC error whose `data.code` matches
+`^[a-z0-9][a-z0-9._-]{0,63}$` (`protocol/v1/lapis-sync.md` §6.3). The engine passes every code on
+unchanged in pass reports, `syncStateChanged` and `data.code` of `sync.remoteFailed`; these are
+the ones it acts on. Since 0.1.0-beta.9.
+
+| Code | What the engine does |
+| :--- | :--- |
+| `remote.offline` | Ends the pass (state `offline`) and retries after 30 s, doubling to 30 min. |
+| `remote.invalid-config` | Fails `add_remote` and `update_remote` with `sync.invalidRemoteConfig` (`data.paths`, strings only); at a restart the instance's status is `error` with this code and it is kept. |
+| `remote.unknown-instance` | Sends that instance's `configure` again and repeats the call once. |
+| `remote.cursor-expired` | Pulls again from the beginning (`null`). |
+| `remote.blob-unavailable` | Tries the next instance; `fetch_save` says `sync.blobMissing` with `data.retryable` true if none delivers. |
+| `remote.blob-not-found` | Tries the next instance; the pass goes on. |
+| `remote.too-large` | Marks the blob unpushable to this instance, logs `sync.blobTooLarge` once and sends the ops without it. The engine also never calls `putBlob` for a blob over the instance's limit. |
+| `remote.quota-exceeded` | Stops sending blobs for the rest of the pass, still pushes the ops and ends the pass in `error`; no automatic retry. |
+| `remote.wrong-passphrase`, `remote.not-initialized`, `remote.already-initialized` | Answers of `unlock`, returned to the caller. |
+| `remote.failed` and any other code | Ends the pass in `error`. Retried automatically only when the sidecar set `data.retryable`. |

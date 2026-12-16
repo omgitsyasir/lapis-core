@@ -36,12 +36,19 @@ fn manifest(version: &str) -> ExtensionManifest {
             size: data.len() as u64,
             blake3: blake3::hash(data).to_hex().to_string(),
         }],
-        entry_points: Vec::new(),
+        entry_points: vec!["data.json".into()],
         platforms: Vec::new(),
         provides: vec!["remote:data".into()],
         permissions: Vec::new(),
         overlay: None,
         config_schema: None,
+        remote: Some(lapis_domain::RemoteManifest {
+            protocol: 1,
+            instance_schema: serde_json::json!({"type": "object"}),
+            datasets: None,
+            max_instances: None,
+            max_blob_bytes: None,
+        }),
     }
 }
 

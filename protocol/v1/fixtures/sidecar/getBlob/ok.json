@@ -1,0 +1,37 @@
+{
+  "description": "getBlob writes the plaintext to a path that does not exist yet and answers with its size.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "getBlob",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001",
+          "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "path": "/data/extension-data/example/.lapis/staging/3c1d0000-0000-4000-8000-000000000001/down/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "progress",
+        "params": {
+          "requestId": 9,
+          "bytesDone": 512
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "result": {
+          "sizeBytes": 512
+        }
+      }
+    }
+  ]
+}

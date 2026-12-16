@@ -132,7 +132,7 @@ impl LapisEngine {
         self.run(|inner| async move {
             let manager = Arc::clone(&inner.manager);
             let fetched =
-                tokio::task::spawn_blocking(move || manager.fetch_file(&archive)).await??;
+                crate::blocking_count::spawn(move || manager.fetch_file(&archive)).await??;
             commit(inner, fetched).await
         })
         .await
@@ -146,7 +146,7 @@ impl LapisEngine {
         self.run(|inner| async move {
             let manager = Arc::clone(&inner.manager);
             let fetched =
-                tokio::task::spawn_blocking(move || manager.fetch_folder(&path)).await??;
+                crate::blocking_count::spawn(move || manager.fetch_folder(&path)).await??;
             commit(inner, fetched).await
         })
         .await
@@ -161,7 +161,7 @@ impl LapisEngine {
         self.run(|inner| async move {
             let token = ReleaseToken::parse(options.github_token)?;
             let manager = Arc::clone(&inner.manager);
-            let targets = tokio::task::spawn_blocking(move || manager.update_targets()).await??;
+            let targets = crate::blocking_count::spawn(move || manager.update_targets()).await??;
             let manager = Arc::clone(&inner.manager);
             let source = Arc::clone(&inner.releases);
             let checks = inner
@@ -185,7 +185,7 @@ impl LapisEngine {
         self.run(|inner| async move {
             let token = ReleaseToken::parse(options.github_token)?;
             let manager = Arc::clone(&inner.manager);
-            let target = tokio::task::spawn_blocking(move || manager.update_target(&id)).await??;
+            let target = crate::blocking_count::spawn(move || manager.update_target(&id)).await??;
             let manager = Arc::clone(&inner.manager);
             let source = Arc::clone(&inner.releases);
             let fetched = inner
@@ -234,7 +234,7 @@ impl Inner {
 }
 
 async fn commit(inner: Arc<Inner>, fetched: Fetched) -> Result<InstalledExtension> {
-    tokio::task::spawn_blocking(move || {
+    crate::blocking_count::spawn(move || {
         let installed = inner.manager.commit(fetched, Utc::now())?;
         if let Ok(errors) = inner.manager.errors() {
             inner.log.write(extension_entries(&errors));

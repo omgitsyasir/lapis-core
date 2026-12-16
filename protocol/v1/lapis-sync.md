@@ -364,8 +364,7 @@ and nothing is stored; ops that a merge finds invalid (`sync.invalidOp`) are cou
 ```
 
 - `SyncStatusDto.state`: `disabled` (no instance), `idle`, `syncing`, `offline`, `error`; `remotes`
-  holds each `RemoteDto` with its last `status`, including `usedBytes`/`quotaBytes`. (`remotes`
-  lands with §5.2, P4-core-06: P4-core-05's `SyncStatusDto` has no `remotes` field.)
+  holds each `RemoteDto` with its last `status`, including `usedBytes`/`quotaBytes`.
 - `SaveNodeDto.conflict` is true for a node that is a parent of a merge node whose manifest
   differs from it (a side that lost), and for a local state a restore set aside.
 - `resolve_conflict` keeps as `local` this device's own head, else (this device has no head
@@ -426,13 +425,21 @@ and nothing is stored; ops that a merge finds invalid (`sync.invalidOp`) are cou
   `status`, and returns the instance with that first status. Only a `configure` error fails the
   add (nothing is kept): `remote.invalid-config` becomes `sync.invalidRemoteConfig` with
   `data.paths` (JSON pointers of the bad fields). `authRequired` or `locked` is a normal result.
+  When the extension's process cannot be started the add fails with `extension.notRunning` and
+  nothing is kept.
 - `name` is the user's display name for the instance, 1–128 bytes, default the extension's name;
-  it is shown over games (§5.5), so hosts must not fill it with config values.
+  it is shown over games (§5.5), so hosts must not fill it with config values. An invalid name
+  or dataset list (`rename_remote`, `set_remote_datasets`, `add_remote`) is refused with
+  `sync.invalidRemoteConfig` and `data.paths` `["/name"]` or `["/datasets"]`.
+- `RemoteDto.status` is the sidecar's own while its process runs. While none runs it is
+  `{state: "error", code}` with `extension.disabled` (the extension is disabled),
+  `extension.crashLoop` (it failed for good) or else `extension.notRunning`. It is never stored.
 - `update_remote` follows `set_extension_config`'s secret rules (string sets, `null` clears,
   absent keeps) and sends `configure` again. `datasets` default to all the extension supports.
   `secretStoreAvailable` is as in `extension_config`.
 - `remove_remote` sends `forget` (best effort) and deletes the instance's keychain entries, row,
-  cursor and counters. Data on the remote stays there: in v1 remotes only grow, and `status`
+  cursor and counters; the process stops with the extension's last instance. Uninstalling the
+  extension removes all its instances the same way. Data on the remote stays there: in v1 remotes only grow, and `status`
   reports their usage. The sidecar method name `compact` is reserved for a later version.
 - `extension_call(id, method, params)` sends one request to the running sidecar of extension `id`
   (starting it if enabled) and returns its `result`. For a `Remote`: `authorize`, `test`,
@@ -578,7 +585,7 @@ Errors are JSON-RPC `-32000` with `data.code` matching `^[a-z0-9][a-z0-9._-]{0,6
 | `remote.blob-unavailable` | not there **yet**: tries other instances, then a later pass |
 | `remote.blob-not-found` | this instance will never have it; tries other instances |
 | `remote.too-large` | marks the blob unpushable to this instance (`sync.blobTooLarge`); no retry |
-| `remote.quota-exceeded` | stops pushing blobs to this instance; state `error` |
+| `remote.quota-exceeded` | stops pushing blobs to this instance for the pass; its ops are still pushed, then the pass ends in `error` |
 | `remote.failed` and any other valid code | a failed pass; passed through unchanged |
 
 Backoff (§6.6) applies to an error with `retryable: true` and to `remote.offline`; any other
@@ -681,10 +688,10 @@ pass and at open. **A pass** for one instance (one at a time per instance; insta
 
 Ops pulled from one instance are pushed to every other instance, so remotes relay for each other.
 
-**Scheduler.** A pass for every instance starts **on change** (10 s after the last local op, at
-most 60 s after the first); **on game exit**, at once, for that game's saves only (snapshot, nodes,
+**Scheduler.** A pass for every instance starts **on change** (10 s after the last op the log
+gained, at most 60 s after the first; ops received by a pass count, so remotes relay); **on game exit**, at once, for that game's saves only (snapshot, nodes,
 head, blobs), then a full pass (the post-exit sync of §5.5); **periodically**, every
-`sync.intervalMinutes` (setting, default 15); **on `remoteChanged`**, within 2 s, coalesced; and
+`sync.intervalMinutes` (setting, default 15, 1 to 1440); **on `remoteChanged`**, within 2 s, coalesced; and
 at open, when connectivity returns, and on `sync_now`. Retries after 30 s, doubling up to 30 min,
 follow §6.3.
 

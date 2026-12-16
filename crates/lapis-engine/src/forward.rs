@@ -142,7 +142,7 @@ impl Tracker {
     /// What can't be read keeps its last seen state, which must not stop the engine.
     async fn reread(&mut self) {
         let store = Arc::clone(&self.store);
-        let read = tokio::task::spawn_blocking(move || {
+        let read = crate::blocking_count::spawn(move || {
             let games = store.games().and_then(|games| {
                 let played = played(&store)?;
                 Ok(games
@@ -203,7 +203,7 @@ impl Tracker {
 
     async fn check(&mut self, game_id: Uuid) {
         let store = Arc::clone(&self.store);
-        let read = tokio::task::spawn_blocking(move || {
+        let read = crate::blocking_count::spawn(move || {
             let Some(game) = store.game(game_id)? else {
                 return Ok(None);
             };

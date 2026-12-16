@@ -271,3 +271,31 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Meaning:** The sidecar does not know the method (`-32601`).
 - **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
 - **Notes:** Metadata calls report `metadata.unsupported`. Source: `lapis-engine/src/library_error.rs`, `lapis-extensions/src/wire.rs`.
+
+### extension.notRunning
+
+- **Since:** 0.1.0-beta.9
+- **Meaning:** The extension's process is not running.
+- **Returned by:** a sync instance's `status` and passes (`code` of a transport error, retryable), `add_remote` when the process could not be started
+- **Notes:** Source: `lapis-engine/src/remote_codes.rs`.
+
+### extension.protocolMismatch
+
+- **Since:** 0.1.0-beta.9
+- **Meaning:** The sidecar answered `initialize` with a protocol other than 1; it is not started again.
+- **Returned by:** `extensionProcessChanged.message`, the status of its instances
+- **Notes:** Enable the extension again after updating it. Source: `lapis-engine/src/remote_codes.rs`.
+
+### extension.crashLoop
+
+- **Since:** 0.1.0-beta.9
+- **Meaning:** The process exited five times within ten minutes and is not started again.
+- **Returned by:** a `diagnostic` log entry (warning), the status of its instances
+- **Notes:** Enabling the extension again starts it. Source: `lapis-engine/src/remote_codes.rs`.
+
+### extension.notificationDropped
+
+- **Since:** 0.1.0-beta.9
+- **Meaning:** Notifications of an extension's process were dropped for exceeding 20 a second or 64 KiB.
+- **Returned by:** a `diagnostic` log entry (warning)
+- **Notes:** Logged at most once a second for each extension. Source: `lapis-engine/src/remote_events.rs`.

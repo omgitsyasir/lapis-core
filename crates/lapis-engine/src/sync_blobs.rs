@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::diagnostics::entry;
 use crate::engine::Inner;
 use crate::sync_effects::{blocking, reapply};
-use crate::sync_transport::{BLOB_UNAVAILABLE, ProgressFn, SyncTransport};
+use crate::sync_transport::{BLOB_NOT_FOUND, BLOB_UNAVAILABLE, ProgressFn, SyncTransport};
 use crate::sync_work::{PassFail, PassWork};
 use crate::{EngineError, EngineEvent, Result};
 
@@ -31,6 +31,8 @@ pub(crate) enum Fetched {
     Corrupt,
     /// The transport said it may have it later (`remote.blob-unavailable`).
     Unavailable,
+    /// The transport does not hold it (`remote.blob-not-found`); the next one may.
+    Absent,
 }
 
 /// The blobs this device wants and lacks: manifests, then the files of the manifests it has,
@@ -83,6 +85,7 @@ pub(crate) async fn fetch_one(
         let _ = remove_file_if_exists(&dest);
         return match error.code.as_str() {
             BLOB_UNAVAILABLE => Ok(Fetched::Unavailable),
+            BLOB_NOT_FOUND => Ok(Fetched::Absent),
             _ => Err(error.into()),
         };
     }
@@ -195,7 +198,7 @@ async fn fetch_hash(
         match fetch_one(inner, &*transport, hash, report).await {
             Ok(Fetched::Stored) => return Ok(()),
             Ok(Fetched::Unavailable) => retryable = true,
-            Ok(Fetched::Corrupt) | Err(_) => {}
+            Ok(Fetched::Corrupt | Fetched::Absent) | Err(_) => {}
         }
     }
     Err(EngineError::blob_missing(hash, retryable))

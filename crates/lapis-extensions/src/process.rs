@@ -19,6 +19,9 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use crate::wire::PROTOCOL_VERSION;
 use crate::{CONFIG_VARIABLE, SECRETS_VARIABLE};
 
+/// The variable that tells a long-lived sidecar which kind of extension it is.
+pub(crate) const KIND_VARIABLE: &str = "LAPIS_EXTENSION_KIND";
+
 pub type ExitFuture<'a> = Pin<Box<dyn Future<Output = io::Result<ExitStatus>> + Send + 'a>>;
 
 /// The host's ends of a sidecar's standard streams.
@@ -89,12 +92,14 @@ impl fmt::Debug for SpawnSpec {
 pub struct SpawnError(#[from] pub io::Error);
 
 /// The few host variables a program needs to run, and the ones that tell it who it is,
-/// where its config is and, when any are stored, its secrets (a JSON object).
+/// where its config is and, when any are stored, its secrets (a JSON object). `kind` is the
+/// extension's kind for a long-lived sidecar (`LAPIS_EXTENSION_KIND`), `None` for a one-shot one.
 pub(crate) fn sidecar_env(
     extension_id: &str,
     data_dir: &Path,
     config_file: &Path,
     secrets: Option<&str>,
+    kind: Option<&str>,
     host: impl Fn(&str) -> Option<OsString>,
 ) -> Vec<(OsString, OsString)> {
     let passed: &[&str] = if cfg!(windows) {
@@ -111,6 +116,9 @@ pub(crate) fn sidecar_env(
     env.push((CONFIG_VARIABLE.into(), config_file.into()));
     if let Some(secrets) = secrets {
         env.push((SECRETS_VARIABLE.into(), secrets.into()));
+    }
+    if let Some(kind) = kind {
+        env.push((KIND_VARIABLE.into(), kind.into()));
     }
     let version = PROTOCOL_VERSION.to_string();
     env.push(("LAPIS_PROTOCOL_VERSION".into(), version.into()));

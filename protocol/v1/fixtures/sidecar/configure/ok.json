@@ -1,0 +1,29 @@
+{
+  "description": "Sent for every instance after initialize, and after add_remote and update_remote: the config without its secrets and the instance's secrets by pointer.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "configure",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001",
+          "config": {
+            "bucket": "photos"
+          },
+          "secrets": {
+            "/secretAccessKey": "fixture-secret"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {}
+      }
+    }
+  ]
+}

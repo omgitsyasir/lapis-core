@@ -93,7 +93,7 @@ impl Log {
         }
         let log = Arc::clone(self);
         // It can only fail by panicking, and the log is no reason to stop.
-        let _ = tokio::task::spawn_blocking(move || log.write(entries)).await;
+        let _ = crate::blocking_count::spawn(move || log.write(entries)).await;
     }
 
     fn with_accounts(&self) -> Result<Redactor> {

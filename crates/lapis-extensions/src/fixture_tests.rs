@@ -16,7 +16,7 @@ use crate::search::{
 use crate::version::{VersionRequest, latest, version_line};
 use crate::wire::{AcquireParams, CANCEL_LINE, Incoming, acquire_line, delivery, parse};
 
-fn fixtures() -> Vec<(String, Value)> {
+pub(crate) fn fixtures() -> Vec<(String, Value)> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../protocol/v1/fixtures/sidecar");
     let mut all = Vec::new();
     for method in fs::read_dir(dir).unwrap() {
@@ -149,6 +149,11 @@ fn every_sidecar_fixture_is_what_the_host_writes_and_reads() {
     for (name, fixture) in all {
         assert!(fixture["description"].is_string(), "{name}");
         assert_eq!(fixture["direction"], "host-sidecar", "{name}");
+        // The long-lived exchanges of `Remote` sidecars have their own readers.
+        if crate::remote_fixture_tests::handles(&name) {
+            crate::remote_fixture_tests::check(&name, &fixture);
+            continue;
+        }
         let mut request = Value::Null;
         for (n, step) in fixture["exchange"].as_array().unwrap().iter().enumerate() {
             let what = format!("{name} step {n}");

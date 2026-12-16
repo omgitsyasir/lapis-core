@@ -151,6 +151,14 @@ pub const EMULATOR_SAVES_KEY: FixedSetting = fixed(
     "Where emulated games keep their saves.",
 );
 
+pub const SYNC_INTERVAL_KEY: FixedSetting = fixed(
+    "sync.intervalMinutes",
+    "lapis-engine",
+    "u32 (minutes)",
+    "How often every sync instance is synced when nothing else triggers it: 1 to 1440, \
+     default 15. A value outside that reads as 15.",
+);
+
 pub const OVERLAY_BINDINGS_PREFIX: PrefixSetting = prefix(
     "overlay.bindings.",
     "lapis-engine, lapis-launch",
@@ -208,6 +216,7 @@ pub const ALL_SETTINGS: &[&SettingSpec] = &[
     &PROCESSOR_SETTINGS_KEY.0,
     &SCRIPTS_SETTINGS_KEY.0,
     &EMULATOR_SAVES_KEY.0,
+    &SYNC_INTERVAL_KEY.0,
     &OVERLAY_BINDINGS_PREFIX.0,
     &STORE_IDENTITY_PREFIX.0,
     &RUN_RECORD_PREFIX.0,

@@ -11,8 +11,10 @@ use tokio::sync::Mutex as AsyncMutex;
 use uuid::Uuid;
 
 use crate::engine::Inner;
+use crate::sync_backoff::Backoff;
 use crate::sync_dto::{RemotePassReport, SyncEventError, SyncEventState, SyncPassReport};
 use crate::sync_pass::{PassScope, run_pass};
+use crate::sync_scheduler::Scheduler;
 use crate::sync_transport::SyncTransport;
 use crate::{EngineError, Result};
 
@@ -39,6 +41,10 @@ pub(crate) struct SyncConductor {
     waiting: Mutex<BTreeSet<Uuid>>,
     /// What `gameChanged` last announced of each game's sync state (see `sync_state`).
     pub(crate) reported: Mutex<HashMap<Uuid, GameSyncState>>,
+    /// When each instance may be tried again after a failed pass.
+    pub(crate) backoff: Backoff,
+    /// What starts passes by itself.
+    pub(crate) schedule: Scheduler,
 }
 
 /// Ends the pass it stands for when dropped.
@@ -60,9 +66,8 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl SyncConductor {
-    /// Starts syncing with `transport`, replacing the instance of the same id. P4-core-06
-    /// calls this for each instance it configured; tests call it with a fake.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// Starts syncing with `transport`, replacing the instance of the same id. Called for
+    /// each instance of a `Remote` extension; tests call it with a fake.
     pub(crate) fn register(&self, transport: Arc<dyn SyncTransport>) {
         let mut held = self
             .transports
@@ -74,7 +79,6 @@ impl SyncConductor {
 
     /// Stops syncing with the instance; a pass already running finishes. False when there
     /// was none.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn unregister(&self, remote_id: &str) -> bool {
         let mut held = self
             .transports
@@ -83,6 +87,8 @@ impl SyncConductor {
         let before = held.len();
         held.retain(|t| t.remote_id() != remote_id);
         lock(&self.last).remove(remote_id);
+        self.backoff.clear(remote_id);
+        self.schedule.forget(remote_id);
         held.len() != before
     }
 
@@ -193,6 +199,10 @@ pub(crate) async fn sync_now(
         ],
         None => inner.sync.transports(),
     };
+    // Asking for a pass is what a waiting instance was waiting for.
+    for transport in &chosen {
+        inner.sync.backoff.clear(transport.remote_id());
+    }
     let remotes = run_all(&inner, chosen, &PassScope::full()).await;
     if remote_id.is_some()
         && let Some(error) = remotes.first().and_then(|report| report.error.as_ref())

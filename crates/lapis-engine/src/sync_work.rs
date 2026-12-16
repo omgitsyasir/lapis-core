@@ -15,6 +15,8 @@ use crate::sync_transport::TransportError;
 pub(crate) struct PassFail {
     pub code: String,
     pub message: String,
+    /// Whether trying again later may work.
+    pub retryable: bool,
 }
 
 impl PassFail {
@@ -22,6 +24,7 @@ impl PassFail {
         Self {
             code: "internal".to_owned(),
             message: error.to_string(),
+            retryable: false,
         }
     }
 }
@@ -31,6 +34,7 @@ impl From<TransportError> for PassFail {
         Self {
             code: error.code,
             message: error.message,
+            retryable: error.retryable,
         }
     }
 }
@@ -40,6 +44,7 @@ impl From<EngineError> for PassFail {
         Self {
             code: error.code.to_owned(),
             message: error.message,
+            retryable: false,
         }
     }
 }
@@ -68,4 +73,6 @@ pub(crate) struct PassWork {
     pub moved: BTreeSet<Uuid>,
     /// Of those, the games the merge of received ops has announced as changed already.
     pub announced: BTreeSet<Uuid>,
+    /// The remote said its quota is used up: no more blobs go this pass.
+    pub quota_hit: bool,
 }

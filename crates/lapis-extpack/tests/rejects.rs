@@ -109,8 +109,8 @@ fn a_package_without_entry_points_passes() {
         |all| {
             let mut manifest = manifest_of(all);
             manifest.entry_points.clear();
-            manifest.kind = lapis_domain::ExtensionKind::Remote;
-            manifest.provides = vec!["remote:test".into()];
+            manifest.kind = lapis_domain::ExtensionKind::Service;
+            manifest.provides = vec!["service:test".into()];
             all[0].1 = serde_json::to_vec(&manifest).unwrap();
         },
         &[],

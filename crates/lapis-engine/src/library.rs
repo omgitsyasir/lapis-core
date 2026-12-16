@@ -103,9 +103,10 @@ impl LapisEngine {
     }
 }
 
-/// What's reachable now. A Remote counts as configured once it is in the registry (enabled,
-/// sound and present; one asking for `server` only while the server is online), until Remotes
-/// run. A registry that can't be read counts as no Remote.
+/// What's reachable now. A Remote counts for `sync_remote` when an instance of it carries
+/// `saves` and it is in the registry (enabled, sound and present; one asking for `server`
+/// only while the server is online); `server_remote` is any such Remote, instance or not. A
+/// registry that can't be read counts as no Remote.
 pub(crate) fn capability_context(inner: &Inner) -> CapabilityContext {
     let connectivity = inner.connectivity.borrow().clone();
     let remote = inner
@@ -114,7 +115,7 @@ pub(crate) fn capability_context(inner: &Inner) -> CapabilityContext {
         .map(|registry| registry.remote)
         .unwrap_or_default();
     CapabilityContext {
-        sync_remote: !remote.is_empty(),
+        sync_remote: inner.remotes.carries_saves(&remote),
         server_remote: remote
             .iter()
             .any(|d| d.permissions.contains(&Permission::Server)),

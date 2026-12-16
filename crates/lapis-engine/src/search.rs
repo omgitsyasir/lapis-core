@@ -131,7 +131,7 @@ async fn discover(
 /// Finds the enabled, sound provider of `metadata:{namespace}`.
 pub(crate) async fn provider(inner: &Arc<Inner>, namespace: &str) -> Result<Provider> {
     let (shared, namespace) = (Arc::clone(inner), namespace.to_owned());
-    tokio::task::spawn_blocking(move || {
+    crate::blocking_count::spawn(move || {
         let capability = format!("metadata:{namespace}");
         let connectivity = shared.connectivity.borrow().clone();
         let registry = shared.manager.registry(&connectivity)?;
@@ -184,7 +184,7 @@ async fn result(
     found: Vec<SearchCandidate>,
 ) -> Result<SearchResult> {
     let shared = Arc::clone(inner);
-    let candidates = tokio::task::spawn_blocking(move || {
+    let candidates = crate::blocking_count::spawn(move || {
         let mut marked = Vec::with_capacity(found.len());
         for candidate in found {
             let game = shared.store.game_by_canonical_id(&candidate.canonical_id)?;

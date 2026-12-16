@@ -173,3 +173,49 @@ async fn a_save_is_fetched_with_progress_and_restored_from_a_node() {
     assert_eq!(pair.b_bed.read("games/70/save/slot"), "before");
     pair.shutdown().await;
 }
+
+#[tokio::test]
+async fn an_instance_without_the_blob_lets_the_next_one_deliver_it() {
+    use crate::sync_transport::BLOB_NOT_FOUND;
+    let pair = Pair::new(true).await;
+    pair.a.snapshot_saves(request(Pair::GAME)).await.unwrap();
+    pair.a.sync_now(None).await.unwrap();
+    pair.b.inner().sync.unregister("hub");
+    let batch = pair
+        .a
+        .export_changes(VersionVector::new(), None)
+        .await
+        .unwrap();
+    pair.b.apply_changes(batch).await.unwrap();
+    let node = pair.b.save_nodes(Pair::GAME).await.unwrap().remove(0);
+
+    // The first says it holds the blob and then doesn't have it.
+    // For a save asked for by hand, the next instance is tried.
+    let first = FakeTransport::new("first", &pair.hub);
+    first.fail(Call::GetBlob, BLOB_NOT_FOUND, false);
+    pair.b.inner().sync.register(first.clone());
+    pair.b
+        .inner()
+        .sync
+        .register(FakeTransport::new("second", &pair.hub));
+    pair.b.fetch_save(Pair::GAME, &node.save_id).await.unwrap();
+    assert!(!first.fetched.lock().unwrap().is_empty());
+    assert!(pair.b.save_nodes(Pair::GAME).await.unwrap()[0].blobs_local);
+    pair.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_pass_goes_on_when_an_instance_does_not_have_a_blob_it_said_it_had() {
+    use crate::sync_transport::BLOB_NOT_FOUND;
+    let pair = Pair::new(true).await;
+    pair.a.snapshot_saves(request(Pair::GAME)).await.unwrap();
+    pair.a.sync_now(None).await.unwrap();
+    pair.b.inner().sync.unregister("hub");
+    let first = FakeTransport::new("first", &pair.hub);
+    first.fail(Call::GetBlob, BLOB_NOT_FOUND, false);
+    pair.b.inner().sync.register(first.clone());
+    let report = pair.b.sync_now(None).await.unwrap().remotes.remove(0);
+    assert!(report.error.is_none(), "{:?}", report.error);
+    assert!(!first.fetched.lock().unwrap().is_empty());
+    pair.shutdown().await;
+}

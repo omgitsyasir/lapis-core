@@ -12,6 +12,7 @@ mod achievement_sources;
 mod achievements;
 mod blob_gc;
 mod blob_open;
+mod blocking_count;
 mod companion;
 mod config;
 mod config_path_dto;
@@ -27,6 +28,7 @@ mod engine_close;
 mod error;
 mod events;
 mod extension_config;
+mod extension_host_params;
 mod extension_notices;
 mod extensions;
 mod forward;
@@ -71,6 +73,20 @@ mod refresh_media;
 mod refresh_merge;
 mod refresh_running;
 mod refresh_wide;
+mod remote_api;
+mod remote_call;
+mod remote_codes;
+mod remote_config;
+mod remote_ctx;
+mod remote_dto;
+mod remote_edit;
+mod remote_events;
+mod remote_open;
+mod remote_registry;
+mod remote_scrub;
+mod remote_staging;
+mod remote_start;
+mod remote_transport;
 mod report;
 mod rule_pattern;
 mod saves;
@@ -80,7 +96,9 @@ mod search_dto;
 mod stats;
 mod store_identity;
 mod sync_api;
+mod sync_backoff;
 mod sync_blobs;
+mod sync_change_watch;
 mod sync_codes;
 mod sync_conductor;
 mod sync_conflicts;
@@ -92,11 +110,10 @@ mod sync_pass;
 mod sync_push;
 mod sync_save_dto;
 mod sync_saves;
+mod sync_scheduler;
 mod sync_state;
-mod sync_work;
-// P4-core-06 builds its transports on this; until then only tests construct them.
-#[allow(dead_code)]
 mod sync_transport;
+mod sync_work;
 mod transfers;
 mod uninstall;
 mod user_details;
@@ -115,6 +132,15 @@ mod test_poll;
 #[cfg(test)]
 #[path = "refresh_support_tests.rs"]
 mod test_refresh;
+#[cfg(test)]
+#[path = "remote_support_tests.rs"]
+mod test_remote;
+#[cfg(test)]
+#[path = "remote_store_tests.rs"]
+mod test_remote_store;
+#[cfg(test)]
+#[path = "remote_sync_tests.rs"]
+mod test_remote_sync;
 #[cfg(test)]
 #[path = "sidecar_support_tests.rs"]
 mod test_sidecar;
@@ -150,6 +176,7 @@ pub use probe_dto::{
     SuggestionProvider, WikiSource,
 };
 pub use processor::GameProcessorConfig;
+pub use remote_dto::RemoteDto;
 pub use report::{
     BundledFailure, BundledReport, CapabilityDto, ConflictDto, ExtensionConfigDto,
     ExtensionsOverview, FailedCommit, FailedRecovery, LaunchRecovery, RegistryDto, StartupReport,
@@ -180,14 +207,15 @@ pub use lapis_domain::{
     KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MediaOverride, MultiplayerMode, Os,
     OverlayBinding, OverlayRole, OverlayTextFile, Permission, PlayInterval, PlaytimeDay,
     PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
-    ProtectionInfo, Rating, RomEntry, RuleSuggestion, RuleSuggestions, SaveLineageEntry,
-    SavePathKind, SavePathRule, ScriptHook, ScriptShell, ScriptsSettings, SnapshotCategory,
-    SteamFeatures, SteamworksInfo, StoreIdentity, StreamKind, TransferJob, TransferKind,
-    TransferState, TreeHash, UninstallCategory, UninstallItem, UninstallOptions, UninstallPlan,
-    UninstallReport, UserDetails, UserDetailsError, VersionCheck, VersionSource, VersionVector,
+    ProtectionInfo, Rating, RemoteAction, RemoteManifest, RemoteState, RemoteStatus, RomEntry,
+    RuleSuggestion, RuleSuggestions, SaveLineageEntry, SavePathKind, SavePathRule, ScriptHook,
+    ScriptShell, ScriptsSettings, SnapshotCategory, SteamFeatures, SteamworksInfo, StoreIdentity,
+    StreamKind, TransferJob, TransferKind, TransferState, TreeHash, UninstallCategory,
+    UninstallItem, UninstallOptions, UninstallPlan, UninstallReport, UserDetails, UserDetailsError,
+    VersionCheck, VersionSource, VersionVector,
 };
 pub use lapis_extensions::{
-    CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases,
+    CandidateArtwork, DaemonState, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases,
     KeyringSecretStore, LatestVersion, MemorySecretStore, OsRunner, Release, ReleaseAsset,
     ReleaseSource, ReleaseToken, RepoRef, SearchCandidate, SecretStore, SecretStoreError,
     SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec, TagGroup,

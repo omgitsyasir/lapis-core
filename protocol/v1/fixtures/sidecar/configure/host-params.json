@@ -1,0 +1,77 @@
+{
+  "description": "Host params are also members of every configure and authorize params, never replacing remoteId, config or secrets; a change while the sidecar runs is the notification hostParamsChanged, followed by configure again for every instance.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "configure",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001",
+          "config": {
+            "bucket": "photos"
+          },
+          "secrets": {},
+          "oauthClients": {
+            "providerA": {
+              "clientId": "abc"
+            },
+            "providerB": {
+              "clientId": "def",
+              "clientSecret": "ghi"
+            }
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {}
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "hostParamsChanged",
+        "params": {
+          "hostParams": {
+            "oauthClients": {
+              "providerA": {
+                "clientId": "xyz"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "configure",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001",
+          "config": {
+            "bucket": "photos"
+          },
+          "secrets": {},
+          "oauthClients": {
+            "providerA": {
+              "clientId": "xyz"
+            }
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {}
+      }
+    }
+  ]
+}

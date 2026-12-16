@@ -14,7 +14,7 @@ version 1 is kept as `lapis-extension.v1.schema.json`). This file holds what a s
 | `Acquisition` | `acquisition:` | sidecar (`acquire`) |
 | `MetadataProvider` | `metadata:` | sidecar (`describe`, `search`, `discover`, `version`) |
 | `Companion` | `companion:` | beside a game ([companions](lapis-companion.md)) |
-| `Remote` | `remote:` | listed, not run yet |
+| `Remote` | `remote:` | a long-lived sidecar that syncs with a remote, one per extension with an instance ([lapis-sync.md section 6](lapis-sync.md#6-remote-sidecar-protocol-p4-core-06), [sidecar protocol](lapis-extension-sidecar.md#long-lived-sidecars-remote)) |
 | `Service` | `service:` | listed, not run yet |
 
 A version 1 manifest still loads, with these differences: `publisherKey` and `signature` are
@@ -121,6 +121,25 @@ the game file's machine. Each rule below is refused with `extension.invalidManif
 An overlay with `prepare` still needs at least one `replace` or `add` rule. A game file matched
 by rules carrying `arch` whose machine can't be read (a text file, a fat Mach-O, a truncated
 header) or has no rule fails the launch with `overlay.archMismatch`; it is never skipped.
+
+## Remote
+
+Since 0.1.0-beta.9 a manifest of kind `Remote` carries a `remote` section, and no other kind may
+(a package has exactly one kind: an extension that also acquires games ships its `Remote` as a
+second package). Each rule below is refused with `extension.invalidManifest`:
+
+| Member | Refused when |
+| :--- | :--- |
+| `remote` | the kind is `Remote` and it is missing, the kind is another and it is present, or `schemaVersion` is 1 |
+| `entryPoints` | the kind is `Remote` and there is none: the first one is the long-lived program |
+| `remote.protocol` | not `1` |
+| `remote.instanceSchema` | not in the config subset above (the same rules as `configSchema`, errors name `remote/instanceSchema/...`). `format: "secret"` fields may be nested under `properties`; they are kept in the OS keychain per instance and reach the sidecar only in `configure` |
+| `remote.datasets` | present and empty, repeating a name, or naming something other than `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`. Absent means all six |
+| `remote.maxInstances` | less than 1. Absent means no limit |
+| `remote.maxBlobBytes` | not within 1 to 268435456 (256 MiB, also the default) |
+
+A `Remote` that provides no `remote:<key>` capability is not listed in the registry and so is not
+started.
 
 ## Permissions are not a sandbox
 

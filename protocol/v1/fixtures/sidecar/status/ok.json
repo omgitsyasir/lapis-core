@@ -1,0 +1,30 @@
+{
+  "description": "status with usage: usedBytes and quotaBytes whenever the remote can tell, detail forwarded unchanged.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "status",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "state": "ok",
+          "usedBytes": 1048576,
+          "quotaBytes": 16106127360,
+          "detail": {
+            "peers": 2
+          }
+        }
+      }
+    }
+  ]
+}

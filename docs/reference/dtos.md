@@ -440,6 +440,14 @@ compares this section with the code.
 - **Example:** TODO
 - **Notes:** The call itself is documented with the library entries. Source: `sync_save_dto.rs`.
 
+### RemoteDto
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `remoteId` `String`; `extensionId` `String`; `name` `String`; `datasets` `Vec<Dataset>`; `config` `Value`: without secrets; `secretsSet` `Vec<String>`: JSON pointers, never values; `secretStoreAvailable` `bool`; `status` `RemoteStatus`; `lastSyncAt` `Option<DateTime>`
+- **Used by:** `add_remote`, `update_remote`, `rename_remote`, `set_remote_datasets`, `remotes`, `SyncStatusDto.remotes`
+- **Example:** TODO
+- **Notes:** `status` is `{state, code?, action?, message?, usedBytes?, quotaBytes?, detail?}` as the sidecar reports it. Source: `remote_dto.rs`.
+
 ## Other types
 
 Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` and others

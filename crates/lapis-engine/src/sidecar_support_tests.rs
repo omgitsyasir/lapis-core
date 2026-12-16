@@ -7,7 +7,7 @@ use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use lapis_domain::{ExtensionFile, ExtensionKind, ExtensionManifest};
+use lapis_domain::{ExtensionFile, ExtensionKind, ExtensionManifest, RemoteManifest};
 use lapis_extensions::{
     ExitFuture, MANIFEST_NAME, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec,
 };
@@ -28,8 +28,15 @@ pub(crate) fn install_depot(bed: &Bed) {
 /// Puts a program package providing `capability` in the default extension folder.
 pub(crate) fn install_package(bed: &Bed, id: &str, kind: ExtensionKind, capability: &str) {
     let (path, bytes) = PROGRAM;
+    let remote = (kind == ExtensionKind::Remote).then(|| RemoteManifest {
+        protocol: 1,
+        instance_schema: serde_json::json!({"type": "object"}),
+        datasets: None,
+        max_instances: None,
+        max_blob_bytes: None,
+    });
     let manifest = ExtensionManifest {
-        schema_version: 1,
+        schema_version: if remote.is_some() { 2 } else { 1 },
         id: id.into(),
         version: VERSION.into(),
         kind,
@@ -45,6 +52,7 @@ pub(crate) fn install_package(bed: &Bed, id: &str, kind: ExtensionKind, capabili
         permissions: Vec::new(),
         overlay: None,
         config_schema: None,
+        remote,
     };
 
     let folder = bed.path(&format!("data/extensions/{id}/{VERSION}"));

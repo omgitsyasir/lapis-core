@@ -75,7 +75,7 @@ async fn refresh(inner: Arc<Inner>, id: Uuid, options: RefreshOptions) -> Result
     let folder = inner.data_dir.join(STAGING_FOLDER).join(id.to_string());
     let outcome = ask_and_write(&inner, id, options, signal, &folder).await;
     // Left behind, it is removed by the next refresh or the next open.
-    let _ = tokio::task::spawn_blocking(move || fs::remove_dir_all(folder)).await;
+    let _ = crate::blocking_count::spawn(move || fs::remove_dir_all(folder)).await;
     outcome
 }
 
@@ -87,7 +87,7 @@ async fn ask_and_write(
     folder: &Path,
 ) -> Result<RefreshResult> {
     let (shared, path) = (Arc::clone(inner), folder.to_path_buf());
-    let asked = tokio::task::spawn_blocking(move || prepare(&shared, id, &path)).await??;
+    let asked = crate::blocking_count::spawn(move || prepare(&shared, id, &path)).await??;
     let request = DescribeRequest {
         canonical_id: asked.canonical_id,
         title: asked.title,
@@ -105,7 +105,7 @@ async fn ask_and_write(
     let description = answer.map_err(|e| provider_failure(e, &asked.provider))?;
 
     let (shared, replace) = (Arc::clone(inner), options.replace);
-    tokio::task::spawn_blocking(move || {
+    crate::blocking_count::spawn(move || {
         let proposal = check(description, &asked.staging, &asked.capability)?;
         write(&shared, id, asked.provider, proposal, replace)
     })

@@ -21,9 +21,10 @@ before this start, the package is:
 
 - enabled, and won the capability key;
 - intact: every file unchanged, as listed (this is checked again for every start);
-- not of kind `Overlay`, `Remote` or `Service` (the latter two are listed, not run yet), and
-  has an entry point. The one exception: an `Overlay` pack with `overlay.prepare` is started for
-  [`prepare`](#prepare-host-to-sidecar) only;
+- not of kind `Overlay`, `Remote` or `Service`, and has an entry point. The exceptions: an
+  `Overlay` pack with `overlay.prepare` is started for [`prepare`](#prepare-host-to-sidecar)
+  only, and a `Remote` extension runs as a [long-lived sidecar](#long-lived-sidecars-remote)
+  instead (`Service` is listed, not run yet);
 - reachable: a package with the `server` permission is not started while the server is offline.
 
 The entry point must be a regular file inside the package folder, not a link. It is started
@@ -33,7 +34,8 @@ named `*.exe` is refused when `<entry point>.exe` also exists, because Windows w
 **Permissions are not a sandbox.** A started sidecar runs with the player's rights. The
 permissions tell the player what to expect before they enable it; nothing enforces them.
 
-Long-lived daemons are out of scope for v1.
+A one-shot sidecar is started per operation, as below. A `Remote` extension is the exception:
+it runs for as long as it has an instance, see [Long-lived sidecars](#long-lived-sidecars-remote).
 
 ## Process model
 
@@ -53,6 +55,7 @@ Long-lived daemons are out of scope for v1.
   | `LAPIS_EXTENSION_DATA_DIR` | the data folder |
   | `LAPIS_EXTENSION_CONFIG` | the path of `.lapis/extension-config.json` in the data folder (since 0.1.0-beta.7) |
   | `LAPIS_EXTENSION_SECRETS` | a JSON object `{"<json pointer>": "<value>"}` of the stored secrets, like `{"/webApiKey": "..."}`; only when at least one is stored (since 0.1.0-beta.7) |
+  | `LAPIS_EXTENSION_KIND` | the extension's kind, `Remote`; only for a long-lived sidecar (since 0.1.0-beta.9) |
   | `LAPIS_PROTOCOL_VERSION` | `1` |
 
   A host variable that is not set is not passed.
@@ -87,6 +90,34 @@ with bad params is a protocol error: the sidecar is killed and the operation fai
 `sidecar.protocol`. A last line with no newline is ignored.
 
 Each stderr line appears in the transfer's log, prefixed `[stderr] `.
+
+## Long-lived sidecars (`Remote`)
+
+Since 0.1.0-beta.9. A `Remote` extension (see [lapis-sync.md section 6](lapis-sync.md#6-remote-sidecar-protocol-p4-core-06))
+is started once for all its instances and keeps running: one process while the extension is
+enabled and has an instance, started again with backoff when it exits, and stopped by
+`shutdown`. It is described in `lapis-sync.md`, not here, and differs from the one-shot sidecars in
+these points:
+
+- The environment is the one above, plus `LAPIS_EXTENSION_KIND=Remote`.
+- The framing is the one above, except that the host sends requests with increasing integer ids
+  (up to 8 in flight, answered in any order), sends `$/cancel` and `shutdown`, and the sidecar may
+  send notifications at any time. Its stdout lines may be up to 8 MiB.
+- The methods are `initialize`, `configure`, `forget`, `authorize`, `test`, `unlock`, `lock`,
+  `status`, `pushOps`, `pullOps`, `hasBlobs`, `putBlob` and `getBlob`, and the notifications
+  `authorized`, `remoteChanged`, `statusChanged`, `progress` and `log`.
+- `initialize` also carries `hostParams` (since 0.1.0-beta.9): an object the host set with
+  `set_extension_host_params`, empty when none, that core never interprets. For a `Remote` its
+  members are also top-level members of every `configure` and `authorize` (never replacing
+  `remoteId`, `config`, `secrets` or `protocolVersion`). While the sidecar runs, a change is sent
+  as the notification `hostParamsChanged {hostParams}` (the whole new object), followed by
+  `configure` for every instance; it never restarts the process. A sidecar must not log host params.
+- **Sidecar-to-engine calls: reserved; protocol v1 answers -32601.** A request from the sidecar (an
+  object with `method` and `id`) is not a protocol error: it is answered with
+  `{"jsonrpc":"2.0","id":<same id>,"error":{"code":-32601,"message":"method not found"}}` and the
+  process is kept. Later versions add methods additively.
+- A response to an id that was never issued, a line that is not JSON and a line over 8 MiB are
+  protocol errors: the process is killed and started again.
 
 ## `acquire` (host to sidecar)
 

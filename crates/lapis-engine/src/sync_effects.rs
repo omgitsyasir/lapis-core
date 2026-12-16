@@ -44,7 +44,7 @@ pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce(&Inner) -> Result<T> + Send + 'static,
 ) -> Result<T> {
     let inner = Arc::clone(inner);
-    tokio::task::spawn_blocking(move || work(&inner)).await?
+    crate::blocking_count::spawn(move || work(&inner)).await?
 }
 
 fn pending_ids(store: &Store, game: Uuid) -> BTreeSet<String> {

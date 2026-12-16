@@ -1,0 +1,74 @@
+{
+  "description": "A pull from the beginning in two pages; the cursor is opaque and passed back unchanged.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "pullOps",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001",
+          "cursor": null,
+          "limit": 2000
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+          "ops": [
+            {
+              "opId": "9e2a0000-0000-4000-8000-000000000001/0001797328500001-000000",
+              "schema": 1,
+              "hlc": "0001797328500001-000000",
+              "deviceId": "9e2a0000-0000-4000-8000-000000000001",
+              "kind": "playtime",
+              "entity": "0b0f4c6e-5a43-4d7e-9a43-2f4f3c1d7a10/9e2a0000-0000-4000-8000-000000000001",
+              "field": "/seconds",
+              "value": 3601
+            }
+          ],
+          "cursor": "b:000417",
+          "more": true
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "pullOps",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001",
+          "cursor": "b:000417",
+          "limit": 2000
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "result": {
+          "ops": [
+            {
+              "opId": "9e2a0000-0000-4000-8000-000000000001/0001797328500002-000000",
+              "schema": 1,
+              "hlc": "0001797328500002-000000",
+              "deviceId": "9e2a0000-0000-4000-8000-000000000001",
+              "kind": "playtime",
+              "entity": "0b0f4c6e-5a43-4d7e-9a43-2f4f3c1d7a10/9e2a0000-0000-4000-8000-000000000001",
+              "field": "/seconds",
+              "value": 3602
+            }
+          ],
+          "cursor": "b:000418",
+          "more": false
+        }
+      }
+    }
+  ]
+}

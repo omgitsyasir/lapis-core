@@ -44,6 +44,7 @@ pub(crate) struct TransportStatus {
 }
 
 impl TransportStatus {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn ok() -> Self {
         Self {
             state: TransportState::Ok,
@@ -74,6 +75,12 @@ pub(crate) struct TransportError {
 
 /// The code a transport reports for a remote that can't be reached.
 pub(crate) const OFFLINE: &str = "remote.offline";
+/// The code of a remote that has no room for more blobs.
+pub(crate) const QUOTA_EXCEEDED: &str = "remote.quota-exceeded";
+/// The code of a blob over what the remote takes.
+pub(crate) const TOO_LARGE: &str = "remote.too-large";
+/// The code of a blob the remote does not hold.
+pub(crate) const BLOB_NOT_FOUND: &str = "remote.blob-not-found";
 /// The code of a blob a remote may deliver later.
 pub(crate) const BLOB_UNAVAILABLE: &str = "remote.blob-unavailable";
 

@@ -240,6 +240,7 @@ fn extension_code(error: &ExtensionError) -> &'static str {
         ExtensionError::WrongPlatform { .. } => "extension.wrongPlatform",
         ExtensionError::TooLarge(_) => "extension.tooLarge",
         ExtensionError::NotAnOverlay(_) => "extension.notOverlay",
+        ExtensionError::NotARemote(_) => "sync.notARemote",
         ExtensionError::NotRunnable(_) => "extension.notRunnable",
         ExtensionError::NothingToReplace(_) => "extension.nothingToReplace",
         ExtensionError::SourceChanged(_) => "extension.sourceChanged",

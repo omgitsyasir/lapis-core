@@ -4,6 +4,8 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::remote_dto::RemoteDto;
+
 /// The state of the sync engine as a whole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,6 +60,8 @@ pub struct SyncStatusDto {
     pub conflicts: u32,
     /// Blobs this device wants and does not have.
     pub missing_blobs: u32,
+    /// Every sync instance, with its status.
+    pub remotes: Vec<RemoteDto>,
 }
 
 /// What `apply_changes` did with a batch.

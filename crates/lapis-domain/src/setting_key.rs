@@ -6,7 +6,7 @@ use std::ops::Deref;
 
 use crate::settings_keys::{
     ALL_SETTINGS, DEVICE_ID_KEY, FixedSetting, HOST_LANGUAGE_KEY, IPC_ENDPOINT_KEY, PrefixSetting,
-    SettingKind,
+    SYNC_INTERVAL_KEY, SettingKind,
 };
 
 /// A settings key that the registry declares: a fixed key, or a prefix and its suffix.
@@ -155,6 +155,22 @@ pub fn ipc_endpoint_key() -> SettingKey<String> {
 /// `host.language`: a BCP 47 tag.
 pub fn host_language_key() -> SettingKey<String> {
     SettingKey::fixed(&HOST_LANGUAGE_KEY)
+}
+
+/// `sync.intervalMinutes`.
+pub fn sync_interval_key() -> SettingKey<u32> {
+    SettingKey::fixed(&SYNC_INTERVAL_KEY)
+}
+
+/// The minutes between periodic syncs when the setting is absent or out of range.
+pub const DEFAULT_SYNC_INTERVAL_MINUTES: u32 = 15;
+
+/// The stored `sync.intervalMinutes`, or the default when there is none or it is outside
+/// 1 to 1440.
+pub fn sync_interval_minutes(stored: Option<u32>) -> u32 {
+    stored
+        .filter(|minutes| (1..=1440).contains(minutes))
+        .unwrap_or(DEFAULT_SYNC_INTERVAL_MINUTES)
 }
 
 #[cfg(test)]

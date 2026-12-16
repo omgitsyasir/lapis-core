@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::{CoreError, ExtensionSource, OverlayRules, Permission};
+use crate::{CoreError, ExtensionSource, OverlayRules, Permission, RemoteManifest};
 
 /// The schema version new manifests are written with.
 pub const SCHEMA_VERSION: u32 = 2;
@@ -21,7 +21,8 @@ pub enum ExtensionKind {
     MetadataProvider,
     /// A program that runs beside a game, such as its HUD.
     Companion,
-    /// A program reached over the network. Listed, not run yet.
+    /// A program that syncs this device's data with a remote, run as a long-lived sidecar
+    /// (`protocol/v1/lapis-sync.md` §6).
     Remote,
     /// A long-running background program. Listed, not run yet.
     Service,
@@ -66,6 +67,9 @@ pub struct ExtensionManifest {
     /// [`check_config_schema`](crate::check_config_schema)). Schema version 2 only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_schema: Option<serde_json::Value>,
+    /// What a `Remote` extension carries; required for that kind and refused for any other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<RemoteManifest>,
 }
 
 fn schema_version() -> u32 {
@@ -133,7 +137,28 @@ impl ExtensionManifest {
         self.check_single_lines()?;
         self.check_provides()?;
         self.check_overlay()?;
+        self.check_remote()?;
         self.check_config_schema()
+    }
+
+    fn check_remote(&self) -> Result<(), CoreError> {
+        let fail = |reason: String| Err(CoreError::InvalidManifest(reason));
+        let Some(remote) = &self.remote else {
+            return match self.kind {
+                ExtensionKind::Remote => fail("a Remote extension needs a 'remote' section".into()),
+                _ => Ok(()),
+            };
+        };
+        if self.kind != ExtensionKind::Remote {
+            return fail("'remote' is only for kind Remote".into());
+        }
+        if self.schema_version < 2 {
+            return fail("remote needs schema version 2".into());
+        }
+        if self.entry_points.is_empty() {
+            return fail("a Remote extension needs an entry point".into());
+        }
+        remote.problem().map_or(Ok(()), fail)
     }
 
     fn check_config_schema(&self) -> Result<(), CoreError> {

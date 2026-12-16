@@ -110,6 +110,7 @@ fn remote_and_service_are_listed_but_never_run() {
         let mut program = manifest(id, kind, files);
         program.entry_points = vec!["bin/run.exe".into()];
         program.provides = vec![key.into()];
+        program.remote = (kind == ExtensionKind::Remote).then(crate::test_support::remote_section);
         install(&fixture.root, &program, files);
     }
     fixture.reload();

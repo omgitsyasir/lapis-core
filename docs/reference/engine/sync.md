@@ -6,12 +6,37 @@ save nodes of every device. Entry format: [README](../README.md#doc-standard).
 Guide: [engine-api.md](../../engine-api.md#sync). Specification: `protocol/v1/lapis-sync.md` §5.
 Source: `crates/lapis-engine/src/sync_api.rs`, `sync_conflicts.rs`, `sync_devices.rs`, `sync_saves.rs`.
 
-The calls to configure instances (`add_remote`, `remotes`, `extension_call`, ...) arrive with
-P4-core-06 and P4-core-07. Until an instance is registered there is no pass: `sync_status` says
+The calls that configure instances are in [remotes](remotes.md); `extension_call` arrives with
+P4-core-07. Until an instance is registered there is no pass: `sync_status` says
 `disabled` and `sync_now` returns an empty report, and `GameEntity.sync` is `notSynced`. The
 last four entries (`split_alias`, `pending_actions`, `accept_actions`, `reject_actions`) are the
 game-level calls of the same API. Source of those: `crates/lapis-engine/src/sync_actions.rs`;
 `GameEntity.sync` is derived in `sync_state.rs`.
+
+## Automatic passes
+
+The engine starts passes by itself; there is no call for it. One task per engine, started at open
+and ended at shutdown. Each trigger skips an instance that is waiting (below) and one whose
+pass is already running; a trigger that arrives meanwhile makes one more pass after it.
+
+- **At open:** a pass for every instance, once its extension's process runs.
+- **On change:** the op log is looked at every 2 s. A pass for every instance starts 10 s after
+  the last growth, and at most 60 s after the first one that no pass has answered. Ops a pass
+  received count as growth, so that an engine with two instances passes what one delivered on to
+  the other.
+- **Every `sync.intervalMinutes`** (setting, default 15, read before each wait, 1 to 1440).
+- **On `remoteChanged`** of a sidecar: that instance, within 2 s; notifications a second apart
+  make one pass.
+- **When the network returns** (`set_connectivity` leaves `serverOffline`): every instance that
+  waits to retry, at once.
+- **When a retry falls due.**
+
+**Waiting.** A pass that ended with a retryable error, `remote.offline` or `extension.notRunning`
+is retried after 30 s, then 60 s, 120 s and so on up to 30 min, until one succeeds. A pass that
+ended any other way (an error that will repeat, `authRequired`, `locked`, `remote.quota-exceeded`)
+is not retried: the instance waits for the user until `update_remote`, `set_remote_datasets`, a
+`statusChanged` or `authorized` notification of its sidecar, a restart of its process or
+`sync_now`. `sync_status` and `remotes` show the last outcome.
 
 ## Sync
 
@@ -23,7 +48,7 @@ game-level calls of the same API. Source of those: `crates/lapis-engine/src/sync
 - **Errors:** -
 - **Events:** -
 - **Example:** `sync_status().await?` -> `{ state: "idle", deviceId, clock, pendingOps: 0, lastSyncAt, conflicts: 0, missingBlobs: 0 }`
-- **Notes:** How syncing stands. `state` is `disabled` while no sync instance is registered, `syncing` while a pass runs, else `offline` or `error` when the last pass of an instance ended so, else `idle`. `pendingOps` counts ops not yet pushed to every instance that carries their dataset; `missingBlobs` the blobs this device wants and lacks (manifests of the heads of installed games, the files of the manifests it holds, config profile files, media). `SyncStatusDto.remotes` arrives with the instance API of P4-core-06.
+- **Notes:** How syncing stands. `state` is `disabled` while no sync instance is registered, `syncing` while a pass runs, else `offline` or `error` when the last pass of an instance ended so, else `idle`. `pendingOps` counts ops not yet pushed to every instance that carries their dataset; `missingBlobs` the blobs this device wants and lacks (manifests of the heads of installed games, the files of the manifests it holds, config profile files, media). `remotes` lists every instance as a `RemoteDto` (see [remotes](remotes.md)).
 
 ### export_changes
 
@@ -73,7 +98,7 @@ game-level calls of the same API. Source of those: `crates/lapis-engine/src/sync
 - **Errors:** `sync.remoteNotFound`, `sync.remoteFailed`
 - **Events:** `syncStateChanged`, `saveFetchProgress`, `gameChanged`, `conflictDetected`, `conflictResolved`, `devicesChanged`
 - **Example:** `sync_now(None).await?` -> `{ remotes: [{ remoteId, state: "synced", pulled: 4, pushed: 2, applied: 4, conflicts: [], missingBlobs: 0 }] }`
-- **Notes:** Runs a pass for the named instance, or for every one in parallel, and returns when each has ended (one pass at a time for each instance). A pass is, in order: `status`, pull and apply every page since the stored cursor, fetch the missing blobs, push what is pending (blobs first, save nodes before heads), advancing the position after each batch. Failures are in each `RemotePassReport.error` and `Ok` is returned, except when one instance is named and its pass failed: `sync.remoteFailed`, `data.code` the remote's code. With no instance registered the report is empty. Passes also run after a game exits (see [launch](launch.md)).
+- **Notes:** Runs a pass for the named instance, or for every one in parallel, and returns when each has ended (one pass at a time for each instance). A pass is, in order: `status`, pull and apply every page since the stored cursor, fetch the missing blobs, push what is pending (blobs first, save nodes before heads), advancing the position after each batch. Failures are in each `RemotePassReport.error` and `Ok` is returned, except when one instance is named and its pass failed: `sync.remoteFailed`, `data.code` the remote's code. With no instance registered the report is empty. Passes also run after a game exits (see [launch](launch.md)) and by themselves (see [Automatic passes](#automatic-passes)). Asking for a pass ends a wait: an instance that failed and was left alone (see below) is tried at once, and its schedule starts over with the outcome.
 
 ### devices
 

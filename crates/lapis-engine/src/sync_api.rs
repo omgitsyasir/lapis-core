@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use lapis_domain::{ChangeBatch, Dataset, MAX_BATCH_OPS, VersionVector};
 
 use crate::engine::Inner;
+use crate::remote_dto::RemoteDto;
 use crate::sync_blobs::missing_wanted;
 use crate::sync_conductor::sync_now;
 use crate::sync_dto::{
@@ -65,6 +66,12 @@ fn status(inner: &Inner) -> Result<SyncStatusDto> {
         last_sync_at,
         conflicts: count(inner.store.save_conflicts(None)?.len()),
         missing_blobs: count(missing_wanted(&inner.store, &inner.data_dir)?.len()),
+        remotes: inner
+            .remotes
+            .instances()
+            .iter()
+            .map(|i| RemoteDto::build(inner, i))
+            .collect::<Result<_>>()?,
     })
 }
 

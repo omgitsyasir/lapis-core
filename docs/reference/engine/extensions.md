@@ -129,3 +129,13 @@ Guide: [extensions.md](../../extensions.md#installing-from-github-releases). Sou
 - **Events:** TODO
 - **Example:** TODO
 - **Notes:** Installs the newer release of an extension, chosen as it was installed. `None` when there is none.
+
+### set_extension_host_params
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `extension_id: &str`, `params: Map<String, Value>`
+- **Result:** `Result<()>`
+- **Errors:** `extension.notFound`, `sync.invalidRemoteConfig`
+- **Events:** -
+- **Example:** `set_extension_host_params("Vault", params).await?`
+- **Notes:** Host-owned parameters for an extension's long-lived process, such as OAuth client ids. Memory only: never stored, logged, announced or shown; replaced whole on each call; gone when the engine closes; core never reads them. They reach `initialize.hostParams` at every start and, for a `Remote`, every `configure` and `authorize` as top-level members. A call while the process runs sends `hostParamsChanged` and re-sends every `configure`; it never restarts the process. Members named `remoteId`, `config`, `secrets` or `protocolVersion` are refused with `data.paths` like `['/remoteId']`.

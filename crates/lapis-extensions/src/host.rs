@@ -20,7 +20,7 @@ use crate::session::{drive, drive_as};
 use crate::wire::{AcquireParams, PROTOCOL_VERSION, acquire_line};
 use crate::{ExtensionManager, PREPARE_TIMEOUT, SidecarTarget, config_file_path};
 
-const DATA_FOLDER: &str = "extension-data";
+pub(crate) const DATA_FOLDER: &str = "extension-data";
 
 /// What a start needs: the program, its data folder and its secrets (a JSON object).
 pub(crate) type Prepared = (SidecarTarget, PathBuf, Option<String>);
@@ -164,12 +164,24 @@ impl SidecarHost {
         data_dir: PathBuf,
         secrets: Option<String>,
     ) -> Result<Box<dyn SidecarProcess>, ProviderError> {
+        self.spawn_as(target, data_dir, secrets, None)
+    }
+
+    /// [`spawn`](Self::spawn) for a long-lived sidecar: `kind` becomes `LAPIS_EXTENSION_KIND`.
+    pub(crate) fn spawn_as(
+        &self,
+        target: SidecarTarget,
+        data_dir: PathBuf,
+        secrets: Option<String>,
+        kind: Option<&str>,
+    ) -> Result<Box<dyn SidecarProcess>, ProviderError> {
         let config_file = config_file_path(&data_dir);
         let env = sidecar_env(
             &target.extension_id,
             &data_dir,
             &config_file,
             secrets.as_deref(),
+            kind,
             |name| std::env::var_os(name),
         );
         let process = self
@@ -200,6 +212,28 @@ impl SidecarHost {
                         action: Some("Enable the extension, then try again.".into()),
                         ..failed("extension.unusable", e, false)
                     })?;
+            ready(&manager, &data_root, target)
+        })
+        .await
+        .map_err(|e| failed("sidecar.spawn", e, true))?
+    }
+}
+
+impl SidecarHost {
+    /// The checks that must pass before a long-lived sidecar of the `Remote` extension `id`
+    /// starts, as [`prepare`](Self::prepare) does for a capability.
+    pub(crate) async fn prepare_daemon(&self, id: &str) -> Result<Prepared, ProviderError> {
+        let manager = Arc::clone(&self.manager);
+        let connectivity = self.connectivity();
+        let id = id.to_owned();
+        let data_root = self.data_root.clone();
+        tokio::task::spawn_blocking(move || {
+            let target = manager
+                .daemon_target(&id, &connectivity)
+                .map_err(|e| ProviderError {
+                    action: Some("Enable the extension, then try again.".into()),
+                    ..failed("extension.unusable", e, false)
+                })?;
             ready(&manager, &data_root, target)
         })
         .await

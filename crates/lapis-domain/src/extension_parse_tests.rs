@@ -71,6 +71,16 @@ fn remote_and_service_have_their_own_prefixes() {
         let text = json(&format!("{kind:?}"), r#""schemaVersion": 2,"#);
         let mut manifest = ExtensionManifest::from_json(text.as_bytes()).unwrap();
         assert_eq!(manifest.kind, kind);
+        if kind == ExtensionKind::Remote {
+            manifest.entry_points = vec![manifest.files[0].path.clone()];
+            manifest.remote = Some(crate::RemoteManifest {
+                protocol: 1,
+                instance_schema: serde_json::json!({"type": "object"}),
+                datasets: None,
+                max_instances: None,
+                max_blob_bytes: None,
+            });
+        }
         manifest.provides = vec![format!("{prefix}:x")];
         manifest.validate().unwrap();
         manifest.provides = vec![format!("{other}:x")];

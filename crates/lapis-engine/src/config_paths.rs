@@ -52,7 +52,7 @@ impl LapisEngine {
         self.run(move |inner| async move {
             let context = inner.launcher.run_context(id).await?;
             let work = move || dry_run(&inner, id, &rule, context);
-            tokio::task::spawn_blocking(work).await?
+            crate::blocking_count::spawn(work).await?
         })
         .await
     }

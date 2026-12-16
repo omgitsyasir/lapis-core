@@ -1,0 +1,35 @@
+{
+  "description": "authorize starts an interactive flow and returns the URL the host opens; when the flow ends the sidecar sends authorized.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "authorize",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "authUrl": "https://auth.example.test/start?state=abc"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "authorized",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001",
+          "ok": true
+        }
+      }
+    }
+  ]
+}

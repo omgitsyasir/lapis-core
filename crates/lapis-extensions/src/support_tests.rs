@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use chrono::{DateTime, TimeZone, Utc};
 use lapis_domain::{
     ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension, Os, OverlayRules,
-    Permission, ReplaceRule,
+    Permission, RemoteManifest, ReplaceRule,
 };
 use lapis_store::Store;
 use tempfile::TempDir;
@@ -55,6 +55,18 @@ pub(crate) fn manifest(
         permissions: Vec::new(),
         overlay: None,
         config_schema: None,
+        remote: None,
+    }
+}
+
+/// The `remote` section of a package that carries every dataset.
+pub(crate) fn remote_section() -> RemoteManifest {
+    RemoteManifest {
+        protocol: 1,
+        instance_schema: serde_json::json!({"type": "object"}),
+        datasets: None,
+        max_instances: None,
+        max_blob_bytes: None,
     }
 }
 
@@ -80,11 +92,14 @@ pub(crate) fn install(
     folder
 }
 
-/// A `Remote` package: listed in the registry, never run. Like every v2 kind it counts as
-/// executable, so it is disabled when first found.
+/// A `Remote` package: listed in the registry. Its one file is also its (never started)
+/// entry point. Like every v2 kind it counts as executable, so it is disabled when first
+/// found.
 pub(crate) fn listed(id: &str) -> ExtensionManifest {
     let mut listed = manifest(id, ExtensionKind::Remote, LISTED_FILES);
     listed.provides = vec![format!("remote:{}", id.to_lowercase())];
+    listed.entry_points = vec![LISTED_FILES[0].0.into()];
+    listed.remote = Some(remote_section());
     listed
 }
 

@@ -62,6 +62,55 @@ impl ExtensionManager {
     }
 }
 
+impl ExtensionManager {
+    /// Like [`sidecar_target`](Self::sidecar_target), for the long-lived program of the
+    /// `Remote` extension `id` (any case). Fails unless the extension is of kind `Remote`,
+    /// enabled, sound and in the registry for `connectivity` (a `server` extension is not
+    /// while offline). `capability_key` is the key it is listed under.
+    pub fn daemon_target(
+        &self,
+        id: &str,
+        connectivity: &ConnectivityState,
+    ) -> Result<SidecarTarget> {
+        let mut state = self.lock();
+        let record = self.record(id)?;
+        if record.kind != ExtensionKind::Remote {
+            return Err(ExtensionError::NotARemote(record.id));
+        }
+        if !record.enabled {
+            return Err(ExtensionError::Disabled(record.id));
+        }
+        let package = self.require_sound(state.as_mut(), &record.id)?;
+        let registry = self.registry_locked(state.as_ref(), connectivity)?;
+        let Some(listed) = registry
+            .remote
+            .iter()
+            .find(|d| d.extension_id.eq_ignore_ascii_case(&record.id))
+        else {
+            return Err(ExtensionError::NotUsable {
+                id: record.id,
+                reason: "it provides no capability that is available now".into(),
+            });
+        };
+        let manifest = package.manifest;
+        let Some(entry) = manifest.entry_points.first() else {
+            return Err(ExtensionError::NotRunnable(record.id));
+        };
+        let program =
+            resolve_entry(&package.folder, entry).map_err(|reason| ExtensionError::NotUsable {
+                id: record.id.clone(),
+                reason,
+            })?;
+        Ok(SidecarTarget {
+            extension_id: record.id,
+            version: manifest.version,
+            capability_key: listed.key.clone(),
+            program,
+            package_folder: absolute(&package.folder)?,
+        })
+    }
+}
+
 /// `entry` inside `folder`: a regular file, not a link, that really is below the folder.
 pub(crate) fn resolve_entry(folder: &Path, entry: &str) -> Result<PathBuf, String> {
     let unreadable = |e: std::io::Error| format!("can't read entry point '{entry}': {e}");

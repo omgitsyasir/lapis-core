@@ -29,7 +29,7 @@ impl ManagerOverlays {
         let manager = Arc::clone(&self.manager);
         let id = request.binding.extension_id.clone();
         let root = request.install_dir.to_path_buf();
-        let plan = tokio::task::spawn_blocking(move || manager.prepare_plan(&id, &root))
+        let plan = crate::blocking_count::spawn(move || manager.prepare_plan(&id, &root))
             .await
             .map_err(failed)?
             .map_err(refusal)?;
@@ -56,7 +56,7 @@ impl ManagerOverlays {
                 skipped: Some(refused),
             }),
             Err(refused) => {
-                let _ = tokio::task::spawn_blocking(move || fs::remove_dir_all(staging)).await;
+                let _ = crate::blocking_count::spawn(move || fs::remove_dir_all(staging)).await;
                 Err(refused)
             }
         }
@@ -72,7 +72,7 @@ impl ManagerOverlays {
         let data_dir = self.data_dir.clone();
         let (install_dir, dir) = (request.install_dir.to_path_buf(), staging.to_path_buf());
         let target_dirs = plan.target_dirs.clone();
-        let params = tokio::task::spawn_blocking(move || {
+        let params = crate::blocking_count::spawn(move || {
             empty_folder(&dir)?;
             prepare_request(&store, &data_dir, game_id, &install_dir, &dir, target_dirs)
         })
@@ -86,7 +86,7 @@ impl ManagerOverlays {
             .map_err(sidecar_failed)?;
 
         let (dir, target_dirs) = (staging.to_path_buf(), plan.target_dirs);
-        let collected = tokio::task::spawn_blocking(move || {
+        let collected = crate::blocking_count::spawn(move || {
             collect_prepared(&dir, &target_dirs, &files, MAX_PREPARED_BYTES)
         })
         .await

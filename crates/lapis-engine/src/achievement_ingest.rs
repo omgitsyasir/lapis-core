@@ -135,7 +135,7 @@ async fn watch(inner: Weak<Inner>, game_id: Uuid, poll: Duration, mut exit: ones
             }
         }
         let known = context.clone();
-        let step = tokio::task::spawn_blocking(move || {
+        let step = crate::blocking_count::spawn(move || {
             // No run any more: over, unless it is yet to be recorded.
             if gone && (known.is_some() || !running(&strong, game_id)) {
                 ended = true;
@@ -167,7 +167,7 @@ async fn read_once(inner: Weak<Inner>, game_id: Uuid) {
     let Some(inner) = inner.upgrade() else {
         return;
     };
-    let _ = tokio::task::spawn_blocking(move || {
+    let _ = crate::blocking_count::spawn(move || {
         let Ok(Some(game)) = inner.store.game(game_id) else {
             return;
         };

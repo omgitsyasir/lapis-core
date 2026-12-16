@@ -1,0 +1,37 @@
+{
+  "description": "A config the sidecar refuses: remote.invalid-config with the JSON pointers of the fields (data.paths).",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "configure",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001",
+          "config": {
+            "bucket": ""
+          },
+          "secrets": {}
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "error": {
+          "code": -32000,
+          "message": "bucket is empty",
+          "data": {
+            "code": "remote.invalid-config",
+            "retryable": false,
+            "paths": [
+              "/bucket"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

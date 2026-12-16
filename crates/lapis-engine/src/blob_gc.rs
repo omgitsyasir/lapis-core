@@ -24,13 +24,17 @@ pub(crate) const GC_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// Deletes the blobs nothing refers to that are at least [`BLOB_GC_MIN_AGE`] old at `now`.
 /// Roots: the manifests of the save history and of each device's head and every file they
 /// list, the files of live config profiles, and everything the `snapshots/*.json` of older
-/// saves name. `.incoming/` is never touched.
+/// saves name, and what ops not yet pushed to every instance refer to. `.incoming/` is never
+/// touched.
 pub(crate) fn collect(store: &Store, data_dir: &Path, now: SystemTime) -> Result<SweepReport> {
     let blobs = BlobStore::in_data_dir(data_dir);
     let roots = store.blob_roots()?;
+    // What ops not yet pushed to every instance refer to must survive until they are.
+    let unpushed = store.unpushed_blob_roots()?;
     let mut keep: BTreeSet<String> = roots.blobs;
+    keep.extend(unpushed.blobs);
     keep.extend(snapshot_blob_roots(&data_dir.join("save-snapshots"))?);
-    for manifest in &roots.manifests {
+    for manifest in roots.manifests.iter().chain(&unpushed.manifests) {
         // A manifest that is missing or damaged names nothing we can keep.
         let Ok(bytes) = blobs.read_verified(manifest) else {
             continue;
@@ -40,7 +44,6 @@ pub(crate) fn collect(store: &Store, data_dir: &Path, now: SystemTime) -> Result
             keep.extend(files.filter(|hash| is_blob_hex(hash)));
         }
     }
-    // P4-core-06: blobs that ops not yet pushed to every remote refer to join `keep` here.
     Ok(blobs
         .sweep(&keep, BLOB_GC_MIN_AGE, now)
         .map_err(SavesError::from)?)
@@ -65,7 +68,7 @@ pub(crate) fn start(engine: Weak<Inner>, mut stopping: watch::Receiver<bool>) ->
                 return;
             };
             let work = Arc::clone(&inner);
-            let _ = tokio::task::spawn_blocking(move || {
+            let _ = crate::blocking_count::spawn(move || {
                 collect(&work.store, &work.data_dir, SystemTime::now())
             })
             .await;

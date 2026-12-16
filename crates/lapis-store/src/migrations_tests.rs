@@ -49,6 +49,8 @@ fn creates_the_schema_once() {
             "sync_clock",
             "sync_ops",
             "sync_remote_state",
+            "sync_remote_unpushable",
+            "sync_remotes",
             "transfer_jobs",
             "uninstalls",
         ]

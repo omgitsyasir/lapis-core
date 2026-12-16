@@ -34,7 +34,7 @@ fn a_v19_database_keeps_every_child_row_and_its_cascades() {
 
     let store = Store::open(&path).unwrap();
 
-    assert_eq!(count(&store, "PRAGMA user_version"), 21);
+    assert_eq!(count(&store, "PRAGMA user_version"), 22);
     assert_eq!(count(&store, "PRAGMA foreign_keys"), 1);
     assert_eq!(count(&store, "SELECT count(*) FROM game_records"), 1);
     for table in [

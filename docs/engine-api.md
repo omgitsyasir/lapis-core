@@ -150,7 +150,8 @@ The extension calls are described in [extensions.md](extensions.md), including
 folder](extensions.md#installing-a-package-folder) and [uninstalling](extensions.md#uninstalling).
 `RegistryDto` has one list per kind of capability (`acquisition`, `overlay`, `metadata`,
 `companion`, `remote`, `service`); `companion` holds the [companions](extensions.md#companions),
-and `remote` and `service` are listed, not run yet. Each `overlay` entry also carries `role`
+`remote` holds the [Remotes](extensions.md#remote) (run when they have an instance) and `service`
+is listed, not run yet. Each `overlay` entry also carries `role`
 (`emulator`, `patch` or `mod`; `patch` when the manifest names none) and `emulates` when the pack
 declares a namespace; other entries carry neither. `extension_config` and
 `set_extension_config` read and set an extension's [config](extensions.md#config); a set emits
@@ -255,8 +256,8 @@ Capabilities are truthful (since 0.1.0-beta.7): `canSyncSaves` needs the game in
 an enabled, configured `Remote` extension, and the server flags (`showsServerCloudStatus`,
 `canReportIssue`, `canManageServerLibrary`, `hasServerTools`) need a matching server source and
 an enabled `Remote` asking for the `server` permission (all but `showsServerCloudStatus` also
-need the server online). Until Remotes run, "configured" means the Remote is in `registry()`, so
-with no Remote installed `canSyncSaves` is always `false`. Installing from the server still
+need the server online). "Configured" means an instance of an enabled, usable `Remote` carries
+`saves`, so with none `canSyncSaves` is always `false`. Installing from the server still
 needs only the online server source. See [GameCapabilities](reference/dtos.md#gamecapabilities).
 
 ### Artwork
@@ -1061,17 +1062,33 @@ their files). Blobs travel apart from ops and are fetched when a device wants th
 only on this device (install state, paths, accepted actions) never moves.
 
 **Two ways to move it.** `export_changes(since, limit)` and `apply_changes(batch)` carry ops by
-hand, with no instance (a host that has its own transport, or a test). A *sync instance* is a
-transport the engine pulls from and pushes to; it is internal to the crate (`SyncTransport`,
-`pub(crate)`) and is the plug point for the Remote sidecar adapter of a later release. Until one
-is registered there is no pass: `sync_status().state` is `disabled`, `sync_now` returns an empty
+hand, with no instance (a host that has its own transport, or a test). A *sync instance* is
+one configured use of a [`Remote` extension](extensions.md#remote) that the engine pulls from and
+pushes to (see [Remotes](reference/engine/remotes.md)). Until one is configured there is no pass: `sync_status().state` is `disabled`, `sync_now` returns an empty
 report, and every `GameEntity.sync` is `notSynced`.
 
 **A pass** for one instance: `status`; pull and apply every page since the stored cursor; fetch
 missing blobs; push what is pending (blobs first, save nodes before heads). One pass at a time
 for each instance, instances in parallel. Positions are stored after each batch, so an
 interrupted pass resumes, and no op goes back to the instance it came from. The passes run on
-`sync_now` and after a game exits.
+`sync_now`, after a game exits and by themselves: 10 s after local changes (at most 60 s after
+the first), every `sync.intervalMinutes` (default 15), within 2 s of a sidecar's `remoteChanged`,
+at open and when the network returns; a failed pass is retried after 30 s, doubling to 30 min,
+and an instance that needs the user (sign-in, unlock, quota, a config error) is left alone until
+`update_remote`, a status change of its sidecar or `sync_now`
+([Automatic passes](reference/engine/sync.md#automatic-passes)).
+
+**Remotes.** `add_remote(extension_id, config, name)` makes an instance of a `Remote` extension:
+the config is checked against the extension's `instanceSchema` (`sync.invalidRemoteConfig` with
+`data.paths`), secret fields go to the keychain, the extension's process starts when it has none
+and the instance is asked for its `status`; `authRequired` and `locked` are normal results the
+host shows (`RemoteDto.status.action` says what to offer: `authorize`, `editConfig`, `unlock`,
+`create`). `update_remote`, `rename_remote`, `set_remote_datasets`, `remotes` and
+`remove_remote` do the rest; `sync_status().remotes` lists the same `RemoteDto`s with the usage
+the remote reports and `lastSyncAt`. Changes are announced with `remotesChanged`, the process's
+life with `extensionProcessChanged` and what a sidecar says unasked with `extensionNotification`.
+Host-owned parameters for the process (OAuth client ids) are given with
+`set_extension_host_params`. Calls: [reference/engine/remotes.md](reference/engine/remotes.md).
 
 **After a game exits** the clean-up syncs that game's saves first, then everything else, on every
 instance that carries saves. The save sync is capped at 10 s from the exit and carries on in the
@@ -1110,8 +1127,9 @@ is announced with `gameChanged`: when a pass ends, and for the post-exit pass al
 starts.
 
 **Events** (see [Events](#events)): `syncStateChanged`, `conflictDetected`, `conflictResolved`,
-`devicesChanged`, `saveFetchProgress`. **Errors**: [errors/sync.md](reference/errors/sync.md),
-with `data` on `sync.blobMissing` and `sync.remoteFailed`.
+`devicesChanged`, `saveFetchProgress`, `remotesChanged`, `extensionProcessChanged`,
+`extensionNotification`. **Errors**: [errors/sync.md](reference/errors/sync.md), with `data` on
+`sync.blobMissing`, `sync.remoteFailed` and `sync.invalidRemoteConfig`.
 
 ## Changes in 0.1.0-beta.9
 
@@ -1162,8 +1180,8 @@ These are left to the host or to extensions:
   [companion](extensions.md#companions) extension.
 - **Sync instances** (what moves ops and blobs between devices: a `Remote` extension's
   sidecar) and a network server. The engine runs the passes, merges, conflicts and devices
-  (see [Sync](#sync)), but no instance ships with it, and `add_remote` and the other calls that
-  configure instances arrive with a later release. Without one, `sync_now` has nothing to do.
+  (see [Sync](#sync)) and the processes of `Remote` extensions (see [Remotes](reference/engine/remotes.md)), but
+  no Remote ships with it. Without an instance, `sync_now` has nothing to do.
 - **Sandboxing.** Enabled extensions, hook scripts and processor tools run with the player's
   rights.
 - **macOS** is not tested in CI, and cannot suspend games.

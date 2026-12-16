@@ -17,11 +17,20 @@ mod bundled;
 mod companion;
 mod config;
 mod config_file;
+mod daemon;
+mod daemon_channel;
+mod daemon_error;
+mod daemon_hooks;
+mod daemon_io;
+mod daemon_run;
+mod daemon_state;
+mod daemon_wire;
 mod describe;
 mod error;
 mod github;
 mod github_wire;
 mod host;
+mod host_data;
 mod host_prepare;
 mod host_search;
 mod host_version;
@@ -43,6 +52,10 @@ mod publish;
 mod reconcile;
 mod registry;
 mod release;
+mod remote_manifest;
+mod remote_notes;
+mod remote_secrets;
+mod remote_wire;
 mod running;
 mod search;
 mod search_check;
@@ -68,11 +81,21 @@ mod test_support;
 #[path = "fixture_tests.rs"]
 mod fixture_tests;
 
+#[cfg(test)]
+#[path = "remote_fixture_tests.rs"]
+mod remote_fixture_tests;
+
 pub use acquisition::{ExtensionProviders, SidecarAcquisition};
 pub use bundled::BundledOutcome;
 pub use companion::CompanionStart;
 pub use config::ExtensionConfig;
 pub use config_file::{CONFIG_FILE, CONFIG_VARIABLE, ENGINE_FOLDER, config_file_path};
+pub use daemon::{
+    BoxFuture, DaemonHandle, DaemonHooks, DaemonKind, DaemonReason, InitParams, SidecarDaemon,
+};
+pub use daemon_channel::{CallError, ChannelEnd, DaemonChannel, LogFn, Notification, ProgressFn};
+pub use daemon_state::DaemonState;
+pub use daemon_wire::CallFailure;
 pub use describe::{
     DescribeRequest, DescribedAchievement, DescribedDlc, DescribedImage, DescribedMedia,
     DescribedScreenshot, DescribedTrailer, Description,
@@ -92,6 +115,15 @@ pub use process::{
 pub use publish::check_archive;
 pub use registry::{CapabilityConflict, CapabilityDescriptor, Registry};
 pub use release::{Release, ReleaseAsset, ReleaseSource, ReleaseToken, RepoRef};
+pub use remote_manifest::RemoteInfo;
+pub use remote_notes::{Authorized, Note, Progress, read_note};
+pub use remote_wire::{
+    ConfigureParams, HOST_PARAMS_CHANGED, MAX_HAS_BLOBS, PulledOps, RESERVED_PARAMS, TestOutcome,
+    UnlockParams, authorize_params, authorize_result, get_blob_params, get_blob_result,
+    has_blobs_params, has_blobs_result, host_params_changed_params, initialize_params,
+    initialize_result, pull_ops_params, pull_ops_result, push_ops_params, push_ops_result,
+    put_blob_params, remote_params, status_result, test_result, time_limit,
+};
 pub use search::{
     CandidateArtwork, DiscoverMode, DiscoverRequest, DiscoveredTag, Discovery, MAX_SEARCH_LIMIT,
     SearchCandidate, SearchRequest, TagGroup, TagKind,

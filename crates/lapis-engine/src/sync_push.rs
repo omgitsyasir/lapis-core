@@ -4,17 +4,21 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use chrono::Utc;
 use lapis_domain::{
     Dataset, MAX_BATCH_BYTES, MAX_BATCH_OPS, OpKind, SnapshotManifest, SyncOp, is_blob_hex,
+    op_blob_refs,
 };
+use lapis_domain::{DiagnosticLevel, DiagnosticSource};
 use lapis_fs::BlobStore;
 use lapis_store::LoggedOp;
-use serde_json::Value;
 use uuid::Uuid;
 
+use crate::diagnostics::entry;
 use crate::engine::Inner;
+use crate::remote_codes::BLOB_TOO_LARGE;
 use crate::sync_effects::blocking;
-use crate::sync_transport::SyncTransport;
+use crate::sync_transport::{QUOTA_EXCEEDED, SyncTransport, TOO_LARGE};
 use crate::sync_work::{PassFail, PassWork};
 
 /// The most hashes one `has_blobs` asks about.
@@ -37,19 +41,17 @@ pub(crate) fn op_game_id(op: &SyncOp) -> Option<Uuid> {
     }
 }
 
-/// Every blob an op refers to that is stored here: a save node's manifest and the files it
-/// lists, and the `{"blob": hex}` references of config profiles and media.
+/// Every blob an op refers to: a save node's manifest and the files it lists (read from the
+/// blob store), and the media and config profile blobs of [`op_blob_refs`].
 pub(crate) fn referenced_blobs(op: &SyncOp, blobs: &BlobStore) -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
-    let Some(value) = &op.value else {
-        return found;
+    let Ok(json) = serde_json::to_value(op) else {
+        return BTreeSet::new();
     };
-    if op.kind == OpKind::SaveNode.as_str()
-        && let Some(manifest) = value["manifest"].as_str().filter(|m| is_blob_hex(m))
-    {
-        found.insert(manifest.to_owned());
+    let refs = op_blob_refs(&json);
+    let mut found = refs.blobs;
+    for manifest in refs.manifests {
         let listed = blobs
-            .read_verified(manifest)
+            .read_verified(&manifest)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<SnapshotManifest>(&bytes).ok());
         let files = listed.into_iter().flat_map(|parsed| parsed.files);
@@ -58,24 +60,9 @@ pub(crate) fn referenced_blobs(op: &SyncOp, blobs: &BlobStore) -> BTreeSet<Strin
                 .map(|file| file.blake3)
                 .filter(|hash| is_blob_hex(hash)),
         );
+        found.insert(manifest);
     }
-    scan_references(value, &mut found);
     found
-}
-
-fn scan_references(value: &Value, found: &mut BTreeSet<String>) {
-    match value {
-        Value::Object(map) => {
-            if let Some(blob) = map.get("blob").and_then(Value::as_str)
-                && is_blob_hex(blob)
-            {
-                found.insert(blob.to_owned());
-            }
-            map.values().for_each(|inner| scan_references(inner, found));
-        }
-        Value::Array(items) => items.iter().for_each(|item| scan_references(item, found)),
-        _ => {}
-    }
 }
 
 /// `ops` cut into batches within the op and byte limits, each with save nodes before save
@@ -178,7 +165,7 @@ async fn push_batch(
         .flat_map(|op| referenced_blobs(&op.op, &blobs))
         .filter(|hash| blobs.contains(hash))
         .collect();
-    put_blobs(transport, &blobs, wanted).await?;
+    put_blobs(inner, transport, &blobs, wanted, work).await?;
     let values = batch
         .iter()
         .map(|op| serde_json::to_value(&op.op))
@@ -192,14 +179,25 @@ async fn push_batch(
 }
 
 /// Sends the blobs of `hashes` the instance lacks. A blob it won't take doesn't hold back
-/// the ops; one it can't be asked about because it is unreachable does.
+/// the ops; one it can't be asked about because it is unreachable does. A blob over what the
+/// remote takes is marked and never tried again; a full quota ends the blobs of the pass.
 pub(crate) async fn put_blobs(
+    inner: &Arc<Inner>,
     transport: &dyn SyncTransport,
     blobs: &BlobStore,
     hashes: BTreeSet<String>,
+    work: &mut PassWork,
 ) -> Result<(), PassFail> {
-    let hashes: Vec<String> = hashes.into_iter().collect();
+    let id = transport.remote_id().to_owned();
+    let skip = {
+        let id = id.clone();
+        blocking(inner, move |inner| Ok(inner.store.unpushable(&id)?)).await?
+    };
+    let hashes: Vec<String> = hashes.into_iter().filter(|h| !skip.contains(h)).collect();
     for chunk in hashes.chunks(HAS_BLOBS_CHUNK) {
+        if work.quota_hit {
+            return Ok(());
+        }
         let present = transport.has_blobs(chunk.to_vec()).await?;
         for hash in chunk.iter().filter(|hash| !present.contains(*hash)) {
             let Ok(path) = blobs.path(hash) else { continue };
@@ -208,10 +206,37 @@ pub(crate) async fn put_blobs(
             };
             match transport.put_blob(hash.clone(), size, path).await {
                 Ok(()) => {}
+                Err(error) if error.code == TOO_LARGE => {
+                    mark_too_large(inner, &id, hash, size).await?;
+                }
+                Err(error) if error.code == QUOTA_EXCEEDED => {
+                    work.quota_hit = true;
+                    return Ok(());
+                }
                 Err(error) if error.retryable => return Err(error.into()),
                 Err(_) => {}
             }
         }
     }
+    Ok(())
+}
+
+/// Remembers that the instance won't take the blob, and says so once.
+async fn mark_too_large(
+    inner: &Arc<Inner>,
+    remote_id: &str,
+    hash: &str,
+    size: u64,
+) -> Result<(), PassFail> {
+    let (id, blob) = (remote_id.to_owned(), hash.to_owned());
+    blocking(inner, move |inner| {
+        Ok(inner.store.mark_unpushable(&id, &blob, size, Utc::now())?)
+    })
+    .await?;
+    let message =
+        format!("blob {hash} has {size} bytes, more than sync instance {remote_id} takes");
+    let (level, source) = (DiagnosticLevel::Warning, DiagnosticSource::Engine);
+    let noted = entry(level, source, BLOB_TOO_LARGE, message, None);
+    inner.log.record(vec![noted]).await;
     Ok(())
 }

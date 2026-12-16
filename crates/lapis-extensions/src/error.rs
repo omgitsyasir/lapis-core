@@ -49,6 +49,10 @@ pub enum ExtensionError {
     #[error("extension '{0}' is not an overlay pack")]
     NotAnOverlay(String),
 
+    /// Asked for as a sync remote, but its manifest is not of kind `Remote`.
+    #[error("extension '{0}' is not a Remote extension")]
+    NotARemote(String),
+
     #[error("extension '{0}' has no program that can be run")]
     NotRunnable(String),
 

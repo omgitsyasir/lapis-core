@@ -47,6 +47,7 @@ fn install_pack(bed: &Bed) {
             ..Default::default()
         }),
         config_schema: None,
+        remote: None,
     };
 
     let folder = bed.path(&format!("data/extensions/{PACK}/1.0.0"));

@@ -39,7 +39,7 @@ impl LapisEngine {
         self.run(|inner| async move {
             let cached = {
                 let inner = Arc::clone(&inner);
-                tokio::task::spawn_blocking(move || inner.recorded_exe_cache(game_id)).await?
+                crate::blocking_count::spawn(move || inner.recorded_exe_cache(game_id)).await?
             };
             let done = inner.launcher.uninstall(game_id, options).await;
             if let (Ok(report), Some(cached)) = (&done, cached) {
@@ -50,7 +50,7 @@ impl LapisEngine {
                 if files || report.record_removed {
                     let removed = report.record_removed;
                     let inner = Arc::clone(&inner);
-                    tokio::task::spawn_blocking(move || {
+                    crate::blocking_count::spawn(move || {
                         inner.drop_exe_cache(game_id, &cached, removed)
                     })
                     .await?;

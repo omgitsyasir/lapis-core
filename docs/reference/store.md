@@ -183,6 +183,20 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 - **Owner:** `lapis-store` (`remote_state.rs`); `Store::remote_state`, `set_cursor`, `advance_pushed`, `note_pass`, `forget_remote_state`
 - **Notes:** Where each sync instance stands: ops with a `seq` up to `pushed_seq` were pushed to it (it never moves back), `cursor` is how far its pull got. `Store::pending_for_remote` lists the ops above `pushed_seq` that did not come through the instance itself, of the datasets it carries and of every kind this build does not know (those are passed on); `Store::pending_by_game` counts each op once over a set of instances. A row appears with the first call that names the instance and is removed with it.
 
+### sync_remotes
+
+- **Since:** 0.1.0-beta.9 (migration V22)
+- **Shape:** `remote_id` (PK; a lowercase UUID), `extension_id` (the `Remote` extension, matched ignoring case through the index `sync_remotes_extension` on `lower(extension_id)`), `name`, `datasets` (JSON array of dataset names), `config` (JSON, without secrets), `created_at`, `updated_at`
+- **Owner:** `lapis-store` (`remotes.rs`); `Store::insert_remote`, `remotes`, `remote`, `remotes_of`, `update_remote_config`, `rename_remote`, `set_remote_datasets`, `delete_remote`
+- **Notes:** The sync instances of `protocol/v1/lapis-sync.md` §5.1. Secrets are never here: they are in the OS keychain (`lapis-extension/<lowercased id>`, account `/remotes/<remoteId><pointer>`). A dataset name this build does not know is skipped when read. `delete_remote` removes the instance, its `sync_remote_state` row and its `sync_remote_unpushable` rows in one transaction.
+
+### sync_remote_unpushable
+
+- **Since:** 0.1.0-beta.9 (migration V22)
+- **Shape:** `remote_id` (references `sync_remotes(remote_id)` `ON DELETE CASCADE`), `hash` (PK together), `size_bytes`, `marked_at`
+- **Owner:** `lapis-store` (`remotes.rs`); `Store::mark_unpushable`, `unpushable`
+- **Notes:** Blobs an instance refused as larger than its `maxBlobBytes`: never offered to it again. `Store::unpushed_blob_roots` (`blob_roots.rs`) lists the blobs that pending ops of the instances still refer to, and the engine keeps them from collection.
+
 ### action_marks
 
 - **Since:** 0.1.0-beta.9 (migration V21)
@@ -217,6 +231,13 @@ each, listed in `ALL_SETTINGS`, with owner, value type and doc); no other key ma
 store's settings API (`Store::setting` / `set_setting` / `remove_setting` / `setting_keys`) takes
 only `SettingKey<T>` / `SettingName` handles built from those specs. `just docs-check` compares the
 registry with the headings below. Values are JSON; a key's spelling never changes.
+
+### sync.intervalMinutes
+
+- **Since:** 0.1.0-beta.9
+- **Shape:** JSON number: whole minutes between two background sync passes, 1 to 1440; anything else reads as 15
+- **Owner:** registry `SYNC_INTERVAL_KEY`; lapis-engine (the sync scheduler); `sync_interval_minutes`
+- **Notes:** Set it through the settings API; the scheduler reads it before each wait.
 
 ### engine.deviceId
 

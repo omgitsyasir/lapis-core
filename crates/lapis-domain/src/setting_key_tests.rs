@@ -39,3 +39,14 @@ fn listed_keys_are_known_only_under_a_registered_spec() {
     assert!(SettingName::from_registry("scripts.settings.x").is_none());
     assert!(SettingName::from_registry("unknown").is_none());
 }
+
+#[test]
+fn the_sync_interval_reads_as_15_unless_it_is_within_range() {
+    assert_eq!(sync_interval_key().as_str(), "sync.intervalMinutes");
+    assert_eq!(sync_interval_minutes(None), 15);
+    assert_eq!(sync_interval_minutes(Some(0)), 15);
+    assert_eq!(sync_interval_minutes(Some(1441)), 15);
+    assert_eq!(sync_interval_minutes(Some(1)), 1);
+    assert_eq!(sync_interval_minutes(Some(1440)), 1440);
+    assert_eq!(sync_interval_minutes(Some(60)), 60);
+}

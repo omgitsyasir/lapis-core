@@ -21,6 +21,8 @@ pub(crate) async fn close(inner: Arc<Inner>) {
     }
     // Dropping it stops it, and every watcher with it.
     let _ = inner.ingest.lock().map(|mut held| held.take());
+    // Pending calls of a pass fail, so that the pass ends and lets go of the gate.
+    crate::remote_open::stop_all(&inner).await;
     let _all_done = inner.gate.write().await;
     tokio::join!(inner.transfers.shutdown(), inner.launcher.shutdown());
     let forwarder = inner
@@ -34,7 +36,7 @@ pub(crate) async fn close(inner: Arc<Inner>) {
     inner.publish(EngineEvent::ShutDown);
     let store = Arc::clone(&inner.store);
     // Only tidying: the write-ahead log is read on the next open either way.
-    let _ = tokio::task::spawn_blocking(move || store.checkpoint()).await;
+    let _ = crate::blocking_count::spawn(move || store.checkpoint()).await;
     let lock = inner
         .lock
         .lock()

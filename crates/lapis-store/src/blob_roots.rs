@@ -3,9 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use lapis_domain::{OpKind, is_blob_hex};
+use lapis_domain::{OpKind, is_blob_hex, op_blob_refs};
+use serde_json::Value;
 
 use crate::media_rows::local_media_in;
+use crate::remote_state::pending_rows;
+use crate::remotes::remotes_in;
 use crate::save_ops::{latest_by_entity_in, latest_value_in};
 use crate::{Result, Store};
 
@@ -55,8 +58,6 @@ impl Store {
                     roots.manifest(manifest);
                 }
             }
-            // P4-core-06: blobs that ops above a remote's `pushed_seq` refer to join the roots
-            // here once that column exists. No remote exists yet, so none are waiting.
             for profile in latest_by_entity_in(tx, OpKind::ConfigProfile)?
                 .into_values()
                 .flatten()
@@ -75,6 +76,32 @@ impl Store {
                     && is_blob_hex(blob)
                 {
                     roots.blobs.insert(blob.to_owned());
+                }
+            }
+            Ok(roots)
+        })
+    }
+}
+
+impl Store {
+    /// What the ops not yet pushed to some instance refer to: for each instance, the ops
+    /// [`pending_for_remote`](Store::pending_for_remote) would send (above its `pushed_seq`,
+    /// of its datasets and unknown kinds, not received through it), read for their blobs.
+    /// Manifests are in both sets, like in [`blob_roots`](Store::blob_roots). Empty when
+    /// there is no instance.
+    pub fn unpushed_blob_roots(&self) -> Result<BlobRoots> {
+        self.read(|tx| {
+            let mut roots = BlobRoots::default();
+            for remote in remotes_in(tx)? {
+                for (_, text, _, _) in
+                    pending_rows(tx, &remote.remote_id, &remote.datasets, i64::MAX)?
+                {
+                    let op: Value = serde_json::from_str(&text)?;
+                    let refs = op_blob_refs(&op);
+                    for manifest in &refs.manifests {
+                        roots.manifest(manifest);
+                    }
+                    roots.blobs.extend(refs.blobs);
                 }
             }
             Ok(roots)

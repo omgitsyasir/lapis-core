@@ -1,0 +1,37 @@
+{
+  "description": "putBlob reads the file at path; during it the sidecar may send progress with the request id.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "putBlob",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001",
+          "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "sizeBytes": 4096,
+          "path": "/data/extension-data/example/.lapis/staging/3c1d0000-0000-4000-8000-000000000001/up/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "progress",
+        "params": {
+          "requestId": 8,
+          "bytesDone": 2048,
+          "bytesTotal": 4096
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "result": {}
+      }
+    }
+  ]
+}

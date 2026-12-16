@@ -37,7 +37,7 @@ impl LapisEngine {
     pub async fn check_latest_version(&self, id: Uuid) -> Result<VersionCheck> {
         self.run(move |inner| async move {
             let shared = std::sync::Arc::clone(&inner);
-            let game = tokio::task::spawn_blocking(move || shared.store.game(id)).await??;
+            let game = crate::blocking_count::spawn(move || shared.store.game(id)).await??;
             let game = game.ok_or_else(|| game_not_found(id))?;
 
             let namespace = game.canonical_id.namespace().to_owned();
@@ -54,7 +54,7 @@ impl LapisEngine {
             .map_err(|e| version_failure(e, &provider.extension))?;
 
             let shared = std::sync::Arc::clone(&inner);
-            let game = tokio::task::spawn_blocking(move || {
+            let game = crate::blocking_count::spawn(move || {
                 let now = Utc::now();
                 edit(&shared, id, move |game| {
                     game.version_check = Some(VersionCheck {

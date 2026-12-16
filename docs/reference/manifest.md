@@ -34,7 +34,7 @@ Normative sources:
 - **Errors:** `extension.invalidManifest` when the manifest does not validate (also any `schemaVersion` other than 1 or 2)
 - **Events:** `extensionsChanged` when a package is (re)loaded
 - **Example:** see [Package and manifest](../extensions.md#package-and-manifest)
-- **Notes:** `"schemaVersion": 2` (required by the schema). No `publisherKey`/`signature`. `kind` is `Overlay`, `Acquisition`, `MetadataProvider`, `Companion`, `Remote` or `Service`; each `provides` entry starts with its prefix: `overlay:`, `acquisition:`, `metadata:`, `companion:`, `remote:`, `service:`. `Remote` and `Service` are accepted and listed, not run yet. `lapis-extpack pack` always writes v2. Per-field entries: TODO.
+- **Notes:** `"schemaVersion": 2` (required by the schema). No `publisherKey`/`signature`. `kind` is `Overlay`, `Acquisition`, `MetadataProvider`, `Companion`, `Remote` or `Service`; each `provides` entry starts with its prefix: `overlay:`, `acquisition:`, `metadata:`, `companion:`, `remote:`, `service:`. `Remote` runs as a long-lived sidecar (needs a `remote` section and an entry point); `Service` is accepted and listed, not run yet. `lapis-extpack pack` always writes v2. Per-field entries: TODO.
 
 ## Fields
 
@@ -57,3 +57,13 @@ Normative sources:
 - **Events:** -
 - **Example:** `"overlay": {"replace": [{"target": "steam_api64.dll", "source": "files/steam_api64.dll"}], "role": "emulator", "emulates": "steam"}`
 - **Notes:** `role` and `emulates` are labels for hosts: core applies every role the same way and never interprets `emulates` (a canonical-id namespace the pack declares it stands in for). `prepare` runs `entryPoints[0]` of each platform package before each launch ([overlay prepare](overlay-packs.md#overlay-prepare)), so every platform package of such a pack declares its own program (e.g. `lapis-emu-prepare.exe` / `lapis-emu-prepare`). `arch` picks a rule by the game file's machine ([replace arch](overlay-packs.md#replace-arch)).
+
+### remote
+
+- **Since:** 0.1.0-beta.9 (schema version 2 only)
+- **Params:** `protocol` (`1`), `instanceSchema` (a JSON Schema object in the `configSchema` subset; `format: "secret"` fields go to the OS keychain per instance), `datasets` (optional, non-empty, unique; `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`; all six when absent), `maxInstances` (optional, at least 1), `maxBlobBytes` (optional, 1 to 268435456, default 268435456)
+- **Result:** the extension is run as a long-lived sidecar ([sidecar.md](sidecar.md#long-lived-sidecars)); `ExtensionManager::remote_info` returns the section
+- **Errors:** `extension.invalidManifest` when the kind is `Remote` and the section or an entry point is missing, when another kind has the section, when the schema version is 1, or when a member breaks a rule above (an `instanceSchema` error names `remote/instanceSchema/...`)
+- **Events:** -
+- **Example:** `"remote": {"protocol": 1, "datasets": ["playtime", "saves"], "maxInstances": 4, "instanceSchema": {"type": "object", "required": ["bucket"], "properties": {"bucket": {"type": "string"}, "accessKey": {"type": "string", "format": "secret"}}}}`
+- **Notes:** An extension that also acquires games ships its `Remote` as a second package, because a package has one kind. See [lapis-extension-package.md](../../protocol/v1/lapis-extension-package.md#remote).

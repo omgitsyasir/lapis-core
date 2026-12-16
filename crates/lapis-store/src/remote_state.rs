@@ -101,7 +101,7 @@ fn touch(tx: &Transaction<'_>, id: &str) -> Result<()> {
 }
 
 /// Unpushed ops for `id` as `(seq, op text)`, oldest first.
-fn pending_rows(
+pub(crate) fn pending_rows(
     tx: &Transaction<'_>,
     id: &str,
     datasets: &[Dataset],

@@ -162,7 +162,7 @@ pub(crate) async fn open(
         extension_errors,
         bundled,
         endpoint_name,
-    } = tokio::task::spawn_blocking(move || prepare(config)).await??;
+    } = crate::blocking_count::spawn(move || prepare(config)).await??;
 
     let connectivity = watch::Sender::new(ConnectivityState::default());
     let sidecars = Arc::new(SidecarHost::new(
@@ -221,7 +221,7 @@ pub(crate) async fn open(
     .await?;
     // After the launcher, which put back what a crashed session had swapped in.
     let (records, folder) = (Arc::clone(&store), lock.data_dir().to_path_buf());
-    let opened_merge = tokio::task::spawn_blocking(move || {
+    let opened_merge = crate::blocking_count::spawn(move || {
         publish_all_profiles(&records, &folder);
         merge_received(&records, &folder)
     })
@@ -252,7 +252,7 @@ pub(crate) async fn open(
     };
     let (noted, records, writer) = (report.clone(), Arc::clone(&store), Arc::clone(&log));
     // The log is no reason not to open.
-    let _ = tokio::task::spawn_blocking(move || {
+    let _ = crate::blocking_count::spawn(move || {
         let mut entries = startup_entries(&noted, &records);
         entries.extend(unavailable.map(|error| {
             let level = DiagnosticLevel::Warning;

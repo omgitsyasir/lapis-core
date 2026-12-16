@@ -112,6 +112,7 @@ fn every_v2_kind_passes_the_loader_and_the_published_schema() {
         let mut program = manifest(&id, kind, files);
         program.entry_points = vec!["bin/run.exe".into()];
         program.provides = vec![format!("{prefix}:x")];
+        program.remote = (kind == ExtensionKind::Remote).then(crate::test_support::remote_section);
         let folder = install(dir.path(), &program, files);
         assert!(load(&folder, Os::Windows).is_ok(), "{kind:?}");
         assert_eq!(schema_errors(&folder), Vec::<String>::new(), "{kind:?}");
@@ -188,4 +189,74 @@ fn a_config_schema_and_overlay_role_load_and_pass_the_published_schema() {
         message.contains("configSchema/properties/port"),
         "{message}"
     );
+}
+
+fn errors_of(instance: &serde_json::Value) -> Vec<String> {
+    let schema: serde_json::Value = serde_json::from_str(SCHEMA).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    validator
+        .iter_errors(instance)
+        .map(|e| e.to_string())
+        .collect()
+}
+
+/// The manifest of `protocol/v1/lapis-sync.md` section 6.1, with a file for its entry point.
+fn remote_example() -> serde_json::Value {
+    serde_json::json!({
+        "schemaVersion": 2, "id": "example-remote-store", "version": "1.0.0", "kind": "Remote",
+        "displayName": "Example remote",
+        "files": [{"path": "bin/remote.exe", "size": 1, "blake3": "a".repeat(64)}],
+        "provides": ["remote:store"], "entryPoints": ["bin/remote.exe"], "platforms": ["windows"],
+        "remote": {"protocol": 1,
+            "datasets": ["library", "playtime", "achievements", "history", "configProfiles", "saves"],
+            "maxInstances": 8, "maxBlobBytes": 268_435_456,
+            "instanceSchema": {"type": "object", "required": ["bucket"], "properties": {
+                "bucket": {"type": "string"},
+                "secretAccessKey": {"type": "string", "format": "secret"}}}}
+    })
+}
+
+#[test]
+fn the_remote_example_loads_lists_and_passes_the_published_schema() {
+    let example = remote_example();
+    assert_eq!(errors_of(&example), Vec::<String>::new());
+
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("example-remote-store/1.0.0");
+    write(&folder.join("bin/remote.exe"), b"x");
+    let mut example = example;
+    example["files"][0]["blake3"] = lapis_fs::hash_bytes(b"x").into();
+    example["files"][0]["size"] = 1.into();
+    write(
+        &folder.join(MANIFEST_NAME),
+        &serde_json::to_vec(&example).unwrap(),
+    );
+
+    let found = scan(&[dir.path().to_path_buf()]);
+    assert_eq!(loaded(&found), ["example-remote-store@1.0.0"]);
+}
+
+#[test]
+fn the_published_schema_refuses_what_the_loader_refuses_about_remote() {
+    let refused = |change: fn(&mut serde_json::Value)| {
+        let mut manifest = remote_example();
+        change(&mut manifest);
+        assert!(!errors_of(&manifest).is_empty(), "{manifest}");
+    };
+    refused(|m| {
+        m["kind"] = "Overlay".into();
+        m["provides"] = serde_json::json!(["overlay:x"]);
+    });
+    refused(|m| {
+        m.as_object_mut().unwrap().remove("remote");
+    });
+    refused(|m| m["entryPoints"] = serde_json::json!([]));
+    refused(|m| m["remote"]["protocol"] = 2.into());
+    refused(|m| m["remote"]["maxBlobBytes"] = 268_435_457u64.into());
+    refused(|m| m["remote"]["maxBlobBytes"] = 0.into());
+    refused(|m| m["remote"]["maxInstances"] = 0.into());
+    refused(|m| m["remote"]["datasets"] = serde_json::json!([]));
+    refused(|m| m["remote"]["datasets"] = serde_json::json!(["saves", "saves"]));
+    refused(|m| m["remote"]["datasets"] = serde_json::json!(["stickers"]));
+    refused(|m| m["remote"]["instanceSchema"] = serde_json::json!({"type": "array"}));
 }

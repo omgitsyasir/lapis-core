@@ -1,0 +1,23 @@
+{
+  "description": "Sent when an instance is removed: the sidecar deletes what it stored for it.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "forget",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {}
+      }
+    }
+  ]
+}

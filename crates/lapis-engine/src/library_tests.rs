@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 
-use lapis_domain::{ConnectivityState, ExtensionKind, GameSource, GameSourceKind, RomEntry};
+use lapis_domain::{ConnectivityState, GameSource, GameSourceKind, RomEntry};
 
 use super::*;
-use crate::test_sidecar::install_package;
 use crate::test_support::{Bed, request, until};
 
 #[tokio::test]
@@ -135,18 +134,23 @@ async fn an_emulator_template_runs_the_systems_roms() {
 }
 
 #[tokio::test]
-async fn save_sync_follows_an_enabled_remote() {
-    let bed = Bed::new();
-    bed.game(70);
-    install_package(&bed, "Sync", ExtensionKind::Remote, "remote:sync");
-    let (engine, _) = bed.open().await;
+async fn save_sync_follows_an_instance_of_an_enabled_remote() {
+    let rig = crate::test_remote::Rig::build(
+        |bed| {
+            bed.game(70);
+        },
+        |_| {},
+    )
+    .await;
+    let engine = rig.engine.clone();
     let syncs = |engine: &LapisEngine| {
         let engine = engine.clone();
         async move { engine.games().await.unwrap()[0].capabilities.can_sync_saves }
     };
+    // An enabled Remote without an instance syncs nothing.
     assert!(!syncs(&engine).await);
 
-    engine.set_enabled("Sync", true).await.unwrap();
+    rig.add("a").await;
     assert!(syncs(&engine).await);
     let game = engine.games().await.unwrap()[0].clone();
     assert!(
@@ -159,7 +163,10 @@ async fn save_sync_follows_an_enabled_remote() {
             .can_sync_saves
     );
 
-    engine.set_enabled("Sync", false).await.unwrap();
+    engine
+        .set_enabled(crate::test_remote::EXT, false)
+        .await
+        .unwrap();
     assert!(!syncs(&engine).await);
     engine.shutdown().await;
 }

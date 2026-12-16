@@ -1,0 +1,42 @@
+{
+  "description": "initialize with hostParams: whatever the host set with set_extension_host_params, passed through without being read.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": 1,
+          "kind": "Remote",
+          "deviceId": "9e2a0000-0000-4000-8000-000000000001",
+          "engineVersion": "0.1.0-beta.9",
+          "remoteIds": [
+            "3c1d0000-0000-4000-8000-000000000001"
+          ],
+          "hostParams": {
+            "oauthClients": {
+              "providerA": {
+                "clientId": "abc"
+              },
+              "providerB": {
+                "clientId": "def",
+                "clientSecret": "ghi"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": 1
+        }
+      }
+    }
+  ]
+}

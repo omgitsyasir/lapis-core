@@ -1,0 +1,32 @@
+{
+  "description": "A blob this instance will never have: remote.blob-not-found.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "getBlob",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001",
+          "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "path": "/data/extension-data/example/.lapis/staging/3c1d0000-0000-4000-8000-000000000001/down/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "error": {
+          "code": -32000,
+          "message": "no such blob",
+          "data": {
+            "code": "remote.blob-not-found",
+            "retryable": false
+          }
+        }
+      }
+    }
+  ]
+}

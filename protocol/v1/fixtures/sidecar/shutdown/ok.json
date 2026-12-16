@@ -1,0 +1,15 @@
+{
+  "description": "shutdown is a notification: the sidecar exits within 10 s, then its tree is killed.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "shutdown"
+      }
+    },
+    {
+      "expectClosed": true
+    }
+  ]
+}

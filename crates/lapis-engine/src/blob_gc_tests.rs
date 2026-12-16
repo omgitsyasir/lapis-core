@@ -155,3 +155,56 @@ async fn the_task_ends_at_shutdown() {
         .unwrap()
         .unwrap();
 }
+
+fn instance(id: &str) -> lapis_store::RemoteRow {
+    let now = chrono::Utc::now();
+    lapis_store::RemoteRow {
+        remote_id: id.into(),
+        extension_id: "ext".into(),
+        name: id.into(),
+        datasets: lapis_domain::Dataset::ALL.to_vec(),
+        config: serde_json::json!({}),
+        created_at: now,
+        updated_at: now,
+    }
+}
+
+#[test]
+fn a_blob_that_only_an_unpushed_op_names_stays_until_every_instance_has_the_op() {
+    let bed = Bed::new();
+    let game = bed.game();
+    let file = bed.blob(b"video settings", 3 * DAY);
+    let mut deck = ConfigProfile::new("Deck", ConfigTarget::Default);
+    deck.files = vec![ConfigFileSwap {
+        live_path: "p".into(),
+        stored_path: "a.ini".into(),
+    }];
+    let copy = BlobRef {
+        blob: file.clone(),
+        size_bytes: 14,
+        media_type: None,
+    };
+    let copies = BTreeMap::from([(deck.id, BTreeMap::from([("a.ini".to_owned(), copy)]))]);
+    bed.store
+        .set_config_profiles(game, std::slice::from_ref(&deck), &copies)
+        .unwrap();
+    // Removed again: nothing in the database names the file any more, but its op is unsent.
+    bed.store
+        .set_config_profiles(game, &[], &BTreeMap::new())
+        .unwrap();
+    for id in ["r", "s"] {
+        bed.store.insert_remote(&instance(id)).unwrap();
+    }
+
+    assert_eq!(bed.collect().deleted, 0);
+    assert!(bed.blobs.contains(&file));
+
+    let newest = bed.store.newest_op_seq().unwrap();
+    bed.store.advance_pushed("r", newest).unwrap();
+    assert_eq!(bed.collect().deleted, 0, "one instance still lacks it");
+    assert!(bed.blobs.contains(&file));
+
+    bed.store.advance_pushed("s", newest).unwrap();
+    assert_eq!(bed.collect().deleted, 1);
+    assert!(!bed.blobs.contains(&file));
+}

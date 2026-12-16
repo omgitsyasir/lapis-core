@@ -76,6 +76,8 @@ fn shaped(platforms: &[&str], entries: &[(&str, &[u8])]) -> Vec<u8> {
         "displayName": "Data",
         "files": [{ "path": "data.json", "size": 2, "blake3": blake3::hash(b"{}").to_hex().to_string() }],
         "platforms": platforms,
+        "entryPoints": ["data.json"],
+        "remote": {"protocol": 1, "instanceSchema": {"type": "object"}},
     });
     let manifest = serde_json::to_vec(&manifest).unwrap();
     let mut all = vec![("lapis-extension.json", manifest.as_slice())];

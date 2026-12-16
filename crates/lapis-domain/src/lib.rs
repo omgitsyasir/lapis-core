@@ -27,6 +27,7 @@ mod extension;
 mod extension_capability;
 mod extension_parse;
 mod extension_record;
+mod extension_remote;
 mod extension_source;
 mod game;
 mod game_ops;
@@ -40,6 +41,7 @@ mod language_tag;
 mod launch;
 mod media_ref;
 mod metadata;
+mod op_blobs;
 mod overlay;
 mod overlay_binding;
 mod overlay_check;
@@ -51,6 +53,7 @@ mod prefix;
 mod probe;
 mod profile_value;
 mod protection;
+mod remote_status;
 mod rom;
 mod save_dag;
 mod save_lineage;
@@ -117,6 +120,7 @@ pub use extension_capability::{
     AddRule, MachineArch, OverlayRole, OverlayRules, Permission, ReplaceRule,
 };
 pub use extension_record::{ExtensionLoadError, ReleaseOrigin};
+pub use extension_remote::{MAX_REMOTE_BLOB_BYTES, REMOTE_PROTOCOL, RemoteManifest};
 pub use extension_source::ExtensionSource;
 pub use game::{GameEntity, InstallOrigin};
 pub use game_ops::{
@@ -142,6 +146,7 @@ pub use metadata::{
     AgeRating, Compatibility, CompatibilityLevel, ControllerSupport, GameMetadata, Language,
     MultiplayerMode, Rating,
 };
+pub use op_blobs::{OpBlobRefs, op_blob_refs};
 pub use overlay::{OverlayFileChange, OverlayLayer, OverlaySafety, OverlayState};
 pub use overlay_binding::{OverlayBinding, OverlayTextFile, overlay_bindings_key};
 pub use overlay_manifest::{OverlayFileRecord, OverlayManifest};
@@ -152,6 +157,7 @@ pub use prefix::PrefixTarget;
 pub use probe::{ExeCandidate, FeatureSource, GameProbe, SteamFeatures, SteamworksInfo};
 pub use profile_value::{ProfileBlobs, profile_op_value};
 pub use protection::ProtectionInfo;
+pub use remote_status::{RemoteAction, RemoteState, RemoteStatus};
 pub use rom::RomEntry;
 pub use save_dag::{HeadsOutcome, NodeInfo, conflict_id, reduce_heads};
 pub use save_lineage::SaveLineageEntry;
@@ -163,13 +169,15 @@ pub use script::{
     emulator_saves_key, scripts_settings_key,
 };
 pub use setting_key::{
-    SettingKey, SettingName, device_id_key, host_language_key, ipc_endpoint_key,
+    DEFAULT_SYNC_INTERVAL_MINUTES, SettingKey, SettingName, device_id_key, host_language_key,
+    ipc_endpoint_key, sync_interval_key, sync_interval_minutes,
 };
 pub use settings_keys::{
     ALL_SETTINGS, CACHE_PATHS_PREFIX, DEVICE_ID_KEY, EMULATOR_SAVES_KEY, EMULATOR_TEMPLATE_PREFIX,
     FixedSetting, HOST_LANGUAGE_KEY, IPC_ENDPOINT_KEY, OVERLAY_BINDINGS_PREFIX,
     OVERLAY_MARKER_PREFIX, PROCESSOR_SETTINGS_KEY, PrefixSetting, RUN_RECORD_PREFIX,
-    SCRIPTS_SETTINGS_KEY, STORE_IDENTITY_PREFIX, SUSPENDED_PREFIX, SettingKind, SettingSpec,
+    SCRIPTS_SETTINGS_KEY, STORE_IDENTITY_PREFIX, SUSPENDED_PREFIX, SYNC_INTERVAL_KEY, SettingKind,
+    SettingSpec,
 };
 pub use setup::SetupStatus;
 pub use snapshot_category::SnapshotCategory;

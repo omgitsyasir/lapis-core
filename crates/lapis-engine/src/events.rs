@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use lapis_domain::{Dataset, Diagnostic, GameState, ProcessorRecord, TransferJob};
+use lapis_extensions::DaemonState;
 use lapis_launch::{ExitSummary, LaunchNotice, ProcessorTrigger};
 use serde::Serialize;
 use serde_json::Number;
@@ -130,6 +131,23 @@ pub enum EngineEvent {
         bytes_total: u64,
     },
     ExtensionsChanged,
+    /// A sync instance was added, changed, removed or reported another status.
+    RemotesChanged,
+    /// The long-lived process of an extension changed state; `restarts` counts the starts
+    /// after the first. `message` says why for `backoff` and `failed`.
+    ExtensionProcessChanged {
+        id: String,
+        state: DaemonState,
+        restarts: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
+    /// A notification of an extension's process that the engine does not handle itself.
+    ExtensionNotification {
+        id: String,
+        method: String,
+        params: serde_json::Value,
+    },
     /// An extension's config was replaced; `id` is its recorded id.
     ExtensionConfigChanged {
         id: String,

@@ -44,7 +44,8 @@ pub(crate) async fn run(
     let mut writer = pin!(write_lines(write, lines));
     let end = tokio::select! {
         biased;
-        _ = closed => End::Now,
+        // The hub let go (a run is over): what it queued before still goes out.
+        _ = closed => End::AfterWriting,
         end = converse(&mut reader, id, &hub, handler.as_ref(), &queue) => end,
         () = &mut writer => End::Now,
     };

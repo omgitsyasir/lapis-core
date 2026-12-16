@@ -8,6 +8,8 @@ use lapis_domain::{Dataset, MAX_BATCH_OPS};
 use uuid::Uuid;
 
 use crate::engine::Inner;
+use crate::remote_codes::NOT_RUNNING;
+use crate::sync_backoff::Ended;
 use crate::sync_blobs::fetch_step;
 use crate::sync_conductor::RunningPass;
 use crate::sync_devices::write_last_sync;
@@ -15,7 +17,7 @@ use crate::sync_dto::{RemotePassReport, SyncEventError, SyncEventState};
 use crate::sync_effects::{blocking, merge};
 use crate::sync_push::push;
 use crate::sync_state::announce_changes;
-use crate::sync_transport::{OFFLINE, SyncTransport, TransportState};
+use crate::sync_transport::{OFFLINE, QUOTA_EXCEEDED, SyncTransport, TransportState};
 use crate::sync_work::{PassFail, PassWork};
 use crate::{EngineError, EngineEvent};
 
@@ -106,6 +108,7 @@ pub(crate) async fn run_pass(
     };
     let games = scope.game.map(|game| vec![game]);
     drop(running);
+    let mut ended = Ended::Ok;
     match outcome {
         Ok(Outcome::Done { degraded }) => {
             let state = match degraded {
@@ -121,8 +124,9 @@ pub(crate) async fn run_pass(
             report.state = state;
             announce(&inner, &remote_id, state, games, Some(datasets), None);
         }
-        Ok(Outcome::Refused) => {}
+        Ok(Outcome::Refused) => ended = refused(&report),
         Err(fail) => {
+            ended = Ended::of_failure(&fail.code, fail.retryable);
             let state = match fail.code == OFFLINE {
                 true => SyncEventState::Offline,
                 false => SyncEventState::Error,
@@ -144,6 +148,14 @@ pub(crate) async fn run_pass(
             );
         }
     }
+    // The folders are the sidecar's to fill during a pass, nobody's after it.
+    crate::remote_staging::clear_instance(&inner, &remote_id).await;
+    if !*inner.stopping.borrow() {
+        inner
+            .sync
+            .backoff
+            .report(&remote_id, ended, tokio::time::Instant::now());
+    }
     announce_changes(&inner, &work.moved).await;
     report.pulled = work.pulled;
     report.pushed = work.pushed;
@@ -151,6 +163,15 @@ pub(crate) async fn run_pass(
     report.conflicts = work.conflicts;
     report.missing_blobs = work.missing_blobs;
     report
+}
+
+/// How a pass that was refused at the status call counts for the schedule.
+fn refused(report: &RemotePassReport) -> Ended {
+    let code = report.error.as_ref().map(|e| e.code.as_str());
+    match (report.state, code) {
+        (SyncEventState::Offline, _) | (_, Some(NOT_RUNNING)) => Ended::Retryable,
+        _ => Ended::NeedsUser,
+    }
 }
 
 async fn note_failure(inner: &Arc<Inner>, remote_id: &str, code: &str) {
@@ -209,6 +230,13 @@ async fn steps(
         write_last_sync(inner, LAST_SYNC_EVERY).await?;
     }
     push(inner, transport, datasets, work).await?;
+    if work.quota_hit {
+        return Err(PassFail {
+            code: QUOTA_EXCEEDED.to_owned(),
+            message: format!("{} has no room for more blobs", transport.name()),
+            retryable: false,
+        });
+    }
     let id = remote_id.clone();
     blocking(inner, move |inner| {
         Ok(inner.store.note_pass(&id, true, Utc::now(), None)?)

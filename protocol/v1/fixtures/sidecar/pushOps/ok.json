@@ -1,0 +1,48 @@
+{
+  "description": "Ops are pushed in batches; the batchId is a lowercase UUID and makes the call idempotent.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "pushOps",
+        "params": {
+          "remoteId": "3c1d0000-0000-4000-8000-000000000001",
+          "batchId": "7f9c0000-0000-4000-8000-000000000001",
+          "ops": [
+            {
+              "opId": "9e2a0000-0000-4000-8000-000000000001/0001797328500001-000000",
+              "schema": 1,
+              "hlc": "0001797328500001-000000",
+              "deviceId": "9e2a0000-0000-4000-8000-000000000001",
+              "kind": "playtime",
+              "entity": "0b0f4c6e-5a43-4d7e-9a43-2f4f3c1d7a10/9e2a0000-0000-4000-8000-000000000001",
+              "field": "/seconds",
+              "value": 3601
+            },
+            {
+              "opId": "9e2a0000-0000-4000-8000-000000000001/0001797328500002-000000",
+              "schema": 1,
+              "hlc": "0001797328500002-000000",
+              "deviceId": "9e2a0000-0000-4000-8000-000000000001",
+              "kind": "playtime",
+              "entity": "0b0f4c6e-5a43-4d7e-9a43-2f4f3c1d7a10/9e2a0000-0000-4000-8000-000000000001",
+              "field": "/seconds",
+              "value": 3602
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "accepted": 2
+        }
+      }
+    }
+  ]
+}
