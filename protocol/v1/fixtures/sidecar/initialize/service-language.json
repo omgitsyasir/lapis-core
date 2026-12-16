@@ -1,0 +1,44 @@
+{
+  "description": "The initialize of a Service whose host has set a UI language: the engine adds language (BCP 47) to hostParams beside the members the host named. When the language changes later the host sends hostParamsChanged with the whole object and does not restart the process. language is absent when the host has none.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": 1,
+          "kind": "Service",
+          "deviceId": "9e2a0000-0000-4000-8000-000000000001",
+          "engineVersion": "0.1.0-beta.10",
+          "hostParams": {
+            "applicationId": "123",
+            "language": "de-DE"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": 1
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "hostParamsChanged",
+        "params": {
+          "hostParams": {
+            "applicationId": "123",
+            "language": "fr"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "description": "The provider has German texts and an English table for the tokens it lacks. tokens and fallback.tokens are read as they are; format is the provider's own word and core never interprets it. The host keeps the answer for maxAgeSeconds (default 86400, at most 7 days) by its own clock and keeps fetchedAtMs as given.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "presenceText",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "metadata:example",
+          "externalId": "ex-1001",
+          "language": "de-DE",
+          "dataDir": "/data/extension-data/example"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "format": "plain",
+          "language": "de-DE",
+          "tokens": {
+            "menu": "Hauptmenue",
+            "level": "Stufe %n%"
+          },
+          "fallback": {
+            "language": "en",
+            "tokens": {
+              "menu": "Main menu",
+              "level": "Level %n%",
+              "boss": "Fighting a boss"
+            }
+          },
+          "fetchedAtMs": 1766000000000,
+          "maxAgeSeconds": 3600
+        }
+      }
+    }
+  ]
+}

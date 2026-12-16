@@ -5,7 +5,7 @@ use std::sync::{Arc, Weak};
 
 use lapis_extensions::{
     BoxFuture, CallError, DaemonHandle, DaemonHooks, DaemonReason, DaemonState, InitParams, Note,
-    read_note,
+    SidecarRequest, read_note,
 };
 use serde_json::Value;
 
@@ -42,9 +42,12 @@ impl DaemonHooks for ServiceHooks {
         }
     }
 
-    /// A `Service` has nothing to set up: the first thing it hears after `initialize` is a
-    /// call of a host.
-    fn on_ready(&self, _handle: DaemonHandle) -> BoxFuture<'_, Result<(), CallError>> {
+    /// A `Service` has nothing to set up. Its outbox opens here, with what it missed of the
+    /// runs under way, so that it is the first thing the process hears after `initialize`.
+    fn on_ready(&self, handle: DaemonHandle) -> BoxFuture<'_, Result<(), CallError>> {
+        if let Some(inner) = self.inner.upgrade() {
+            inner.services.feed.open(&self.extension, handle);
+        }
         Box::pin(async { Ok(()) })
     }
 
@@ -52,6 +55,9 @@ impl DaemonHooks for ServiceHooks {
         let Some(inner) = self.inner.upgrade() else {
             return;
         };
+        if !matches!(state, DaemonState::Starting | DaemonState::Running) {
+            inner.services.feed.close(&self.extension);
+        }
         let failed = state_changed(&inner, &self.extension, state, restarts, reason);
         inner.services.set_failure(&self.extension, failed);
     }
@@ -68,6 +74,18 @@ impl DaemonHooks for ServiceHooks {
                 }
             }
             _ => forward(&inner, &self.extension, method, params),
+        }
+    }
+
+    /// A request of the service: answered on its own task, so that this returns at once.
+    fn on_request(&self, request: SidecarRequest) {
+        match self.inner.upgrade() {
+            Some(inner) => {
+                let handled =
+                    crate::service_requests::handle(inner, self.extension.clone(), request);
+                tokio::spawn(handled);
+            }
+            None => request.not_found(),
         }
     }
 

@@ -14,9 +14,10 @@ use tokio::time::timeout;
 
 pub use crate::daemon_error::{CallError, ChannelEnd};
 use crate::daemon_io::{log_loop, read_loop, write_loop};
+use crate::daemon_request::{REQUESTS_QUEUE, SidecarRequest, offer};
 use crate::daemon_wire::{
-    CallFailure, DaemonIncoming, METHOD_NOT_FOUND, SHUTDOWN_LINE, cancel_line, error_line,
-    notification_line, request_line,
+    CallFailure, DaemonIncoming, METHOD_NOT_FOUND, SHUTDOWN_LINE, cancel_line, notification_line,
+    request_line,
 };
 use crate::process::SidecarPipes;
 use crate::remote_notes::{Note, Progress, read_note};
@@ -46,6 +47,7 @@ pub(crate) struct Shared {
     next_id: AtomicU64,
     end: watch::Sender<Option<ChannelEnd>>,
     notes: mpsc::Sender<Notification>,
+    requests: mpsc::Sender<SidecarRequest>,
     dropped: AtomicU64,
     tasks: Mutex<Vec<AbortHandle>>,
 }
@@ -99,9 +101,9 @@ impl Shared {
                     None => return Err("a response has an id that was never issued".into()),
                 }
             }
-            DaemonIncoming::Request { id, .. } => {
-                // Protocol 1 has no call from a sidecar to the engine.
-                self.send(error_line(&id, METHOD_NOT_FOUND, "method not found"));
+            DaemonIncoming::Request { id, method, params } => {
+                let request = SidecarRequest::new(id, method, params, self.writer.clone());
+                offer(&self.requests, request);
             }
             DaemonIncoming::Notification { method, params } => self.notification(method, params),
         }
@@ -140,11 +142,19 @@ impl fmt::Debug for DaemonChannel {
 }
 
 impl DaemonChannel {
-    /// Starts reading and writing `pipes`. stderr lines (cut to 8 KiB) go to `log`. Inside a
-    /// tokio runtime.
-    pub fn start(pipes: SidecarPipes, log: LogFn) -> (Self, mpsc::Receiver<Notification>) {
+    /// Starts reading and writing `pipes`. stderr lines (cut to 8 KiB) go to `log`. Returns
+    /// the notifications and the requests of the sidecar. Inside a tokio runtime.
+    pub fn start(
+        pipes: SidecarPipes,
+        log: LogFn,
+    ) -> (
+        Self,
+        mpsc::Receiver<Notification>,
+        mpsc::Receiver<SidecarRequest>,
+    ) {
         let (writer, queue) = mpsc::channel(WRITE_QUEUE);
         let (notes, inbox) = mpsc::channel(NOTES_QUEUE);
+        let (requests, asked) = mpsc::channel(REQUESTS_QUEUE);
         let shared = Arc::new(Shared {
             writer,
             pending: Mutex::default(),
@@ -152,6 +162,7 @@ impl DaemonChannel {
             next_id: AtomicU64::new(1),
             end: watch::Sender::new(None),
             notes,
+            requests,
             dropped: AtomicU64::new(0),
             tasks: Mutex::default(),
         });
@@ -161,7 +172,7 @@ impl DaemonChannel {
             tokio::spawn(log_loop(pipes.stderr, log)).abort_handle(),
         ];
         *shared.tasks.lock().unwrap_or_else(PoisonError::into_inner) = handles;
-        (Self { shared }, inbox)
+        (Self { shared }, inbox, asked)
     }
 
     /// Calls `method`; gives up after `limit` (counted once it is in flight, not while it

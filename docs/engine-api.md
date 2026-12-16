@@ -1172,8 +1172,10 @@ its manifest says `service.start: "demand"`; a `Remote` takes `authorize`, `test
 `extension.callTimeout`, `extension.notRunning` and `extension.protocolMismatch`; what a call
 carries and answers is never logged or stored. A process's notifications arrive as
 `extensionNotification`, its life as `extensionProcessChanged`, and `extension_processes()`
-lists where every process stands now, for a host that connects later. See
-[Service](extensions.md#service) and
+lists where every process stands now, for a host that connects later. Since 0.1.0-beta.10 a
+`Service` with the `library` permission also hears of the runs on this device (`event`
+notifications, at most 20 a second, with a catch-up after `initialize`) and may ask `getGame` and
+`getPresenceText`; see [Service](extensions.md#service) and
 [reference/engine/extensions.md](reference/engine/extensions.md#extension_call).
 
 ## Changes in 0.1.0-beta.9

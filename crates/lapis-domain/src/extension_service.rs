@@ -7,6 +7,25 @@ use crate::{CoreError, ExtensionKind, ExtensionManifest};
 /// The longest event name, in bytes.
 const MAX_EVENT_NAME: usize = 64;
 
+/// The engine events a `Service` can list in `service.events`, in contract order.
+/// Since 0.1.0-beta.10.
+pub const SERVICE_EVENTS: [&str; 9] = [
+    "runStarted",
+    "runEnded",
+    "runPidsChanged",
+    "runAttributesChanged",
+    "richPresence",
+    "achievementUnlocked",
+    "statsUpdated",
+    "gameChanged",
+    "gameExtensionSettingsChanged",
+];
+
+/// Whether `name` is one of [`SERVICE_EVENTS`].
+pub fn is_known_service_event(name: &str) -> bool {
+    SERVICE_EVENTS.contains(&name)
+}
+
 /// When the engine starts a `Service`'s process.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -25,8 +44,9 @@ pub struct ServiceManifest {
     /// When its process starts; absent for [`ServiceStart::Open`].
     #[serde(default)]
     pub start: ServiceStart,
-    /// Names of engine events it wants to hear of. Reserved: beta.9 sends none, and names it
-    /// does not know are ignored.
+    /// Names of engine events it wants to hear of. Since 0.1.0-beta.10 the names in
+    /// [`SERVICE_EVENTS`] are delivered (with the `library` permission); names the engine does
+    /// not know stay allowed and are ignored.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<String>,
 }

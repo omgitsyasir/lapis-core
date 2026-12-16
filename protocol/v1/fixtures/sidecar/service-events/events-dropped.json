@@ -1,0 +1,16 @@
+{
+  "description": "More than 1024 events were queued for a stalled service and some were dropped (never runStarted or runEnded). Once delivery catches up, and before any newer event, the service is told how many: its state may be stale, so call getGame again and wait for the next richPresence. Sent even when the service does not list it in service.events.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {
+          "type": "eventsDropped",
+          "count": 37
+        }
+      }
+    }
+  ]
+}

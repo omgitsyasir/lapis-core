@@ -1,0 +1,22 @@
+{
+  "description": "The full current set of processes of the run, sent whenever it changes (checked at most every 2 s) and coalesced to the latest.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {
+          "type": "runPidsChanged",
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "runId": "00000000-0000-4000-8000-0000000000a1",
+          "pids": [
+            4120,
+            4188,
+            4192
+          ]
+        }
+      }
+    }
+  ]
+}

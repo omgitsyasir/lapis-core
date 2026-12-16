@@ -134,3 +134,32 @@ fn the_section_is_left_out_when_absent_and_events_when_empty() {
     let written = serde_json::to_value(&manifest).unwrap();
     assert_eq!(written["service"], json!({"start": "open"}));
 }
+
+#[test]
+fn library_permission_parses() {
+    let manifest = parse(with(|m| m["permissions"] = json!(["library"])));
+    manifest.validate().unwrap();
+    assert!(manifest.permissions.contains(&crate::Permission::Library));
+    assert_eq!(crate::Permission::Library.name(), "library");
+
+    let unknown = parse_result(with(|m| m["permissions"] = json!(["nope"])));
+    assert!(unknown.is_err());
+}
+
+fn parse_result(json: Value) -> Result<ExtensionManifest, serde_json::Error> {
+    serde_json::from_value(json)
+}
+
+#[test]
+fn known_service_events() {
+    for name in crate::SERVICE_EVENTS {
+        assert!(crate::is_known_service_event(name), "{name}");
+    }
+    assert_eq!(crate::SERVICE_EVENTS.len(), 9);
+    assert!(!crate::is_known_service_event("fooBar"));
+    let manifest = parse(with(|m| {
+        m["service"] = json!({"events": ["runStarted", "fooBar"]});
+    }));
+    manifest.validate().unwrap();
+    assert_eq!(manifest.service_events(), ["runStarted", "fooBar"]);
+}

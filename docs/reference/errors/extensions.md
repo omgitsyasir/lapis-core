@@ -161,9 +161,9 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 ### extension.rateLimited
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Meaning:** GitHub's rate limit is used up.
-- **Returned by:** TODO
-- **Notes:** From `ExtensionError::RateLimited`. Source: `lapis-engine/src/error.rs`.
+- **Meaning:** GitHub's rate limit is used up. Since 0.1.0-beta.10 it also answers a request of a `Service` (`getGame`, `getPresenceText`) as `data.code` of a -32000 error when the service has made more than 20 requests in one second, or when 64 are already waiting for the engine.
+- **Returned by:** TODO; the requests of a `Service` (Since 0.1.0-beta.10)
+- **Notes:** From `ExtensionError::RateLimited`. The limit of requests is checked first, before the method and the `library` permission, so a service that floods the engine is told so whatever it asks. Source: `lapis-engine/src/error.rs`, `lapis-engine/src/service_requests.rs`.
 
 ### extension.releaseNotFound
 
@@ -338,6 +338,6 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 ### extension.serviceEventIgnored
 
 - **Since:** 0.1.0-beta.9
-- **Meaning:** A `Service` manifest lists names in `service.events` that this engine does not send; they are ignored.
+- **Meaning:** A `Service` manifest lists names in `service.events` that this engine does not know, which are ignored, or lists events without holding the `library` permission, so none is sent.
 - **Returned by:** a `diagnostic` log entry (warning)
-- **Notes:** Logged once for each extension while the engine runs, when its process is first started. The names are reserved: the engine will send them as `event` notifications once it knows them. Source: `lapis-engine/src/services.rs`.
+- **Notes:** Logged once for each extension while the engine runs, when its process is first started. One entry says both, when both apply. Since 0.1.0-beta.10 the engine sends the nine names of `SERVICE_EVENTS` as `event` notifications to a service with the `library` permission, so a warning is about a name outside those or about the missing permission; unknown names stay allowed. Source: `lapis-engine/src/services.rs`.

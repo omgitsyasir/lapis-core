@@ -1,7 +1,7 @@
 //! What the manifest of a `Remote` or `Service` extension says about its process, read
 //! without running anything.
 
-use lapis_domain::{ExtensionKind, ServiceStart};
+use lapis_domain::{ExtensionKind, Permission, ServiceStart};
 
 use crate::{DaemonKind, ExtensionError, ExtensionManager, Result};
 
@@ -17,6 +17,9 @@ pub struct DaemonInfo {
     pub service_start: Option<ServiceStart>,
     /// `service.events` of a `Service`; empty for a `Remote`.
     pub service_events: Vec<String>,
+    /// Whether the manifest lists the `library` permission (Since 0.1.0-beta.10): it gates
+    /// event delivery and the requests of a `Service`.
+    pub library: bool,
 }
 
 impl ExtensionManager {
@@ -45,6 +48,7 @@ impl ExtensionManager {
         Ok(DaemonInfo {
             service_start: manifest.service_start(),
             service_events: manifest.service_events(),
+            library: manifest.permissions.contains(&Permission::Library),
             extension_id: record.id,
             display_name: record.display_name,
             kind,
@@ -75,6 +79,7 @@ impl ExtensionManager {
                     enabled: record.enabled,
                     service_start: manifest.service_start(),
                     service_events: manifest.service_events(),
+                    library: manifest.permissions.contains(&Permission::Library),
                 })
             })
             .collect();

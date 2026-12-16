@@ -1,0 +1,21 @@
+{
+  "description": "The run's attributes changed; attributes is the full map after the change.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {
+          "type": "runAttributesChanged",
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "runId": "00000000-0000-4000-8000-0000000000a1",
+          "attributes": {
+            "private": "true",
+            "mode": "coop"
+          }
+        }
+      }
+    }
+  ]
+}

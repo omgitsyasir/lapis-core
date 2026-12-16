@@ -88,6 +88,22 @@ compares this section with the code.
 - **Example:** TODO
 - **Notes:** How to ask a metadata provider about a game. Missing fields take their defaults. Source: `dto.rs`.
 
+### PresenceTextDto
+
+- **Since:** 0.1.0-beta.10
+- **Fields:** `provider` `String`: the metadata namespace that answered, like `example`; `format` `String`: how the tokens are to be read, as the provider named it; `language` `String`: the language of `tokens`; `tokens` `Map<String, String>`; `fallback?` [`PresenceTableDto`](#presencetabledto): texts in another language for what `tokens` lacks, absent when the provider sent none; `fetchedAtMs` `i64`: when the provider fetched the texts, Unix milliseconds, as it said; `maxAgeSeconds` `u64`: how long the engine keeps them, at most 7 days
+- **Used by:** `presence_text`; the result of the service request `getPresenceText` has the same members
+- **Example:** `{"provider": "example", "format": "template", "language": "de", "tokens": {"title": "Titel"}, "fetchedAtMs": 1700000000000, "maxAgeSeconds": 3600}`
+- **Notes:** Every string is untrusted display text that the engine has scrubbed of the provider extension's secrets. `provider` is the metadata namespace, which stays the same across updates of the extension that provides it. Source: `crates/lapis-engine/src/presence_text_dto.rs`.
+
+### PresenceTableDto
+
+- **Since:** 0.1.0-beta.10
+- **Fields:** `language` `String`; `tokens` `Map<String, String>`
+- **Used by:** inside [`PresenceTextDto`](#presencetextdto) (`fallback`)
+- **Example:** `{"language": "en", "tokens": {"title": "Title"}}`
+- **Notes:** One language's texts. Source: `crates/lapis-engine/src/presence_text_dto.rs`.
+
 ### RefreshResult
 
 - **Since:** 0.1.0-beta.5 or earlier
@@ -732,7 +748,7 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Fields:** `start` [`ServiceStart`](#servicestart): default `open`; `events` `Vec<String>`: names of engine events it wants to hear of, each `^[a-z][A-Za-z0-9.]{0,63}$`, default `[]`
 - **Used by:** the `service` section of a manifest of kind `Service` ([manifest.md](manifest.md#service))
 - **Example:** `{"start": "demand"}`
-- **Notes:** `events` is reserved: this version sends none, ignores unknown names and warns once in the log (`extension.serviceEventIgnored`). Defined in `lapis-domain`.
+- **Notes:** `events` names the service events the extension wants (Since 0.1.0-beta.10 the nine of `SERVICE_EVENTS`, delivered only to a `Service` that holds the `library` permission); unknown names stay allowed and are ignored with one warning in the log (`extension.serviceEventIgnored`). Defined in `lapis-domain`.
 
 ### ServiceStart
 

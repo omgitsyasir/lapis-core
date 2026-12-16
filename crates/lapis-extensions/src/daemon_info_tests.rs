@@ -165,3 +165,32 @@ fn a_service_that_cannot_load_is_not_a_daemon_to_start() {
         assert!(f.manager.daemon_target(id, &Default::default()).is_err());
     }
 }
+
+#[test]
+fn library_is_true_only_when_the_manifest_lists_the_permission() {
+    let f = Fixture::new();
+    let mut with = service_listed("With", ServiceStart::Open);
+    with.permissions = vec![Permission::Library];
+    install(&f.root, &with, LISTED_FILES);
+    install(
+        &f.root,
+        &service_listed("Without", ServiceStart::Open),
+        LISTED_FILES,
+    );
+    install(&f.root, &listed("Far"), LISTED_FILES);
+    f.reload();
+
+    assert!(f.manager.daemon_info("with").unwrap().library);
+    assert!(!f.manager.daemon_info("Without").unwrap().library);
+    assert!(!f.manager.daemon_info("Far").unwrap().library);
+    let listed: Vec<_> = f
+        .manager
+        .services()
+        .into_iter()
+        .map(|s| (s.extension_id, s.library))
+        .collect();
+    assert_eq!(
+        listed,
+        [("With".to_owned(), true), ("Without".to_owned(), false)]
+    );
+}

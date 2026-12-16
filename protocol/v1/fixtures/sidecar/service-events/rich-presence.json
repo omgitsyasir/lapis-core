@@ -1,0 +1,23 @@
+{
+  "description": "What the game says it is doing. fields is the full current map (empty means cleared), values as the game set them; status is absent when the game gave none. Coalesced to the latest.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {
+          "type": "richPresence",
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "runId": "00000000-0000-4000-8000-0000000000a1",
+          "platform": "example",
+          "status": "Exploring",
+          "fields": {
+            "level": "3",
+            "area": "caves"
+          }
+        }
+      }
+    }
+  ]
+}

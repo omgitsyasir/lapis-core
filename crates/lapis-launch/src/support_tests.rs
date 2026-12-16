@@ -42,6 +42,8 @@ pub(crate) struct FakeRunner {
     killed: Arc<Mutex<Vec<String>>>,
     exit: watch::Sender<Option<i32>>,
     killed_trees: Mutex<Vec<u32>>,
+    /// What `tree_pids` answers; `None` is `Unsupported`.
+    tree: Mutex<Option<Result<Vec<u32>, io::ErrorKind>>>,
 }
 
 impl fmt::Debug for FakeRunner {
@@ -64,6 +66,7 @@ impl FakeRunner {
             killed: Arc::default(),
             exit: watch::Sender::new(None),
             killed_trees: Mutex::default(),
+            tree: Mutex::default(),
         };
         runner.set("game.exe", Behavior::Manual);
         runner
@@ -85,6 +88,11 @@ impl FakeRunner {
             .lock()
             .unwrap()
             .insert(program.to_owned(), Arc::new(work));
+    }
+
+    /// Scripts the answer of `tree_pids`: the PIDs, or the kind of error.
+    pub(crate) fn set_tree(&self, answer: Result<Vec<u32>, io::ErrorKind>) {
+        *self.tree.lock().unwrap() = Some(answer);
     }
 
     pub(crate) fn exit(&self, code: i32) {
@@ -135,6 +143,13 @@ impl ProcessRunner for FakeRunner {
     fn kill_tree(&self, pid: u32) -> io::Result<()> {
         self.killed_trees.lock().unwrap().push(pid);
         Ok(())
+    }
+
+    fn tree_pids(&self, _pid: u32, _mark: Option<u64>) -> io::Result<Vec<u32>> {
+        match self.tree.lock().unwrap().clone() {
+            Some(answer) => answer.map_err(io::Error::from),
+            None => Err(io::ErrorKind::Unsupported.into()),
+        }
     }
 }
 

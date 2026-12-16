@@ -1,0 +1,30 @@
+{
+  "description": "The provider has no presenceText method: -32601 is read as sidecar.unsupported, which means no result. Nothing is cached, so a later update of the provider is picked up.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "presenceText",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "metadata:example",
+          "externalId": "ex-1001",
+          "language": "de-DE",
+          "dataDir": "/data/extension-data/example"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32601,
+          "message": "method not found"
+        }
+      }
+    }
+  ]
+}

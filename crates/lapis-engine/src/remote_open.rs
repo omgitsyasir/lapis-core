@@ -52,6 +52,8 @@ pub(crate) async fn load_all(inner: &Arc<Inner>) {
         // A refusal is the extension being unusable now; `reload` or enabling tries again.
         let _ = start_extension(inner, &extension).await;
     }
+    // Before the processes, so that they are caught up on the runs there are.
+    crate::service_feed_pump::start(inner).await;
     crate::services::start_at_open(inner).await;
 }
 

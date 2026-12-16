@@ -13,7 +13,7 @@ Codes the host itself produces (`extension.unusable`, `sidecar.*`) are in
 | Method | Served by (capability / `ExtensionKind`) |
 | :--- | :--- |
 | `acquire`, `cancel` | `acquisition:<key>` / `Acquisition` |
-| `describe`, `search`, `discover`, `version` | `metadata:<namespace>` / `MetadataProvider` |
+| `describe`, `search`, `discover`, `version`, `presenceText` | `metadata:<namespace>` / `MetadataProvider` |
 | `prepare` | an overlay pack with `overlay.prepare` / `Overlay` |
 | `initialize`, `configure`, `forget`, `authorize`, `test`, `unlock`, `lock`, `status`, `pushOps`, `pullOps`, `hasBlobs`, `putBlob`, `getBlob`, `$/cancel`, `shutdown`, `hostParamsChanged` | `remote:<key>` / `Remote` ([long-lived sidecars](#long-lived-sidecars)) |
 
@@ -95,6 +95,16 @@ Packages of kind `Overlay` are started only for `prepare`; `Remote` runs as a lo
 - **Events:** -
 - **Example:** TODO
 - **Notes:** Used by `check_latest_version`.
+
+### presenceText
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `protocolVersion`, `capability` (`metadata:<namespace>`), `externalId`, `language` (BCP 47), `dataDir` ([`presenceText`](../../protocol/v1/lapis-extension-sidecar.md#presencetext-host-to-sidecar)); unknown params must be ignored
+- **Result:** `{format, language, tokens, fallback?: {language, tokens}, fetchedAtMs, maxAgeSeconds?}`; unknown members are ignored. `lapis_domain::PresenceText` carries it
+- **Errors:** `-32601` is `sidecar.unsupported` and counts as no result; any other failure counts as no result too. Nothing is cached for either. An answer over a limit (4096 tokens a table, names 128 bytes, values 1024 bytes, 1 MiB in all), with a value that is not a string, or without `format` is read as empty and cached as a negative result
+- **Events:** -
+- **Example:** [presenceText/ok.json](../../protocol/v1/fixtures/sidecar/presenceText/ok.json), [english.json](../../protocol/v1/fixtures/sidecar/presenceText/english.json), [empty.json](../../protocol/v1/fixtures/sidecar/presenceText/empty.json), [over-limit.json](../../protocol/v1/fixtures/sidecar/presenceText/over-limit.json), [unsupported.json](../../protocol/v1/fixtures/sidecar/presenceText/unsupported.json)
+- **Notes:** One request (id `1`) per process, started by `SidecarHost::run_presence_text` (`PresenceTextRequest` in `lapis-extensions`). `maxAgeSeconds` is how long the engine keeps the answer by its own clock: absent is 86400, 0 is allowed, over 7 days is 7 days. The cache is device-local ([store.md](store.md#presence_text_cache)); an expired entry is served at once while one refresh runs.
 
 ### prepare
 
@@ -352,7 +362,37 @@ Since 0.1.0-beta.9 a `Service` extension is one long-lived process, supervised l
 - **Errors:** -
 - **Events:** `extensionNotification {id, method, params}`, at most 20 a second and 64 KiB of params per extension, the rest dropped with `extension.notificationDropped`; `log` is never forwarded and goes to the engine log, cut to 8 KiB
 - **Example:** [service-notifications/notifications.json](../../protocol/v1/fixtures/sidecar/service-notifications/notifications.json), [service-call/progress.json](../../protocol/v1/fixtures/sidecar/service-call/progress.json)
-- **Notes:** The method `event` is reserved for engine-to-service notifications with params `{type, ...}`; beta.9 sends none, and a sidecar ignores any it does not know. A request from the sidecar is answered `-32601`.
+- **Notes:** The method `event` carries the engine-to-service notifications ([below](#event)); a sidecar ignores any `type` it does not know. A request from the sidecar is answered `-32601`, except the two of [`getGame`](#getgame) and [`getPresenceText`](#getpresencetext).
+
+### event
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `type` and the members of that type (a notification, engine to service). `runStarted`: `gameId`, `runId`, `pids`, `startedAtMs`, `attributes`; `runPidsChanged`: `gameId`, `runId`, `pids`; `runEnded`: `gameId`, `runId`, `endedAtMs`, `sessionSeconds`; `runAttributesChanged`: `gameId`, `runId`, `attributes`; `richPresence`: `gameId`, `runId`, `platform`, `status?`, `fields`; `achievementUnlocked`: `gameId`, `apiName`, `displayName?`, `unlockedAtMs`, `source?`; `statsUpdated`: `gameId`, `platform`, `stats`; `gameChanged`: `gameId`; `gameExtensionSettingsChanged`: `gameId`; `eventsDropped`: `count`. Timestamps are Unix milliseconds in members ending in `Ms`
+- **Result:** -
+- **Errors:** -
+- **Events:** -
+- **Example:** [service-events/run-started.json](../../protocol/v1/fixtures/sidecar/service-events/run-started.json) and the other files in [service-events/](../../protocol/v1/fixtures/sidecar/service-events)
+- **Notes:** Needs the `library` permission and the type listed in `service.events` (`eventsDropped` needs only `library`), and only runs on this device count. At most 20 a second per service; `richPresence`, `statsUpdated` and `runPidsChanged` are coalesced to the latest, `runStarted` and `runEnded` never. At most 1024 queued; beyond that all but those two are dropped, and `eventsDropped {count}` follows when delivery catches up. A service that starts mid-run gets a `runStarted` for each live run, then its latest `richPresence`, right after `initialize`. `runPidsChanged` comes from polling the run's process tree every 2 s.
+
+### getGame
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `gameId` (a request of the service to the engine)
+- **Result:** `{gameId, title, sortTitle?, platform?, tags, collections, links: [{kind, label?, url}], providerIds, artwork: {cover?, hero?, icon?, logo?}, playtime: {totalSeconds, sessionCount, lastPlayedAtMs?}, achievements: {unlocked, total}, device: {deviceId, name}, settings}`; each artwork slot is `{url?, path?}`; a member with no value is absent
+- **Errors:** `-32601` without the `library` permission and for an unknown method; `-32602` for missing or ill-typed params; `game.notFound`; `extension.rateLimited` past 20 requests a second
+- **Events:** -
+- **Example:** [service-requests/get-game.json](../../protocol/v1/fixtures/sidecar/service-requests/get-game.json), [get-game-not-found.json](../../protocol/v1/fixtures/sidecar/service-requests/get-game-not-found.json), [no-library.json](../../protocol/v1/fixtures/sidecar/service-requests/no-library.json), [rate-limited.json](../../protocol/v1/fixtures/sidecar/service-requests/rate-limited.json)
+- **Notes:** `playtime.totalSeconds` is the stored total and excludes the live run. `settings` are the caller's own effective game extension settings. Params and results are never logged. `SidecarRequest` in `lapis-extensions` is the handle the engine answers through; a request dropped unanswered gets `-32601`.
+
+### getPresenceText
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `gameId`, `language` (BCP 47)
+- **Result:** `{provider, format, language, tokens, fallback?, fetchedAtMs, maxAgeSeconds}` or `null` (a value)
+- **Errors:** as for [`getGame`](#getgame), and `engine.invalidLanguageTag`
+- **Events:** -
+- **Example:** [service-requests/get-presence-text.json](../../protocol/v1/fixtures/sidecar/service-requests/get-presence-text.json), [get-presence-text-null.json](../../protocol/v1/fixtures/sidecar/service-requests/get-presence-text-null.json)
+- **Notes:** `provider` is the metadata namespace. The first provider of the game's `providerIds`, in registry order, whose answer has tokens wins ([`presenceText`](#presencetext)). A first fetch waits at most 10 s, then the answer is `null` and the fetch finishes into the cache; a cached answer, even an expired one, is returned at once.
 
 ## The `remote.*` codes
 

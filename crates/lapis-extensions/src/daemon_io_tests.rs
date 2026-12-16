@@ -14,7 +14,7 @@ async fn stderr_lines_reach_the_log_cut_to_8_kib() {
     let pipes = process.take_pipes().unwrap();
     let log = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&log);
-    let (_channel, _notes) =
+    let (_channel, _notes, _) =
         DaemonChannel::start(pipes, Arc::new(move |line| sink.lock().unwrap().push(line)));
     remote
         .stderr

@@ -6,12 +6,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use lapis_domain::{DiagnosticLevel, DiagnosticSource, ServiceStart};
-use lapis_extensions::{DaemonKind, DaemonState, ExtensionError, SidecarDaemon};
+use lapis_extensions::{DaemonInfo, DaemonKind, DaemonState, ExtensionError, SidecarDaemon};
 use tokio::task::JoinSet;
 
 use crate::diagnostics::entry;
 use crate::engine::Inner;
 use crate::remote_registry::{key, locked};
+use crate::service_feed::Subscription;
 use crate::service_hooks::ServiceHooks;
 use crate::sync_effects::blocking;
 use crate::{EngineError, Result};
@@ -26,6 +27,12 @@ pub(crate) struct Services {
     notes: Mutex<HashMap<String, Option<String>>>,
     /// Extensions whose unknown `service.events` were said, once each.
     warned: Mutex<HashSet<String>>,
+    /// The texts being fetched from providers, for `getPresenceText` and `presence_text`.
+    pub(crate) presence: crate::presence_text::Flights,
+    /// How many requests each process has made this second.
+    pub(crate) request_limits: crate::service_requests::RequestLimits,
+    /// Who hears of the run events, and the runs there are.
+    pub(crate) feed: crate::service_feed::ServiceFeed,
     /// Held while a process is made, so that two calls start one.
     pub(crate) start_gate: tokio::sync::Mutex<()>,
 }
@@ -140,7 +147,19 @@ async fn start(inner: &Arc<Inner>, id: &str) -> Result<Arc<SidecarDaemon>> {
         Ok(info)
     })
     .await?;
-    warn_unknown_events(inner, &info.extension_id, &info.service_events).await;
+    warn_unknown_events(inner, &info).await;
+    let events = (info.service_events.iter())
+        .filter(|name| lapis_domain::is_known_service_event(name))
+        .cloned()
+        .collect();
+    let subscription = Subscription {
+        events,
+        library: info.library,
+    };
+    inner
+        .services
+        .feed
+        .subscribe(&info.extension_id, subscription);
     let hooks = Arc::new(ServiceHooks::new(inner, &info.extension_id));
     let host = Arc::clone(&inner.sidecars);
     let daemon = SidecarDaemon::start(host, &info.extension_id, DaemonKind::Service, hooks);
@@ -149,21 +168,40 @@ async fn start(inner: &Arc<Inner>, id: &str) -> Result<Arc<SidecarDaemon>> {
     Ok(daemon)
 }
 
-/// `service.events` names are reserved: none is known in this version, so each is ignored,
-/// which is said once for the extension.
-async fn warn_unknown_events(inner: &Arc<Inner>, extension: &str, events: &[String]) {
-    if events.is_empty() || !locked(&inner.services.warned).insert(key(extension)) {
+/// Said once for each extension while the engine runs (one entry), when its process is first
+/// started:
+/// `service.events` names this engine does not send (they are ignored), and events listed by
+/// a service that lacks the `library` permission (none is delivered).
+async fn warn_unknown_events(inner: &Arc<Inner>, info: &DaemonInfo) {
+    let extension = &info.extension_id;
+    if info.service_events.is_empty() || !locked(&inner.services.warned).insert(key(extension)) {
         return;
     }
-    let text = format!(
-        "service {extension} lists events this engine does not send: {}; they are ignored",
-        events.join(", ")
-    );
+    let unknown: Vec<&str> = (info.service_events.iter())
+        .map(String::as_str)
+        .filter(|name| !lapis_domain::is_known_service_event(name))
+        .collect();
+    let mut texts = Vec::new();
+    if !unknown.is_empty() {
+        texts.push(format!(
+            "service {extension} lists events this engine does not send: {}; they are ignored",
+            unknown.join(", ")
+        ));
+    }
+    if !info.library {
+        texts.push(format!(
+            "service {extension} lists events but does not hold the `library` permission; none is sent"
+        ));
+    }
+    if texts.is_empty() {
+        return;
+    }
+    let (level, source) = (DiagnosticLevel::Warning, DiagnosticSource::Extension);
     let note = entry(
-        DiagnosticLevel::Warning,
-        DiagnosticSource::Extension,
+        level,
+        source,
         "extension.serviceEventIgnored",
-        text,
+        texts.join("; "),
         None,
     );
     inner.log.record(vec![note]).await;
@@ -195,6 +233,7 @@ pub(crate) async fn stop_extension(inner: &Arc<Inner>, id: &str) {
         let _gate = inner.services.start_gate.lock().await;
         inner.services.take_daemon(id)
     };
+    inner.services.feed.unsubscribe(id);
     if let Some(daemon) = taken {
         daemon.stop().await;
         inner.services.forget(id);
@@ -216,6 +255,7 @@ pub(crate) async fn stop_all(inner: &Arc<Inner>) {
         let _gate = inner.services.start_gate.lock().await;
         inner.services.take_daemons()
     };
+    inner.services.feed.close_all();
     for daemon in taken {
         stopping.spawn(async move { daemon.stop().await });
     }

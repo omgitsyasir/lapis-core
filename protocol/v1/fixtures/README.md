@@ -122,3 +122,16 @@ checkout of `protocol/v1/fixtures` at the tag works for any language.
   `error.data.code` (`example.busy`, `retryable`), `-32601` for a method the sidecar does not have,
   `progress` notifications before a result and `$/cancel`. `service-notifications/` shows notifications
   at any time, with any name, and `log`. Exchanges may come in any order.
+- Since 0.1.0-beta.10 three more folders and one file extend the `Service` and metadata fixtures.
+  `sidecar/presenceText/` shows the provider method `presenceText` ([lapis-extension-sidecar.md
+  "presenceText"](../lapis-extension-sidecar.md#presencetext-host-to-sidecar)): `ok.json` (a table and
+  a fallback), `english.json` (no fallback, no `maxAgeSeconds`), `empty.json` (no tokens: a negative
+  result), `over-limit.json` (a 1025-byte value, read as empty) and `unsupported.json` (`-32601`).
+  `sidecar/service-events/` has one `event` notification a file, each a `send`: the nine types of
+  `service.events` and `eventsDropped`; every timestamp is an integer in a member ending in `Ms`.
+  `sidecar/service-requests/` shows the requests of a `Service` to the engine: the sidecar's request
+  is the `expect` step and the engine's answer the `send` step after it (`getGame`, `getPresenceText`
+  with a result and with `null`, `game.notFound`, `-32601` without `library` or for an unknown method,
+  and `extension.rateLimited`). These show the shape of each answer; the values come from the
+  engine's own tests. `initialize/service-language.json` shows `hostParams.language` in `initialize`
+  and in a later `hostParamsChanged`. The ids in these fixtures are the neutral `example` namespace.

@@ -111,6 +111,18 @@ impl FakeServiceSidecar {
         self.send(false, &line.to_string());
     }
 
+    /// A request of the service to the engine.
+    pub(crate) fn ask(&self, id: &str, method: &str, params: Value) {
+        let line = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        self.send(false, &line.to_string());
+    }
+
+    /// The engine's answer to the request `id`, once it came.
+    pub(crate) fn answer_of(&self, id: &str) -> Option<Value> {
+        let answered = |l: &Value| l["id"] == id && l.get("method").is_none();
+        self.lines().into_iter().find(answered)
+    }
+
     pub(crate) fn crash(&self) {
         if let Some((_, exit)) = &*self.current.lock().unwrap() {
             exit.send_replace(true);
@@ -168,7 +180,11 @@ impl SidecarRunner for FakeServiceSidecar {
                     exit.send_replace(true);
                     return;
                 }
-                let Some(id) = message.get("id") else {
+                // A line without a method answers a request of the service.
+                let Some(id) = message
+                    .get("id")
+                    .filter(|_| message.get("method").is_some())
+                else {
                     continue;
                 };
                 for out in answer(&script, method, id, &message["params"]) {
@@ -243,7 +259,18 @@ impl Rig {
     }
 
     pub(crate) async fn with(edit: impl FnOnce(&mut Value)) -> Self {
+        Self::seeded(|_| {}, edit).await
+    }
+
+    /// A service that holds the `library` permission, with `prepare` run on the data folder
+    /// before the engine opens.
+    pub(crate) async fn library(prepare: impl FnOnce(&Bed)) -> Self {
+        Self::seeded(prepare, |m| m["permissions"] = json!(["library"])).await
+    }
+
+    pub(crate) async fn seeded(prepare: impl FnOnce(&Bed), edit: impl FnOnce(&mut Value)) -> Self {
         let bed = Bed::new();
+        prepare(&bed);
         install_service(&bed, edit);
         let sidecar = Arc::new(FakeServiceSidecar::default());
         let secrets = Arc::new(MemorySecretStore::default());

@@ -771,9 +771,15 @@ A long-running sidecar for anything a host wants running beside the engine (a da
 watcher). The manifest has `"kind":"Service"`, `provides: ["service:<key>"]`, its entry points and
 an optional `"service": {"start": "open" | "demand", "events": [...]}` (`start` defaults to
 `open`). A Service needs `schemaVersion` 2 and at least one entry point; one that does not is
-listed as unusable and never started. `events` names (`^[a-z][A-Za-z0-9.]{0,63}$`) are reserved
-for engine-to-service notifications, sent as method `event` with params `{type, ...}`; a version
-that sends none ignores them and says so once in the log.
+listed as unusable and never started. `events` names (`^[a-z][A-Za-z0-9.]{0,63}$`) select
+engine-to-service notifications, sent as method `event` with params `{type, ...}`. Since
+0.1.0-beta.10 the engine sends nine (`runStarted`, `runEnded`, `runPidsChanged`,
+`runAttributesChanged`, `richPresence`, `achievementUnlocked`, `statsUpdated`, `gameChanged`,
+`gameExtensionSettingsChanged`) to a Service that holds the `library` permission; other names are
+ignored and said so once in the log, as is a list of events without the permission. The events,
+the 20 a second limit with coalescing, the 1024-event queue with `eventsDropped {count}`, the
+catch-up after `initialize` and the requests `getGame` and `getPresenceText` are in
+[lapis-extension-sidecar.md](lapis-extension-sidecar.md).
 
 It uses §6.2's environment and restart-on-config-change rule and §6.3's framing, with
 `initialize {protocolVersion: 1, kind: "Service", deviceId, engineVersion, hostParams}` (no
@@ -782,7 +788,8 @@ no `remoteId`. Hosts reach it only through `extension_call(id, method, params)`;
 notification except `log` is forwarded as engine event `extensionNotification {id, method,
 params}`, limited to 20 per second and 64 KiB of params per extension (excess dropped,
 `extension.notificationDropped`); that includes `progress` (a Service's `progress` is not
-routed to a call). A Service cannot call the engine in v1: a request from it is answered `-32601`.
+routed to a call). A Service may call the engine only with `getGame` and `getPresenceText`, and only
+with the `library` permission (since 0.1.0-beta.10); any other request is answered `-32601`.
 
 **Supervision (Service and Remote).** A Service starts at open (`start: open`) or at the first
 `extension_call` (`demand`), when enabled and intact (a Remote as §6.2 says), and stops when

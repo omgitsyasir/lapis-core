@@ -1,0 +1,82 @@
+{
+  "description": "getGame: what the engine knows of a game, for a service with the library permission. Members that have no value are absent (never null). playtime.totalSeconds is the stored total and excludes the live run. settings are the effective game extension settings for the calling extension only.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "getGame",
+        "params": {
+          "gameId": "00000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "title": "Example Quest",
+          "sortTitle": "Quest, Example",
+          "platform": "windows",
+          "tags": [
+            "adventure",
+            "indie"
+          ],
+          "collections": [
+            "Favourites"
+          ],
+          "links": [
+            {
+              "kind": "store",
+              "url": "https://store.example.com/ex-1001"
+            },
+            {
+              "kind": "website",
+              "url": "https://example.com/quest"
+            },
+            {
+              "kind": "other",
+              "label": "Wiki",
+              "url": "https://wiki.example.com/quest"
+            }
+          ],
+          "providerIds": {
+            "example": "ex-1001"
+          },
+          "artwork": {
+            "cover": {
+              "url": "https://img.example.com/cover.jpg",
+              "path": "/data/media/cover.jpg"
+            },
+            "hero": {
+              "url": "https://img.example.com/hero.jpg"
+            },
+            "icon": {
+              "path": "/data/media/icon.png"
+            }
+          },
+          "playtime": {
+            "totalSeconds": 7200,
+            "sessionCount": 3,
+            "lastPlayedAtMs": 1766000000000
+          },
+          "achievements": {
+            "unlocked": 4,
+            "total": 20
+          },
+          "device": {
+            "deviceId": "9e2a0000-0000-4000-8000-000000000001",
+            "name": "Desk"
+          },
+          "settings": {
+            "applicationId": "123",
+            "showTime": true
+          }
+        }
+      }
+    }
+  ]
+}

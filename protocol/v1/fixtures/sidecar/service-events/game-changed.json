@@ -1,0 +1,16 @@
+{
+  "description": "The game record changed (a local edit or a merge from another device) while a run is live: read getGame again.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {
+          "type": "gameChanged",
+          "gameId": "00000000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  ]
+}

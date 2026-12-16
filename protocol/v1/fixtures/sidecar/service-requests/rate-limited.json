@@ -1,0 +1,29 @@
+{
+  "description": "The 21st request within one second: -32000 with data.code extension.rateLimited. Requests are accepted again in the next second.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "getGame",
+        "params": {
+          "gameId": "00000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "error": {
+          "code": -32000,
+          "message": "too many requests; wait a moment",
+          "data": {
+            "code": "extension.rateLimited"
+          }
+        }
+      }
+    }
+  ]
+}

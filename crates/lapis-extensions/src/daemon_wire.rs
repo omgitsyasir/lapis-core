@@ -39,6 +39,26 @@ pub(crate) fn error_line(id: &Value, rpc_code: i64, message: &str) -> Vec<u8> {
     }))
 }
 
+/// The answer to a request of the sidecar, with the request's own `id`.
+pub(crate) fn result_line(id: &Value, result: &Value) -> Vec<u8> {
+    line(&json!({"jsonrpc": "2.0", "id": id, "result": result}))
+}
+
+/// The failure answer to a request of the sidecar: -32000 with `data.code` = `code` and the
+/// members of `data` (when an object) beside it; the shape [`CallFailure`] reads.
+pub(crate) fn failure_line(id: &Value, code: &str, message: &str, data: Option<Value>) -> Vec<u8> {
+    let mut members = match data {
+        Some(Value::Object(members)) => members,
+        _ => Map::new(),
+    };
+    members.insert("code".into(), Value::String(code.to_owned()));
+    line(&json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "error": {"code": SERVER_ERROR, "message": message, "data": members},
+    }))
+}
+
 fn line(message: &Value) -> Vec<u8> {
     // `Display` of a `Value` can't fail, unlike `to_vec`.
     let mut line = message.to_string().into_bytes();
@@ -115,8 +135,12 @@ pub(crate) enum DaemonIncoming {
     },
     /// Never answered.
     Notification { method: String, params: Value },
-    /// A request from the sidecar. Protocol 1 has none: it is answered with `-32601`.
-    Request { id: Value, method: String },
+    /// A request from the sidecar; absent params are `null`.
+    Request {
+        id: Value,
+        method: String,
+        params: Value,
+    },
 }
 
 /// Reads one stdout line. The error says how it breaks the protocol.
@@ -131,10 +155,10 @@ pub(crate) fn parse_daemon(line: &[u8]) -> Result<DaemonIncoming, String> {
         let Value::String(method) = method else {
             return Err("a method is not a string".into());
         };
-        if let Some(id) = message.remove("id") {
-            return Ok(DaemonIncoming::Request { id, method });
-        }
         let params = message.remove("params").unwrap_or_default();
+        if let Some(id) = message.remove("id") {
+            return Ok(DaemonIncoming::Request { id, method, params });
+        }
         return Ok(DaemonIncoming::Notification { method, params });
     }
     response(message)

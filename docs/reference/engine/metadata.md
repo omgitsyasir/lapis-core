@@ -1,6 +1,6 @@
 # Engine methods: Metadata, search and probing
 
-Metadata providers, catalogue search, folder probes and save-path suggestions. Entry format: [README](../README.md#doc-standard).
+Metadata providers, presence texts, catalogue search, folder probes and save-path suggestions. Entry format: [README](../README.md#doc-standard).
 
 ## Refresh and metadata
 
@@ -25,6 +25,16 @@ Guide: [engine-api.md](../../engine-api.md#refreshing-metadata). Source: `crates
 - **Events:** TODO
 - **Example:** TODO
 - **Notes:** Stops a running refresh of the game, which then ends with `metadata.cancelled` and writes nothing. `false` if there was none to stop.
+
+### presence_text
+
+- **Since:** 0.1.0-beta.10
+- **Params:** `game_id: Uuid`, `language: &str`
+- **Result:** `Result<Option<PresenceTextDto>>`
+- **Errors:** `game.notFound`, `engine.invalidLanguageTag`. A provider that fails or does not know the method never fails the call; it counts as no result.
+- **Events:** -
+- **Example:** `engine.presence_text(id, "de-DE").await?` -> `Some({ provider: "example", format: "template", language: "de-DE", tokens: { "title": "Titel" }, fetchedAtMs: 1700000000000, maxAgeSeconds: 3600 })`
+- **Notes:** The texts a metadata provider has for showing the game in a status line, in `language` (a BCP 47 tag). The providers are those of the game's provider ids (the namespace of its canonical id, unless that is `local` or `lapis-tree-v1`) that are in the registry now, taken in registry order; the first answer with tokens, in its own table or its `fallback`, wins, and `None` means no provider had any. Each provider is asked with its `presenceText` method ([sidecar protocol](../../protocol/v1/lapis-extension-sidecar.md)) and the answer is cached in the device-local table [`presence_text_cache`](store.md#presence_text_cache), keyed by (namespace, externalId, language) with the language compared in lower case. A row younger than its max age is served as it is. An expired row is served at once while one background fetch refreshes it, and a failed refresh keeps it. With no row the first fetch is waited for at most 10 s; a slower one counts as no result for this call and finishes into the cache. Only one fetch runs at a time for a key; later callers join it. A provider that answers -32601 or fails stores nothing, so a later update of the provider is tried again; an empty or over-limit answer is stored as a negative result for its max age (default 24 h, at most 7 days). Every string is scrubbed of the provider extension's secrets and host params before it is stored or returned. A `Service` with the `library` permission reaches the same answer as the request `getPresenceText`. Source: `crates/lapis-engine/src/presence_text.rs`.
 
 ## Search
 

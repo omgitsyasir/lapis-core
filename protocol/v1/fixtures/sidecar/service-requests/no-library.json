@@ -1,0 +1,26 @@
+{
+  "description": "A service that did not list the library permission: every request is answered -32601, as is any method the engine does not have.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "getGame",
+        "params": {
+          "gameId": "00000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "error": {
+          "code": -32601,
+          "message": "method not found"
+        }
+      }
+    }
+  ]
+}

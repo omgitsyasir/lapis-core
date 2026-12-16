@@ -1,0 +1,16 @@
+{
+  "description": "The receiving extension's own settings for the game changed; other extensions' settings never cause it. Read getGame again for the effective settings.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {
+          "type": "gameExtensionSettingsChanged",
+          "gameId": "00000000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  ]
+}

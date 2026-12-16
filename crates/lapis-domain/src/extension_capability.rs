@@ -11,6 +11,10 @@ pub enum Permission {
     Network,
     Server,
     GameFiles,
+    /// Reads the library (titles, tags, playtime, artwork links, what is being played). It
+    /// gates both `service.events` delivery and the service-to-engine calls. Any kind may
+    /// declare it; only a `Service` uses it. Since 0.1.0-beta.10.
+    Library,
 }
 
 impl Permission {
@@ -20,6 +24,7 @@ impl Permission {
             Self::Network => "network",
             Self::Server => "server",
             Self::GameFiles => "gameFiles",
+            Self::Library => "library",
         }
     }
 }

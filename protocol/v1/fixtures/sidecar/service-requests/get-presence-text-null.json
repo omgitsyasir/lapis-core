@@ -1,0 +1,24 @@
+{
+  "description": "getPresenceText when no provider has tokens (or the first fetch took over 10 s): the result is null, which is a value.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "getPresenceText",
+        "params": {
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "language": "fr"
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": null
+      }
+    }
+  ]
+}

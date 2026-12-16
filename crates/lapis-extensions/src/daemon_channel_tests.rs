@@ -16,7 +16,7 @@ struct Bed {
 fn bed() -> Bed {
     let (mut process, remote) = fake_sidecar();
     let pipes = process.take_pipes().unwrap();
-    let (channel, notes) = DaemonChannel::start(pipes, Arc::new(|_| {}));
+    let (channel, notes, _) = DaemonChannel::start(pipes, Arc::new(|_| {}));
     Bed {
         channel,
         remote,

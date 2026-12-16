@@ -1,0 +1,21 @@
+{
+  "description": "The game's stats changed during the run. Coalesced to the latest.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {
+          "type": "statsUpdated",
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "platform": "example",
+          "stats": {
+            "kills": 12,
+            "distance": 4.5
+          }
+        }
+      }
+    }
+  ]
+}

@@ -80,7 +80,8 @@ fn a_result_a_notification_and_a_request_are_told_apart() {
         request,
         DaemonIncoming::Request {
             id: json!("q"),
-            method: "x.ask".into()
+            method: "x.ask".into(),
+            params: Value::Null
         }
     );
 }
@@ -170,4 +171,40 @@ fn what_breaks_the_protocol_is_an_error_not_a_panic() {
     }
     assert!(parse_daemon(br#"{"jsonrpc":"2.0","id":1,"error":3}"#).is_err());
     assert!(parse_daemon(&[0xff, 0xfe, b'{']).is_err());
+}
+
+#[test]
+fn a_request_keeps_its_params_and_the_answer_lines_have_the_documented_shape() {
+    let request = parsed(json!({"jsonrpc": "2.0", "id": 5, "method": "getGame",
+        "params": {"gameId": "g"}}))
+    .unwrap();
+    assert_eq!(
+        request,
+        DaemonIncoming::Request {
+            id: json!(5),
+            method: "getGame".into(),
+            params: json!({"gameId": "g"})
+        }
+    );
+
+    assert_eq!(
+        text(&result_line(&json!("a"), &json!({"x": 1}))),
+        json!({"jsonrpc": "2.0", "id": "a", "result": {"x": 1}})
+    );
+    let failure = text(&failure_line(
+        &json!(2),
+        "game.notFound",
+        "no game",
+        Some(json!({"gameId": "g"})),
+    ));
+    assert_eq!(failure["error"]["code"], -32000);
+    assert_eq!(
+        failure["error"]["data"],
+        json!({"code": "game.notFound", "gameId": "g"})
+    );
+    // The shape `CallFailure` reads (it takes lower-case codes, as sidecars write them).
+    let failure = text(&failure_line(&json!(2), "example.busy", "no game", None));
+    let read = CallFailure::read(&failure["error"]).unwrap();
+    assert_eq!(read.code, "example.busy");
+    assert_eq!(read.message, "no game");
 }

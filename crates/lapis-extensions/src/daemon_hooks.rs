@@ -8,6 +8,7 @@ use std::pin::Pin;
 use serde_json::{Map, Value};
 
 use crate::daemon_channel::{CallError, DaemonChannel};
+use crate::daemon_request::SidecarRequest;
 use crate::daemon_state::DaemonState;
 use crate::remote_wire::time_limit;
 
@@ -111,6 +112,12 @@ pub trait DaemonHooks: Send + Sync + fmt::Debug {
 
     /// A line of the sidecar's stderr, cut to 8 KiB.
     fn on_log(&self, line: String);
+
+    /// A request of the sidecar to the engine (Since 0.1.0-beta.10). It must not block: an
+    /// implementation spawns. The default answers "method not found", as beta.9 did.
+    fn on_request(&self, request: SidecarRequest) {
+        request.not_found();
+    }
 }
 
 /// The channel of the process being started, for [`DaemonHooks::on_ready`].

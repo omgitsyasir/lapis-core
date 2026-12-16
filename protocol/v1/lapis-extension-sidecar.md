@@ -124,7 +124,8 @@ these points:
   changes, every running `Remote` and `Service` process gets `hostParamsChanged {hostParams}` with
   the whole object, without `configure` and without a restart. A host may set params for an
   extension that is not installed yet; they are delivered when it is installed and started.
-- **Sidecar-to-engine calls: reserved; protocol v1 answers -32601.** A request from the sidecar (an
+- **Sidecar-to-engine calls: a `Remote` has none; protocol v1 answers -32601.** (A `Service` has two,
+  see [below](#long-lived-sidecars-service).) A request from the sidecar (an
   object with `method` and `id`) is not a protocol error: it is answered with
   `{"jsonrpc":"2.0","id":<same id>,"error":{"code":-32601,"message":"method not found"}}` and the
   process is kept. Later versions add methods additively.
@@ -151,15 +152,83 @@ and limits as a `Remote`. It differs in these points:
   `extensionNotification {id, method, params}` (at most 20 a second and 64 KiB of params for the
   extension; the rest is dropped), except `log`, which only reaches the engine log. `progress`
   during a call is forwarded the same way.
-- The method `event` is reserved for engine-to-service notifications with params
-  `{type, ...}`, for the names listed in the manifest's `service.events`. Core 0.1.0-beta.9 sends
-  none; a sidecar must ignore `event` notifications it does not know.
-- Sidecar-to-engine calls: none in v1; any request from the sidecar is answered -32601 and the
-  process is kept.
+- Since 0.1.0-beta.10 the engine sends the notification `event` with params `{type, ...}` for the
+  names the manifest lists in `service.events` (see [Events](#events-engine-to-service)), and the
+  service may make two requests of the engine (see [Requests](#requests-service-to-engine)). Both
+  need the `library` permission. A sidecar must ignore `event` types it does not know.
 - Host params reach it in `initialize.hostParams` and `hostParamsChanged`, as for a `Remote`,
-  `language` included (never interpreted, never logged by core).
+  `language` included: the host's BCP 47 language tag, put there by the engine, absent while the
+  host has none. A language change sends `hostParamsChanged` and never restarts the process.
+  Core does not log host params.
 - It restarts (shutdown, then `initialize`) when its config or secrets change, and stops when it
   is disabled, uninstalled, updated or the engine closes.
+
+#### Events (engine to `Service`)
+
+Since 0.1.0-beta.10. A `Service` whose manifest lists the `library` permission gets
+`{"jsonrpc":"2.0","method":"event","params":{"type":"<name>", ...}}` for each type in its
+`service.events` that the engine knows, and only for runs on this device. Timestamps are Unix
+milliseconds, integers, in members whose names end in `Ms`. Without `library` nothing is sent.
+Fixtures: [`sidecar/service-events/`](fixtures/sidecar/service-events).
+
+| `type` | Other params |
+| :--- | :--- |
+| `runStarted` | `gameId`, `runId`, `pids` (u32 array), `startedAtMs`, `attributes` (string map) |
+| `runPidsChanged` | `gameId`, `runId`, `pids`: the full current set of processes the engine tracks for the run (the launched process and its descendants), whenever it changes; looked at every 2 s. The first process is often a stub: `runStarted.pids` is not final |
+| `runEnded` | `gameId`, `runId`, `endedAtMs`, `sessionSeconds` |
+| `runAttributesChanged` | `gameId`, `runId`, `attributes`: the full map after the change |
+| `richPresence` | `gameId`, `runId`, `platform`, `status?`, `fields` (string map): the full current map as the game set it, empty when cleared; core does not localize or expand it |
+| `achievementUnlocked` | `gameId`, `apiName`, `displayName?` (from the stored definition, absent without one), `unlockedAtMs`, `source?` |
+| `statsUpdated` | `gameId`, `platform`, `stats` |
+| `gameChanged` | `gameId`: the game record changed (a local edit or a merge) while a run is live; read `getGame` again |
+| `gameExtensionSettingsChanged` | `gameId`: only the receiving extension's own settings for the game |
+
+- Every type except `runStarted`, `runEnded` and `runPidsChanged` is sent only while the game has a
+  run on this device.
+- At most 20 events a second per service. `richPresence`, `statsUpdated` and `runPidsChanged` are
+  coalesced to the latest while queued for the same game; `runStarted` and `runEnded` never are,
+  and the rate limit never drops them.
+- At most 1024 events wait per service. Beyond that every event except `runStarted` and `runEnded`
+  is dropped. Once delivery catches up, and before any newer event, the service gets
+  `event {type: "eventsDropped", count}` (always, whether or not it lists the name): its state may be
+  stale, so it calls `getGame` again and waits for the next `richPresence`.
+- **Catch-up.** A service that starts while runs are live gets, right after `initialize` and before
+  anything else, a `runStarted` for each (current pids and attributes, the original `startedAtMs`),
+  then that run's latest `richPresence` if there is one and the service lists it. A restart repeats it.
+
+#### Requests (`Service` to engine)
+
+Since 0.1.0-beta.10. Two methods, for a `Service` with the `library` permission; at most 20 a
+second per service, else `-32000` with `data.code` `extension.rateLimited`. Any other method, and
+any request without `library`, is answered `-32601`. Missing or ill-typed params are `-32602`.
+Engine errors are `-32000` with their stable `data.code` (`game.notFound`,
+`engine.invalidLanguageTag`). Core never logs params or results. Fixtures:
+[`sidecar/service-requests/`](fixtures/sidecar/service-requests).
+
+`getGame {gameId}` returns the game as the library shows it. A member with no value is absent,
+never `null`:
+
+| Member | Contents |
+| :--- | :--- |
+| `gameId`, `title` | the effective title; `sortTitle` only when it differs from the title |
+| `platform?` | the first platform of the metadata |
+| `tags`, `collections` | string arrays |
+| `links` | `{kind, label?, url}`: `store` and `website` from the metadata, `other` (with `label`) for the player's own links; `wiki` and `community` are reserved, and an unknown `kind` is ignored |
+| `providerIds` | `{<metadata namespace>: <id>}` |
+| `artwork` | `cover`, `hero`, `icon`, `logo`, each `{url?, path?}` (the remote URL the metadata gave, and the local file as an absolute path) |
+| `playtime` | `{totalSeconds, sessionCount, lastPlayedAtMs?}`: the stored total, which excludes the live run (add `runStarted.startedAtMs` to now yourself) |
+| `achievements` | `{unlocked, total}` |
+| `device` | `{deviceId, name}` of this device |
+| `settings` | the effective game extension settings of the caller, and only of the caller |
+
+`getPresenceText {gameId, language}` (BCP 47) returns the text tables of the first provider of the
+game that has tokens, as `{provider, format, language, tokens, fallback?, fetchedAtMs,
+maxAgeSeconds}` (`provider` is the metadata namespace) or `null`. The engine asks the providers of
+the game's `providerIds` in registry order; a provider that answers `-32601`, fails, or breaks
+a limit counts as no result. See [`presenceText`](#presencetext-host-to-sidecar) for the cache: an
+answer is served from it at once, even an expired one, which is refreshed in the background; only
+the first fetch of a key waits, at most 10 s, and then answers `null` and lets the fetch finish
+into the cache.
 
 ## `acquire` (host to sidecar)
 
@@ -532,6 +601,59 @@ Unknown members are ignored.
 ### Cancel
 
 As for `search`.
+
+## `presenceText` (host to sidecar)
+
+Since 0.1.0-beta.10. Asks a metadata provider for the localized texts it has for one game, so that
+a `Service` can word what the player is doing in the host's language. Sent and answered like
+`describe`, with id `1`, and only to the extension that provides `metadata:<namespace>`.
+
+| Param | Type | Meaning |
+| :--- | :--- | :--- |
+| `protocolVersion` | integer | `1` |
+| `capability` | string | e.g. `metadata:example` |
+| `externalId` | string | the provider's own id for the game (the part of the canonical id after the namespace) |
+| `language` | string | BCP 47, the language asked for |
+| `dataDir` | string | absolute; the data folder |
+
+The `result` is one object, on one line:
+
+```json
+{"format":"plain","language":"de-DE","tokens":{"menu":"Hauptmenue"},"fallback":{"language":"en","tokens":{"menu":"Main menu"}},"fetchedAtMs":1766000000000,"maxAgeSeconds":3600}
+```
+
+| Member | Contents |
+| :--- | :--- |
+| `format` | required; opaque to core: the provider's word for how tokens are to be used |
+| `language` | the language of `tokens` |
+| `tokens` | token name to text; absent reads as empty |
+| `fallback` | optional `{language, tokens}` (usually English) for tokens missing from `tokens` |
+| `fetchedAtMs` | when the provider fetched it, Unix milliseconds; kept as given (absent is 0) |
+| `maxAgeSeconds` | optional; how long the engine keeps it: absent is 86400, 0 is allowed, more than 7 days is 7 days |
+
+Unknown members are ignored. Fixtures: [`sidecar/presenceText/`](fixtures/sidecar/presenceText).
+
+### Rules
+
+- **Limits.** At most 4096 tokens per table, names of at most 128 bytes, values of at most 1024
+  bytes, and 1 MiB for the whole result. A result over a limit, a token value that is not a string,
+  or a missing `format` is treated as empty: no tokens, and still cached (see below).
+- **No result.** An answer with no tokens in `tokens` and none in `fallback` is empty. A service
+  asking for a game takes the first provider whose answer is not empty.
+- **Unsupported.** `-32601` means the provider has no `presenceText`; it counts as no result and
+  nothing is cached, so a later update of the provider is picked up. Any other failure also counts
+  as no result and caches nothing.
+- **Cache.** The engine keeps each answer in `records.db`, on this device only and never synced,
+  per (metadata namespace, `externalId`, `language`; the namespace and language ignoring case), for
+  `maxAgeSeconds` counted by its own clock from when it stored the answer. An empty answer is kept
+  too, as a negative result. One fetch runs at a time per key; later callers wait for it. An expired
+  entry is served at once (stale-while-refresh) while one refresh runs in the background, and a
+  refresh that fails keeps the stale entry. Only a first fetch is waited for, at most 10 s.
+- Every string of an answer is scrubbed of the extension's secrets before it is stored or passed on.
+
+### Cancel
+
+As for `describe`.
 
 ## `prepare` (host to sidecar)
 

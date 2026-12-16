@@ -1,0 +1,29 @@
+{
+  "description": "getGame for a game the library does not have: -32000 with data.code game.notFound.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": "r2",
+        "method": "getGame",
+        "params": {
+          "gameId": "00000000-0000-4000-8000-0000000000ff"
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": "r2",
+        "error": {
+          "code": -32000,
+          "message": "no game with that id",
+          "data": {
+            "code": "game.notFound"
+          }
+        }
+      }
+    }
+  ]
+}

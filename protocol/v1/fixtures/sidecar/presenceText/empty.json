@@ -1,0 +1,33 @@
+{
+  "description": "The provider has no texts for this game: empty tokens and no fallback. The host caches it as a negative result for maxAgeSeconds, so the provider is not asked again meanwhile.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "presenceText",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "metadata:example",
+          "externalId": "ex-1001",
+          "language": "de-DE",
+          "dataDir": "/data/extension-data/example"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "format": "plain",
+          "language": "de-DE",
+          "tokens": {},
+          "fetchedAtMs": 1766000000000,
+          "maxAgeSeconds": 600
+        }
+      }
+    }
+  ]
+}

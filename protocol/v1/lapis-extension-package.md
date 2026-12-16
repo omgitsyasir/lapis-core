@@ -168,6 +168,7 @@ not started.
 ## Permissions are not a sandbox
 
 `permissions` tells the player what an extension means to do and lets the engine decide what to
-offer it: overlay rules need `gameFiles`, and the capabilities of an extension asking for `server`
+offer it: overlay rules need `gameFiles`, a `Service` gets run events and library requests only with
+`library` (since 0.1.0-beta.10), and the capabilities of an extension asking for `server`
 are hidden while the server can't be reached. Nothing stops an enabled program from doing
 anything the player's account can do. Enabling an extension is the decision that counts.

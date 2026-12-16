@@ -38,6 +38,16 @@ Normative sources:
 
 ## Fields
 
+### permissions
+
+- **Since:** 0.1.0-beta.5 or earlier (`library` since 0.1.0-beta.10)
+- **Params:** optional array of `network`, `server`, `gameFiles` and `library`, without repeats
+- **Result:** what the engine offers the extension; not a sandbox. `ExtensionManifest.permissions` holds it as `Permission`
+- **Errors:** `extension.invalidManifest` for an unknown name or a repeat
+- **Events:** -
+- **Example:** `"permissions": ["library"]`
+- **Notes:** `library` reads the library (titles, tags, playtime, artwork links, what is being played). Any kind may declare it, but only a `Service` uses it: without it a `Service` gets no `service.events` and its [`getGame`](sidecar.md#getgame) and [`getPresenceText`](sidecar.md#getpresencetext) requests are answered `-32601`. Hosts show it at install like the others. `DaemonInfo.library` tells whether a manifest lists it.
+
 ### configSchema
 
 - **Since:** 0.1.0-beta.7 (schema version 2 only; a v1 manifest with it is `extension.invalidManifest`)
@@ -80,10 +90,10 @@ Normative sources:
 
 ### service
 
-- **Since:** 0.1.0-beta.9 (schema version 2 only)
-- **Params:** `start` (optional: `open`, the default, or `demand`), `events` (optional array of names matching `^[a-z][A-Za-z0-9.]{0,63}$`, default empty)
+- **Since:** 0.1.0-beta.9 (schema version 2 only; `events` delivered since 0.1.0-beta.10)
+- **Params:** `start` (optional: `open`, the default, or `demand`), `events` (optional array of names, any of the nine above, matching `^[a-z][A-Za-z0-9.]{0,63}$`, default empty)
 - **Result:** the extension is run as a long-lived sidecar ([sidecar.md](sidecar.md#service-sidecars)); `ServiceManifest` and `ServiceStart` in `lapis-domain` carry it; `ExtensionManager::daemon_info` returns `service_start`
 - **Errors:** `extension.invalidManifest` when the kind is `Service` and the schema version is 1 (`kind Service needs schema version 2`) or there is no entry point (`kind Service needs an entry point`), when another kind has the section (`service is only for kind Service`), when `start` is not `open` or `demand`, or when an `events` name does not match its pattern
 - **Events:** -
 - **Example:** `"service": {"start": "demand"}`
-- **Notes:** The section is optional: a `Service` without it starts at `open`. `open` starts the process when the engine opens and when the extension is enabled; `demand` at the first `extension_call`. `events` is reserved: names are accepted, the engine knows none in beta.9, and it warns once in the log about each it does not know; engine-to-service notifications are reserved as the method `event`. A `Service` with schema version 1 or no entry point does not load: it is a load error with the reason above, listed as unusable, and never started. See [lapis-extension-package.md](../../protocol/v1/lapis-extension-package.md#service).
+- **Notes:** The section is optional: a `Service` without it starts at `open`. `open` starts the process when the engine opens and when the extension is enabled; `demand` at the first `extension_call`. `events` names the engine events the service wants (Since 0.1.0-beta.10, with the [`library`](#permissions) permission): `runStarted`, `runEnded`, `runPidsChanged`, `runAttributesChanged`, `richPresence`, `achievementUnlocked`, `statsUpdated`, `gameChanged` and `gameExtensionSettingsChanged` (`lapis_domain::SERVICE_EVENTS`), each delivered as the notification [`event`](sidecar.md#event). A name the engine does not know is accepted and ignored. Without `library` nothing is delivered. A `Service` with schema version 1 or no entry point does not load: it is a load error with the reason above, listed as unusable, and never started. See [lapis-extension-package.md](../../protocol/v1/lapis-extension-package.md#service).

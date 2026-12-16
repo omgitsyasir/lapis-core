@@ -23,6 +23,7 @@ mod daemon_error;
 mod daemon_hooks;
 mod daemon_info;
 mod daemon_io;
+mod daemon_request;
 mod daemon_run;
 mod daemon_state;
 mod daemon_wire;
@@ -34,6 +35,7 @@ mod github_wire;
 mod host;
 mod host_data;
 mod host_prepare;
+mod host_presence;
 mod host_search;
 mod host_version;
 mod http;
@@ -49,6 +51,7 @@ mod overlay_arch;
 mod prepare;
 mod prepare_files;
 mod prepare_target;
+mod presence_wire;
 mod process;
 mod publish;
 mod reconcile;
@@ -99,6 +102,10 @@ mod fixture_tests;
 #[path = "remote_fixture_tests.rs"]
 mod remote_fixture_tests;
 
+#[cfg(test)]
+#[path = "presence_fixture_tests.rs"]
+mod presence_fixture_tests;
+
 pub use acquisition::{ExtensionProviders, SidecarAcquisition};
 pub use bundled::BundledOutcome;
 pub use companion::CompanionStart;
@@ -109,6 +116,7 @@ pub use daemon::{
 };
 pub use daemon_channel::{CallError, ChannelEnd, DaemonChannel, LogFn, Notification, ProgressFn};
 pub use daemon_info::DaemonInfo;
+pub use daemon_request::SidecarRequest;
 pub use daemon_state::DaemonState;
 pub use daemon_wire::CallFailure;
 pub use describe::{
@@ -125,6 +133,7 @@ pub use manager::ExtensionManager;
 pub use prepare::{PREPARE_TIMEOUT, PrepareAchievement, PrepareDlc, PrepareRequest, PrepareStat};
 pub use prepare_files::{MAX_PREPARED_BYTES, PreparedFile, collect_prepared};
 pub use prepare_target::PreparePlan;
+pub use presence_wire::PresenceTextRequest;
 pub use process::{
     ExitFuture, OsRunner, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec,
 };

@@ -55,7 +55,7 @@ A filled-in entry:
 | [blobs.md](blobs.md) | the blob store, save manifests and nodes, blob GC | no |
 | [merge.md](merge.md) | applying received sync ops: `receive_batch`, `apply_pending`, `MergeReport`, the merge rules per dataset | no |
 | [store.md](store.md) | `records.db` tables and settings keys | no |
-| [../../protocol/v1/lapis-sync.md](../../protocol/v1/lapis-sync.md) | sync between devices, Remote and Service extension kinds (spec; API from beta.9) | no |
+| [../../protocol/v1/lapis-sync.md](../../protocol/v1/lapis-sync.md) | sync between devices, Remote and Service extension kinds (spec; API from beta.9; Service events and requests from beta.10, detailed in [lapis-extension-sidecar.md](../../protocol/v1/lapis-extension-sidecar.md)) | no |
 | [../local-development.md](../local-development.md) | building a downstream repo against a local lapis-core | no |
 
 ## `just docs-check`

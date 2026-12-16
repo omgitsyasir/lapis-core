@@ -1,0 +1,35 @@
+{
+  "description": "The provider answers in English only: no fallback. maxAgeSeconds is absent, so the host keeps the answer 86400 seconds.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "presenceText",
+        "params": {
+          "protocolVersion": 1,
+          "capability": "metadata:example",
+          "externalId": "ex-1001",
+          "language": "en",
+          "dataDir": "/data/extension-data/example"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "format": "plain",
+          "language": "en",
+          "tokens": {
+            "menu": "Main menu",
+            "level": "Level %n%"
+          },
+          "fetchedAtMs": 1766000000000
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "description": "The run ended. endedAtMs is Unix milliseconds and sessionSeconds the seconds the engine counted. Never coalesced or dropped.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {
+          "type": "runEnded",
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "runId": "00000000-0000-4000-8000-0000000000a1",
+          "endedAtMs": 1766000900000,
+          "sessionSeconds": 900
+        }
+      }
+    }
+  ]
+}

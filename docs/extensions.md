@@ -38,7 +38,8 @@ An overlay pack changes a game's files while it runs. This page is the guide; th
   ([Remote](#remote) runs when it has an instance; [Service](#service) runs when it is enabled
   and, if it says `demand`, called).
 - A `provides` entry uses the kind's prefix, e.g. `acquisition:<key>`.
-- `permissions` are `network`, `server` and `gameFiles`. **They are not a sandbox:** an
+- `permissions` are `network`, `server`, `gameFiles` and (since 0.1.0-beta.10) `library`, which
+  lets a [Service](#service) hear of runs and read the library. **They are not a sandbox:** an
   enabled program runs with the player's rights.
 - `platforms` is `windows`, `linux`, `macos`, or empty for all.
 - `schemaVersion` is `2` ([schema](../protocol/v1/lapis-extension.schema.json)). Version 1
@@ -573,8 +574,9 @@ no instances, no staging, nothing persisted. Since `0.1.0-beta.9` the engine run
 
 - **Manifest.** `schemaVersion` 2 and at least one entry point, with an optional `service`
   section: `start` (`open`, the default, or `demand`) and `events` (reserved names of engine
-  events it wants to hear of; each is checked against `^[a-z][A-Za-z0-9.]{0,63}$`, this version
-  sends none and warns once in the log about names it does not know). A version 1 Service, one
+  events it wants to hear of; each is checked against `^[a-z][A-Za-z0-9.]{0,63}$`; since
+  0.1.0-beta.10 the nine names of [Events](#service-events) are sent, and the log warns once
+  about names it does not know or about events listed without the `library` permission). A version 1 Service, one
   without an entry point or with a bad `service` section is listed with its reason and never
   started. A `service` section on any other kind fails to load. See
   [manifest.md](reference/manifest.md#service).
@@ -607,8 +609,21 @@ no instances, no staging, nothing persisted. Since `0.1.0-beta.9` the engine run
   message, data}`), `extension.callTimeout`, `extension.notRunning`, `extension.protocolMismatch`.
   Params, results and error data are never logged or stored. See
   [extension_call](reference/engine/extensions.md#extension_call).
-- **No calls to the engine.** Protocol 1 has no request from a sidecar to the engine; one that
-  sends a request gets `-32601`.
+- **Events** (since 0.1.0-beta.10; the `library` permission and the name in `service.events`
+  are needed). The engine sends the notification `event {type, ...}` for runs on this device:
+  `runStarted`, `runEnded`, `runPidsChanged` (the run's process tree, looked at every 2 s),
+  `runAttributesChanged`, `richPresence`, `achievementUnlocked`, `statsUpdated`, `gameChanged` and
+  `gameExtensionSettingsChanged` (only to the extension it names). At most 20 a second for each
+  service: `richPresence`, `statsUpdated` and `runPidsChanged` of a game are merged to the
+  latest, `runStarted` and `runEnded` never. A service that starts mid-run gets a `runStarted` for
+  each live run and its latest `richPresence` right after `initialize`. Past 1024 queued events
+  the others are dropped, and `eventsDropped {count}` follows once delivery catches up (sent
+  to every service with `library`, whatever it lists): read `getGame` again.
+- **Requests to the engine** (since 0.1.0-beta.10). With the `library` permission a Service may
+  ask `getGame {gameId}` and `getPresenceText {gameId, language}`, 20 a second at most (else
+  `extension.rateLimited`); without it, and for any other method, the answer is `-32601`. The
+  host's UI language reaches it as `hostParams.language`. See
+  [sidecar.md](reference/sidecar.md) and `protocol/v1/lapis-extension-sidecar.md`.
 
 ## Manifest versions
 

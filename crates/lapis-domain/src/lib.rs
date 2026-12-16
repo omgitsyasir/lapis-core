@@ -53,6 +53,7 @@ mod platform;
 mod playtime;
 mod playtime_days;
 mod prefix;
+mod presence_text;
 mod probe;
 mod profile_value;
 mod protection;
@@ -130,7 +131,9 @@ pub use extension_capability::{
 };
 pub use extension_record::{ExtensionLoadError, ReleaseOrigin};
 pub use extension_remote::{MAX_REMOTE_BLOB_BYTES, REMOTE_PROTOCOL, RemoteManifest};
-pub use extension_service::{ServiceManifest, ServiceStart};
+pub use extension_service::{
+    SERVICE_EVENTS, ServiceManifest, ServiceStart, is_known_service_event,
+};
 pub use extension_source::ExtensionSource;
 pub use game::{GameEntity, InstallOrigin};
 pub use game_ops::{
@@ -164,6 +167,10 @@ pub use platform::{Arch, Os, Runtime};
 pub use playtime::{DevicePlaytime, PlaySession, PlaytimeLedger};
 pub use playtime_days::{PlayInterval, PlaytimeDay, playtime_days};
 pub use prefix::PrefixTarget;
+pub use presence_text::{
+    DEFAULT_MAX_AGE, MAX_MAX_AGE, MAX_PRESENCE_BYTES, MAX_PRESENCE_TOKENS, MAX_TOKEN_NAME,
+    MAX_TOKEN_VALUE, PresenceTable, PresenceText, capped_max_age,
+};
 pub use probe::{ExeCandidate, FeatureSource, GameProbe, SteamFeatures, SteamworksInfo};
 pub use profile_value::{ProfileBlobs, profile_op_value};
 pub use protection::ProtectionInfo;

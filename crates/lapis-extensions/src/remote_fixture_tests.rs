@@ -67,7 +67,7 @@ const COVERED: [&str; 21] = [
 
 /// Whether fixture `name` (`<folder>/<file>.json`) is one of these.
 pub(crate) fn handles(name: &str) -> bool {
-    name != crate::service_fixture_tests::INITIALIZE
+    !crate::service_fixture_tests::is_initialize(name)
         && name
             .split('/')
             .next()

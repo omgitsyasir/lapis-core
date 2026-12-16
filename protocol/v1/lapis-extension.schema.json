@@ -49,8 +49,8 @@
     "permissions": {
       "type": "array",
       "uniqueItems": true,
-      "items": { "enum": ["network", "server", "gameFiles"] },
-      "description": "Not a sandbox."
+      "items": { "enum": ["network", "server", "gameFiles", "library"] },
+      "description": "Not a sandbox. `library` (since 0.1.0-beta.10) reads the library (titles, tags, playtime, artwork links, what is being played) and gates service.events delivery and the requests of a Service."
     },
     "overlay": {
       "type": ["object", "null"],
@@ -154,7 +154,7 @@
           "type": "array",
           "default": [],
           "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9.]{0,63}$" },
-          "description": "Reserved: names of engine events the Service wants to hear of, as `event` notifications with params {type, ...}. Core 0.1.0-beta.9 sends none; names it does not know are ignored and warned once in the log."
+          "description": "Names of engine events the Service wants to hear of, as `event` notifications with params {type, ...}. Since 0.1.0-beta.10 core delivers runStarted, runEnded, runPidsChanged, runAttributesChanged, richPresence, achievementUnlocked, statsUpdated, gameChanged and gameExtensionSettingsChanged, and only to a Service with the `library` permission. Names it does not know are allowed, ignored and warned once in the log."
         }
       },
       "description": "Since 0.1.0-beta.9. Only for kind Service; optional."

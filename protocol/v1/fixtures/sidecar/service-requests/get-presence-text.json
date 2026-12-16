@@ -1,0 +1,40 @@
+{
+  "description": "getPresenceText: the texts of the first provider of the game that has any, in the shape of the provider's presenceText answer plus provider (the metadata namespace). The engine blocks at most 10 s on a first fetch and answers a cached result at once, even an expired one (it refreshes it in the background).",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "getPresenceText",
+        "params": {
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "language": "de-DE"
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "provider": "example",
+          "format": "plain",
+          "language": "de-DE",
+          "tokens": {
+            "menu": "Hauptmenue"
+          },
+          "fallback": {
+            "language": "en",
+            "tokens": {
+              "menu": "Main menu",
+              "boss": "Fighting a boss"
+            }
+          },
+          "fetchedAtMs": 1766000000000,
+          "maxAgeSeconds": 3600
+        }
+      }
+    }
+  ]
+}

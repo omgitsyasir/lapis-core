@@ -1,0 +1,24 @@
+{
+  "description": "A run started on this device. pids is the launched process and its descendants as the engine tracks them now (the first is often a stub: do not treat it as final); startedAtMs is Unix milliseconds. Also the first event of a service that starts while the run is live (catch-up, right after initialize), with the original startedAtMs and the current pids.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {
+          "type": "runStarted",
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "runId": "00000000-0000-4000-8000-0000000000a1",
+          "pids": [
+            4120
+          ],
+          "startedAtMs": 1766000000000,
+          "attributes": {
+            "private": "true"
+          }
+        }
+      }
+    }
+  ]
+}

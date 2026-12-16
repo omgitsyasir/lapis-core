@@ -197,6 +197,13 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 - **Owner:** `lapis-store` (`remotes.rs`); `Store::mark_unpushable`, `unpushable`
 - **Notes:** Blobs an instance refused as larger than its `maxBlobBytes`: never offered to it again. `Store::unpushed_blob_roots` (`blob_roots.rs`) lists the blobs that pending ops of the instances still refer to, and the engine keeps them from collection.
 
+### presence_text_cache
+
+- **Since:** 0.1.0-beta.10 (migration V23)
+- **Shape:** `provider` (the metadata namespace, lower-cased), `external_id` (as the provider gave it), `language` (lower-cased BCP 47; the three form the PK), `document` (JSON of a `PresenceText`), `stored_at_ms` (the engine's clock, Unix ms), `max_age_seconds`
+- **Owner:** `lapis-store` (`presence_cache.rs`); `Store::presence_text`, `put_presence_text`
+- **Notes:** What metadata providers answered to `presenceText`, for `getPresenceText` and `presence_text`. Device-local: never in the op log, never exported or synced, and no event. `put_presence_text` replaces the row under its key; a document that no longer parses reads as no row. An answer without tokens is kept too (a negative result). A row is fresh while `stored_at_ms` plus `max_age_seconds` is in the future; an older one is still served while a refresh runs.
+
 ### action_marks
 
 - **Since:** 0.1.0-beta.9 (migration V21)

@@ -141,7 +141,8 @@ async fn run_once(
     };
     let hooks = Arc::clone(&shared.hooks);
     let log = Arc::clone(&hooks);
-    let (channel, mut inbox) = DaemonChannel::start(pipes, Arc::new(move |line| log.on_log(line)));
+    let (channel, mut inbox, mut requests) =
+        DaemonChannel::start(pipes, Arc::new(move |line| log.on_log(line)));
 
     let handshake = handshake(&channel, &shared.hooks, kind);
     tokio::pin!(handshake);
@@ -176,6 +177,7 @@ async fn run_once(
                 break (Ended::Exited(reason, up_since), false);
             }
             Some((method, params)) = inbox.recv() => hooks.on_notification(method, params),
+            Some(request) = requests.recv() => hooks.on_request(request),
             command = commands.recv() => match command {
                 Some(Command::Restart) => break (Ended::Restart, true),
                 Some(Command::Stop(done)) => break (Ended::Stop(done), true),

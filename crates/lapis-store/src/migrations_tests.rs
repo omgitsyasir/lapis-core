@@ -43,6 +43,7 @@ fn creates_the_schema_once() {
             "play_intervals",
             "play_sessions",
             "playtime_totals",
+            "presence_text_cache",
             "save_conflicts",
             "save_lineage",
             "settings",

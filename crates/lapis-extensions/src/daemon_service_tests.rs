@@ -11,13 +11,14 @@ use tokio::time::{Instant, advance, timeout};
 
 use super::support::*;
 use super::*;
+use crate::daemon_request::SidecarRequest;
 use crate::service_support::service_listed;
 use crate::test_support::{Fixture, LISTED_FILES, Remote, install};
 use crate::{SidecarConfig, SidecarHost};
 
 /// `Hooks` of the Remote tests, except that nothing is sent after `initialize`.
 #[derive(Debug, Default)]
-struct ServiceHooks(Hooks);
+struct ServiceHooks(Hooks, Mutex<Option<Value>>);
 
 impl DaemonHooks for ServiceHooks {
     fn init_params(&self) -> InitParams {
@@ -41,6 +42,14 @@ impl DaemonHooks for ServiceHooks {
 
     fn on_log(&self, line: String) {
         self.0.on_log(line);
+    }
+
+    fn on_request(&self, request: SidecarRequest) {
+        // The default of the trait, unless a result is set.
+        match self.1.lock().unwrap().clone() {
+            Some(result) => request.answer(result),
+            None => request.not_found(),
+        }
     }
 }
 
@@ -237,4 +246,25 @@ async fn the_limit_of_a_call_is_its_own_not_the_methods() {
     let (result, waited) = call.await.unwrap();
     assert_eq!(result, Err(CallError::Timeout));
     assert!(waited < Duration::from_secs(6), "{waited:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn request_default_and_answered() {
+    let mut bed = service_bed(false);
+    let mut remote = up(&mut bed).await;
+    let ask = r#"{"jsonrpc":"2.0","id":"q1","method":"x.ask","params":{"a":1}}"#;
+
+    remote.send(ask).await;
+    assert_eq!(
+        remote.read().await.unwrap(),
+        json!({"jsonrpc": "2.0", "id": "q1", "error": {"code": -32601, "message": "method not found"}})
+    );
+
+    *bed.hooks.1.lock().unwrap() = Some(json!({"ok": true}));
+    remote.send(ask).await;
+    assert_eq!(
+        remote.read().await.unwrap(),
+        json!({"jsonrpc": "2.0", "id": "q1", "result": {"ok": true}})
+    );
+    assert_eq!(bed.daemon.state(), DaemonState::Running);
 }

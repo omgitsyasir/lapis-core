@@ -105,6 +105,14 @@ pub trait ProcessRunner: Send + Sync + fmt::Debug {
     fn resume_tree(&self, _processes: &[ProcessMark]) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
+    /// The live processes of the tree of `pid`: `pid` first, then what it started, parents
+    /// before children, at most 4096. With a `mark`, a root that does not have it is not
+    /// the process meant. Blocking. A runner that can't answers [`io::ErrorKind::Unsupported`],
+    /// and a root that isn't there (or has another mark) [`io::ErrorKind::NotFound`].
+    /// Since 0.1.0-beta.10.
+    fn tree_pids(&self, _pid: u32, _mark: Option<u64>) -> io::Result<Vec<u32>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 pub trait RunningProcess: Send {
@@ -181,6 +189,10 @@ impl ProcessRunner for TokioRunner {
 
     fn resume_tree(&self, processes: &[ProcessMark]) -> io::Result<()> {
         crate::suspend_tree::resume_tree(processes)
+    }
+
+    fn tree_pids(&self, pid: u32, mark: Option<u64>) -> io::Result<Vec<u32>> {
+        crate::process_tree::tree_pids(pid, mark)
     }
 }
 

@@ -74,6 +74,8 @@ mod overlay_prepare_params;
 mod overlays;
 mod playtime;
 mod post_exit_sync;
+mod presence_text;
+mod presence_text_dto;
 mod probe;
 mod probe_dto;
 mod processor;
@@ -106,7 +108,13 @@ mod saves;
 mod scripts;
 mod search;
 mod search_dto;
+mod service_feed;
+mod service_feed_events;
+mod service_feed_pump;
+mod service_game;
 mod service_hooks;
+mod service_outbox;
+mod service_requests;
 mod services;
 mod settings_codes;
 mod stats;
@@ -164,11 +172,17 @@ mod service_processes_tests;
 #[path = "service_tests.rs"]
 mod service_tests;
 #[cfg(test)]
+#[path = "service_feed_support_tests.rs"]
+mod test_feed;
+#[cfg(test)]
 #[path = "ipc_support_tests.rs"]
 mod test_ipc;
 #[cfg(test)]
 #[path = "poll_support_tests.rs"]
 mod test_poll;
+#[cfg(test)]
+#[path = "presence_support_tests.rs"]
+mod test_presence;
 #[cfg(test)]
 #[path = "service_recorder_tests.rs"]
 mod test_recorder;
@@ -218,6 +232,7 @@ pub use installs::{ExtensionUpdate, InstallOptions, UpdateOptions};
 pub use library_dto::{
     AchievementInput, AchievementReport, ArtworkInput, ArtworkRequest, DlcInput, LocalGameDto,
 };
+pub use presence_text_dto::{PresenceTableDto, PresenceTextDto};
 pub use probe::{
     CargoQuery, Clock, Fetched, FixtureManifest, FixtureWiki, HttpManifest, HttpWiki,
     ManifestError, ManifestFetcher, SystemClock, WikiClient, WikiError,
