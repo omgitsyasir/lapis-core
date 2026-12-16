@@ -33,7 +33,7 @@ pub(crate) enum Fail {
 pub(crate) struct Freezer {
     inner: Arc<FakeRunner>,
     store: Arc<Store>,
-    key: String,
+    key: lapis_domain::SettingKey<Vec<ProcessMark>>,
     fail: Mutex<Fail>,
     /// What the store held just after each call of the journal, before anything froze.
     pub(crate) journaled: Mutex<Vec<Option<Vec<ProcessMark>>>>,

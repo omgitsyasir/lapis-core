@@ -62,6 +62,7 @@ fn domain_code(error: &CoreError) -> &'static str {
         CoreError::InvalidCanonicalId(_) => "game.invalidId",
         CoreError::InvalidManifest(_) => "extension.invalidManifest",
         CoreError::UnsupportedKind(_) => "extension.unsupportedKind",
+        CoreError::InvalidLanguageTag(_) => "engine.invalidLanguageTag",
     }
 }
 
@@ -150,6 +151,12 @@ fn launch_code(error: &LaunchError) -> &'static str {
 impl From<LibraryError> for EngineError {
     fn from(error: LibraryError) -> Self {
         Self::new(library_code(&error), error)
+    }
+}
+
+impl From<CoreError> for EngineError {
+    fn from(error: CoreError) -> Self {
+        Self::new(domain_code(&error), error)
     }
 }
 

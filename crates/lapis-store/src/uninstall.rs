@@ -2,7 +2,7 @@
 //! is there the game can't be launched, transferred to, adopted or edited.
 
 use chrono::Utc;
-use lapis_domain::{GameEntity, GameState};
+use lapis_domain::{GameEntity, GameState, SettingName};
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -23,7 +23,7 @@ pub struct UninstallFinish {
     /// Whose save history goes.
     pub lineage_provider: Option<String>,
     /// Settings to remove.
-    pub settings: Vec<String>,
+    pub settings: Vec<SettingName>,
     /// Whether a kept record forgets its cached achievement icons.
     pub forget_media: bool,
 }
@@ -146,7 +146,7 @@ impl Store {
                 release_in(tx, id)?;
             }
             for setting in &finish.settings {
-                tx.execute("DELETE FROM settings WHERE key = ?1", [setting])?;
+                tx.execute("DELETE FROM settings WHERE key = ?1", [setting.as_str()])?;
             }
             Ok(())
         })

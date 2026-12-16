@@ -63,7 +63,7 @@ fn a_failed_write_rolls_back() {
     });
 
     assert!(result.is_err());
-    assert_eq!(store.setting::<i32>("k").unwrap(), None);
+    assert_eq!(store.raw_setting::<i32>("k").unwrap(), None);
 }
 
 /// Every thread ends its own sessions on the same game and device; no increment may be lost.

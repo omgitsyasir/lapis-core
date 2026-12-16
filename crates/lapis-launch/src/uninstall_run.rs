@@ -7,8 +7,8 @@ use std::path::Path;
 
 use lapis_domain::{
     ArtworkImage, GameEntity, GameSourceKind, GameState, InstallOrigin, KeptItem, KeptReason,
-    OverlayState, STORE_IDENTITY_PREFIX, UninstallCategory, UninstallItem, UninstallOptions,
-    cache_paths_key, overlay_bindings_key,
+    OverlayState, STORE_IDENTITY_PREFIX, SettingName, UninstallCategory, UninstallItem,
+    UninstallOptions, cache_paths_key, overlay_bindings_key,
 };
 use lapis_fs::{hash_file, remove_file_if_exists};
 use lapis_saves::LOCAL_PROVIDER;
@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::overlays::marker_key;
 use crate::postexit::run_record_key;
+use crate::suspend::journal_key;
 use crate::uninstall::{Doomed, Journal, Phase};
 use crate::uninstall_guard::{Disk, Spot, refuse, unsafe_path};
 use crate::uninstall_plan::data_folder;
@@ -139,20 +140,23 @@ fn make_writable(path: &Path) {
 fn make_writable(_: &Path) {}
 
 fn finish(disk: &Disk<'_>, game_id: Uuid, options: &UninstallOptions) -> Result<()> {
-    let mut settings = Vec::new();
+    let mut settings: Vec<SettingName> = Vec::new();
     if options.files || options.remove_record {
-        settings.extend([marker_key(game_id), overlay_bindings_key(game_id)]);
+        settings.push(marker_key(game_id).into_name());
+        settings.push(overlay_bindings_key(game_id).into_name());
     }
     if options.remove_record {
-        settings.extend([
-            cache_paths_key(game_id),
-            run_record_key(game_id),
-            format!("launch.suspended.{game_id}"),
-        ]);
+        settings.push(cache_paths_key(game_id).into_name());
+        settings.push(run_record_key(game_id).into_name());
+        settings.push(journal_key(game_id).into_name());
         // What the game reported about the player.
         let reported = format!("@{game_id}");
-        let identities = disk.store.setting_keys(STORE_IDENTITY_PREFIX)?;
-        settings.extend(identities.into_iter().filter(|k| k.ends_with(&reported)));
+        let identities = disk.store.setting_keys(&STORE_IDENTITY_PREFIX, "")?;
+        settings.extend(
+            identities
+                .into_iter()
+                .filter(|k| k.suffix().ends_with(&reported)),
+        );
     }
     let finish = UninstallFinish {
         remove_record: options.remove_record,

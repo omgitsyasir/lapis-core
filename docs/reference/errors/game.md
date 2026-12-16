@@ -11,6 +11,13 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Returned by:** `open`
 - **Notes:** From `StoreError::AlreadyLocked`. Source: `lapis-engine/src/error.rs`.
 
+### engine.invalidLanguageTag
+
+- **Since:** 0.1.0-beta.8
+- **Meaning:** The tag is not a BCP 47 language tag of the accepted shape (`^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$`).
+- **Returned by:** `set_host_language`
+- **Notes:** Nothing is stored. From `CoreError::InvalidLanguageTag`. Source: `lapis-domain/src/language_tag.rs`, `lapis-engine/src/error.rs`.
+
 ### engine.error
 
 - **Since:** 0.1.0-beta.5 or earlier

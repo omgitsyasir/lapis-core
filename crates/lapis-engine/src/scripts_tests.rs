@@ -216,7 +216,7 @@ async fn disabled_scripts_are_skipped_once_and_logged_once() {
     let store = bed.store();
     store
         .set_setting(
-            lapis_domain::SCRIPTS_SETTINGS_KEY,
+            &lapis_domain::scripts_settings_key(),
             &ScriptsSettings {
                 enabled: false,
                 global,

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use chrono::Utc;
 use lapis_domain::{
     Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource, ExtensionLoadError,
-    NewDiagnostic, STORE_IDENTITY_PREFIX, StoreIdentity,
+    NewDiagnostic, STORE_IDENTITY_PREFIX, SettingKey, StoreIdentity,
 };
 use lapis_saves::HostEnv;
 use lapis_store::Store;
@@ -98,12 +98,13 @@ impl Log {
 
     fn with_accounts(&self) -> Result<Redactor> {
         let mut redactor = self.host.clone();
-        for key in self.store.setting_keys(STORE_IDENTITY_PREFIX)? {
-            let Some(identity) = self.store.setting::<StoreIdentity>(&key)? else {
+        for name in self.store.setting_keys(&STORE_IDENTITY_PREFIX, "")? {
+            let key = SettingKey::<StoreIdentity>::scoped(&STORE_IDENTITY_PREFIX, name.suffix());
+            let Some(identity) = self.store.setting(&key)? else {
                 continue;
             };
             // Only what a game reported has a game in its key.
-            let min = if key.contains('@') {
+            let min = if name.suffix().contains('@') {
                 REPORTED_ID_CHARS
             } else {
                 1

@@ -7,10 +7,15 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::{ActionKind, GameEntity, MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS};
+use crate::{
+    ActionKind, GameEntity, MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS, PROCESSOR_SETTINGS_KEY,
+    SettingKey,
+};
 
-/// Store key of [`ProcessorSettings`].
-pub const PROCESSOR_SETTINGS_KEY: &str = "processor.settings";
+/// The setting holding the [`ProcessorSettings`].
+pub fn processor_settings_key() -> SettingKey<ProcessorSettings> {
+    SettingKey::fixed(&PROCESSOR_SETTINGS_KEY)
+}
 /// The `lapis-fs` overlay provider the processed executable is mounted as.
 pub const PROCESSOR_PROVIDER: &str = "lapis-exe-processor";
 pub const MAX_PROCESSOR_TOOLS: usize = 32;

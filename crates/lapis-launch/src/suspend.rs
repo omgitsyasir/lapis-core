@@ -5,17 +5,15 @@ use std::io;
 use std::sync::Arc;
 
 use chrono::Utc;
-use lapis_domain::GameState;
+use lapis_domain::{GameState, SUSPENDED_PREFIX, SettingKey};
 use lapis_store::Store;
 use uuid::Uuid;
 
 use crate::launcher::Engine;
 use crate::{GameLauncher, LaunchError, LaunchEvent, ProcessMark, ProcessRunner, Result};
 
-const JOURNAL_PREFIX: &str = "launch.suspended.";
-
-fn journal_key(game_id: Uuid) -> String {
-    format!("{JOURNAL_PREFIX}{game_id}")
+pub(crate) fn journal_key(game_id: Uuid) -> SettingKey<Vec<ProcessMark>> {
+    SettingKey::scoped(&SUSPENDED_PREFIX, game_id)
 }
 
 fn failed(game_id: Uuid, reason: impl ToString) -> LaunchError {
@@ -27,10 +25,10 @@ fn failed(game_id: Uuid, reason: impl ToString) -> LaunchError {
 
 /// The games with a journal.
 pub(crate) fn journaled(store: &Store) -> Result<Vec<Uuid>> {
-    let keys = store.setting_keys(JOURNAL_PREFIX)?;
+    let keys = store.setting_keys(&SUSPENDED_PREFIX, "")?;
     Ok(keys
         .iter()
-        .filter_map(|key| Uuid::parse_str(key.strip_prefix(JOURNAL_PREFIX)?).ok())
+        .filter_map(|key| Uuid::parse_str(key.suffix()).ok())
         .collect())
 }
 
@@ -110,7 +108,7 @@ impl Engine {
             if processes.is_empty() {
                 self.store.remove_setting(&key).map(drop)
             } else {
-                self.store.set_setting(&key, &processes)
+                self.store.set_setting(&key, &processes.to_vec())
             }
             .map_err(io::Error::other)
         };

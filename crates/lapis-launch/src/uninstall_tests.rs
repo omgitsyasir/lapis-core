@@ -181,15 +181,17 @@ async fn a_kept_record_says_the_files_are_gone_and_keeps_the_rest() {
 #[tokio::test]
 async fn removing_the_record_removes_its_settings() {
     let f = Fixture::new();
-    let keys = [
-        cache_paths_key(f.game),
-        overlay_bindings_key(f.game),
-        format!("launch.run.{}", f.game),
-        format!("launch.suspended.{}", f.game),
-    ];
-    for key in &keys {
-        f.store.set_setting(key, &Vec::<u8>::new()).unwrap();
-    }
+    f.store
+        .set_setting(&cache_paths_key(f.game), &Vec::new())
+        .unwrap();
+    f.store
+        .set_setting(&overlay_bindings_key(f.game), &Vec::new())
+        .unwrap();
+    let run = lapis_domain::SettingKey::<Vec<u8>>::scoped(&lapis_domain::RUN_RECORD_PREFIX, f.game);
+    f.store.set_setting(&run, &Vec::new()).unwrap();
+    f.store
+        .set_setting(&crate::suspend::journal_key(f.game), &Vec::new())
+        .unwrap();
     let launcher = f.launcher().await;
 
     launcher
@@ -198,7 +200,7 @@ async fn removing_the_record_removes_its_settings() {
         .unwrap();
 
     assert!(f.store.game(f.game).unwrap().is_none());
-    assert!(f.store.setting_keys("").unwrap().is_empty());
+    assert!(f.store.all_setting_keys().unwrap().is_empty());
     assert_eq!(f.read("game/game.exe"), "MZ");
 }
 

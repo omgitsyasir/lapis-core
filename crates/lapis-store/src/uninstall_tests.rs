@@ -132,12 +132,14 @@ fn finishing_keeps_the_record_or_removes_it() {
     let mut old = job(&store, id, TransferState::Interrupted);
     old.record_created = true;
     store.save_transfer(&old).unwrap();
-    store.set_setting("gone", &1).unwrap();
-    store.set_setting("stays", &1).unwrap();
+    let gone = lapis_domain::host_language_key();
+    let stays = lapis_domain::device_id_key();
+    store.set_setting(&gone, &"en".to_owned()).unwrap();
+    store.set_setting(&stays, &"d".to_owned()).unwrap();
     claim(&store, id).unwrap();
 
     let finish = UninstallFinish {
-        settings: vec!["gone".to_owned()],
+        settings: vec![gone.into_name()],
         ..Default::default()
     };
     store
@@ -145,7 +147,7 @@ fn finishing_keeps_the_record_or_removes_it() {
         .unwrap();
 
     assert_eq!(store.game(id).unwrap().unwrap().title, "Edited");
-    assert_eq!(store.setting_keys("").unwrap(), ["stays"]);
+    assert_eq!(store.all_setting_keys().unwrap(), [stays.as_str()]);
     assert!(store.uninstalls::<String>().unwrap().is_empty());
     assert!(!store.transfer(old.id).unwrap().unwrap().record_created);
     store.discard_transfer(old.id).unwrap();

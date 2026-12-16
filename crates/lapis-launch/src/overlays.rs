@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use lapis_domain::{
-    OverlayBinding, OverlayFileChange, OverlayLayer, OverlayManifest, OverlayState, ProtectionInfo,
-    overlay_bindings_key,
+    OVERLAY_MARKER_PREFIX, OverlayBinding, OverlayFileChange, OverlayLayer, OverlayManifest,
+    OverlayState, ProtectionInfo, SettingKey, overlay_bindings_key,
 };
 use lapis_fs::FsError;
 use lapis_store::Store;
@@ -18,9 +18,6 @@ use uuid::Uuid;
 
 use crate::launcher::Engine;
 use crate::{LaunchError, Result};
-
-/// What every marker's key starts with; the game's id follows.
-pub(crate) const MARKER_PREFIX: &str = "launch.overlay.";
 
 /// Puts overlay packs on a game. The host supplies it, so that the launcher needs to know
 /// nothing about where packs come from.
@@ -56,8 +53,8 @@ pub(crate) struct Marker {
     pub install_dir: PathBuf,
 }
 
-pub(crate) fn marker_key(game_id: Uuid) -> String {
-    format!("{MARKER_PREFIX}{game_id}")
+pub(crate) fn marker_key(game_id: Uuid) -> SettingKey<Marker> {
+    SettingKey::scoped(&OVERLAY_MARKER_PREFIX, game_id)
 }
 
 /// Takes every overlay off the folder the game's marker names, and off the folder the game is
@@ -65,7 +62,7 @@ pub(crate) fn marker_key(game_id: Uuid) -> String {
 /// keeps it, for the next attempt.
 pub(crate) fn strip(store: &Store, game_id: Uuid) -> Result<bool> {
     let key = marker_key(game_id);
-    let Some(marker) = store.setting::<Marker>(&key)? else {
+    let Some(marker) = store.setting(&key)? else {
         return Ok(false);
     };
     let game = store.game(game_id)?;

@@ -256,7 +256,7 @@ fn crashed(f: &Fixture, process: ProcessMark) {
         .set_session_process(session.id, process.pid, Some(process.mark))
         .unwrap();
     f.store
-        .set_setting(&journal_key(f.game), &[process])
+        .set_setting(&journal_key(f.game), &vec![process])
         .unwrap();
     assert!(f.store.suspend_running(f.game, Utc::now()).unwrap());
 }

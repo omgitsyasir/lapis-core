@@ -153,7 +153,7 @@ async fn a_game_whose_overlay_cannot_be_stripped_can_still_be_uninstalled() {
     assert!(!marked(&f));
     assert!(
         f.store
-            .setting_keys(&overlay_bindings_key(f.game))
+            .setting_keys(&lapis_domain::OVERLAY_BINDINGS_PREFIX, &f.game.to_string())
             .unwrap()
             .is_empty()
     );

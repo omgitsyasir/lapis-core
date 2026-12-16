@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use lapis_domain::{EMULATOR_TEMPLATE_PREFIX, SettingKey};
 use serde::{Deserialize, Serialize};
 
 /// `{rom}`, `{romDir}` and `{installDir}` are replaced inside each argument and variable.
@@ -17,8 +18,8 @@ pub struct EmulatorTemplate {
 }
 
 /// The setting holding the [`EmulatorTemplate`] for `system`.
-pub fn emulator_setting_key(system: &str) -> String {
-    format!("launch.emulator.{}", system.to_lowercase())
+pub fn emulator_setting_key(system: &str) -> SettingKey<EmulatorTemplate> {
+    SettingKey::scoped(&EMULATOR_TEMPLATE_PREFIX, system.to_lowercase())
 }
 
 pub(crate) struct Placeholders<'a> {

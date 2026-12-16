@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lapis_domain::{
-    GameState, Os, OverlayBinding, OverlayTextFile, PROCESSOR_PROVIDER, PROCESSOR_SETTINGS_KEY,
-    ProcessorSettings, ProcessorStatus, TreeHash, overlay_bindings_key,
+    GameState, Os, OverlayBinding, OverlayTextFile, PROCESSOR_PROVIDER, ProcessorSettings,
+    ProcessorStatus, TreeHash, overlay_bindings_key, processor_settings_key,
 };
 
 use super::tools_tests::{self as tools, tool};
@@ -26,7 +26,7 @@ fn fixture(enabled: bool) -> Fixture {
         tools: vec![tool("t", &path, "{input}")],
     };
     f.store
-        .set_setting(PROCESSOR_SETTINGS_KEY, &settings)
+        .set_setting(&processor_settings_key(), &settings)
         .unwrap();
     f.edit(|g| {
         g.processor.enabled = enabled;
@@ -68,7 +68,7 @@ fn binding(path: &str, text: &str) -> OverlayBinding {
 
 fn bind(f: &Fixture, binding: OverlayBinding) {
     let key = overlay_bindings_key(f.game);
-    f.store.set_setting(&key, &[binding]).unwrap();
+    f.store.set_setting(&key, &vec![binding]).unwrap();
 }
 
 /// Everything of the processor and the overlays is off the folder again.
@@ -205,7 +205,7 @@ async fn a_failed_tool_does_not_stop_the_launch() {
         tools: vec![tool("t", &failing, "")],
     };
     f.store
-        .set_setting(PROCESSOR_SETTINGS_KEY, &settings)
+        .set_setting(&processor_settings_key(), &settings)
         .unwrap();
     let before = tree(&f);
     let launcher = f.launcher().await;

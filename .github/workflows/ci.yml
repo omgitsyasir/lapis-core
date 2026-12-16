@@ -51,8 +51,6 @@ jobs:
       - name: Install toolchain
         run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
       - name: Compare docs/reference with the code
-        # Non-blocking until P2.
-        continue-on-error: true
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1 docs-check
 
   msrv:

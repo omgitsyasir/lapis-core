@@ -108,7 +108,7 @@ fn set(inner: &Inner, id: Uuid, bindings: &[OverlayBinding]) -> Result<()> {
         }
     }
     check(bindings)?;
-    Ok(inner.store.set_setting(&key, &bindings)?)
+    Ok(inner.store.set_setting(&key, &bindings.to_vec())?)
 }
 
 /// The bounds and paths of the bindings themselves.

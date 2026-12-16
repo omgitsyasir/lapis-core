@@ -7,8 +7,8 @@ mod trigger;
 use std::path::Path;
 
 use lapis_domain::{
-    GameEntity, GameState, PROCESSOR_SETTINGS_KEY, ProcessorError, ProcessorRecord,
-    ProcessorSettings,
+    GameEntity, GameState, ProcessorError, ProcessorRecord, ProcessorSettings,
+    processor_settings_key,
 };
 use lapis_launch::{LaunchError, ProcessorTrigger, clear_exe_cache};
 use lapis_store::StoreError;
@@ -39,7 +39,7 @@ impl LapisEngine {
     /// The tools the player set up; a new data folder has none.
     pub async fn processor_settings(&self) -> Result<ProcessorSettings> {
         self.blocking(|inner| {
-            let stored = inner.store.setting(PROCESSOR_SETTINGS_KEY)?;
+            let stored = inner.store.setting(&processor_settings_key())?;
             Ok(stored.unwrap_or_default())
         })
         .await
@@ -69,7 +69,9 @@ impl LapisEngine {
                     id: String::new(),
                     reason: e.to_string(),
                 })?;
-            Ok(inner.store.set_setting(PROCESSOR_SETTINGS_KEY, &settings)?)
+            Ok(inner
+                .store
+                .set_setting(&processor_settings_key(), &settings)?)
         })
         .await
     }
@@ -88,7 +90,7 @@ impl LapisEngine {
             .blocking(move |inner| {
                 let settings: ProcessorSettings = inner
                     .store
-                    .setting(PROCESSOR_SETTINGS_KEY)?
+                    .setting(&processor_settings_key())?
                     .unwrap_or_default();
                 let known = inner.store.game(id)?.ok_or_else(|| game_not_found(id))?;
                 refuse_running(&known)?;

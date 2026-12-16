@@ -13,7 +13,7 @@ check-crate name:
 verify:
     {{dev}} verify
 
-# compare docs/reference/ with the public surface (non-blocking)
+# compare docs/reference/ with the public surface (blocking; also part of verify)
 docs-check:
     {{dev}} docs-check
 

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use lapis_domain::{EMULATOR_SAVES_KEY, EmulatorSaves};
+use lapis_domain::{EmulatorSaves, emulator_saves_key};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -25,7 +25,7 @@ impl LapisEngine {
     /// in the emulator's shared location.
     pub async fn emulator_saves_mode(&self) -> Result<EmulatorSaves> {
         self.blocking(|inner| {
-            let stored = inner.store.setting(EMULATOR_SAVES_KEY)?;
+            let stored = inner.store.setting(&emulator_saves_key())?;
             Ok(stored.unwrap_or_default())
         })
         .await
@@ -33,7 +33,7 @@ impl LapisEngine {
 
     /// Takes effect at the next launch.
     pub async fn set_emulator_saves_mode(&self, mode: EmulatorSaves) -> Result<()> {
-        self.blocking(move |inner| Ok(inner.store.set_setting(EMULATOR_SAVES_KEY, &mode)?))
+        self.blocking(move |inner| Ok(inner.store.set_setting(&emulator_saves_key(), &mode)?))
             .await
     }
 

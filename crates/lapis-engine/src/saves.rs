@@ -1,6 +1,6 @@
 //! Saves outside a launch.
 
-use lapis_domain::{SaveLineageEntry, StoreIdentity, is_store_id};
+use lapis_domain::{STORE_IDENTITY_PREFIX, SaveLineageEntry, StoreIdentity, is_store_id};
 use lapis_launch::store_identity_key;
 use uuid::Uuid;
 
@@ -155,7 +155,11 @@ impl LapisEngine {
         self.blocking(move |inner| {
             let key = store_identity_key(&platform(&store)?);
             inner.store.remove_setting(&key)?;
-            for reported in inner.store.setting_keys(&format!("{key}@"))? {
+            let reported_by_games = format!("{}@", key.suffix());
+            for reported in inner
+                .store
+                .setting_keys(&STORE_IDENTITY_PREFIX, &reported_by_games)?
+            {
                 inner.store.remove_setting(&reported)?;
             }
             Ok(())

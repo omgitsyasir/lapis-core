@@ -1,16 +1,21 @@
 use serde::{Deserialize, Serialize};
 
-use crate::Os;
+use crate::{EMULATOR_SAVES_KEY, Os, SCRIPTS_SETTINGS_KEY, SettingKey};
 
 pub const MAX_SCRIPT_BYTES: usize = 64 * 1024;
 pub const MIN_TIMEOUT_SECONDS: u32 = 1;
 pub const MAX_TIMEOUT_SECONDS: u32 = 600;
 pub const DEFAULT_TIMEOUT_SECONDS: u32 = 60;
 
-/// Store key of [`ScriptsSettings`].
-pub const SCRIPTS_SETTINGS_KEY: &str = "scripts.settings";
-/// Store key of the [`EmulatorSaves`] mode.
-pub const EMULATOR_SAVES_KEY: &str = "launch.emulatorSaves";
+/// The setting holding the [`ScriptsSettings`].
+pub fn scripts_settings_key() -> SettingKey<ScriptsSettings> {
+    SettingKey::fixed(&SCRIPTS_SETTINGS_KEY)
+}
+
+/// The setting holding the [`EmulatorSaves`] mode.
+pub fn emulator_saves_key() -> SettingKey<EmulatorSaves> {
+    SettingKey::fixed(&EMULATOR_SAVES_KEY)
+}
 
 /// The interpreter of an inline script.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

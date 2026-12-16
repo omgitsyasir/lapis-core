@@ -3,12 +3,11 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// What every setting holding a game's [`OverlayBinding`]s starts with.
-pub const OVERLAY_BINDINGS_PREFIX: &str = "overlay.bindings.";
+use crate::{OVERLAY_BINDINGS_PREFIX, SettingKey};
 
 /// The setting holding the bindings of `game_id`.
-pub fn overlay_bindings_key(game_id: Uuid) -> String {
-    format!("{OVERLAY_BINDINGS_PREFIX}{game_id}")
+pub fn overlay_bindings_key(game_id: Uuid) -> SettingKey<Vec<OverlayBinding>> {
+    SettingKey::scoped(&OVERLAY_BINDINGS_PREFIX, game_id)
 }
 
 /// One overlay pack applied to a game for the length of each launch.

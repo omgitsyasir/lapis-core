@@ -21,4 +21,8 @@ pub enum CoreError {
     /// A kind only schema version 1 had; nothing runs it.
     #[error("unsupported kind '{0}'")]
     UnsupportedKind(String),
+
+    /// Not a BCP 47 language tag of the accepted shape.
+    #[error("not a language tag: '{0}'")]
+    InvalidLanguageTag(String),
 }

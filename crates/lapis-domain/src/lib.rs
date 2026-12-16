@@ -26,6 +26,7 @@ mod extension_source;
 mod game;
 mod glob;
 mod installed_version;
+mod language_tag;
 mod launch;
 mod metadata;
 mod overlay;
@@ -42,6 +43,8 @@ mod rom;
 mod save_lineage;
 mod save_path;
 mod script;
+mod setting_key;
+mod settings_keys;
 mod setup;
 mod source;
 mod stat;
@@ -75,8 +78,9 @@ pub use effective::EffectiveDetails;
 pub use error::CoreError;
 pub use exe_processor::{
     DEFAULT_PROCESSOR_TIMEOUT_SECONDS, GameProcessor, MAX_PROCESSOR_TIMEOUT_SECONDS,
-    MAX_PROCESSOR_TOOLS, MIN_PROCESSOR_TIMEOUT_SECONDS, PROCESSOR_PROVIDER, PROCESSOR_SETTINGS_KEY,
-    ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool, default_processor_exe,
+    MAX_PROCESSOR_TOOLS, MIN_PROCESSOR_TIMEOUT_SECONDS, PROCESSOR_PROVIDER, ProcessorRecord,
+    ProcessorSettings, ProcessorStatus, ProcessorTool, default_processor_exe,
+    processor_settings_key,
 };
 pub use exe_processor_args::{
     ArgValues, MAX_ARGS, MAX_ARGS_BYTES, expand_args, expand_pattern, split_args,
@@ -94,15 +98,14 @@ pub use installed_version::{
     DepotRef, VersionCheck, VersionError, VersionSource, check_branch, check_build_id,
     check_depots, check_label, derive_status, is_digit_id,
 };
+pub use language_tag::validate_language_tag;
 pub use launch::{ActionKind, LaunchAction, assign_action_ids};
 pub use metadata::{
     AgeRating, Compatibility, CompatibilityLevel, ControllerSupport, GameMetadata, Language,
     MultiplayerMode, Rating,
 };
 pub use overlay::{OverlayFileChange, OverlayLayer, OverlaySafety, OverlayState};
-pub use overlay_binding::{
-    OVERLAY_BINDINGS_PREFIX, OverlayBinding, OverlayTextFile, overlay_bindings_key,
-};
+pub use overlay_binding::{OverlayBinding, OverlayTextFile, overlay_bindings_key};
 pub use overlay_manifest::{OverlayFileRecord, OverlayManifest};
 pub use platform::{Arch, Os, Runtime};
 pub use playtime::{DevicePlaytime, PlaySession, PlaytimeLedger};
@@ -114,15 +117,24 @@ pub use rom::RomEntry;
 pub use save_lineage::SaveLineageEntry;
 pub use save_path::{SavePathKind, SavePathRule};
 pub use script::{
-    DEFAULT_TIMEOUT_SECONDS, EMULATOR_SAVES_KEY, EmulatorSaves, GameScripts, MAX_SCRIPT_BYTES,
-    MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS, SCRIPTS_SETTINGS_KEY, ScriptError, ScriptHook,
-    ScriptHookKind, ScriptShell, ScriptsSettings,
+    DEFAULT_TIMEOUT_SECONDS, EmulatorSaves, GameScripts, MAX_SCRIPT_BYTES, MAX_TIMEOUT_SECONDS,
+    MIN_TIMEOUT_SECONDS, ScriptError, ScriptHook, ScriptHookKind, ScriptShell, ScriptsSettings,
+    emulator_saves_key, scripts_settings_key,
+};
+pub use setting_key::{
+    SettingKey, SettingName, device_id_key, host_language_key, ipc_endpoint_key,
+};
+pub use settings_keys::{
+    ALL_SETTINGS, CACHE_PATHS_PREFIX, DEVICE_ID_KEY, EMULATOR_SAVES_KEY, EMULATOR_TEMPLATE_PREFIX,
+    FixedSetting, HOST_LANGUAGE_KEY, IPC_ENDPOINT_KEY, OVERLAY_BINDINGS_PREFIX,
+    OVERLAY_MARKER_PREFIX, PROCESSOR_SETTINGS_KEY, PrefixSetting, RUN_RECORD_PREFIX,
+    SCRIPTS_SETTINGS_KEY, STORE_IDENTITY_PREFIX, SUSPENDED_PREFIX, SettingKind, SettingSpec,
 };
 pub use setup::SetupStatus;
 pub use source::{GameSource, GameSourceKind};
 pub use stat::GameStat;
 pub use state::GameState;
-pub use store_identity::{STORE_IDENTITY_PREFIX, StoreIdentity, is_store_id, store_identity_key};
+pub use store_identity::{StoreIdentity, is_store_id, store_identity_key};
 pub use transfer::{TransferError, TransferJob, TransferKind, TransferStep};
 pub use transfer_payload::{DeliveredContent, PendingCommit};
 pub use transfer_state::TransferState;

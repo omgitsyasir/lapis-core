@@ -12,8 +12,8 @@ use std::sync::{Arc, PoisonError};
 
 use chrono::Utc;
 use lapis_domain::{
-    GameEntity, GameState, PROCESSOR_SETTINGS_KEY, ProcessorRecord, ProcessorSettings,
-    ProcessorStatus, ProcessorTool, default_processor_exe,
+    GameEntity, GameState, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
+    default_processor_exe, processor_settings_key,
 };
 use lapis_store::StoreError;
 use serde::Serialize;
@@ -227,7 +227,10 @@ fn plan(e: &Engine, game_id: Uuid, trigger: ProcessorTrigger) -> Result<Plan> {
         Ok(sha) if exe.is_file() => sha,
         _ => return stored(format!("'{relative}' is not in the game folder"), NO_SHA),
     };
-    let settings: ProcessorSettings = e.store.setting(PROCESSOR_SETTINGS_KEY)?.unwrap_or_default();
+    let settings: ProcessorSettings = e
+        .store
+        .setting(&processor_settings_key())?
+        .unwrap_or_default();
     let Some(tool) = settings.tool(&tool_id).cloned() else {
         return stored(format!("the tool '{tool_id}' no longer exists"), &sha);
     };

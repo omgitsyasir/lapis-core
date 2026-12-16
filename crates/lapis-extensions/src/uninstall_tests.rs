@@ -4,7 +4,7 @@ use lapis_domain::{ExtensionSource, InstalledExtension};
 
 use crate::release::tests::package;
 use crate::test_support::{Fixture, LISTED_FILES, at, install, listed};
-use crate::{ExtensionError, ExtensionManager, Result, SecretStore};
+use crate::{ExtensionError, ExtensionManager, Result, SecretStore, SecretStoreError};
 
 fn add_file(fixture: &Fixture, id: &str) -> Result<InstalledExtension> {
     let zip = fixture.dir.path().join(format!("{id}.zip"));
@@ -121,4 +121,70 @@ fn without_secret_fields_uninstalling_never_calls_the_keychain() {
     fixture.secrets.set_unavailable(true);
     fixture.manager.uninstall("data", at(10)).unwrap();
     assert!(fixture.notices.0.lock().unwrap().is_empty());
+}
+
+/// A keychain that can't list its accounts, like most OS keychains.
+#[derive(Debug, Default)]
+struct Unlisted(crate::MemorySecretStore);
+
+impl SecretStore for Unlisted {
+    fn get(&self, s: &str, a: &str) -> std::result::Result<Option<String>, SecretStoreError> {
+        self.0.get(s, a)
+    }
+    fn set(&self, s: &str, a: &str, v: &str) -> std::result::Result<(), SecretStoreError> {
+        self.0.set(s, a, v)
+    }
+    fn delete(&self, s: &str, a: &str) -> std::result::Result<(), SecretStoreError> {
+        self.0.delete(s, a)
+    }
+}
+
+fn commit_version(manager: &ExtensionManager, dir: &std::path::Path, version: &str, secret: bool) {
+    let mut manifest = listed("data");
+    manifest.version = version.into();
+    let field = match secret {
+        true => serde_json::json!({"type": "string", "format": "secret"}),
+        false => serde_json::json!({"type": "string"}),
+    };
+    let name = if secret { "key" } else { "host" };
+    manifest.config_schema = Some(serde_json::json!({"type": "object", "properties": {
+        name: field
+    }}));
+    let zip = dir.join(format!("data-{version}.zip"));
+    fs::write(&zip, package(&manifest, LISTED_FILES)).unwrap();
+    let fetched = manager.fetch_file(&zip).unwrap();
+    manager.commit(fetched, at(9)).unwrap();
+}
+
+#[test]
+fn uninstalling_deletes_secrets_the_schema_no_longer_declares() {
+    let fixture = Fixture::new();
+    let keychain = std::sync::Arc::new(Unlisted::default());
+    let manager = ExtensionManager::new(
+        std::sync::Arc::clone(&fixture.manager.store),
+        vec![fixture.root.clone()],
+        lapis_domain::Os::Windows,
+    )
+    .with_secret_store(keychain.clone());
+    let dir = fixture.dir.path();
+    commit_version(&manager, dir, "1.0.0", true);
+    let value = serde_json::json!({"key": "data-secret"});
+    manager.set_extension_config("data", &value).unwrap();
+    assert_eq!(manager.store.secret_pointers("data").unwrap(), ["/key"]);
+
+    commit_version(&manager, dir, "2.0.0", false);
+    manager.uninstall("data", at(10)).unwrap();
+
+    assert_eq!(keychain.get("lapis-extension/data", "/key").unwrap(), None);
+    assert!(manager.store.secret_pointers("data").unwrap().is_empty());
+}
+
+#[test]
+fn an_unavailable_keychain_keeps_the_pointer_records() {
+    let fixture = Fixture::new();
+    add_with_secret(&fixture, "data");
+    fixture.secrets.set_unavailable(true);
+    fixture.manager.uninstall("data", at(10)).unwrap();
+    let kept = fixture.manager.store.secret_pointers("data").unwrap();
+    assert_eq!(kept, ["/key"]);
 }

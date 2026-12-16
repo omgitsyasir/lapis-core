@@ -4,10 +4,11 @@
 use rusqlite::{Connection, TransactionBehavior};
 
 use crate::migrations_v15::V15;
+use crate::migrations_v16::V16;
 use crate::{Result, StoreError};
 
 const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16,
 ];
 
 const V1: &str = "
@@ -293,3 +294,7 @@ mod v14_tests;
 #[cfg(test)]
 #[path = "migrations_v15_tests.rs"]
 mod v15_tests;
+
+#[cfg(test)]
+#[path = "migrations_v16_tests.rs"]
+mod v16_tests;

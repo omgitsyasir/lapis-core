@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
 
-use lapis_domain::{GameEntity, GameScripts, SCRIPTS_SETTINGS_KEY, ScriptHook, ScriptsSettings};
+use lapis_domain::{GameEntity, GameScripts, ScriptHook, ScriptsSettings, scripts_settings_key};
 use lapis_store::Store;
 use serde::{Deserialize, Serialize};
 
@@ -64,7 +64,7 @@ const HOOKS: [Hook; 3] = [Hook::PreLaunch, Hook::PostLaunch, Hook::PostExit];
 /// Reads the settings and plans `game`'s scripts. Without `scripts.enabled` nothing is
 /// planned.
 pub(crate) fn plan(store: &Store, game: &GameEntity) -> Result<ScriptPlan> {
-    let settings: ScriptsSettings = store.setting(SCRIPTS_SETTINGS_KEY)?.unwrap_or_default();
+    let settings: ScriptsSettings = store.setting(&scripts_settings_key())?.unwrap_or_default();
     let mut plan = ScriptPlan {
         skipped: !settings.enabled && would_run(&settings, game),
         steps: Default::default(),

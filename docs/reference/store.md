@@ -3,8 +3,8 @@
 The SQLite database in the data folder (`crates/lapis-store`). Its schema version is SQLite's
 `user_version`; a newer database than the build supports fails `open` with `store.unsupportedSchema`.
 Migrations are in `crates/lapis-store/src/migrations.rs`. Hosts should use the engine API, not the
-tables. Not checked by `just docs-check`. Entry format: [README](README.md#doc-standard); tables
-and keys use Since · Shape · Owner · Notes.
+tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
+[README](README.md#doc-standard); tables and keys use Since · Shape · Owner · Notes.
 
 ## Tables
 
@@ -83,7 +83,14 @@ and keys use Since · Shape · Owner · Notes.
 - **Since:** 0.1.0-beta.7 (migration V14)
 - **Shape:** `id` (PK, case-insensitive), `value` (JSON text), `updated_at`
 - **Owner:** `lapis-store` (`Store::extension_config` / `set_extension_config`), written through `LapisEngine::set_extension_config`
-- **Notes:** Each extension's config, validated against its manifest's `configSchema`, with every `format: "secret"` field already stripped: secrets are never stored here (they live in the OS keychain; see [extensions.md](../extensions.md#config)). Not in `settings`. Kept when the extension is uninstalled (like its data folder), so a reinstall finds it.
+- **Notes:** Each extension's config, validated against its manifest's `configSchema`, with every `format: "secret"` field already stripped: secrets are never stored here (they live in the OS keychain under service `lapis-extension/<lowercased id>`; see [extensions.md](../extensions.md#config)). Not in `settings`. Kept when the extension is uninstalled (like its data folder), so a reinstall finds it.
+
+### extension_secrets
+
+- **Since:** 0.1.0-beta.8 (migration V16)
+- **Shape:** `id` (case-insensitive), `pointer` (PK together), `updated_at`
+- **Owner:** `lapis-store` (`extension_secrets.rs`), written by `lapis-extensions` (`secrets.rs`)
+- **Notes:** The keychain accounts (JSON pointers like `/webApiKey`) each extension has stored a secret under in service `lapis-extension/<lowercased id>`: pointers only, never values. A pointer is added when a secret is set and dropped when it is cleared. `uninstall_extension` deletes every recorded account (an OS keychain can't list them), then the rows; when the keychain can't be used the rows stay. Secrets stored before V16 are still found through the schema's secret fields.
 
 ### game_stats
 
@@ -129,74 +136,100 @@ and keys use Since · Shape · Owner · Notes.
 
 ## Settings keys
 
-Rows of the `settings` table. `*` stands for the id that follows the prefix.
+Rows of the `settings` table. `*` stands for the suffix that follows the prefix. Every key is
+declared once in the registry, `crates/lapis-domain/src/settings_keys.rs` (one `pub const` spec
+each, listed in `ALL_SETTINGS`, with owner, value type and doc); no other key may be written: the
+store's settings API (`Store::setting` / `set_setting` / `remove_setting` / `setting_keys`) takes
+only `SettingKey<T>` / `SettingName` handles built from those specs. `just docs-check` compares the
+registry with the headings below. Values are JSON; a key's spelling never changes.
 
 ### engine.deviceId
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Shape:** a UUID string
-- **Owner:** lapis-engine (`open.rs`)
+- **Shape:** JSON string: a UUID
+- **Owner:** registry `DEVICE_ID_KEY`; lapis-engine (`open.rs`)
 - **Notes:** This device's id, generated once unless `EngineConfig.device_id` is set.
 
 ### engine.ipcEndpoint
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Shape:** the pipe name or socket path
-- **Owner:** lapis-engine (`open.rs`)
+- **Shape:** JSON string: the pipe name or socket path
+- **Owner:** registry `IPC_ENDPOINT_KEY`; lapis-engine (`open.rs`)
 - **Notes:** Kept so the IPC endpoint stays the same for a data folder.
+
+### host.language
+
+- **Since:** 0.1.0-beta.8
+- **Shape:** JSON string: a BCP 47 language tag, as the host gave it
+- **Owner:** registry `HOST_LANGUAGE_KEY`; lapis-engine (`host_language.rs`)
+- **Notes:** `host_language` / `set_host_language`; absent until the host sets one.
 
 ### processor.settings
 
 - **Since:** 0.1.0-beta.5 or earlier
 - **Shape:** JSON `ProcessorSettings`
-- **Owner:** lapis-domain (`PROCESSOR_SETTINGS_KEY`)
+- **Owner:** registry `PROCESSOR_SETTINGS_KEY`; lapis-engine, lapis-launch
 - **Notes:** `processor_settings` / `set_processor_settings`.
 
 ### scripts.settings
 
 - **Since:** 0.1.0-beta.5 or earlier
 - **Shape:** JSON `ScriptsSettings`
-- **Owner:** lapis-domain (`SCRIPTS_SETTINGS_KEY`)
+- **Owner:** registry `SCRIPTS_SETTINGS_KEY`; lapis-engine, lapis-launch
 - **Notes:** `scripts_settings` / `set_scripts_settings`.
 
 ### launch.emulatorSaves
 
 - **Since:** 0.1.0-beta.5 or earlier
 - **Shape:** JSON `EmulatorSaves`
-- **Owner:** lapis-domain (`EMULATOR_SAVES_KEY`)
+- **Owner:** registry `EMULATOR_SAVES_KEY`; lapis-engine, lapis-launch
 - **Notes:** `emulator_saves_mode` / `set_emulator_saves_mode`.
 
 ### overlay.bindings.*
 
 - **Since:** 0.1.0-beta.5 or earlier
 - **Shape:** `overlay.bindings.<gameId>`: JSON `Vec<OverlayBinding>`
-- **Owner:** lapis-domain (`OVERLAY_BINDINGS_PREFIX`)
+- **Owner:** registry `OVERLAY_BINDINGS_PREFIX`; lapis-engine, lapis-launch
 - **Notes:** `set_game_overlays` / `game_overlays`.
 
 ### launch.storeIdentity.*
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Shape:** `launch.storeIdentity.<platform>`: JSON `StoreIdentity`
-- **Owner:** lapis-domain (`STORE_IDENTITY_PREFIX`)
+- **Shape:** `launch.storeIdentity.<platform>` (lowercased): JSON `StoreIdentity`
+- **Owner:** registry `STORE_IDENTITY_PREFIX`; lapis-engine, lapis-launch, lapis-transfers
 - **Notes:** `set_store_identity` / `clear_store_identity`, read back with `store_identity` / `store_identities` (since 0.1.0-beta.7, which skip the per-game keys); one key per platform so two writers can't lose each other's. `launch.storeIdentity.<platform>@<gameId>` holds what a game reported over IPC.
 
 ### launch.run.*
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Shape:** `launch.run.<gameId>`: TODO
-- **Owner:** lapis-launch (`ipc.rs`)
-- **Notes:** The IPC run record of a running game (`lapis-launch` `ipc.rs`).
+- **Shape:** `launch.run.<gameId>`: JSON `RunRecord` (`sessionId`, `runtime`, `prefix`, `fingerprint`, `users`, `ipcToken`)
+- **Owner:** registry `RUN_RECORD_PREFIX`; lapis-launch (`postexit.rs`, `ipc.rs`)
+- **Notes:** What a later engine needs to finish a run it didn't start: snapshot the saves and know the game again on the IPC.
 
 ### launch.overlay.*
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Shape:** `launch.overlay.<gameId>`: TODO
-- **Owner:** lapis-launch (`overlays.rs`)
+- **Shape:** `launch.overlay.<gameId>`: JSON `{ "installDir": <path> }`
+- **Owner:** registry `OVERLAY_MARKER_PREFIX`; lapis-launch (`overlays.rs`)
 - **Notes:** Marker of overlays applied for a run, removed at the next `open` after a crash.
 
 ### launch.suspended.*
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Shape:** `launch.suspended.<gameId>`: TODO
-- **Owner:** lapis-launch (`suspend.rs`)
-- **Notes:** Journal of a suspended game, read by recovery at `open`.
+- **Shape:** `launch.suspended.<gameId>`: JSON `Vec<ProcessMark>` (`pid`, `mark`)
+- **Owner:** registry `SUSPENDED_PREFIX`; lapis-launch (`suspend.rs`)
+- **Notes:** Journal of a suspended game's processes, written before they are frozen and read by recovery at `open`.
+
+### launch.emulator.*
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Shape:** `launch.emulator.<system>` (lowercased): JSON `EmulatorTemplate`
+- **Owner:** registry `EMULATOR_TEMPLATE_PREFIX`; lapis-engine, lapis-launch (`emulator.rs`)
+- **Notes:** `emulator_template` / `set_emulator_template`: how ROMs of the system are run.
+
+### uninstall.cachePaths.*
+
+- **Since:** 0.1.0-beta.5 or earlier
+- **Shape:** `uninstall.cachePaths.<gameId>`: JSON `Vec<SavePathRule>`
+- **Owner:** registry `CACHE_PATHS_PREFIX`; lapis-engine, lapis-launch
+- **Notes:** `set_cache_paths` / `cache_paths`: the folders an uninstall with `caches` may remove.

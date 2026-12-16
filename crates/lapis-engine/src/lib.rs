@@ -20,6 +20,7 @@ mod extension_notices;
 mod extensions;
 mod forward;
 mod fs_codes;
+mod host_language;
 mod identity;
 mod import;
 mod install_dir;

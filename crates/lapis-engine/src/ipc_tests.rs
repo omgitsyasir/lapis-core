@@ -321,7 +321,7 @@ async fn an_engine_without_an_endpoint_still_opens_and_tells_games_nothing() {
     let name = Uuid::new_v4().simple().to_string();
     rig.bed
         .store()
-        .set_setting("engine.ipcEndpoint", &name)
+        .set_setting(&lapis_domain::ipc_endpoint_key(), &name)
         .unwrap();
     let _taken = lapis_rpc::bind(&name).await.unwrap();
 

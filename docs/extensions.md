@@ -255,8 +255,10 @@ as it is. It publishes `ExtensionsChanged` once.
 `engine.uninstall_extension(id)` removes the package folder and the record (with its release
 origin) and publishes `ExtensionsChanged`. The extension's data folder
 (`<data_dir>/extension-data/<id>`) is kept, so a reinstall finds its data. Its secrets are
-deleted from the OS keychain; when the keychain can't be used it uninstalls anyway and logs a
-warning `extension.secretStoreUnavailable`.
+deleted from the OS keychain (service `lapis-extension/<lowercased id>`): every account it ever
+stored, which the engine records (the pointers only, never the values) because a keychain can't
+list them, not only those of its current schema. When the keychain can't be used it uninstalls
+anyway, keeps those records and logs a warning `extension.secretStoreUnavailable`.
 
 - A bundled extension can't be uninstalled (`extension.bundled`); disable it instead.
 - `extension.inUse` while it runs: a sidecar of it is alive, or it is an `Overlay` or
@@ -477,7 +479,7 @@ path.
   alike. The rest of the data folder, a `config.json` of the extension's own included, is never
   touched; `.lapis/` is the engine's and the extension must not write there.
 - **Secrets live only in the OS keychain** (Windows Credential Manager, macOS Keychain, Linux
-  Secret Service; `EngineConfig.secret_store`), under service `lapis-extension/<id>` with the
+  Secret Service; `EngineConfig.secret_store`), under service `lapis-extension/<lowercased id>` with the
   field's JSON pointer as the account. They are never written to `records.db` or any file. In
   `set_extension_config` a string sets a secret, `null` clears it and an absent field leaves it.
   `extension_config` never returns them: `secretsSet` lists the pointers of the set ones. Each

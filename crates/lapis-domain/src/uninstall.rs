@@ -99,8 +99,8 @@ pub struct UninstallReport {
 }
 
 /// The setting holding the [`crate::SavePathRule`]s that name a game's caches.
-pub fn cache_paths_key(game_id: Uuid) -> String {
-    format!("uninstall.cachePaths.{game_id}")
+pub fn cache_paths_key(game_id: Uuid) -> crate::SettingKey<Vec<crate::SavePathRule>> {
+    crate::SettingKey::scoped(&crate::CACHE_PATHS_PREFIX, game_id)
 }
 
 #[cfg(test)]

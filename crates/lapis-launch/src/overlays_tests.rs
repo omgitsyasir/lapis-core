@@ -70,13 +70,13 @@ fn binding(id: &str) -> OverlayBinding {
 
 fn bind(f: &Fixture, bindings: &[OverlayBinding]) {
     f.store
-        .set_setting(&overlay_bindings_key(f.game), &bindings)
+        .set_setting(&overlay_bindings_key(f.game), &bindings.to_vec())
         .unwrap();
 }
 
 fn marked(f: &Fixture) -> bool {
     let key = marker_key(f.game);
-    f.store.setting::<Marker>(&key).unwrap().is_some()
+    f.store.setting(&key).unwrap().is_some()
 }
 
 fn tree(f: &Fixture) -> TreeHash {

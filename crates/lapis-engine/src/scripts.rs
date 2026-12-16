@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use lapis_domain::{
-    GameEntity, GameScripts, Os, SCRIPTS_SETTINGS_KEY, ScriptHook, ScriptHookKind, ScriptsSettings,
+    GameEntity, GameScripts, Os, ScriptHook, ScriptHookKind, ScriptsSettings, scripts_settings_key,
 };
 use lapis_launch::{Hook, ScriptReport};
 use uuid::Uuid;
@@ -15,7 +15,7 @@ impl LapisEngine {
     /// Whether scripts run, and the global ones. A new data folder has them off.
     pub async fn scripts_settings(&self) -> Result<ScriptsSettings> {
         self.blocking(|inner| {
-            let stored = inner.store.setting(SCRIPTS_SETTINGS_KEY)?;
+            let stored = inner.store.setting(&scripts_settings_key())?;
             Ok(stored.unwrap_or_default())
         })
         .await
@@ -27,7 +27,9 @@ impl LapisEngine {
     pub async fn set_scripts_settings(&self, settings: ScriptsSettings) -> Result<()> {
         self.blocking(move |inner| {
             check_hooks(&settings.global, inner.host.os)?;
-            Ok(inner.store.set_setting(SCRIPTS_SETTINGS_KEY, &settings)?)
+            Ok(inner
+                .store
+                .set_setting(&scripts_settings_key(), &settings)?)
         })
         .await
     }

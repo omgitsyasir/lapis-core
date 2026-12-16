@@ -41,10 +41,16 @@ function Invoke-CheckCrate {
     Invoke-Step cargo @('test', '--package', $Name)
 }
 
+function Invoke-DocsCheck {
+    Invoke-Step cargo @('run', '--quiet', '--package', 'lapis-docs-check', '--', $Root)
+}
+
 function Invoke-Verify {
     Invoke-Step cargo @('fmt', '--all', '--check')
     Invoke-Step cargo @('clippy', '--workspace', '--all-targets', '--', '-D', 'warnings')
     Invoke-Step cargo @('test', '--workspace')
+    # Blocking; already built by the steps above, so it only parses the sources.
+    Invoke-DocsCheck
 }
 
 function Set-WorkspaceVersion {
@@ -71,8 +77,8 @@ try {
     switch ($Target) {
         { $_ -in 'check', 'check-crate' } { Invoke-CheckCrate $Argument }
         'verify' { Invoke-Verify }
-        # Not part of verify: non-blocking until P2.
-        'docs-check' { Invoke-Step cargo @('run', '--quiet', '--package', 'lapis-docs-check', '--', $Root) }
+        # Also the last step of verify.
+        'docs-check' { Invoke-DocsCheck }
         'build' { Invoke-Step cargo @('build', '--workspace', '--release') }
         'bump' { Set-WorkspaceVersion $Argument }
         'push' {

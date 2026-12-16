@@ -5,10 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use lapis_domain::{
-    GameEntity, GameState, PROCESSOR_SETTINGS_KEY, ProcessorSettings, ProcessorStatus,
-    ProcessorTool,
-};
+use lapis_domain::{GameEntity, GameState, ProcessorSettings, ProcessorStatus, ProcessorTool};
 use uuid::Uuid;
 
 use super::GameProcessorConfig;
@@ -90,7 +87,7 @@ async fn settings_round_trip_and_each_fault_is_refused() {
     let path = append_tool(&bed);
     let stored: ProcessorSettings = bed
         .store()
-        .setting(PROCESSOR_SETTINGS_KEY)
+        .setting(&lapis_domain::processor_settings_key())
         .unwrap()
         .unwrap();
     assert_eq!(engine.processor_settings().await.unwrap(), stored);

@@ -89,6 +89,7 @@ future does not leave the work half done. Every call can fail with `engine.shutt
 | `set_game_overlays(id, Vec<OverlayBinding>)`, `game_overlays(id)` | `()`, `Vec<OverlayBinding>` |
 | `emulator_template(system)`, `set_emulator_template(system, template)` | `Option<EmulatorTemplate>`, `()` |
 | `emulator_saves_mode()`, `set_emulator_saves_mode(mode)` | `EmulatorSaves`, `()` |
+| `host_language()`, `set_host_language(tag)` | `Option<String>`, `()` |
 | `emulator_save_dir(id)` | `EmulatorSaveDir { path, exists, mode }` |
 | `scripts_settings()`, `set_scripts_settings(ScriptsSettings)` | `ScriptsSettings`, `()` |
 | `set_game_scripts(id, GameScripts)` | `GameEntity` |

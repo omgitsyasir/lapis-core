@@ -1,6 +1,6 @@
 //! Reading back who the player is on each store.
 
-use lapis_domain::{STORE_IDENTITY_PREFIX, StoreIdentity};
+use lapis_domain::{STORE_IDENTITY_PREFIX, SettingKey, StoreIdentity};
 use lapis_launch::store_identity_key;
 
 use crate::saves::platform;
@@ -24,12 +24,14 @@ impl LapisEngine {
     pub async fn store_identities(&self) -> Result<Vec<StoreIdentity>> {
         self.blocking(move |inner| {
             let mut identities = Vec::new();
-            for key in inner.store.setting_keys(STORE_IDENTITY_PREFIX)? {
+            for name in inner.store.setting_keys(&STORE_IDENTITY_PREFIX, "")? {
                 // Only what a game reported has a game in its key.
-                if key.contains('@') {
+                if name.suffix().contains('@') {
                     continue;
                 }
-                if let Some(identity) = inner.store.setting::<StoreIdentity>(&key)? {
+                let key =
+                    SettingKey::<StoreIdentity>::scoped(&STORE_IDENTITY_PREFIX, name.suffix());
+                if let Some(identity) = inner.store.setting(&key)? {
                     identities.push(identity);
                 }
             }

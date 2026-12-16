@@ -24,5 +24,5 @@ fn a_config_round_trips_by_id_in_any_case_and_is_overwritten() {
     );
     assert_eq!(store.extension_config("other").unwrap(), None);
     // Not a setting.
-    assert!(store.setting_keys("").unwrap().is_empty());
+    assert!(store.all_setting_keys().unwrap().is_empty());
 }

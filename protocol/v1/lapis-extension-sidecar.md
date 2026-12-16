@@ -61,9 +61,10 @@ Long-lived daemons are out of scope for v1.
   out; `{}` when the manifest declares no `configSchema` or nothing is stored. Read it, never
   write it. The data folder belongs to the extension (a `config.json` of its own is never
   touched); `.lapis/` inside it is the engine's and must not be written.
-- Secrets (since 0.1.0-beta.7) are kept only in the OS keychain (service `lapis-extension/<id>`,
-  account = the field's JSON pointer) and passed in `LAPIS_EXTENSION_SECRETS` at each start, never
-  in a file. When the keychain can't be read the sidecar starts without them.
+- Secrets (since 0.1.0-beta.7) are kept only in the OS keychain (service
+  `lapis-extension/<lowercased id>`, account = the field's JSON pointer) and passed in
+  `LAPIS_EXTENSION_SECRETS` at each start, never in a file. When the keychain can't be read the
+  sidecar starts without them.
 - The sidecar and everything it starts are killed together (a job object on Windows, a process
   group on Unix) when the operation finishes, is abandoned or times out. A Unix child that
   leaves the process group escapes this, and must not.

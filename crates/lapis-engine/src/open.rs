@@ -6,7 +6,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
-use lapis_domain::{ConnectivityState, DiagnosticLevel, DiagnosticSource, ExtensionLoadError};
+use lapis_domain::{
+    ConnectivityState, DiagnosticLevel, DiagnosticSource, ExtensionLoadError, device_id_key,
+    ipc_endpoint_key,
+};
 use lapis_extensions::{ExtensionManager, ExtensionProviders, ReleaseSource, SidecarHost};
 use lapis_launch::{GameLauncher, LauncherConfig};
 use lapis_rpc::Bound;
@@ -26,8 +29,6 @@ use crate::refresh::STAGING_FOLDER;
 use crate::{BundledReport, EngineConfig, EngineEvent, Result, StartupReport};
 
 const DATABASE: &str = "records.db";
-const DEVICE_ID_KEY: &str = "engine.deviceId";
-const ENDPOINT_KEY: &str = "engine.ipcEndpoint";
 const EXTENSIONS_FOLDER: &str = "extensions";
 /// How often a running game is noted as seen.
 const HEARTBEAT: Duration = Duration::from_secs(60);
@@ -117,21 +118,21 @@ fn device_id(store: &Store, configured: Option<&str>) -> Result<String> {
     if let Some(id) = configured {
         return Ok(id.to_owned());
     }
-    if let Some(id) = store.setting(DEVICE_ID_KEY)? {
+    if let Some(id) = store.setting(&device_id_key())? {
         return Ok(id);
     }
     let id = Uuid::new_v4().to_string();
-    store.set_setting(DEVICE_ID_KEY, &id)?;
+    store.set_setting(&device_id_key(), &id)?;
     Ok(id)
 }
 
 /// Kept, so that a running game finds the next engine of this data folder.
 fn endpoint_name(store: &Store) -> Result<String> {
-    if let Some(name) = store.setting(ENDPOINT_KEY)? {
+    if let Some(name) = store.setting(&ipc_endpoint_key())? {
         return Ok(name);
     }
     let name = Uuid::new_v4().simple().to_string();
-    store.set_setting(ENDPOINT_KEY, &name)?;
+    store.set_setting(&ipc_endpoint_key(), &name)?;
     Ok(name)
 }
 

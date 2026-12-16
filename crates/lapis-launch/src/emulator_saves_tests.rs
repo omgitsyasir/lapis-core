@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use lapis_domain::{
-    EMULATOR_SAVES_KEY, EmulatorSaves, Os, OverlayBinding, OverlayManifest, OverlayTextFile,
-    ProtectionInfo, Runtime, overlay_bindings_key,
+    EmulatorSaves, Os, OverlayBinding, OverlayManifest, OverlayTextFile, ProtectionInfo, Runtime,
+    overlay_bindings_key,
 };
 
 use super::*;
@@ -42,7 +42,7 @@ fn bind(f: &Fixture, extension: &str) {
         }],
     };
     f.store
-        .set_setting(&overlay_bindings_key(f.game), &[binding])
+        .set_setting(&overlay_bindings_key(f.game), &vec![binding])
         .unwrap();
 }
 
@@ -105,7 +105,7 @@ async fn shared_mode_and_a_game_without_an_emulator_get_nothing() {
     let f = Fixture::new();
     bind(&f, "lapis-emu-steam");
     f.store
-        .set_setting(EMULATOR_SAVES_KEY, &EmulatorSaves::Shared)
+        .set_setting(&lapis_domain::emulator_saves_key(), &EmulatorSaves::Shared)
         .unwrap();
     let specs = launch(&f).await;
     assert!(value(game_spec(&specs)).is_empty());

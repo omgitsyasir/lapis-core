@@ -36,6 +36,30 @@ Guide: [engine-api.md](../../engine-api.md#open-and-shut-down). Source: `crates/
 - **Example:** `engine.shutdown().await;`
 - **Notes:** Refuses new operations, waits for those in progress, stops transfers and their sidecars, leaves games running and releases the data folder. `EngineEvent::ShutDown` is the last event. Can take as long as a running launch script. Safe to call more than once and from several tasks; it finishes even if the returned future is dropped.
 
+## Host
+
+What the host tells the engine about itself. Source: `crates/lapis-engine/src/host_language.rs`.
+
+### host_language
+
+- **Since:** 0.1.0-beta.8
+- **Params:** -
+- **Result:** `Option<String>`: the tag last set, exactly as given; `None` until one is set
+- **Errors:** -
+- **Events:** -
+- **Example:** `let tag = engine.host_language().await?; // Some("en-US")`
+- **Notes:** Kept in the `host.language` setting ([store.md](../store.md#hostlanguage)), so it survives reopening the data folder. Not exposed over IPC yet.
+
+### set_host_language
+
+- **Since:** 0.1.0-beta.8
+- **Params:** `tag: &str`: a BCP 47 language tag such as `en`, `en-US` or `zh-Hant-TW`
+- **Result:** `()`
+- **Errors:** `engine.invalidLanguageTag` (not of the shape `^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$`; nothing is stored)
+- **Events:** -
+- **Example:** `engine.set_host_language("en-US").await?;`
+- **Notes:** Only the shape is checked, not whether the subtags are registered. Stored as given (no case folding) under `host.language`, replacing the previous tag.
+
 ## Diagnostics
 
 Guide: [engine-api.md](../../engine-api.md#diagnostics-log). Source: `crates/lapis-engine/src/diagnostics.rs`.

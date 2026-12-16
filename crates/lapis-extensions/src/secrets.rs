@@ -1,6 +1,9 @@
 //! Each extension's secrets: its `format: "secret"` config values, kept only in the
-//! [`SecretStore`] under service `lapis-extension/<id>`, one account per JSON pointer
-//! (like `/webApiKey`). The store is called only for a schema that declares a secret.
+//! [`SecretStore`] under service `lapis-extension/<lowercased id>`, one account per JSON
+//! pointer (like `/webApiKey`). The store is called only for a schema that declares a
+//! secret, or when uninstalling an extension that has stored one. Each account stored is
+//! recorded (the pointer only) in the `extension_secrets` table, because a keychain can't
+//! always list them.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -72,26 +75,37 @@ impl ExtensionManager {
         }
     }
 
-    /// Sets or clears each secret of the recorded extension `id`.
+    /// Sets or clears each secret of the recorded extension `id`, recording the pointer of
+    /// each one set and forgetting that of each one cleared.
     pub(crate) fn apply_secrets(&self, id: &str, changes: &[SecretChange]) -> Result<()> {
         let service = service(id);
         for (pointer, change) in changes {
             match change {
-                Some(secret) => self.secrets.set(&service, pointer, secret),
-                None => self.secrets.delete(&service, pointer),
+                Some(secret) => {
+                    self.secrets
+                        .set(&service, pointer, secret)
+                        .map_err(refused)?;
+                    self.store.record_secret_pointer(id, pointer)?;
+                }
+                None => {
+                    self.secrets.delete(&service, pointer).map_err(refused)?;
+                    self.store.forget_secret_pointer(id, pointer)?;
+                }
             }
-            .map_err(refused)?;
         }
         Ok(())
     }
 
-    /// Deletes every secret of the recorded extension `id`: those at `pointers` (its
-    /// schema's), and any other the store lists for it. Without pointers the store isn't
-    /// called.
+    /// Deletes every secret extension `id` ever stored: those at `pointers` (its current
+    /// schema's), those recorded, and any other the store lists for it. With no pointer
+    /// from the schema and none recorded the store isn't called. The records go only once
+    /// every delete has succeeded.
     pub(crate) fn delete_secrets(&self, id: &str, mut pointers: Vec<String>) -> Result<()> {
-        if pointers.is_empty() {
+        let recorded = self.store.secret_pointers(id)?;
+        if pointers.is_empty() && recorded.is_empty() {
             return Ok(());
         }
+        pointers.extend(recorded);
         let service = service(id);
         if let Some(listed) = self.secrets.list(&service).map_err(refused)? {
             pointers.extend(listed);
@@ -101,6 +115,7 @@ impl ExtensionManager {
         for pointer in pointers {
             self.secrets.delete(&service, &pointer).map_err(refused)?;
         }
+        self.store.forget_secret_pointers(id)?;
         Ok(())
     }
 

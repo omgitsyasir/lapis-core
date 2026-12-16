@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{GameEntity, PrefixTarget, Runtime};
+use lapis_domain::{GameEntity, PrefixTarget, RUN_RECORD_PREFIX, Runtime, SettingKey};
 use lapis_saves::{ResolveContext, SaveSession, StoreUsers};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -34,8 +34,8 @@ pub(crate) struct RunRecord {
     pub ipc_token: Option<IpcToken>,
 }
 
-pub(crate) fn run_record_key(game_id: Uuid) -> String {
-    format!("launch.run.{game_id}")
+pub(crate) fn run_record_key(game_id: Uuid) -> SettingKey<RunRecord> {
+    SettingKey::scoped(&RUN_RECORD_PREFIX, game_id)
 }
 
 /// A run whose process is gone.

@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use lapis_domain::{EMULATOR_SAVES_KEY, EmulatorSaves, Runtime};
+use lapis_domain::{EmulatorSaves, Runtime, emulator_saves_key};
 use lapis_store::Store;
 use uuid::Uuid;
 
@@ -42,7 +42,7 @@ pub(crate) fn apply(
     emulator_bound: bool,
     command: &mut Command,
 ) -> Result<bool> {
-    let mode: EmulatorSaves = store.setting(EMULATOR_SAVES_KEY)?.unwrap_or_default();
+    let mode: EmulatorSaves = store.setting(&emulator_saves_key())?.unwrap_or_default();
     let env = &mut command.spec.env;
     let set = env.keys().any(|k| k.eq_ignore_ascii_case(VARIABLE));
     if mode != EmulatorSaves::PerGame || !emulator_bound || set {

@@ -5,13 +5,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use chrono::Utc;
-use lapis_domain::PlaySession;
+use lapis_domain::{OVERLAY_MARKER_PREFIX, PlaySession};
 use lapis_saves::{HostEnv, SavesError, recover_profiles};
 use lapis_store::{Store, StoreError};
 use uuid::Uuid;
 
 use crate::estimate::{Closing, close_runs};
-use crate::overlays::{self, MARKER_PREFIX};
+use crate::overlays;
 use crate::suspend::{journaled, thaw};
 use crate::uninstall_guard::Disk;
 use crate::uninstall_run;
@@ -150,11 +150,9 @@ fn strip_leftovers(
     live: &[Uuid],
     report: &mut RecoveryReport,
 ) -> std::result::Result<Vec<Uuid>, StoreError> {
-    let keys = store.setting_keys(MARKER_PREFIX)?;
+    let keys = store.setting_keys(&OVERLAY_MARKER_PREFIX, "")?;
     let mut overlaid = Vec::new();
-    let marked = keys
-        .iter()
-        .filter_map(|key| key.strip_prefix(MARKER_PREFIX)?.parse().ok());
+    let marked = keys.iter().filter_map(|key| key.suffix().parse().ok());
     for game_id in marked.filter(|id| !live.contains(id)) {
         match overlays::strip(store, game_id) {
             Ok(true) => report.stripped_overlays.push(game_id),

@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use lapis_domain::GameEntity;
 pub use lapis_domain::store_identity_key;
+use lapis_domain::{GameEntity, STORE_IDENTITY_PREFIX, SettingKey, StoreIdentity};
 use lapis_saves::StoreUsers;
 use lapis_store::Store;
 use uuid::Uuid;
@@ -12,8 +12,9 @@ use crate::Result;
 
 /// The setting holding the identity `game_id` itself reported on `platform`. Under the
 /// same prefix as the host's, so the log hides it alike.
-pub fn game_identity_key(platform: &str, game_id: Uuid) -> String {
-    format!("{}@{game_id}", store_identity_key(platform))
+pub fn game_identity_key(platform: &str, game_id: Uuid) -> SettingKey<StoreIdentity> {
+    let suffix = format!("{}@{game_id}", platform.to_lowercase());
+    SettingKey::scoped(&STORE_IDENTITY_PREFIX, suffix)
 }
 
 /// The accounts `game`'s save paths can name: of its canonical id's namespace and of every

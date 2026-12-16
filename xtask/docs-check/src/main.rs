@@ -8,6 +8,7 @@ mod codes;
 mod compare;
 mod error;
 mod headings;
+mod settings;
 mod surface;
 mod syntax;
 mod walk;

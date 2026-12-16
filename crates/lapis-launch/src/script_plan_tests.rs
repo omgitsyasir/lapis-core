@@ -1,6 +1,6 @@
 //! The plan and its use around a launch, with a fake runner and path hooks.
 
-use lapis_domain::{GameScripts, SCRIPTS_SETTINGS_KEY, ScriptHook, ScriptsSettings};
+use lapis_domain::{GameScripts, ScriptHook, ScriptsSettings, scripts_settings_key};
 
 use super::*;
 use crate::test_support::{Behavior, Fixture};
@@ -19,7 +19,7 @@ fn global(file: &str) -> Option<ScriptHook> {
 fn settings(f: &Fixture, enabled: bool, global: GameScripts) {
     let settings = ScriptsSettings { enabled, global };
     f.store
-        .set_setting(SCRIPTS_SETTINGS_KEY, &settings)
+        .set_setting(&scripts_settings_key(), &settings)
         .unwrap();
 }
 
@@ -43,7 +43,7 @@ async fn nothing_runs_unless_scripts_are_enabled() {
     };
     f.store
         .set_setting(
-            SCRIPTS_SETTINGS_KEY,
+            &scripts_settings_key(),
             &ScriptsSettings {
                 enabled: false,
                 global: post,

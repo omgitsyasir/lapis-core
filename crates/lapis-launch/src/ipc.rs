@@ -3,7 +3,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use lapis_domain::Runtime;
+use lapis_domain::{RUN_RECORD_PREFIX, Runtime};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -14,8 +14,6 @@ use crate::{GameLauncher, Result};
 
 pub(crate) const ENDPOINT_VARIABLE: &str = "LAPIS_IPC_ENDPOINT";
 pub(crate) const TOKEN_VARIABLE: &str = "LAPIS_IPC_TOKEN";
-/// What every run record's key starts with; the game's id follows.
-const RUN_PREFIX: &str = "launch.run.";
 
 /// 64 hex digits, new for every run. Its `Debug` doesn't show them.
 #[derive(Clone, Serialize, Deserialize)]
@@ -105,9 +103,8 @@ impl Engine {
                 return Ok(Some(game_id));
             }
         }
-        for key in self.store.setting_keys(RUN_PREFIX)? {
-            let id = key.strip_prefix(RUN_PREFIX);
-            let Some(game_id) = id.and_then(|id| Uuid::parse_str(id).ok()) else {
+        for key in self.store.setting_keys(&RUN_RECORD_PREFIX, "")? {
+            let Ok(game_id) = Uuid::parse_str(key.suffix()) else {
                 continue;
             };
             // A run this engine knows is judged by what it holds, not by the record.

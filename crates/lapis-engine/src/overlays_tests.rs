@@ -224,9 +224,8 @@ async fn overlays_left_behind_are_reported_and_logged_at_open() {
     let bed = Bed::new();
     let id = bed.game(70);
     let marker = serde_json::json!({ "installDir": bed.path("games/70") });
-    bed.store()
-        .set_setting(&format!("launch.overlay.{id}"), &marker)
-        .unwrap();
+    let marker_key = lapis_domain::SettingKey::scoped(&lapis_domain::OVERLAY_MARKER_PREFIX, id);
+    bed.store().set_setting(&marker_key, &marker).unwrap();
 
     let (engine, report) = bed.open().await;
 

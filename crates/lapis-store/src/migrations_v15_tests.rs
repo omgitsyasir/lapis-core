@@ -18,7 +18,7 @@ fn upgrading_from_version_14_adds_app_ids_and_stats() {
     )
     .unwrap();
 
-    migrate(&mut conn).unwrap();
+    apply(&mut conn, &MIGRATIONS[..15]).unwrap();
 
     let app_id: Option<String> = conn
         .query_row("SELECT app_id FROM play_sessions WHERE id = 's'", [], |r| {

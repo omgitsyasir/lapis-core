@@ -77,7 +77,7 @@ async fn nothing_is_recorded_while_a_save_holds_what_lapis_put_there() {
                 }],
             };
             f.store
-                .set_setting(&overlay_bindings_key(f.game), &[binding])
+                .set_setting(&overlay_bindings_key(f.game), &vec![binding])
                 .unwrap();
         }
         let (launcher, handle) = running(&f).await;
