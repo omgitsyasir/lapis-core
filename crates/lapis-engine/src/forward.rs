@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::EngineEvent;
 use crate::diagnostics::{Log, entry};
+use crate::post_exit_sync::Late;
 
 #[path = "forward_launch.rs"]
 mod launch;
@@ -35,11 +36,13 @@ impl Forwarder {
         transfers: broadcast::Receiver<TransferEvent>,
         launches: broadcast::Receiver<LaunchEvent>,
         edits: mpsc::UnboundedReceiver<Uuid>,
+        late: Arc<Late>,
     ) -> Self {
         let mut tracker = Tracker {
             store,
             log,
             events,
+            late,
             games: HashMap::new(),
             jobs: HashMap::new(),
         };
@@ -62,6 +65,8 @@ struct Tracker {
     store: Arc<Store>,
     log: Arc<Log>,
     events: broadcast::Sender<EngineEvent>,
+    /// Reaches the engine, to merge what waited for a game to exit.
+    late: Arc<Late>,
     /// The last state seen of each game.
     games: HashMap<Uuid, GameState>,
     /// The last state seen of each job, and its game.

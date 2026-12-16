@@ -152,3 +152,53 @@ fn unowned_dlc_is_skipped_automatically_and_refused_by_name() {
     assert_eq!(auto(&game, Arch::X64), "extra");
     assert_eq!(named(&game, "extra"), "extra");
 }
+
+#[test]
+fn a_pending_action_is_refused_by_name_and_skipped_automatically() {
+    let mut received = action("Play");
+    received.is_primary = true;
+    received.pending = true;
+    let mut game = game(vec![received, action("Setup")]);
+
+    let wanted = "action 'play' is waiting to be accepted on this device";
+    assert_eq!(named(&game, "play"), wanted);
+    assert_eq!(named(&game, "Play"), wanted);
+    // The primary would have won, but it is not this device's to run yet.
+    assert_eq!(auto(&game, Arch::X64), "setup");
+
+    game.actions[0].pending = false;
+    assert_eq!(auto(&game, Arch::X64), "play");
+    assert_eq!(named(&game, "play"), "play");
+}
+
+#[test]
+fn only_pending_actions_means_pending_not_nothing_to_run() {
+    let mut received = action("Play");
+    received.pending = true;
+    let mut game = game(vec![received]);
+
+    let wanted = "action 'play' is waiting to be accepted on this device";
+    assert_eq!(auto(&game, Arch::X64), wanted);
+
+    // A disc is still something to run.
+    game.roms = vec![RomEntry::new("a.cue", "psx")];
+    assert_eq!(auto(&game, Arch::X64), "a.cue");
+
+    // A name shared with an accepted action reaches the accepted one.
+    let mut accepted = action("Play");
+    accepted.arch = Some(Arch::X86);
+    game.actions.push(accepted);
+    assign_action_ids(&mut game.actions);
+    assert_eq!(named(&game, "Play"), "play-2");
+}
+
+#[test]
+fn saves_are_located_through_a_pending_action_too() {
+    let mut received = action("Play");
+    received.pending = true;
+    let game = game(vec![received]);
+    let request = LaunchRequest::default();
+
+    let found = choose_for_saves(&game, &request, Os::Windows, Arch::X64).unwrap();
+    assert!(matches!(found, Choice::Action(a) if a.id == "play"));
+}

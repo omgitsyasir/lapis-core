@@ -5,10 +5,11 @@ use std::fmt;
 
 use lapis_ipc_types::{
     AchievementSummaryResult, AchievementUnlockedNotice, AchievementUnlockedParams,
-    AchievementUnlockedResult, EmptyParams, EmptyResult, ErrorObject, HelloResult,
-    INVALID_PARAMS_CODE, INVALID_REQUEST, METHOD_NOT_FOUND, NotificationMethod, PARSE_ERROR,
-    PROTOCOL_VERSION, PlatformParams, Response, RichPresenceParams, ScheduledResult,
-    SessionInfoResult, StatsUpdatedParams, TakeSnapshotParams, UserIdentityParams,
+    AchievementUnlockedResult, ConflictDetectedNotice, EmptyParams, EmptyResult, ErrorObject,
+    HelloResult, INVALID_PARAMS_CODE, INVALID_REQUEST, METHOD_NOT_FOUND, NotificationMethod,
+    PARSE_ERROR, PROTOCOL_VERSION, PlatformParams, Response, RichPresenceParams, ScheduledResult,
+    SessionInfoResult, StatsUpdatedParams, SyncStateChangedNotice, TakeSnapshotParams,
+    UserIdentityParams,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -98,6 +99,10 @@ pub enum Notification {
     AchievementUnlocked(AchievementUnlockedNotice),
     Suspended,
     Resumed,
+    /// Since IPC 1.2.
+    SyncStateChanged(SyncStateChangedNotice),
+    /// Since IPC 1.2.
+    ConflictDetected(ConflictDetectedNotice),
 }
 
 /// JSON-RPC's own errors and the one for everything else.
@@ -169,6 +174,12 @@ pub(crate) fn notification(notification: &Notification) -> Vec<u8> {
         }
         Notification::Suspended => (NotificationMethod::Suspended, value(&EmptyParams {})),
         Notification::Resumed => (NotificationMethod::Resumed, value(&EmptyParams {})),
+        Notification::SyncStateChanged(notice) => {
+            (NotificationMethod::SyncStateChanged, value(notice))
+        }
+        Notification::ConflictDetected(notice) => {
+            (NotificationMethod::ConflictDetected, value(notice))
+        }
     };
     let told = lapis_ipc_types::Notification::new(method.as_str(), params);
     value(&told).to_string().into_bytes()

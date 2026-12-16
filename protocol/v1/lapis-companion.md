@@ -63,9 +63,12 @@ IPC is off.
   before the companion is ready gets none. What the engine sent before it connected is lost.
 - One that exits by itself is not started again. One that can't be started is noted in the
   engine's log as `companion.failed`.
-- When the game exits it has 5 seconds to exit too. Then it and every process it started are
-  killed. Its connections are closed only once the clean-up after the game is done, so a long
-  clean-up leaves it less time after they close, or none.
+- It has 5 seconds to exit by itself after the run's connections close, and never longer than
+  15 seconds after the game's exit. Then it and every process it started are killed. The
+  connections close once the clean-up after the game is done, which includes the sync of the
+  game's saves (itself capped at 10 seconds after the exit, [IPC 1.2](lapis-ipc.md#notifications-added-in-ipc-12)).
+  Without such a sync the connections close as soon as the clean-up is done, as before, and the
+  5 seconds run from the game's exit.
 - When the engine shuts down it is killed at once, although the game keeps running.
 - A later engine that finds the game still running starts no new one. A companion left behind
   by an engine that crashed [reconnects](lapis-ipc.md#reconnecting) with the same token.

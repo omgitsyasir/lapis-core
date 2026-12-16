@@ -34,7 +34,7 @@ Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** Puts an earlier save state back, keeping the one it replaces. Files are matched to locations by category and rule, so `config` and `emulator` files go back where they came from, and a location the snapshot holds nothing for (an older snapshot taken before config or emulator saves were captured) is left as it is. A snapshot file whose location no longer resolves is `saves.unresolvedRule`. Files are read from the blob store and checked against their hash first; a missing or altered one is `saves.snapshotDamaged`.
+- **Notes:** Puts an earlier save state back, keeping the one it replaces. Files are matched to locations by category and rule, so `config` and `emulator` files go back where they came from, and a location the snapshot holds nothing for (an older snapshot taken before config or emulator saves were captured) is left as it is. A snapshot file whose location no longer resolves is `saves.unresolvedRule`. Files are read from the blob store and checked against their hash first; a missing or altered one is `saves.snapshotDamaged`. Since 0.1.0-beta.9 `save_id` may also be a node of the shared history (64 hex digits, see [`save_nodes`](sync.md#save_nodes)): its blobs are fetched first when they are not local (`sync.blobMissing`, `saveFetchProgress`), and the restore then goes like any other, a new local state that descends from this device's head.
 
 ### save_history
 

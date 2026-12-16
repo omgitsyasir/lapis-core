@@ -39,8 +39,13 @@ pub(crate) fn choose<'a>(
             let arch_rank = arch_rank(arch, a.arch).unwrap_or(u8::MAX);
             (!on_branch(a), arch_rank, !a.is_primary)
         });
-        if let Some(action) = matches.iter().find(|a| missing_dlc(game, a).is_none()) {
+        let usable = || matches.iter().filter(|a| missing_dlc(game, a).is_none());
+        if let Some(action) = usable().find(|a| !a.pending) {
             return Ok(Choice::Action(action));
+        }
+        // Received from another device and not yet accepted here.
+        if let Some(action) = usable().next() {
+            return Err(LaunchError::ActionPending(action.id.clone()));
         }
         let locked = matches
             .first()
@@ -51,22 +56,29 @@ pub(crate) fn choose<'a>(
         });
     }
 
-    let automatic = game
-        .actions
-        .iter()
-        .filter(runs_here)
-        .filter(|a| a.kind == ActionKind::Game && on_branch(a) && missing_dlc(game, a).is_none())
+    let candidates = || {
+        game.actions.iter().filter(runs_here).filter(|a| {
+            a.kind == ActionKind::Game && on_branch(a) && missing_dlc(game, a).is_none()
+        })
+    };
+    let automatic = candidates()
+        .filter(|a| !a.pending)
         .filter_map(|a| Some((a, arch_rank(arch, a.arch)?)))
         // The first of equals wins, so list position breaks ties.
         .min_by_key(|(a, arch_rank)| (!a.is_primary, a.branch.is_none(), *arch_rank));
     if let Some((action, _)) = automatic {
         return Ok(Choice::Action(action));
     }
-    game.roms
-        .iter()
-        .min_by_key(|r| (r.disc_number, &r.path))
-        .map(Choice::Rom)
-        .ok_or(LaunchError::NothingToRun)
+    let rom = game.roms.iter().min_by_key(|r| (r.disc_number, &r.path));
+    match rom {
+        Some(rom) => Ok(Choice::Rom(rom)),
+        // Only actions waiting for the player's acceptance would have matched.
+        None => Err(candidates()
+            .find(|a| a.pending && arch_rank(arch, a.arch).is_some())
+            .map_or(LaunchError::NothingToRun, |a| {
+                LaunchError::ActionPending(a.id.clone())
+            })),
+    }
 }
 
 /// What decides where the saves are. Unlike a launch this is not gated, so that saves can be
@@ -79,11 +91,13 @@ pub(crate) fn choose_for_saves<'a>(
     arch: Arch,
 ) -> Result<Choice<'a>> {
     match choose(game, request, host, arch) {
-        Err(error @ (LaunchError::NothingToRun | LaunchError::DlcRequired { .. })) => {
-            any_action(game, request.action.as_deref(), host)
-                .map(Choice::Action)
-                .ok_or(error)
-        }
+        Err(
+            error @ (LaunchError::NothingToRun
+            | LaunchError::DlcRequired { .. }
+            | LaunchError::ActionPending(_)),
+        ) => any_action(game, request.action.as_deref(), host)
+            .map(Choice::Action)
+            .ok_or(error),
         other => other,
     }
 }

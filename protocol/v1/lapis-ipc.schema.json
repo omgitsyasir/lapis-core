@@ -430,7 +430,9 @@
           "enum": [
             "achievementUnlocked",
             "suspended",
-            "resumed"
+            "resumed",
+            "syncStateChanged",
+            "conflictDetected"
           ]
         },
         "params": {
@@ -465,6 +467,43 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 4096
+            },
+            "state": {
+              "description": "syncStateChanged (IPC 1.2).",
+              "enum": [
+                "syncing",
+                "synced",
+                "error",
+                "offline"
+              ]
+            },
+            "dataset": {
+              "description": "syncStateChanged and conflictDetected (IPC 1.2).",
+              "enum": [
+                "library",
+                "playtime",
+                "achievements",
+                "history",
+                "configProfiles",
+                "saves"
+              ]
+            },
+            "remote": {
+              "description": "syncStateChanged (IPC 1.2): the instance's display name.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "code": {
+              "description": "syncStateChanged with state error only (IPC 1.2).",
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "conflictId": {
+              "description": "conflictDetected (IPC 1.2).",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
             }
           }
         }

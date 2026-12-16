@@ -15,6 +15,7 @@ Common to all calls that return `Result`: `engine.shuttingDown` once `shutdown` 
 | Installs/transfers, uninstall | [engine/transfers.md](engine/transfers.md) |
 | Launch, suspend, scripts, overlays, processor | [engine/launch.md](engine/launch.md) |
 | Saves, store identity, emulator saves | [engine/saves.md](engine/saves.md) |
+| Sync, devices, save conflicts, save nodes of every device | [engine/sync.md](engine/sync.md) |
 | Extensions | [engine/extensions.md](engine/extensions.md) |
 
 `just docs-check` reads this file and every `engine/*.md`, and compares their `###` headings (in

@@ -1,8 +1,8 @@
 use lapis_domain::{ActionKind, CanonicalId, GameState, LaunchAction, Os, PrefixTarget, Runtime};
-use lapis_saves::SavesError;
+use lapis_saves::{NodeTarget, SavesError};
 
 use crate::test_support::Fixture;
-use crate::{Compat, LaunchError};
+use crate::{Compat, FastForward, LaunchError};
 
 #[tokio::test]
 async fn a_restore_brings_back_an_earlier_save() {
@@ -124,4 +124,119 @@ async fn a_game_that_is_not_installed_is_refused() {
         "{snapshot:?}"
     );
     assert_eq!(f.state(), GameState::Broken);
+}
+
+/// The newest node of the fixture's game that holds `manifest`'s state, as (node, manifest).
+fn nodes(f: &Fixture) -> Vec<(String, String)> {
+    let game = f.entity().id;
+    let rows = f.store.save_nodes(game).unwrap();
+    rows.into_iter().map(|n| (n.node, n.manifest)).collect()
+}
+
+#[tokio::test]
+async fn a_fast_forward_restores_a_node_when_the_saves_match_the_head() {
+    let f = Fixture::new();
+    let launcher = f.synced_launcher().await;
+    launcher.snapshot_saves(f.request()).await.unwrap();
+    let (first, manifest) = nodes(&f).remove(0);
+    f.put("game/save/slot", "later");
+    launcher.snapshot_saves(f.request()).await.unwrap();
+    assert_eq!(nodes(&f).len(), 2);
+
+    let done = launcher
+        .fast_forward(f.request(), first.clone(), manifest)
+        .await
+        .unwrap();
+
+    assert_eq!(done, FastForward::Restored);
+    assert_eq!(f.read("game/save/slot"), "before");
+    // The head moved to the node; no node was added.
+    assert_eq!(nodes(&f).len(), 2);
+    let heads = f.store.save_nodes(f.entity().id).unwrap();
+    assert!(
+        heads
+            .iter()
+            .any(|n| n.node == first && !n.head_of.is_empty())
+    );
+    assert_eq!(f.state(), GameState::Installed);
+}
+
+#[tokio::test]
+async fn a_fast_forward_over_changed_saves_records_them_and_restores_nothing() {
+    let f = Fixture::new();
+    let launcher = f.synced_launcher().await;
+    launcher.snapshot_saves(f.request()).await.unwrap();
+    let (first, manifest) = nodes(&f).remove(0);
+    f.put("game/save/slot", "unsaved");
+
+    let done = launcher
+        .fast_forward(f.request(), first, manifest)
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(done, FastForward::Diverged { save_id: Some(_) }),
+        "{done:?}"
+    );
+    assert_eq!(f.read("game/save/slot"), "unsaved");
+    assert_eq!(nodes(&f).len(), 2);
+}
+
+#[tokio::test]
+async fn a_fast_forward_needs_the_game_installed_and_idle() {
+    let f = Fixture::new();
+    let launcher = f.synced_launcher().await;
+    launcher.snapshot_saves(f.request()).await.unwrap();
+    let (node, manifest) = nodes(&f).remove(0);
+
+    let handle = launcher.launch(f.request()).await.unwrap();
+    let busy = launcher
+        .fast_forward(f.request(), node.clone(), manifest.clone())
+        .await;
+    assert!(
+        matches!(busy, Err(LaunchError::AlreadyRunning(_))),
+        "{busy:?}"
+    );
+    f.runner.exit(0);
+    handle.wait().await;
+
+    f.edit(|g| g.state = GameState::Broken);
+    let away = launcher.fast_forward(f.request(), node, manifest).await;
+    assert_eq!(away.unwrap(), FastForward::NotHere);
+}
+
+#[tokio::test]
+async fn a_node_restore_and_a_kept_merge_go_through_the_launcher() {
+    let f = Fixture::new();
+    let launcher = f.synced_launcher().await;
+    launcher.snapshot_saves(f.request()).await.unwrap();
+    let (node, manifest) = nodes(&f).remove(0);
+    f.put("game/save/slot", "later");
+    launcher.snapshot_saves(f.request()).await.unwrap();
+    let heads = nodes(&f);
+    let parents: Vec<String> = heads.iter().map(|(n, _)| n.clone()).collect();
+    let target = NodeTarget::Merge {
+        parents,
+        manifest: manifest.clone(),
+        labels: Vec::new(),
+    };
+
+    let save_id = launcher
+        .snapshot_saves(f.request())
+        .await
+        .unwrap()
+        .fingerprint
+        .unwrap();
+    launcher
+        .restore_node(f.request(), save_id, target.clone())
+        .await
+        .unwrap();
+    assert_eq!(f.read("game/save/slot"), "later");
+    assert!(nodes(&f).iter().any(|(n, _)| *n != node));
+
+    let kept = launcher
+        .record_merge(f.request(), target, chrono::Utc::now())
+        .await;
+    assert!(kept.is_ok(), "{kept:?}");
+    assert_eq!(f.read("game/save/slot"), "later");
 }

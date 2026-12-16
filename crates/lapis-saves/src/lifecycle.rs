@@ -220,6 +220,28 @@ impl<'a> SaveSession<'a> {
         now: DateTime<Utc>,
         note: Option<&str>,
     ) -> Result<()> {
+        let (entry, snapshot) = self.lineage_entry(save_id, parent, saved_at, now, note);
+        match snapshot {
+            Some(snapshot) => {
+                let manifest = self.snapshots.put_manifest(&snapshot)?;
+                self.store.append_local_save(&entry, &manifest)?;
+            }
+            None => {
+                self.store.append_save(&entry)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The lineage entry for a state of this device, and its snapshot when it can be loaded.
+    pub(crate) fn lineage_entry(
+        &self,
+        save_id: &str,
+        parent: Option<String>,
+        saved_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+        note: Option<&str>,
+    ) -> (SaveLineageEntry, Option<Snapshot>) {
         let size = |s: &Snapshot| s.files.iter().fold(0, |t, f| f.size.saturating_add(t));
         let snapshot = self.snapshots.load(save_id).ok();
         let entry = SaveLineageEntry {
@@ -237,16 +259,7 @@ impl<'a> SaveSession<'a> {
             reason: None,
             categories: Vec::new(),
         };
-        match snapshot {
-            Some(snapshot) => {
-                let manifest = self.snapshots.put_manifest(&snapshot)?;
-                self.store.append_local_save(&entry, &manifest)?;
-            }
-            None => {
-                self.store.append_save(&entry)?;
-            }
-        }
-        Ok(())
+        (entry, snapshot)
     }
 }
 

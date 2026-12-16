@@ -1,0 +1,237 @@
+//! Where each sync instance stands: how far this device has pushed to it, the cursor it
+//! pulled up to, and how its last pass went (`protocol/v1/lapis-sync.md` §5).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::{DateTime, Utc};
+use lapis_domain::{Dataset, OpKind};
+use rusqlite::{OptionalExtension, Transaction, params};
+use uuid::Uuid;
+
+use crate::codec::{time_from_text, time_to_text};
+use crate::merge_classify::game_of;
+use crate::op_log::LoggedOp;
+use crate::{Result, Store, StoreError};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteState {
+    pub remote_id: String,
+    /// Ops with a `seq` up to this one were pushed.
+    pub pushed_seq: i64,
+    pub cursor: Option<String>,
+    pub last_ok_at: Option<DateTime<Utc>>,
+    pub last_error: Option<String>,
+}
+
+/// Ops waiting to be pushed to at least one instance.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PendingOps {
+    pub total: u32,
+    pub by_game: BTreeMap<Uuid, u32>,
+}
+
+/// SQL selecting the kinds of `datasets`, and every kind this build does not know (those are
+/// passed on, §9). Kind names are fixed words, so they are inlined.
+fn kind_filter(datasets: &[Dataset]) -> String {
+    let quote = |kinds: Vec<&str>| {
+        kinds
+            .into_iter()
+            .map(|k| format!("'{k}'"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let wanted: BTreeSet<&str> = datasets
+        .iter()
+        .flat_map(|d| d.kinds())
+        .map(|k| k.as_str())
+        .collect();
+    let known: Vec<&str> = OpKind::ALL.iter().map(|k| k.as_str()).collect();
+    let mut clause = format!("kind NOT IN ({})", quote(known));
+    if !wanted.is_empty() {
+        clause.push_str(&format!(
+            " OR kind IN ({})",
+            quote(wanted.into_iter().collect())
+        ));
+    }
+    format!("({clause})")
+}
+
+fn state_in(tx: &Transaction<'_>, id: &str) -> Result<RemoteState> {
+    let found = tx
+        .query_row(
+            "SELECT pushed_seq, cursor, last_ok_at, last_error FROM sync_remote_state
+             WHERE remote_id = ?1",
+            [id],
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((pushed_seq, cursor, ok, last_error)) = found else {
+        return Ok(RemoteState {
+            remote_id: id.to_owned(),
+            pushed_seq: 0,
+            cursor: None,
+            last_ok_at: None,
+            last_error: None,
+        });
+    };
+    Ok(RemoteState {
+        remote_id: id.to_owned(),
+        pushed_seq,
+        cursor,
+        last_ok_at: ok
+            .map(|t| time_from_text("sync_remote_state.last_ok_at", &t))
+            .transpose()?,
+        last_error,
+    })
+}
+
+fn touch(tx: &Transaction<'_>, id: &str) -> Result<()> {
+    tx.execute(
+        "INSERT OR IGNORE INTO sync_remote_state (remote_id) VALUES (?1)",
+        [id],
+    )?;
+    Ok(())
+}
+
+/// Unpushed ops for `id` as `(seq, op text)`, oldest first.
+fn pending_rows(
+    tx: &Transaction<'_>,
+    id: &str,
+    datasets: &[Dataset],
+    limit: i64,
+) -> Result<Vec<(i64, String, bool, bool)>> {
+    let pushed = state_in(tx, id)?.pushed_seq;
+    let sql = format!(
+        "SELECT seq, op, from_remote, applied FROM sync_ops
+         WHERE seq > ?1 AND remote_id IS NOT ?2 AND {} ORDER BY seq LIMIT ?3",
+        kind_filter(datasets)
+    );
+    let rows = tx
+        .prepare(&sql)?
+        .query_map(params![pushed, id, limit], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+impl Store {
+    /// The state of instance `id`; an untouched default when it has none yet.
+    pub fn remote_state(&self, id: &str) -> Result<RemoteState> {
+        self.read(|tx| state_in(tx, id))
+    }
+
+    /// Remembers how far the pull got.
+    pub fn set_cursor(&self, id: &str, cursor: Option<&str>) -> Result<()> {
+        self.write(|tx| {
+            touch(tx, id)?;
+            tx.execute(
+                "UPDATE sync_remote_state SET cursor = ?2 WHERE remote_id = ?1",
+                params![id, cursor],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Moves the push position forward; it never moves back.
+    pub fn advance_pushed(&self, id: &str, seq: i64) -> Result<()> {
+        self.write(|tx| {
+            touch(tx, id)?;
+            tx.execute(
+                "UPDATE sync_remote_state SET pushed_seq = max(pushed_seq, ?2)
+                 WHERE remote_id = ?1",
+                params![id, seq],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Notes how a pass ended: on success the time and no error, else the error text.
+    pub fn note_pass(
+        &self,
+        id: &str,
+        ok: bool,
+        at: DateTime<Utc>,
+        error: Option<&str>,
+    ) -> Result<()> {
+        self.write(|tx| {
+            touch(tx, id)?;
+            if ok {
+                tx.execute(
+                    "UPDATE sync_remote_state SET last_ok_at = ?2, last_error = NULL
+                     WHERE remote_id = ?1",
+                    params![id, time_to_text(at)],
+                )?;
+            } else {
+                tx.execute(
+                    "UPDATE sync_remote_state SET last_error = ?2 WHERE remote_id = ?1",
+                    params![id, error.unwrap_or("failed")],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Drops what is known of an instance that was removed.
+    pub fn forget_remote_state(&self, id: &str) -> Result<()> {
+        self.write(|tx| {
+            tx.execute("DELETE FROM sync_remote_state WHERE remote_id = ?1", [id])?;
+            Ok(())
+        })
+    }
+
+    /// Up to `limit` ops that `id` has not been sent, oldest first: not ones that came
+    /// through it, only those of `datasets` and of kinds this build doesn't know.
+    pub fn pending_for_remote(
+        &self,
+        id: &str,
+        datasets: &[Dataset],
+        limit: u32,
+    ) -> Result<Vec<LoggedOp>> {
+        self.read(|tx| {
+            pending_rows(tx, id, datasets, i64::from(limit))?
+                .into_iter()
+                .map(|(seq, text, from_remote, applied)| {
+                    Ok::<_, StoreError>(LoggedOp {
+                        seq,
+                        op: serde_json::from_str(&text)?,
+                        from_remote,
+                        applied,
+                    })
+                })
+                .collect()
+        })
+    }
+
+    /// How many ops wait for at least one of `remotes`, in all and per game.
+    pub fn pending_by_game(&self, remotes: &[(String, Vec<Dataset>)]) -> Result<PendingOps> {
+        self.read(|tx| {
+            let mut seen = BTreeSet::new();
+            let mut pending = PendingOps::default();
+            for (id, datasets) in remotes {
+                for (seq, text, _, _) in pending_rows(tx, id, datasets, i64::MAX)? {
+                    if !seen.insert(seq) {
+                        continue;
+                    }
+                    pending.total += 1;
+                    let op: lapis_domain::SyncOp = serde_json::from_str(&text)?;
+                    if let Some(game) = game_of(&op) {
+                        *pending.by_game.entry(game).or_default() += 1;
+                    }
+                }
+            }
+            Ok(pending)
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "remote_state_tests.rs"]
+mod tests;

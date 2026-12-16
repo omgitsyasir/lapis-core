@@ -11,10 +11,10 @@ Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates
 - **Since:** 0.1.0-beta.5 or earlier
 - **Params:** `request: LaunchRequestDto`
 - **Result:** `Result<LaunchResult>`
-- **Errors:** TODO; for bound overlay packs also `overlay.archMismatch`, `overlay.prepareFailed`, `overlay.prepareTooLarge` (since 0.1.0-beta.8)
+- **Errors:** TODO; for bound overlay packs also `overlay.archMismatch`, `overlay.prepareFailed`, `overlay.prepareTooLarge` (since 0.1.0-beta.8); `launch.actionPending` (since 0.1.0-beta.9)
 - **Events:** `gameExited`; `diagnostic` for each notice (e.g. `launch.notice.overlayPrepareSkipped`, warning) and for the error of a failed launch
 - **Example:** TODO
-- **Notes:** Starts a game. `EngineEvent::GameExited` reports how it ends. Since 0.1.0-beta.8 each bound pack with `overlay.prepare` runs its [`prepare`](../overlay-packs.md#overlay-prepare) first, before any pack goes on; a failure stops the launch unless the pack sets `prepareOptional`, which turns it into the notice `overlayPrepareSkipped` ([LaunchNotice](../dtos.md#launchnotice)).
+- **Notes:** Starts a game. `EngineEvent::GameExited` reports how it ends. Since 0.1.0-beta.8 each bound pack with `overlay.prepare` runs its [`prepare`](../overlay-packs.md#overlay-prepare) first, before any pack goes on; a failure stops the launch unless the pack sets `prepareOptional`, which turns it into the notice `overlayPrepareSkipped` ([LaunchNotice](../dtos.md#launchnotice)). Since 0.1.0-beta.9 an action another device wrote and this one has not accepted (`LaunchAction.pending`) is never run: naming it fails with [`launch.actionPending`](../errors/launch.md#launchactionpending), and the automatic choice skips it, falling to a disc, else the same error. Also since 0.1.0-beta.9, when a sync instance carries saves, the clean-up after the game exits ends with a sync of that game's saves (capped at 10 s from the exit; a slower one goes on in the background): `gameExited` and the closing of the game's IPC connections come after it, `syncStateChanged` and `conflictDetected` are sent to the run's own connections meanwhile, and a [companion](../../../protocol/v1/lapis-companion.md) is stopped 5 s after the clean-up ends and never later than 15 s after the exit. With no sync instance nothing changes.
 
 ### stop
 

@@ -2,14 +2,28 @@
 
 use lapis_domain::{DiagnosticLevel, DiagnosticSource, GameState, ProcessorStatus};
 use lapis_launch::LaunchEvent;
+use uuid::Uuid;
 
 use super::Tracker;
 use crate::EngineEvent;
 use crate::companion::failure as failure_of;
 use crate::diagnostics::entry;
 use crate::notices::exit_entries;
+use crate::sync_effects::reapply;
 
 impl Tracker {
+    /// What was held back while the game ran: its config profile ops, and a save history
+    /// another device moved on. Runs on its own task, which holds shutdown off.
+    fn merge_held_back(&self, game_id: Uuid) {
+        let Some(inner) = self.late.get() else {
+            return;
+        };
+        tokio::spawn(async move {
+            let Ok(_permit) = inner.enter() else { return };
+            let _ = reapply(&inner, Some(game_id)).await;
+        });
+    }
+
     pub(super) async fn launch(&mut self, event: LaunchEvent) {
         match event {
             LaunchEvent::Started {
@@ -30,6 +44,7 @@ impl Tracker {
                 self.publish(EngineEvent::GameExited { game_id, summary });
                 self.log.record(noted).await;
                 self.check(game_id).await;
+                self.merge_held_back(game_id);
             }
             LaunchEvent::Forgotten { game_id } => {
                 self.check(game_id).await;

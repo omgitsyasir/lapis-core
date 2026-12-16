@@ -26,7 +26,7 @@ pub const INSTALL_KEYS: &[&str] = &[
 pub const DLC_INSTALL_KEYS: &[&str] = &["installed", "activeOverride"];
 
 /// Entity keys that are computed, never stored in either part.
-pub const DERIVED_KEYS: &[&str] = &["capabilities", "effective", "playtime"];
+pub const DERIVED_KEYS: &[&str] = &["capabilities", "effective", "playtime", "sync", "aliases"];
 
 /// The key of a `dlc` element that is computed (from the install flags).
 pub const DLC_DERIVED_KEYS: &[&str] = &["active"];

@@ -9,6 +9,7 @@ use lapis_domain::{DeviceInstall, GameEntity, GameRecord, GameState, assign_acti
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use uuid::Uuid;
 
+use crate::action_marks::{actions_of, keep_hidden_in, mark_written_in};
 use crate::codec::{enum_from_text, enum_to_text, time_to_text, to_sql_int, uuid_from_text};
 use crate::op_emit::{record_ops_in, record_value};
 use crate::{Result, StoreError};
@@ -22,9 +23,6 @@ pub(crate) const SELECT: &str = "SELECT r.id, r.document, i.state, i.state_detai
 pub(crate) fn write_game_in(tx: &Transaction<'_>, game: &GameEntity, id: Uuid) -> Result<()> {
     let entity = GameEntity { id, ..game.clone() };
     let (mut record, install) = entity.split();
-    assign_action_ids(&mut record.actions);
-    let now = time_to_text(Utc::now());
-    let new_document = serde_json::to_string(&record)?;
     let old_document: Option<String> = tx
         .query_row(
             "SELECT document FROM game_records WHERE id = ?1",
@@ -32,6 +30,11 @@ pub(crate) fn write_game_in(tx: &Transaction<'_>, game: &GameEntity, id: Uuid) -
             |row| row.get(0),
         )
         .optional()?;
+    let old_actions = old_document.as_deref().map(actions_of).unwrap_or_default();
+    keep_hidden_in(tx, id, &old_actions, &mut record.actions)?;
+    assign_action_ids(&mut record.actions);
+    let now = time_to_text(Utc::now());
+    let new_document = serde_json::to_string(&record)?;
 
     tx.execute(
         "INSERT INTO game_records (id, canonical_id, title, document, created_at, updated_at)
@@ -47,6 +50,7 @@ pub(crate) fn write_game_in(tx: &Transaction<'_>, game: &GameEntity, id: Uuid) -
             now,
         ],
     )?;
+    mark_written_in(tx, id, &old_actions, &record.actions)?;
     let old = old_document.as_deref().map(record_value).transpose()?;
     record_ops_in(
         tx,
@@ -108,7 +112,8 @@ pub(crate) fn ensure_install_row(tx: &Transaction<'_>, id: Uuid) -> Result<()> {
     }
 }
 
-/// The id and stored state of the record with this canonical id (sorting first) or id.
+/// The id and stored state of the record with this id, else the one with this canonical id
+/// (sorting first): two records may share a canonical id, and a write must reach its own.
 pub(crate) fn find_record(
     tx: &Transaction<'_>,
     canonical_id: &str,
@@ -119,7 +124,7 @@ pub(crate) fn find_record(
             "SELECT r.id, i.state FROM game_records r
                  LEFT JOIN device_installs i ON i.game_id = r.id
              WHERE r.canonical_id = ?1 OR r.id = ?2
-             ORDER BY r.canonical_id = ?1 DESC, r.id LIMIT 1",
+             ORDER BY r.id = ?2 DESC, r.canonical_id = ?1 DESC, r.id LIMIT 1",
             params![canonical_id, id.to_string()],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )

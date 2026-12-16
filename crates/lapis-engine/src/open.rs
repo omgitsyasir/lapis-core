@@ -13,7 +13,7 @@ use lapis_extensions::{ExtensionManager, ExtensionProviders, ReleaseSource, Side
 use lapis_launch::{GameLauncher, LauncherConfig};
 use lapis_rpc::Bound;
 use lapis_saves::HostEnv;
-use lapis_store::{EngineLock, Store, StoreError};
+use lapis_store::{EngineLock, MergeReport, Store, StoreError};
 use lapis_transfers::{LayeredProviders, StaticProviders, TransferManager};
 use tokio::sync::{broadcast, mpsc, watch};
 use uuid::Uuid;
@@ -24,8 +24,10 @@ use crate::diagnostics::{Log, entry, startup_entries};
 use crate::extension_notices::LogNotices;
 use crate::forward::Forwarder;
 use crate::overlays::ManagerOverlays;
+use crate::post_exit_sync::{EnginePostExit, Late};
 use crate::probe::{SaveManifest, Suggesters};
 use crate::refresh::STAGING_FOLDER;
+use crate::sync_devices::ensure_own_device;
 use crate::{BundledReport, EngineConfig, EngineEvent, Result, StartupReport};
 
 const DATABASE: &str = "records.db";
@@ -34,6 +36,10 @@ const EXTENSIONS_FOLDER: &str = "extensions";
 const HEARTBEAT: Duration = Duration::from_secs(60);
 /// How long a companion has to exit after its game.
 const COMPANION_GRACE: Duration = Duration::from_secs(5);
+/// What the clean-up after a run waits for the post-exit sync, from the game's exit.
+const POST_EXIT_SYNC_CAP: Duration = Duration::from_secs(10);
+/// The latest a companion lives after the game's exit.
+const COMPANION_CAP: Duration = Duration::from_secs(15);
 
 /// The parts of an open engine.
 #[derive(Debug)]
@@ -57,6 +63,10 @@ pub(crate) struct Parts {
     pub flush_delay: Duration,
     pub achievement_poll: Duration,
     pub lock: EngineLock,
+    /// Reaches the engine once it is assembled.
+    pub late: Arc<Late>,
+    /// What applying the ops that waited at open found.
+    pub opened_merge: Option<MergeReport>,
 }
 
 /// What has to be done on a blocking thread before the async parts.
@@ -83,6 +93,7 @@ fn prepare(config: EngineConfig) -> Result<Prepared> {
     )?);
     let device_id = device_id(&store, config.device_id.as_deref())?;
     prepare_blobs(&store, lock.data_dir())?;
+    ensure_own_device(&store);
     let host = match &config.host {
         Some(host) => host.clone(),
         None => HostEnv::from_process()?,
@@ -176,6 +187,7 @@ pub(crate) async fn open(
             Err(error) => (None, Some(error)),
         },
     };
+    let late = Arc::new(Late::default());
     let launcher_config = LauncherConfig {
         device_id: device_id.clone(),
         host: host.clone(),
@@ -189,6 +201,9 @@ pub(crate) async fn open(
             data_dir: lock.data_dir().to_path_buf(),
         })),
         companion_grace: COMPANION_GRACE,
+        post_exit_sync: Some(Arc::new(EnginePostExit(Arc::clone(&late)))),
+        post_exit_sync_cap: POST_EXIT_SYNC_CAP,
+        companion_cap: COMPANION_CAP,
         tool_runner: config.tool_runner,
     };
     let (launcher, launch_report) = GameLauncher::open(
@@ -206,11 +221,13 @@ pub(crate) async fn open(
     .await?;
     // After the launcher, which put back what a crashed session had swapped in.
     let (records, folder) = (Arc::clone(&store), lock.data_dir().to_path_buf());
-    let _ = tokio::task::spawn_blocking(move || {
+    let opened_merge = tokio::task::spawn_blocking(move || {
         publish_all_profiles(&records, &folder);
-        merge_received(&records, &folder);
+        merge_received(&records, &folder)
     })
-    .await;
+    .await
+    .ok()
+    .flatten();
     let (edits, edited) = mpsc::unbounded_channel();
     let log = Arc::new(Log::new(Arc::clone(&store), events.clone(), &host));
     manager.set_notices(Arc::new(LogNotices(Arc::clone(&log))));
@@ -221,6 +238,7 @@ pub(crate) async fn open(
         transfers.subscribe(),
         launcher.subscribe(),
         edited,
+        Arc::clone(&late),
     )
     .await;
 
@@ -277,6 +295,8 @@ pub(crate) async fn open(
         flush_delay: config.flush_delay,
         achievement_poll: config.achievement_poll,
         lock,
+        late,
+        opened_merge,
     };
     Ok((parts, report))
 }

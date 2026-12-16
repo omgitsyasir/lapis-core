@@ -91,6 +91,7 @@ fn probe(inner: &Inner, target: ProbeTarget) -> Result<GameProbe> {
                     code: "game.notInstalled",
                     message: format!("{} is not installed on this device", game.title),
                     notices: Vec::new(),
+                    data: None,
                 })?;
             (root, game.title.clone(), Some(game))
         }
@@ -141,5 +142,6 @@ fn lapis_fs_error(error: &FsError) -> EngineError {
         code,
         message: error.to_string(),
         notices: Vec::new(),
+        data: None,
     }
 }

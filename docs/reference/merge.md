@@ -48,7 +48,7 @@ keeps a deleted game installed here and the `alias` ops of [Alias rules](#alias-
 - **Errors:** database errors only
 - **Events:** -
 - **Example:** `let aliases = store.aliases()?;`
-- **Notes:** Reads `game_aliases`. Rows keep their own game id: no read follows an alias yet.
+- **Notes:** Reads `game_aliases`. Rows keep their own game id. `Store::games`, `game`, `play_intervals` and `achievements` follow the aliases when they read ([`game_aliases`](store.md#game_aliases) in the store reference); this call does not.
 
 ### Store::split_alias
 

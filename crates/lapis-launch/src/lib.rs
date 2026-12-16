@@ -15,11 +15,13 @@ mod forget;
 mod identity;
 mod ipc;
 mod kill_tree;
+mod launch_config;
 mod launcher;
 mod liveness;
 mod orphans;
 mod overlays;
 mod overlays_prepare;
+mod post_exit_sync;
 mod postexit;
 mod prelaunch;
 mod process;
@@ -54,8 +56,10 @@ pub use error::{LaunchError, LaunchFailure, Result};
 pub use flush::{FlushOutcome, FlushSkip};
 pub use identity::{game_identity_key, store_identity_key};
 pub use ipc::IpcToken;
-pub use launcher::{GameLauncher, LaunchHandle, LauncherConfig};
+pub use launch_config::LauncherConfig;
+pub use launcher::{GameLauncher, LaunchHandle};
 pub use overlays::{OverlayApplier, OverlayRefusal, PrepareFuture, PrepareOutcome, PrepareRequest};
+pub use post_exit_sync::{PostExitFuture, PostExitSync};
 pub use process::{
     OutputCapture, ProcessFuture, ProcessMark, ProcessRunner, ProcessSpec, RunningProcess,
     SuspendJournal, TokioRunner,
@@ -63,5 +67,6 @@ pub use process::{
 pub use processor::{ProcessorTrigger, clear_exe_cache};
 pub use recovery::{RecoveryFailure, RecoveryReport};
 pub use request::{Compat, ExitSummary, Hook, LaunchEvent, LaunchNotice, LaunchRequest};
+pub use save_ops::FastForward;
 pub use script_plan::ScriptScope;
 pub use scripts::ScriptReport;

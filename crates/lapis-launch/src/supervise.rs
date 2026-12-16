@@ -47,7 +47,7 @@ pub(crate) async fn supervise(
                 biased;
                 result = &mut exit, if exited.is_none() => {
                     exited = Some(result);
-                    stop(companion);
+                    exit_of(engine, companion);
                 }
                 found = &mut hook, if !hooked => (hooked, hook_notices) = (true, found),
                 () = &mut closed, if !detaching => detaching = true,
@@ -58,7 +58,11 @@ pub(crate) async fn supervise(
     };
 
     // A detach gets here without an exit.
-    stop(companion);
+    if exited.is_none()
+        && let Some(companion) = companion.as_mut()
+    {
+        companion.stop();
+    }
 
     summary.notices.extend(hook_notices);
     let Some((exit, ended_at)) = exited else {
@@ -82,6 +86,10 @@ pub(crate) async fn supervise(
         scripts: Some(run.scripts),
     };
     post_exit(engine, ended, ended_at, &mut summary).await;
+    // The run's connections close with `Exited`, so its companion has until then.
+    if let Some(companion) = companion.as_mut() {
+        companion.stop();
+    }
     engine.emit(LaunchEvent::Exited {
         game_id,
         summary: summary.clone(),
@@ -89,9 +97,14 @@ pub(crate) async fn supervise(
     summary
 }
 
-fn stop(companion: &mut Option<Companion>) {
-    if let Some(companion) = companion {
-        companion.stop();
+/// The game is gone. A companion is stopped now unless a post-exit sync makes the clean-up
+/// long, when it is given until the clean-up ends (and never past the cap).
+fn exit_of(engine: &Engine, companion: &mut Option<Companion>) {
+    if let Some(companion) = companion.as_mut() {
+        companion.exited();
+        if engine.config.post_exit_sync.is_none() {
+            companion.stop();
+        }
     }
 }
 

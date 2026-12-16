@@ -121,7 +121,7 @@ impl GameEntity {
             sources,
             metadata,
             artwork,
-            actions,
+            mut actions,
             scripts,
             roms,
             save_paths,
@@ -137,8 +137,11 @@ impl GameEntity {
             processor,
             suggested_save_paths,
             suggested_config_paths,
+            sync: _,
+            aliases: _,
         } = self.clone();
 
+        actions.iter_mut().for_each(|action| action.pending = false);
         let mut catalog = Vec::with_capacity(dlc.len());
         let mut flags = Vec::with_capacity(dlc.len());
         for entry in dlc {
@@ -286,6 +289,8 @@ impl GameEntity {
             processor,
             suggested_save_paths,
             suggested_config_paths,
+            sync: Default::default(),
+            aliases: Vec::new(),
         }
     }
 }

@@ -3,11 +3,13 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{Diagnostic, GameState, ProcessorRecord, TransferJob};
+use lapis_domain::{Dataset, Diagnostic, GameState, ProcessorRecord, TransferJob};
 use lapis_launch::{ExitSummary, LaunchNotice, ProcessorTrigger};
 use serde::Serialize;
 use serde_json::Number;
 use uuid::Uuid;
+
+use crate::sync_dto::{SyncEventError, SyncEventState};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(
@@ -90,6 +92,42 @@ pub enum EngineEvent {
     ProcessorFinished {
         game_id: Uuid,
         record: ProcessorRecord,
+    },
+    /// A sync pass for one instance started, ended or could not run. `game_ids` and
+    /// `datasets` say what it covers when that is less than everything.
+    SyncStateChanged {
+        state: SyncEventState,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        remote_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        game_ids: Option<Vec<Uuid>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        datasets: Option<Vec<Dataset>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<SyncEventError>,
+    },
+    /// Two devices' save histories diverged.
+    ConflictDetected {
+        conflict_id: String,
+        dataset: Dataset,
+        game_id: Uuid,
+    },
+    /// A save conflict no longer exists: it was resolved here or on another device.
+    ConflictResolved {
+        conflict_id: String,
+        game_id: Uuid,
+        /// The node that joins the histories.
+        save_id: String,
+        by_device_id: String,
+    },
+    /// A device was added, renamed or forgotten.
+    DevicesChanged,
+    /// Blobs of a save node are being fetched; at most four events a second for each fetch.
+    SaveFetchProgress {
+        game_id: Uuid,
+        save_id: String,
+        bytes_done: u64,
+        bytes_total: u64,
     },
     ExtensionsChanged,
     /// An extension's config was replaced; `id` is its recorded id.

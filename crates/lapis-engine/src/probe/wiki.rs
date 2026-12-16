@@ -34,6 +34,7 @@ impl From<WikiError> for EngineError {
             code,
             message: error.to_string(),
             notices: Vec::new(),
+            data: None,
         }
     }
 }

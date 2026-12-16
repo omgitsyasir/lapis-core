@@ -1,0 +1,38 @@
+{
+  "description": "The engine tells the game its saves have diverged between devices (IPC 1.2).",
+  "direction": "game-engine",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "hello",
+        "params": {
+          "token": "fixture-token",
+          "protocolVersion": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": 1,
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "platform": "steam"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "conflictDetected",
+        "params": {
+          "dataset": "saves",
+          "conflictId": "sc_0f3a9c1d"
+        }
+      }
+    }
+  ]
+}

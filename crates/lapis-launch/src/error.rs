@@ -72,6 +72,10 @@ pub enum LaunchError {
     #[error("the game has no action '{0}' for this device")]
     UnknownAction(String),
 
+    /// The action came from another device and has not been accepted here.
+    #[error("action '{0}' is waiting to be accepted on this device")]
+    ActionPending(String),
+
     #[error("'{action}' needs the DLC {dlc}")]
     DlcRequired { action: String, dlc: CanonicalId },
 

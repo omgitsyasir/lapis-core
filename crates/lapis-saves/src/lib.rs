@@ -21,8 +21,14 @@ mod profile_journal;
 mod profile_materialize;
 mod resolve;
 mod restore;
+mod restore_node;
+mod restore_paths;
 mod snapshot;
+mod snapshot_import;
 mod snapshot_store;
+
+#[cfg(test)]
+mod test_nodes;
 
 #[cfg(test)]
 #[path = "rules_tests.rs"]
@@ -53,5 +59,6 @@ pub use resolve::{
     Resolution, ResolveContext, SaveLocation, SkipReason, SkippedRule, resolve_rules,
 };
 pub use restore::RestoreReport;
+pub use restore_node::NodeTarget;
 pub use snapshot::{Captured, Snapshot, SnapshotFile, capture, list_files, newest_write};
 pub use snapshot_store::SnapshotStore;

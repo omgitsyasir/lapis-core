@@ -11,16 +11,17 @@ use crate::migrations_v17::{Step, apply, split_games};
 use crate::migrations_v18::V18;
 use crate::migrations_v19::V19;
 use crate::migrations_v20::V20;
+use crate::migrations_v21::v21;
 
-/// Versions 1 to 16 and 18 to 20 are SQL; 17 is code.
-macro_rules! sql_steps {
-    ($($version:ident),* ; $code:expr ; $($after:ident),*) => {
-        &[$(Step::Sql($version),)* Step::Code($code), $(Step::Sql($after),)*]
+/// Versions 1 to 16 and 18 to 20 are SQL; 17 and 21 are code.
+macro_rules! steps {
+    ($($version:ident),* ; $code:expr ; $($after:ident),* ; $last:expr) => {
+        &[$(Step::Sql($version),)* Step::Code($code), $(Step::Sql($after),)* Step::Code($last)]
     };
 }
 
-const MIGRATIONS: &[Step] = sql_steps!(
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16; split_games; V18, V19, V20
+pub(crate) const MIGRATIONS: &[Step] = steps!(
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16; split_games; V18, V19, V20; v21
 );
 
 const V1: &str = "

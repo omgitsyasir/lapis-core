@@ -102,17 +102,17 @@ Guide: [engine-api.md](../../engine-api.md#play-history). Source: `crates/lapis-
 - **Errors:** TODO
 - **Events:** TODO
 - **Example:** TODO
-- **Notes:** The stretches in which a game, or any, ran that overlap `[from, to)`, whole and in the order they started. Time suspended is in none of them.
+- **Notes:** The stretches in which a game, or any, ran that overlap `[from, to)`, whole and in the order they started. Time suspended is in none of them. Sessions synced from other devices are included (see `PlayInterval.device_id`); a game's merged records are reported under the id the game is shown by.
 
 ### playtime_days
 
-- **Since:** 0.1.0-beta.5 or earlier
-- **Params:** `from: DateTime<Utc>`, `to: DateTime<Utc>`, `utc_offset_minutes: i32`
+- **Since:** 0.1.0-beta.5 or earlier; `device_id` since 0.1.0-beta.9 (breaking Rust signature)
+- **Params:** `from: DateTime<Utc>`, `to: DateTime<Utc>`, `utc_offset_minutes: i32`, `device_id: Option<&str>`
 - **Result:** `Result<Vec<PlaytimeDay>>`
-- **Errors:** TODO
-- **Events:** TODO
-- **Example:** TODO
-- **Notes:** Time played within `[from, to)` per day and game, days turning at midnight `utc_offset_minutes` from UTC. No time zone is stored: pass the one to show.
+- **Errors:** `playtime.invalidOffset`
+- **Events:** -
+- **Example:** `engine.playtime_days(from, to, 0, None).await?`
+- **Notes:** Time played within `[from, to)` per day and game, days turning at midnight `utc_offset_minutes` from UTC. No time zone is stored: pass the one to show. `device_id` `None` counts the sessions of every device that syncs with this one (a game's merged records count as one); `Some(id)` only that device's, such as `status().device_id` for this one. Before 0.1.0-beta.9 it counted this device only.
 
 ## Stats
 

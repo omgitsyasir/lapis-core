@@ -6,7 +6,7 @@ the files below. Match on the code; message text may change. Entry format:
 
 Codes reach a host on four channels:
 
-- **Call errors:** `EngineError { code, message, notices }` from a `LapisEngine` call.
+- **Call errors:** `EngineError { code, message, notices, data }` from a `LapisEngine` call; `data` (since 0.1.0-beta.9) is present only for codes that carry detail, such as `sync.blobMissing` (`{"retryable": bool}`) and `sync.remoteFailed` (`{"code": "<the remote's code>"}`).
 - **Transfer failures:** `job.error.code` of a failed `TransferJob` (`transferChanged`): the
   provider's own code, an extension's `sidecar.*`, or one of the engine's.
 - **Log entries:** the `code` of a `Diagnostic` (`diagnostics`, `diagnostic` event).
@@ -22,6 +22,7 @@ Codes reach a host on four channels:
 | `extension.`, `sidecar.` | [errors/extensions.md](errors/extensions.md) |
 | `ipc.` | [errors/ipc.md](errors/ipc.md) |
 | `achievements.`, `rules.` | [errors/achievements.md](errors/achievements.md) |
+| `sync.`, `remote.` | [errors/sync.md](errors/sync.md) |
 
 ## What `just docs-check` counts as a code
 

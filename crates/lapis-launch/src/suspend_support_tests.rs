@@ -116,6 +116,9 @@ pub(crate) async fn open(f: &Fixture, runner: &Arc<Freezer>) -> (GameLauncher, R
         ipc_endpoint: None,
         companions: None,
         companion_grace: Duration::ZERO,
+        post_exit_sync: None,
+        post_exit_sync_cap: Duration::from_secs(10),
+        companion_cap: Duration::from_secs(15),
         tool_runner: None,
     };
     let runner: Arc<dyn ProcessRunner> = runner.clone();

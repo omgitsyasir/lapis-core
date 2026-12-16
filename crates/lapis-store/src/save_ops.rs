@@ -63,7 +63,12 @@ pub(crate) fn latest_by_entity_in(
 }
 
 /// Appends `value` for `kind` and `entity` unless it is already the newest one.
-fn append_if_new(tx: &Transaction<'_>, kind: OpKind, entity: &str, value: Value) -> Result<()> {
+pub(crate) fn append_if_new(
+    tx: &Transaction<'_>,
+    kind: OpKind,
+    entity: &str,
+    value: Value,
+) -> Result<()> {
     if latest_value_in(tx, kind, entity)? != Some(Some(value.clone())) {
         append_local_in(tx, kind, entity, "", OpChange::Set(value))?;
     }

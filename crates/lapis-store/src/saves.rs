@@ -28,7 +28,11 @@ pub(crate) fn insert_save_in(
     if head.as_deref() == Some(entry.save_id.as_str()) {
         return Ok(None);
     }
+    insert_row_in(tx, entry).map(Some)
+}
 
+/// Appends the entry whatever the device's head is; its `seq`.
+pub(crate) fn insert_row_in(tx: &Transaction<'_>, entry: &SaveLineageEntry) -> Result<i64> {
     tx.execute(
         "INSERT INTO save_lineage (game_id, provider, save_id, parent_save_id,
              device_id, saved_at, recorded_at, note, label, size_bytes, conflict, reason)
@@ -57,7 +61,7 @@ pub(crate) fn insert_save_in(
             entry.reason,
         ],
     )?;
-    Ok(Some(tx.last_insert_rowid()))
+    Ok(tx.last_insert_rowid())
 }
 
 impl Store {

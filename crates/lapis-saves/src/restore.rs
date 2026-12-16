@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
 use lapis_fs::{copy_atomic, hash_file, remove_file_if_exists, write_atomic};
@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{at, bad_json};
 use crate::lifecycle::CONFLICT_COPY;
-use crate::prefix::match_case;
+use crate::restore_node::NodeTarget;
+use crate::restore_paths::{fold, target};
 use crate::snapshot::{Snapshot, SnapshotFile, walk};
 use crate::{Result, SaveLocation, SaveSession, SavesError, SnapshotCategory, capture};
 
@@ -57,6 +58,16 @@ type Plan = (Snapshot, Vec<PathBuf>, Vec<PathBuf>);
 
 impl SaveSession<'_> {
     pub fn restore(&self, save_id: &str, now: DateTime<Utc>) -> Result<RestoreReport> {
+        self.restore_as(save_id, None, now)
+    }
+
+    /// [`restore`](Self::restore), recording the state as `target` says when there is one.
+    pub(crate) fn restore_as(
+        &self,
+        save_id: &str,
+        target: Option<&NodeTarget>,
+        now: DateTime<Utc>,
+    ) -> Result<RestoreReport> {
         self.finish_restore(now)?;
         let (snapshot, targets, sources) = self.plan_restore(save_id)?;
 
@@ -83,7 +94,7 @@ impl SaveSession<'_> {
         let json = serde_json::to_vec(&marker).map_err(bad_json(&path))?;
         write_atomic(&path, &json)?;
         self.write_restore(&snapshot, &targets, &sources)?;
-        self.complete(marker, now)?;
+        self.complete_as(marker, target, now)?;
         Ok(RestoreReport {
             diverged,
             preserved,
@@ -112,7 +123,7 @@ impl SaveSession<'_> {
             finished.conflict_copy = Some(id);
         }
         session.write_restore(&snapshot, &targets, &sources)?;
-        self.complete(marker, now)?;
+        self.complete_as(marker, None, now)?;
         Ok(finished)
     }
 
@@ -192,13 +203,23 @@ impl SaveSession<'_> {
         self.snapshots.dir().join("restore.json")
     }
 
-    fn complete(&self, marker: Marker, now: DateTime<Utc>) -> Result<()> {
+    fn complete_as(
+        &self,
+        marker: Marker,
+        target: Option<&NodeTarget>,
+        now: DateTime<Utc>,
+    ) -> Result<()> {
         let saved_at = self
             .store
             .save_entry(self.game_id, &marker.save_id)?
             .map_or(now, |e| e.saved_at);
         let note = Some("restored");
-        self.record(&marker.save_id, marker.parent, saved_at, now, note)?;
+        match target {
+            None => self.record(&marker.save_id, marker.parent, saved_at, now, note)?,
+            Some(target) => {
+                self.record_node(&marker.save_id, marker.parent, saved_at, now, note, target)?;
+            }
+        }
         Ok(remove_file_if_exists(&self.marker())?)
     }
 
@@ -259,33 +280,4 @@ impl SaveSession<'_> {
         }
         Ok(())
     }
-}
-
-fn fold(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/").to_lowercase()
-}
-
-/// Where a snapshot file goes. Links inside the location are refused; the folders leading
-/// to it may be links, as a Wine prefix's `Documents` often is.
-fn target(location: &SaveLocation, relative: &str) -> Result<PathBuf> {
-    let segments: Vec<&str> = relative.split('/').filter(|s| !s.is_empty()).collect();
-    let path = if location.ignore_case {
-        match_case(&location.path, segments.iter().copied())
-    } else {
-        segments
-            .iter()
-            .fold(location.path.clone(), |p, s| p.join(s))
-    };
-    let inside = path
-        .ancestors()
-        .take_while(|p| p.starts_with(&location.path));
-    for part in inside {
-        if fs::symlink_metadata(part).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Err(SavesError::SymlinkInPath(part.to_path_buf()));
-        }
-    }
-    if path.is_dir() {
-        return Err(SavesError::TargetIsDirectory(path));
-    }
-    Ok(path)
 }

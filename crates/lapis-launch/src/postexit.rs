@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::launcher::Engine;
+use crate::post_exit_sync::instant_of;
 use crate::prelaunch::resolve_saves;
 use crate::script_plan::{ScriptPlan, notice, plan, run_steps};
 use crate::suspend::thaw;
@@ -159,6 +160,10 @@ pub(crate) async fn post_exit(
     if let Err(error) = released {
         summary.errors.push(format!("game state: {error}"));
     }
+
+    // Last: the game is free again, so the sync may restore its saves, and the run's
+    // connections close only when this returns.
+    crate::post_exit_sync::run(engine, game_id, instant_of(ended_at)).await;
 }
 
 /// The post-exit scripts. Each failure is a notice, and an error unless it may be ignored.

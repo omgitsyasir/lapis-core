@@ -1,5 +1,6 @@
 //! What the engine tells a game unasked. `suspended` and `resumed` carry
-//! [`EmptyParams`](crate::EmptyParams).
+//! [`EmptyParams`](crate::EmptyParams). The sync notices (IPC 1.2) are about the run's own game
+//! and never carry a message, a URL or a path.
 
 use serde::{Deserialize, Serialize};
 
@@ -30,4 +31,31 @@ pub struct AchievementDetails {
     /// An absolute path to a local image, at most 4096 bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_path: Option<String>,
+}
+
+/// `syncStateChanged` (since IPC 1.2): how the sync of one dataset of the run's game stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncStateChangedNotice {
+    /// One of [`SYNC_STATES`](crate::SYNC_STATES).
+    pub state: String,
+    /// One of [`SYNC_DATASETS`](crate::SYNC_DATASETS); sent when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dataset: Option<String>,
+    /// The instance's display name, at most 128 bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
+    /// With `state` `error` only: a stable code such as `remote.auth-required`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+/// `conflictDetected` (since IPC 1.2): the run's game has diverged saves to resolve.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictDetectedNotice {
+    /// Always `saves` today; one of [`SYNC_DATASETS`](crate::SYNC_DATASETS).
+    pub dataset: String,
+    /// At most 128 bytes.
+    pub conflict_id: String,
 }

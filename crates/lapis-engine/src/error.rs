@@ -9,9 +9,11 @@ use lapis_saves::SavesError;
 use lapis_store::StoreError;
 use lapis_transfers::ManagerError;
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::fs_codes::fs_code;
 use crate::library_error::library_code;
+use crate::sync_codes::saves_data;
 
 pub(crate) use crate::library_error::LibraryError;
 
@@ -30,15 +32,25 @@ pub struct EngineError {
     /// What a failed launch had noticed up to then.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notices: Vec<LaunchNotice>,
+    /// Machine-readable detail of some codes, like `{"retryable": false}` of
+    /// `sync.blobMissing`; absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
 }
 
 impl EngineError {
-    fn new(code: &'static str, error: impl ToString) -> Self {
+    pub(crate) fn new(code: &'static str, error: impl ToString) -> Self {
         Self {
             code,
             message: error.to_string(),
             notices: Vec::new(),
+            data: None,
         }
+    }
+
+    pub(crate) fn with_data(mut self, data: Option<Value>) -> Self {
+        self.data = data;
+        self
     }
 
     pub(crate) fn shutting_down() -> Self {
@@ -74,7 +86,9 @@ fn store_code(error: &StoreError) -> &'static str {
         StoreError::NotFound { entity, .. } => match *entity {
             "game" | "game of transfer" => "game.notFound",
             "transfer" => "transfer.notFound",
-            "save" => "saves.snapshotMissing",
+            "save" | "save node" => "saves.snapshotMissing",
+            "alias" => "sync.notAnAlias",
+            "pending action" => "sync.actionNotPending",
             _ => "store.notFound",
         },
         StoreError::UnsupportedSchema { .. } => "store.unsupportedSchema",
@@ -96,6 +110,7 @@ fn store_code(error: &StoreError) -> &'static str {
         | StoreError::Op(_)
         | StoreError::InvalidBlob(_)
         | StoreError::Io(_) => INTERNAL,
+        StoreError::ThisDevice => "sync.thisDevice",
     }
 }
 
@@ -118,6 +133,7 @@ fn saves_code(error: &SavesError) -> &'static str {
         | SavesError::NoHome
         | SavesError::NonUtf8Name(_)
         | SavesError::RecoveryFailed { .. } => INTERNAL,
+        SavesError::MissingBlob(_) => "sync.blobMissing",
     }
 }
 
@@ -136,6 +152,7 @@ fn launch_code(error: &LaunchError) -> &'static str {
         LaunchError::ShuttingDown => SHUTTING_DOWN,
         LaunchError::NotInstalled(_) => "game.notInstalled",
         LaunchError::UnknownAction(_) => "launch.unknownAction",
+        LaunchError::ActionPending(_) => "launch.actionPending",
         LaunchError::UnknownRom(_) => "launch.unknownRom",
         LaunchError::DlcRequired { .. } => "launch.dlcRequired",
         LaunchError::NothingToRun => "launch.nothingToRun",
@@ -171,13 +188,18 @@ impl From<StoreError> for EngineError {
 
 impl From<SavesError> for EngineError {
     fn from(error: SavesError) -> Self {
-        Self::new(saves_code(&error), error)
+        let data = saves_data(&error);
+        Self::new(saves_code(&error), error).with_data(data)
     }
 }
 
 impl From<LaunchError> for EngineError {
     fn from(error: LaunchError) -> Self {
-        Self::new(launch_code(&error), error)
+        let data = match &error {
+            LaunchError::Saves(error) => saves_data(error),
+            _ => None,
+        };
+        Self::new(launch_code(&error), error).with_data(data)
     }
 }
 

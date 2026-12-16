@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::engine::Inner;
 use crate::ipc_runs::Runs;
+use crate::ipc_sync::{StateEvent, SyncNotifier};
 use crate::{EngineEvent, LapisEngine, ipc_achievement};
 
 /// Reads its own subscription, so that it never holds up a publisher.
@@ -19,6 +20,7 @@ pub(crate) async fn pump(
     server: Arc<IpcServer>,
     runs: Arc<Runs>,
 ) {
+    let notifier = SyncNotifier::new(Arc::clone(&server), inner.clone());
     loop {
         let event = match events.recv().await {
             Ok(event) => event,
@@ -58,8 +60,34 @@ pub(crate) async fn pump(
             EngineEvent::GameResumed { game_id } => {
                 tell(&inner, &server, game_id, Notification::Resumed).await;
             }
+            EngineEvent::GameStarted { game_id, .. } => notifier.started(game_id).await,
+            EngineEvent::SyncStateChanged {
+                state,
+                remote_id,
+                game_ids,
+                datasets,
+                error,
+            } => {
+                let event = StateEvent {
+                    state,
+                    remote_id,
+                    game_ids,
+                    datasets,
+                    error,
+                };
+                notifier.state_changed(event).await;
+            }
+            EngineEvent::ConflictDetected {
+                conflict_id,
+                game_id,
+                ..
+            } => notifier.conflict(game_id, conflict_id).await,
             EngineEvent::GameExited { game_id, .. }
             | EngineEvent::GameStateChanged { game_id, .. } => {
+                if matches!(event, EngineEvent::GameExited { .. }) {
+                    // What was held for the run goes out before its connections close.
+                    notifier.ended(game_id);
+                }
                 if let Some(current) = current_token(&inner, game_id).await {
                     server.retain(game_id, current.as_ref());
                     runs.retain(game_id, current.as_ref());

@@ -312,6 +312,134 @@ compares this section with the code.
 - **Example:** TODO
 - **Notes:** The saves, pinned before an update changes the install. Source: `version_dto.rs`.
 
+### SyncStatusState
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `disabled`, `idle`, `syncing`, `offline`, `error`
+- **Used by:** `SyncStatusDto.state`
+- **Example:** TODO
+- **Notes:** Source: `sync_dto.rs`.
+
+### SyncEventState
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `syncing`, `synced`, `idle`, `offline`, `error`, `authRequired`, `locked`, `degraded`
+- **Used by:** `syncStateChanged`, `RemotePassReport.state`
+- **Example:** TODO
+- **Notes:** Source: `sync_dto.rs`.
+
+### SyncEventError
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `code` `String`: stable, the remote's own `remote.*` code unchanged; `message` `String`: for people
+- **Used by:** `syncStateChanged`, `RemotePassReport.error`
+- **Example:** TODO
+- **Notes:** Source: `sync_dto.rs`.
+
+### SyncStatusDto
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `state` `SyncStatusState`; `deviceId` `String`; `clock` `String`: the hybrid logical clock; `pendingOps` `u32`; `lastSyncAt` `Option<DateTime>`; `conflicts` `u32`; `missingBlobs` `u32`
+- **Used by:** `sync_status`
+- **Example:** TODO
+- **Notes:** The `remotes` member of the specification arrives with P4-core-06. Source: `sync_dto.rs`.
+
+### ApplyReport
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `applied` `u32`; `duplicates` `u32`; `deferred` `u32`: kept but not applied, or never applicable here; `conflicts` `Vec<String>`: ids of the conflicts the batch created; `missingBlobs` `u32`
+- **Used by:** `apply_changes`
+- **Example:** TODO
+- **Notes:** Source: `sync_dto.rs`.
+
+### RemotePassReport
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `remoteId` `String`; `state` `SyncEventState`; `pulled` `u32`; `pushed` `u32`; `applied` `u32`; `conflicts` `Vec<String>`; `missingBlobs` `u32`; `error` `Option<SyncEventError>`: set when the pass stopped early
+- **Used by:** `SyncPassReport`
+- **Example:** TODO
+- **Notes:** Source: `sync_dto.rs`.
+
+### SyncPassReport
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `remotes` `Vec<RemotePassReport>`
+- **Used by:** `sync_now`
+- **Example:** TODO
+- **Notes:** Source: `sync_dto.rs`.
+
+### ConflictSideKind
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `local`, `remote`
+- **Used by:** `ConflictSide.side`
+- **Example:** TODO
+- **Notes:** Source: `sync_save_dto.rs`.
+
+### ConflictSide
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `side` `ConflictSideKind`; `saveId` `String`; `deviceId` `String`; `deviceName` `Option<String>`; `savedAt` `DateTime`; `sizeBytes` `u64`; `playtimeSeconds` `Option<u64>`: that device's playtime for the game when it saved
+- **Used by:** `SyncConflictDto.sides`
+- **Example:** TODO
+- **Notes:** Source: `sync_save_dto.rs`.
+
+### SyncConflictDto
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `id` `String`: `sc_` and 32 hex digits, the same on every device; `dataset` `Dataset`: `saves`; `gameId` `Uuid`; `detectedAt` `DateTime`; `sides` `Vec<ConflictSide>`
+- **Used by:** `list_conflicts`
+- **Example:** TODO
+- **Notes:** The specification calls it `ConflictDto`; the registry's `ConflictDto` already has that name, so the Rust type differs and the JSON does not. Source: `sync_save_dto.rs`.
+
+### ConflictChoice
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `keepLocal`, `keepRemote`, `keepBoth`
+- **Used by:** `resolve_conflict`
+- **Example:** TODO
+- **Notes:** Source: `sync_save_dto.rs`.
+
+### ResolveResult
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `saveId` `String`: the merge node
+- **Used by:** `resolve_conflict`
+- **Example:** TODO
+- **Notes:** Source: `sync_save_dto.rs`.
+
+### DeviceDto
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `deviceId` `String`; `name` `String`; `os` `String`; `isThisDevice` `bool`; `lastSeenAt` `Option<DateTime>`; `lastSyncAt` `Option<DateTime>`; `via` `Vec<String>`: instances its ops came through
+- **Used by:** `devices`
+- **Example:** TODO
+- **Notes:** Source: `sync_save_dto.rs`.
+
+### SaveNodeDto
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `saveId` `String`; `parents` `Vec<String>`; `deviceId` `String`; `deviceName` `Option<String>`; `savedAt` `DateTime`; `label` `Option<String>`; `reason` `Option<String>`; `sizeBytes` `u64`; `playtimeSeconds` `Option<u64>`; `conflict` `bool`; `isHead` `bool`; `headOf` `Vec<String>`: devices whose head it is; `blobsLocal` `bool`
+- **Used by:** `save_nodes`
+- **Example:** TODO
+- **Notes:** Source: `sync_save_dto.rs`.
+
+### PendingActionReason
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `new`, `changed`
+- **Used by:** `PendingActionDto.reason`
+- **Example:** TODO
+- **Notes:** `changed`: this device decided on an action with the same id before and it has changed since. Source: `sync_save_dto.rs`.
+
+### PendingActionDto
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `actionId` `String`; `action` `LaunchAction`; `fromDeviceId` `Option<String>`; `fromDeviceName` `Option<String>`; `reason` `PendingActionReason`
+- **Used by:** `pending_actions`
+- **Example:** TODO
+- **Notes:** The call itself is documented with the library entries. Source: `sync_save_dto.rs`.
+
 ## Other types
 
 Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` and others
@@ -325,6 +453,78 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Used by:** `games`, `game` and most editing calls
 - **Example:** TODO
 - **Notes:** The library record of a game with what can be done with it right now. Since 0.1.0-beta.8 it carries `achievementSources: [AchievementSource]` (`{path, format}`, set with `set_achievement_sources`; `[]` in records written before) and `configPaths: [ConfigPathRule]` (set with `set_config_paths`; `[]` in records written before). Also since 0.1.0-beta.8: `suggestedSavePaths: [RuleSuggestion<SavePathRule>]` and `suggestedConfigPaths: [RuleSuggestion<ConfigPathRule>]`, the `savePathHints` / `configPathHints` its metadata provider sent in `describe` (reason prefixed with the capability key, e.g. `metadata:steam: cloud saves`); suggested by `suggestions` and `probe_game_folder`, never applied; `[]` in records written before. Shape unchanged. Stored since 0.1.0-beta.9 as a [`GameRecord`](#gamerecord) plus a [`DeviceInstall`](#deviceinstall); `GameEntity` is joined from both on read, with playtime from its own tables. Defined in `lapis-domain`.
+
+### GameSyncState
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `state` [`GameSyncKind`](#gamesynckind); `lastSyncedAt` `Option<DateTime>`: the oldest successful pass among the instances, once each has one (left out otherwise); `pendingOps` `u32`: ops of the game not yet pushed
+- **Used by:** `GameEntity.sync`
+- **Example:** `{"state": "pending", "pendingOps": 3}`
+- **Notes:** Derived on every read from the op log, the save conflicts and the running passes; never stored and never in a record. Defined in `lapis-domain` (`game_sync.rs`).
+
+### GameSyncKind
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `notSynced` (default: no instance carries the game), `synced`, `pending`, `syncing`, `conflict`
+- **Used by:** `GameSyncState.state`
+- **Example:** `"synced"`
+- **Notes:** `conflict` wins over the rest; then `notSynced`, `syncing` (a running pass covers the game), `pending`, `synced`.
+
+### GameEntity.sync and aliases
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `sync` [`GameSyncState`](#gamesyncstate); `aliases` `[Uuid]`: the ids of the records merged into this game
+- **Used by:** `games`, `game` and the editing calls
+- **Example:** `{"sync": {"state": "synced", "lastSyncedAt": "2026-12-16T10:00:00Z", "pendingOps": 0}, "aliases": []}`
+- **Notes:** Both are derived (`#[serde(default)]`) and dropped when a record is written. Records of one game made on two devices show as one game: the survivor (smaller id), unless an alias alone is installed here; a record installed here is never hidden. Playtime, sessions and achievements of the group are united.
+
+### LaunchAction.pending
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `pending` `bool`: omitted when `false`
+- **Used by:** `GameEntity.actions`
+- **Example:** `{"name": "Tool", "executable": "tool.exe", "pending": true}`
+- **Notes:** True for an action another device wrote that this device has not accepted (see [`PendingActionDto`](#pendingactiondto)). Derived for this device; never in a record, and never part of the action's fingerprint. A pending action can't be launched (`launch.actionPending`).
+
+### Dataset
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`
+- **Used by:** `SyncConflictDto.dataset`, the `syncStateChanged` and `conflictDetected` events, IPC notifications
+- **Example:** `"saves"`
+- **Notes:** What a sync instance may carry; each op kind belongs to one. Defined in `lapis-domain` (`sync_dataset.rs`).
+
+### VersionVector
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `BTreeMap<String, String>`: device id to the newest hybrid logical clock value taken from it
+- **Used by:** `export_changes` (`since`), `ChangeBatch.next`
+- **Example:** `{"<deviceId>": "<hlc as written in ops>"}`
+- **Notes:** A device absent from it counts as nothing taken: its every op is exported.
+
+### ChangeBatch
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `batchId` `Uuid`; `schema` `u32`: 1 (the op schema); `ops` `[Value]`: op JSON as stored, at most 2000 and 4 MiB; `next` [`VersionVector`](#versionvector); `more` `bool`
+- **Used by:** `export_changes`, `apply_changes`
+- **Example:** `{"batchId": "...", "schema": 1, "ops": [], "next": {}, "more": false}`
+- **Notes:** `apply_changes` refuses a batch over the limits, of another schema, or with a malformed op (`sync.invalidBatch`). Defined in `lapis-domain` (`sync_batch.rs`).
+
+### DeviceValue
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `name` `String` (1 to 128 bytes); `os` `String`; `lastSyncAt` `Option<DateTime>`; other fields are kept as received
+- **Used by:** the `device` op; read through `DeviceDto`
+- **Example:** `{"name": "Desk PC", "os": "windows"}`
+- **Notes:** What a device writes about itself. Defined in `lapis-domain` (`device_value.rs`).
+
+### EngineError.data
+
+- **Since:** 0.1.0-beta.9
+- **Fields:** `data` `Option<Value>`: left out when empty
+- **Used by:** every call that returns `EngineError`
+- **Example:** `{"code": "sync.blobMissing", "data": {"retryable": true}}`
+- **Notes:** Detail for the codes that carry it: `sync.blobMissing` has `{"retryable": bool}`, `sync.remoteFailed` has `{"code": "<the remote's code>"}`. Match on `code`, never on `message`.
 
 ### GameRecord
 

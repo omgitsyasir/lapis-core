@@ -43,6 +43,7 @@ impl From<ManifestError> for EngineError {
             code: error.code(),
             message: error.to_string(),
             notices: Vec::new(),
+            data: None,
         }
     }
 }

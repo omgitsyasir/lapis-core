@@ -160,6 +160,51 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 - **Example:** TODO
 - **Notes:** `set_p2p_available` sends it only on a real change.
 
+### syncStateChanged
+
+- **Since:** 0.1.0-beta.9
+- **Payload:** `state` (`syncing`, `synced`, `idle`, `offline`, `error`, `authRequired`, `locked`, `degraded`); `remoteId` `Option<String>`; `gameIds` `Option<Vec<Uuid>>`; `datasets` `Option<Vec<Dataset>>`; `error` `Option<SyncEventError>`
+- **Emitted when:** A sync pass for an instance started (`syncing`), ended (`synced`, or `degraded` when part of the remote was down), found the instance unusable (`offline`, `authRequired`, `locked`, `error`) or failed (`offline` for `remote.offline`, else `error`).
+- **Emitted by:** `sync_now`, the post-exit sync
+- **Example:** `{"type":"syncStateChanged","state":"synced","remoteId":"hub","gameIds":["..."],"datasets":["saves"]}`
+- **Notes:** `gameIds` and `datasets` are present when the pass covers less than everything (the post-exit pass of one game covers its saves) and, on `synced`, name the games whose ops moved. `error.code` is the remote's own code, unchanged (`remote.offline`); the message is for people. Fields that are `None` are left out.
+
+### conflictDetected
+
+- **Since:** 0.1.0-beta.9
+- **Payload:** `conflictId` `String`; `dataset` (`saves`); `gameId` `Uuid`
+- **Emitted when:** A merge found that two devices' save histories diverged.
+- **Emitted by:** `sync_now`, `apply_changes`, a fast-forward that could not follow
+- **Example:** `{"type":"conflictDetected","conflictId":"sc_0f3a...","dataset":"saves","gameId":"..."}`
+- **Notes:** Sent once for each conflict. See `list_conflicts` and `resolve_conflict`.
+
+### conflictResolved
+
+- **Since:** 0.1.0-beta.9
+- **Payload:** `conflictId` `String`; `gameId` `Uuid`; `saveId` `String`; `byDeviceId` `String`
+- **Emitted when:** A save conflict no longer exists: this device resolved it, or another device did and a pass brought the merge node.
+- **Emitted by:** `resolve_conflict`, `sync_now`, `apply_changes`
+- **Example:** `{"type":"conflictResolved","conflictId":"sc_0f3a...","gameId":"...","saveId":"...","byDeviceId":"..."}`
+- **Notes:** `saveId` is the node that joins the histories; `byDeviceId` its device.
+
+### devicesChanged
+
+- **Since:** 0.1.0-beta.9
+- **Payload:** none
+- **Emitted when:** A device record was added, renamed or forgotten here, or a received one changed.
+- **Emitted by:** `set_device_name`, `forget_device`, `sync_now`, `apply_changes`
+- **Example:** `{"type":"devicesChanged"}`
+- **Notes:** Read `devices` again.
+
+### saveFetchProgress
+
+- **Since:** 0.1.0-beta.9
+- **Payload:** `gameId` `Uuid`; `saveId` `String`; `bytesDone` `u64`; `bytesTotal` `u64`
+- **Emitted when:** Blobs of a save node are being fetched.
+- **Emitted by:** `fetch_save`, `restore_saves`, `resolve_conflict`, fast-forwards
+- **Example:** `{"type":"saveFetchProgress","gameId":"...","saveId":"...","bytesDone":1024,"bytesTotal":4096}`
+- **Notes:** At most four a second for each fetch, and a last one with `bytesDone` equal to `bytesTotal`. `bytesTotal` is the sum of the sizes of the files the manifest lists that were missing.
+
 ### diagnostic
 
 - **Since:** 0.1.0-beta.5 or earlier

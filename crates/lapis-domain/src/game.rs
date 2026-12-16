@@ -6,9 +6,9 @@ use uuid::Uuid;
 use crate::{
     AchievementSource, ArtworkSet, CanonicalId, CapabilityContext, ConfigPathRule, ConfigProfile,
     CoreError, DlcEntry, EffectiveDetails, GameCapabilities, GameMetadata, GameProbe,
-    GameProcessor, GameScripts, GameSource, GameState, GameVersion, LaunchAction, OverlayState,
-    PlaytimeLedger, ProtectionInfo, RomEntry, RuleSuggestion, SavePathRule, UserDetails,
-    UserDetailsError, VersionCheck, check_title, derive_status,
+    GameProcessor, GameScripts, GameSource, GameState, GameSyncState, GameVersion, LaunchAction,
+    OverlayState, PlaytimeLedger, ProtectionInfo, RomEntry, RuleSuggestion, SavePathRule,
+    UserDetails, UserDetailsError, VersionCheck, check_title, derive_status,
 };
 
 /// How the files of an install got there.
@@ -101,6 +101,12 @@ pub struct GameEntity {
     /// Config path hints a provider's `describe` sent; suggested, never applied.
     #[serde(default)]
     pub suggested_config_paths: Vec<RuleSuggestion<ConfigPathRule>>,
+    /// Derived, never stored: where the game stands with sync.
+    #[serde(default)]
+    pub sync: GameSyncState,
+    /// Derived, never stored: the other records this one stands for (merged aliases).
+    #[serde(default)]
+    pub aliases: Vec<Uuid>,
 }
 
 impl GameEntity {
@@ -138,6 +144,8 @@ impl GameEntity {
             processor: GameProcessor::default(),
             suggested_save_paths: Vec::new(),
             suggested_config_paths: Vec::new(),
+            sync: GameSyncState::default(),
+            aliases: Vec::new(),
         }
     }
 

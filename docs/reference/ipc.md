@@ -10,7 +10,7 @@ Entry format: [README](README.md#doc-standard). `just docs-check` compares `## M
 The wire types (params, results, notifications, error codes and the stateless checks) are the
 serde-only crate `crates/lapis-ipc-types`, which games, HUDs and emulators can depend on by git tag.
 Conformance fixtures for every method are in
-[protocol/v1/fixtures/](../../protocol/v1/fixtures/README.md). IPC 1.1 (0.1.0-beta.7) only adds:
+[protocol/v1/fixtures/](../../protocol/v1/fixtures/README.md). IPC 1.1 (0.1.0-beta.7) and IPC 1.2 (0.1.0-beta.9, the sync notifications) only add:
 `protocolVersion` stays `1`.
 
 Every method but `hello`, `sessionInfo`, `achievementSummary` and `takeSnapshot` takes `platform`
@@ -153,3 +153,23 @@ is dropped.
 - **Events:** mirrors `gameResumed`
 - **Example:** `{"jsonrpc":"2.0","method":"resumed","params":{}}`
 - **Notes:** -
+
+### syncStateChanged
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `state` (`syncing`, `synced`, `error` or `offline`), and when known `dataset` (`library`, `playtime`, `achievements`, `history`, `configProfiles` or `saves`), `remote` (the instance's display name, at most 128 bytes) and, with `error` only, `code` (a stable code such as `remote.auth-required`)
+- **Result:** -
+- **Errors:** -
+- **Events:** derived from the engine event `syncStateChanged` for the run's game; `authRequired` and `locked` are sent as `error`, `degraded` as `synced`, `idle` is not sent
+- **Example:** `{"jsonrpc":"2.0","method":"syncStateChanged","params":{"state":"synced","dataset":"saves","remote":"My bucket"}}`
+- **Notes:** Sent to the run's own connections, for that game only, and only when the `state` of a `dataset` changes (no repeated `syncing`), at most once a second per connection and dataset; the final state of a sync is always sent. Members are left out when unknown, never `null`; never a message, URL or path. During the clean-up after the game the connections get it for `saves` while the post-exit sync runs (capped at 10 s from the exit); they close when the clean-up ends. A companion is stopped 5 s after they close, and never later than 15 s after the exit ([lapis-companion.md](../../protocol/v1/lapis-companion.md#lifecycle)).
+
+### conflictDetected
+
+- **Since:** 0.1.0-beta.9
+- **Params:** `dataset` (`saves`), `conflictId`
+- **Result:** -
+- **Errors:** -
+- **Events:** derived from the engine event `conflictDetected` for the run's game
+- **Example:** `{"jsonrpc":"2.0","method":"conflictDetected","params":{"dataset":"saves","conflictId":"sc_0f3a9c1d"}}`
+- **Notes:** The game's saves have diverged between devices. Sent to the run's own connections only, also during the post-exit clean-up. Resolving it is done through the engine's `resolve_conflict`, not the IPC.

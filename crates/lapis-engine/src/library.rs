@@ -9,6 +9,7 @@ use lapis_saves::profile_blobs;
 use uuid::Uuid;
 
 use crate::engine::Inner;
+use crate::sync_state::fill_sync;
 use crate::{EngineEvent, LapisEngine, Result};
 
 impl LapisEngine {
@@ -20,6 +21,7 @@ impl LapisEngine {
             for game in &mut games {
                 game.refresh_capabilities(&context);
             }
+            fill_sync(inner, &mut games);
             Ok(games)
         })
         .await
@@ -31,6 +33,7 @@ impl LapisEngine {
             let game = inner.store.game(id)?;
             Ok(game.map(|mut game| {
                 game.refresh_capabilities(&context);
+                fill_sync(inner, std::slice::from_mut(&mut game));
                 game
             }))
         })

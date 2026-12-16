@@ -96,6 +96,12 @@ fn notification(told: &Value) -> Notification {
         ),
         "suspended" => Notification::Suspended,
         "resumed" => Notification::Resumed,
+        "syncStateChanged" => {
+            Notification::SyncStateChanged(serde_json::from_value(told["params"].clone()).unwrap())
+        }
+        "conflictDetected" => {
+            Notification::ConflictDetected(serde_json::from_value(told["params"].clone()).unwrap())
+        }
         other => panic!("no notification {other}"),
     }
 }

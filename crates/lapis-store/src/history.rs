@@ -1,11 +1,14 @@
 //! What is known about a session while it runs, ending one nobody saw end, and reading play
 //! history back.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 use lapis_domain::PlayInterval;
 use rusqlite::{Row, params};
 use uuid::Uuid;
 
+use crate::alias_view::{AliasView, shown_in};
 use crate::codec::{opt_time_from_text, time_from_text, time_to_text, uuid_from_text};
 use crate::op_emit::session_op_in;
 use crate::sessions::{abandon_in, count_session, session_in};
@@ -82,28 +85,45 @@ impl Store {
     }
 
     /// The stretches of play that overlap `[from, to)`, of one game or of all, whole and in
-    /// the order they started.
+    /// the order they started. A game's group of aliased records counts as one: the intervals
+    /// of every member are reported, under the id the group is shown by.
     pub fn play_intervals(
         &self,
         from: DateTime<Utc>,
         to: DateTime<Utc>,
         game: Option<Uuid>,
     ) -> Result<Vec<PlayInterval>> {
-        let game = game.map(|id| id.to_string());
         self.read(|tx| {
-            tx.prepare(
-                "SELECT i.session_id, s.game_id, s.device_id, i.started_at, i.ended_at,
-                        s.estimated
-                 FROM play_intervals i JOIN play_sessions s ON s.id = i.session_id
-                 WHERE i.started_at < ?2 AND (i.ended_at IS NULL OR i.ended_at > ?1)
-                       AND (?3 IS NULL OR s.game_id = ?3)
-                 ORDER BY i.started_at",
-            )?
-            .query_and_then(
-                params![time_to_text(from), time_to_text(to), game],
-                read_interval,
-            )?
-            .collect()
+            let view = AliasView::load(tx)?;
+            let members = game.map(|id| serde_json::json!(view.group(id)).to_string());
+            let mut intervals: Vec<PlayInterval> = tx
+                .prepare(
+                    "SELECT i.session_id, s.game_id, s.device_id, i.started_at, i.ended_at,
+                            s.estimated
+                     FROM play_intervals i JOIN play_sessions s ON s.id = i.session_id
+                     WHERE i.started_at < ?2 AND (i.ended_at IS NULL OR i.ended_at > ?1)
+                           AND (?3 IS NULL OR s.game_id IN (SELECT value FROM json_each(?3)))
+                     ORDER BY i.started_at",
+                )?
+                .query_and_then(
+                    params![time_to_text(from), time_to_text(to), members],
+                    read_interval,
+                )?
+                .collect::<Result<_>>()?;
+            if !view.is_empty() {
+                let mut shown: HashMap<Uuid, Uuid> = HashMap::new();
+                for interval in &mut intervals {
+                    let id = interval.game_id;
+                    if let Some(known) = shown.get(&id) {
+                        interval.game_id = *known;
+                        continue;
+                    }
+                    let found = shown_in(tx, &view, id)?;
+                    shown.insert(id, found);
+                    interval.game_id = found;
+                }
+            }
+            Ok(intervals)
         })
     }
 }

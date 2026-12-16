@@ -7,6 +7,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
+use std::pin::pin;
 use std::sync::Arc;
 
 use tokio::sync::oneshot;
@@ -90,13 +91,20 @@ pub(crate) const PASSED: &[&str] = &[
 
 /// The task looking after one run's companion.
 pub(crate) struct Companion {
-    /// Dropped to tell the task the run is over.
+    /// Dropped to tell the task the game has exited, which starts the overall deadline.
+    exited: Option<oneshot::Sender<()>>,
+    /// Dropped to tell the task the run's clean-up is over, which starts the grace.
     stop: Option<oneshot::Sender<()>>,
     task: JoinHandle<()>,
 }
 
 impl Companion {
+    pub(crate) fn exited(&mut self) {
+        self.exited = None;
+    }
+
     pub(crate) fn stop(&mut self) {
+        self.exited = None;
         self.stop = None;
     }
 
@@ -114,14 +122,16 @@ pub(crate) fn start(engine: &Arc<Engine>, game_id: Uuid) -> Option<Companion> {
     let endpoint = engine.config.ipc_endpoint.clone()?;
     let token = engine.tokens().get(&game_id).cloned().flatten()?;
     let (stop, stopped) = oneshot::channel();
+    let (exited, exit_signal) = oneshot::channel();
     let run = Run {
         engine: Arc::clone(engine),
         game_id,
         endpoint,
         token,
     };
-    let task = tokio::spawn(run.accompany(source, stopped));
+    let task = tokio::spawn(run.accompany(source, stopped, exit_signal));
     Some(Companion {
+        exited: Some(exited),
         stop: Some(stop),
         task,
     })
@@ -135,7 +145,12 @@ struct Run {
 }
 
 impl Run {
-    async fn accompany(self, source: Arc<dyn CompanionSource>, mut stopped: oneshot::Receiver<()>) {
+    async fn accompany(
+        self,
+        source: Arc<dyn CompanionSource>,
+        mut stopped: oneshot::Receiver<()>,
+        exit_signal: oneshot::Receiver<()>,
+    ) {
         // Waited for even if the run ends meanwhile: shutdown must not leave it reading.
         let resolved = tokio::task::spawn_blocking(move || source.resolve()).await;
         let program = match resolved.map_err(|error| error.to_string()) {
@@ -154,16 +169,25 @@ impl Run {
         let pid = process.id();
         {
             let mut exit = process.wait();
+            // Whatever the clean-up does, it ends this long after the game's exit.
+            let cap = self.engine.config.companion_cap;
+            let deadline = async {
+                let _ = exit_signal.await;
+                tokio::time::sleep(cap).await;
+            };
+            let mut deadline = pin!(deadline);
             tokio::select! {
                 biased;
                 _ = &mut exit => return,
                 () = self.engine.closed() => {}
+                () = &mut deadline => {}
                 _ = &mut stopped => {
                     let grace = tokio::time::sleep(self.engine.config.companion_grace);
                     tokio::select! {
                         biased;
                         _ = &mut exit => return,
                         () = self.engine.closed() => {}
+                        () = &mut deadline => {}
                         () = grace => {}
                     }
                 }

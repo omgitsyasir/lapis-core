@@ -39,6 +39,9 @@ pub enum SavesError {
     #[error("no snapshot '{0}'")]
     MissingSnapshot(String),
 
+    #[error("the blob '{0}' of a snapshot is not stored here")]
+    MissingBlob(String),
+
     #[error("snapshot '{0}' is damaged")]
     CorruptSnapshot(String),
 

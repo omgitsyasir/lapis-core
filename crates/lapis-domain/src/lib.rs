@@ -3,6 +3,7 @@
 
 mod achievement;
 mod achievement_source;
+mod action_fingerprint;
 mod artwork;
 mod artwork_media;
 mod blob_ref;
@@ -14,6 +15,7 @@ mod config_schema;
 mod config_secrets;
 mod config_value;
 mod connectivity;
+mod device_value;
 mod diagnostic;
 mod dlc;
 mod effective;
@@ -30,6 +32,7 @@ mod game;
 mod game_ops;
 mod game_split;
 mod game_split_doc;
+mod game_sync;
 mod glob;
 mod hlc;
 mod installed_version;
@@ -63,6 +66,8 @@ mod stat;
 mod state;
 mod store_identity;
 mod suggestion;
+mod sync_batch;
+mod sync_dataset;
 mod sync_op;
 mod transfer;
 mod transfer_payload;
@@ -76,6 +81,7 @@ mod version;
 
 pub use achievement::{Achievement, AchievementDefinition, AchievementProgress, AchievementRarity};
 pub use achievement_source::AchievementSource;
+pub use action_fingerprint::action_fingerprint;
 pub use artwork::{ArtworkImage, ArtworkKind, ArtworkSet, LogoPin, LogoPosition, StreamKind};
 pub use artwork_media::{MAX_SCREENSHOTS, MAX_TRAILERS, Screenshot, Trailer};
 pub use blob_ref::{BlobRef, is_blob_hex};
@@ -87,6 +93,7 @@ pub use config_schema::{MAX_CONFIG_BYTES, SECRET_FORMAT, check_config_schema, is
 pub use config_secrets::{SecretChange, secret_pointers, split_secrets};
 pub use config_value::{validate_config, with_defaults, without_secrets};
 pub use connectivity::{ConnectivityMode, ConnectivityState};
+pub use device_value::{DeviceValue, MAX_DEVICE_NAME_BYTES};
 pub use diagnostic::{
     Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource, NewDiagnostic,
 };
@@ -119,6 +126,7 @@ pub use game_split::{DeviceInstall, DlcCatalogEntry, DlcInstall, GameRecord};
 pub use game_split_doc::{
     DERIVED_KEYS, DLC_DERIVED_KEYS, DLC_INSTALL_KEYS, INSTALL_KEYS, split_document,
 };
+pub use game_sync::{GameSyncKind, GameSyncState};
 pub use glob::glob_matches;
 pub use hlc::{HLC_MAX_COUNTER, HLC_MAX_WALL, HLC_SKEW_LIMIT_MS, Hlc, HlcError, Received};
 pub use installed_version::{
@@ -170,6 +178,8 @@ pub use stat::GameStat;
 pub use state::GameState;
 pub use store_identity::{StoreIdentity, is_store_id, store_identity_key};
 pub use suggestion::{RuleSuggestion, RuleSuggestions};
+pub use sync_batch::{BatchError, ChangeBatch, VersionVector};
+pub use sync_dataset::Dataset;
 pub use sync_op::{
     MAX_BATCH_BYTES, MAX_BATCH_OPS, MAX_ENTITY_BYTES, MAX_OP_BYTES, OP_SCHEMA, OpChange, OpError,
     OpKind, SyncOp, achievement_entity, achievement_field, op_field_allowed, playtime_entity,

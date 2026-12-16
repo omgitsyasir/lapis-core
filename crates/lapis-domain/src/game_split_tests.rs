@@ -266,3 +266,21 @@ fn split_document_of_a_bare_document_is_empty_of_install_data() {
 
     assert!(record.is_empty() && install.is_empty());
 }
+
+#[test]
+fn a_record_never_holds_pending_sync_or_aliases() {
+    let mut game = full_game();
+    game.actions[0].pending = true;
+    game.sync.pending_ops = 3;
+    game.aliases = vec![uuid::Uuid::new_v4()];
+
+    let (record, install) = game.split();
+    let document = serde_json::to_string(&record).unwrap();
+    for word in ["pending", "\"sync\"", "aliases"] {
+        assert!(!document.contains(word), "{word}");
+    }
+    assert!(record.actions.iter().all(|a| !a.pending));
+    let joined = GameEntity::join(record, install);
+    assert_eq!(joined.sync, Default::default());
+    assert!(joined.aliases.is_empty());
+}

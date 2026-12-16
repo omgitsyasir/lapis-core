@@ -13,6 +13,7 @@ use crate::error::LibraryError;
 use crate::library::capability_context;
 use crate::refresh_wide::too_wide;
 use crate::saves::is_platform;
+use crate::sync_state::fill_sync;
 use crate::{LapisEngine, Result};
 
 impl LapisEngine {
@@ -132,6 +133,7 @@ impl Inner {
 
     pub(crate) fn viewed(&self, mut game: GameEntity) -> GameEntity {
         game.refresh_capabilities(&capability_context(self));
+        fill_sync(self, std::slice::from_mut(&mut game));
         game
     }
 }

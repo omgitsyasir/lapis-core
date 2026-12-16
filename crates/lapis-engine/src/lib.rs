@@ -45,6 +45,8 @@ mod ipc_query;
 mod ipc_runs;
 mod ipc_snapshot;
 mod ipc_stats;
+mod ipc_sync;
+mod ipc_sync_state;
 mod launch;
 mod library;
 mod library_dto;
@@ -57,6 +59,7 @@ mod overlay_prepare;
 mod overlay_prepare_params;
 mod overlays;
 mod playtime;
+mod post_exit_sync;
 mod probe;
 mod probe_dto;
 mod processor;
@@ -76,6 +79,24 @@ mod search;
 mod search_dto;
 mod stats;
 mod store_identity;
+mod sync_api;
+mod sync_blobs;
+mod sync_codes;
+mod sync_conductor;
+mod sync_conflicts;
+mod sync_devices;
+mod sync_dto;
+mod sync_effects;
+mod sync_fast_forward;
+mod sync_pass;
+mod sync_push;
+mod sync_save_dto;
+mod sync_saves;
+mod sync_state;
+mod sync_work;
+// P4-core-06 builds its transports on this; until then only tests construct them.
+#[allow(dead_code)]
+mod sync_transport;
 mod transfers;
 mod uninstall;
 mod user_details;
@@ -100,6 +121,9 @@ mod test_sidecar;
 #[cfg(test)]
 #[path = "support_tests.rs"]
 mod test_support;
+#[cfg(test)]
+#[path = "sync_support_tests.rs"]
+mod test_sync;
 
 pub use achievement_source_dto::{AchievementFormatDto, AchievementSourceTest, SourceTestError};
 pub use config::EngineConfig;
@@ -132,26 +156,35 @@ pub use report::{
     TransferRecovery,
 };
 pub use search_dto::{LibraryCandidate, SearchResult, TagCatalog};
+pub use sync_dto::{
+    ApplyReport, RemotePassReport, SyncEventError, SyncEventState, SyncPassReport, SyncStatusDto,
+    SyncStatusState,
+};
+pub use sync_save_dto::{
+    ConflictChoice, ConflictSide, ConflictSideKind, DeviceDto, PendingActionDto,
+    PendingActionReason, ResolveResult, SaveNodeDto, SyncConflictDto,
+};
 pub use user_dto::{MediaOverrideInput, ScreenshotInput, TrailerInput, UserDetailsInput};
 pub use version_dto::{InstalledVersionInput, PreUpdateSnapshot};
 
 pub use lapis_domain::{
     Achievement, AchievementDefinition, AchievementProgress, AchievementRarity, AchievementSource,
-    ActionKind, AgeRating, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId, Compatibility,
-    CompatibilityLevel, CompletionStatus, ConfigFileSwap, ConfigProfile, ConfigTarget,
-    ConnectivityMode, ConnectivityState, ControllerSupport, DeliveredContent, DepotRef, Diagnostic,
-    DiagnosticFilter, DiagnosticLevel, DiagnosticSource, DlcEntry, EffectiveDetails, EmulatorSaves,
-    ExeCandidate, ExtensionKind, ExtensionLoadError, ExtensionSource, FeatureSource,
-    GameCapabilities, GameEntity, GameLink, GameMetadata, GameProbe, GameProcessor, GameScripts,
-    GameSource, GameSourceKind, GameStat, GameState, GameVersion, InstallOrigin,
-    InstalledExtension, KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition,
-    MediaOverride, MultiplayerMode, Os, OverlayBinding, OverlayRole, OverlayTextFile, Permission,
-    PlayInterval, PlaytimeDay, PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus,
-    ProcessorTool, ProtectionInfo, Rating, RomEntry, RuleSuggestion, RuleSuggestions,
-    SaveLineageEntry, SavePathKind, SavePathRule, ScriptHook, ScriptShell, ScriptsSettings,
-    SnapshotCategory, SteamFeatures, SteamworksInfo, StoreIdentity, StreamKind, TransferJob,
-    TransferKind, TransferState, TreeHash, UninstallCategory, UninstallItem, UninstallOptions,
-    UninstallPlan, UninstallReport, UserDetails, UserDetailsError, VersionCheck, VersionSource,
+    ActionKind, AgeRating, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId, ChangeBatch,
+    Compatibility, CompatibilityLevel, CompletionStatus, ConfigFileSwap, ConfigProfile,
+    ConfigTarget, ConnectivityMode, ConnectivityState, ControllerSupport, Dataset,
+    DeliveredContent, DepotRef, Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource,
+    DlcEntry, EffectiveDetails, EmulatorSaves, ExeCandidate, ExtensionKind, ExtensionLoadError,
+    ExtensionSource, FeatureSource, GameCapabilities, GameEntity, GameLink, GameMetadata,
+    GameProbe, GameProcessor, GameScripts, GameSource, GameSourceKind, GameStat, GameState,
+    GameSyncKind, GameSyncState, GameVersion, InstallOrigin, InstalledExtension, KeptItem,
+    KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MediaOverride, MultiplayerMode, Os,
+    OverlayBinding, OverlayRole, OverlayTextFile, Permission, PlayInterval, PlaytimeDay,
+    PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
+    ProtectionInfo, Rating, RomEntry, RuleSuggestion, RuleSuggestions, SaveLineageEntry,
+    SavePathKind, SavePathRule, ScriptHook, ScriptShell, ScriptsSettings, SnapshotCategory,
+    SteamFeatures, SteamworksInfo, StoreIdentity, StreamKind, TransferJob, TransferKind,
+    TransferState, TreeHash, UninstallCategory, UninstallItem, UninstallOptions, UninstallPlan,
+    UninstallReport, UserDetails, UserDetailsError, VersionCheck, VersionSource, VersionVector,
 };
 pub use lapis_extensions::{
     CandidateArtwork, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases,

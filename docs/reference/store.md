@@ -27,14 +27,14 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 - **Since:** 0.1.0-beta.9 (migration V20)
 - **Shape:** `alias_id` (PK), `into_id`; no foreign key, as either record may come and go
 - **Owner:** `lapis-store` (`merge_alias.rs`); read with `Store::aliases`
-- **Notes:** The record each aliased record follows, from the newest `alias` op of its entity ([Alias rules](merge.md#alias-rules)). A row only records the decision: rows keep their own game id and no read path follows the alias yet.
+- **Notes:** The record each aliased record follows, from the newest `alias` op of its entity ([Alias rules](merge.md#alias-rules)). A row only records the decision: rows keep their own game id. Reads follow it (`AliasView`, since 0.1.0-beta.9): `Store::games()` lists a group once and `Store::game(id)` of a hidden member returns the shown one. The shown member is the survivor, unless it is not installed here and an alias is (then the installed alias with the smallest id); a member installed here is never hidden. The shown entity lists the group's other records in `aliases`, its playtime ledger sums the folded records per device (their sessions are distinct), and `play_intervals` and `achievements` union the group's rows under the shown id. No row is rewritten.
 
 ### save_conflicts
 
 - **Since:** 0.1.0-beta.9 (migration V20)
 - **Shape:** `id` (PK, `sc_` and 32 hex), `game_id` (references `game_records(id)` `ON DELETE CASCADE`), `heads` (JSON array, sorted), `detected_at`; index `save_conflicts_game`
 - **Owner:** `lapis-store`
-- **Notes:** Created by the save-history merge; empty until it lands.
+- **Notes:** Written by the save-history merge when the newest heads of the devices diverged and removed when they join again; read with `Store::save_conflicts`. Resolving writes a merge node (`Store::append_merge_save`), which removes the row on every device.
 
 ### device_installs
 
@@ -165,9 +165,9 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 ### sync_ops
 
 - **Since:** 0.1.0-beta.9 (migration V18)
-- **Shape:** `seq` (INTEGER PK AUTOINCREMENT; local, orders pushes), `op_id` (unique), `hlc`, `device_id`, `kind`, `entity`, `field`, `schema`, `op` (the op's JSON as written or received), `from_remote`, `applied`; indexes `sync_ops_target (kind, entity, field, hlc)` and `sync_ops_device (device_id, hlc)`; V20 added `sync_ops_value_game` on `(kind, json_extract(op, '$.value.gameId'))` and the partial index `sync_ops_pending` on `applied` where it is 0
+- **Shape:** `seq` (INTEGER PK AUTOINCREMENT; local, orders pushes), `op_id` (unique), `hlc`, `device_id`, `kind`, `entity`, `field`, `schema`, `op` (the op's JSON as written or received), `from_remote`, `applied`; indexes `sync_ops_target (kind, entity, field, hlc)` and `sync_ops_device (device_id, hlc)`; V20 added `sync_ops_value_game` on `(kind, json_extract(op, '$.value.gameId'))` and the partial index `sync_ops_pending` on `applied` where it is 0; V21 added `remote_id` (the sync instance the op was received through; `NULL` for local ops and ops from `apply_changes`) and the index `sync_ops_remote (remote_id, device_id)`
 - **Owner:** `lapis-store` (`op_log.rs`, `op_emit.rs`, `op_received.rs`, `op_backfill.rs`); read with `Store::ops_since` / `newest_op_seq`, received ops stored with `Store::append_received`
-- **Notes:** The op log of `protocol/v1/lapis-sync.md` §2. No foreign key to `game_records`: ops outlive the records they edit. A store write that changes a synced value appends its ops in the same transaction, one per changed field: game record fields (`/title`, `/user/<f>`, ...) with a `""` create for a new record and a `""` tombstone for a deleted one; this device's `playtime` rows; `achievementDefinitions` when the definitions (without icon paths) change; this device's `achievement` progress; and each ended session as a `session` op (abandoned and open ones write none). Rows of other devices never append ops. An unchanged write appends nothing; a failed write leaves no ops. A local op over 256 KiB fails the write. `localPath` and `thumbPath` of artwork, DLC and achievement icons are never in an op value. Received ops are stored with `from_remote = 1, applied = 0`, de-duplicated by `op_id`, unknown kinds and newer schemas included. `applied = 1` means the op takes part in what the merge decides (local ops are written applied); `applied = 0` means it waits (a newer schema, an unknown kind, a record or ancestry it needs, a game that is running) or can never apply (a field its kind does not allow, a malformed value, a writer who may not write it). Those stay `0` and are never compacted. `Store::receive_batch` stores and applies in one transaction and `Store::apply_pending` applies what is stored ([Merging received ops](merge.md)). A received delete, and `Store::delete_game`, set the dependent ops of the game (playtime, achievements, definitions, sessions, profiles, save heads) back to `0`, so a later create applies them again. `alias` ops are written by the engine when it finds two records of one game (`merge.md`); `device` ops are not written yet. The first open of a database that has values and no ops (`sync_clock.backfilled = 0`) writes every existing synced value as ops from this device in one transaction, then sets the flag; later opens add nothing.
+- **Notes:** The op log of `protocol/v1/lapis-sync.md` §2. No foreign key to `game_records`: ops outlive the records they edit. A store write that changes a synced value appends its ops in the same transaction, one per changed field: game record fields (`/title`, `/user/<f>`, ...) with a `""` create for a new record and a `""` tombstone for a deleted one; this device's `playtime` rows; `achievementDefinitions` when the definitions (without icon paths) change; this device's `achievement` progress; and each ended session as a `session` op (abandoned and open ones write none). Rows of other devices never append ops. An unchanged write appends nothing; a failed write leaves no ops. A local op over 256 KiB fails the write. `localPath` and `thumbPath` of artwork, DLC and achievement icons are never in an op value. Received ops are stored with `from_remote = 1, applied = 0`, de-duplicated by `op_id`, unknown kinds and newer schemas included. `applied = 1` means the op takes part in what the merge decides (local ops are written applied); `applied = 0` means it waits (a newer schema, an unknown kind, a record or ancestry it needs, a game that is running) or can never apply (a field its kind does not allow, a malformed value, a writer who may not write it). Those stay `0` and are never compacted. `Store::receive_batch` stores and applies in one transaction and `Store::apply_pending` applies what is stored ([Merging received ops](merge.md)). A received delete, and `Store::delete_game`, set the dependent ops of the game (playtime, achievements, definitions, sessions, profiles, save heads) back to `0`, so a later create applies them again. `alias` ops are written by the engine when it finds two records of one game (`merge.md`); `device` ops are written by `Store::write_own_device` and `Store::forget_device` (`device_ops.rs`). The first open of a database that has values and no ops (`sync_clock.backfilled = 0`) writes every existing synced value as ops from this device in one transaction, then sets the flag; later opens add nothing.
 
 ### sync_clock
 
@@ -176,12 +176,38 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 - **Owner:** `lapis-store` (`op_clock.rs`); read with `Store::clock` / `op_device_id`
 - **Notes:** The hybrid logical clock `(l, c)` of `protocol/v1/lapis-sync.md` §2.2, updated in the transaction of the op that uses it, so it never repeats or goes back across restarts or a wall clock that moves backwards. When the counter would pass 999999 the wall moves on by one millisecond logically (it never sleeps; a later real time catches up). `device_id` is `EngineConfig.device_id` when the store is opened with one, else `engine.deviceId`.
 
+### sync_remote_state
+
+- **Since:** 0.1.0-beta.9 (migration V21)
+- **Shape:** `remote_id` (PK), `pushed_seq` (default 0), `cursor`, `last_ok_at`, `last_error`
+- **Owner:** `lapis-store` (`remote_state.rs`); `Store::remote_state`, `set_cursor`, `advance_pushed`, `note_pass`, `forget_remote_state`
+- **Notes:** Where each sync instance stands: ops with a `seq` up to `pushed_seq` were pushed to it (it never moves back), `cursor` is how far its pull got. `Store::pending_for_remote` lists the ops above `pushed_seq` that did not come through the instance itself, of the datasets it carries and of every kind this build does not know (those are passed on); `Store::pending_by_game` counts each op once over a set of instances. A row appears with the first call that names the instance and is removed with it.
+
+### action_marks
+
+- **Since:** 0.1.0-beta.9 (migration V21)
+- **Shape:** `game_id` (references `game_records(id)` `ON DELETE CASCADE`), `fingerprint` (PK together; BLAKE3 of the canonical JSON of the action without `pending`), `action_id`, `mark` (`accepted` or `rejected`), `marked_at`
+- **Owner:** `lapis-store` (`action_marks.rs`); `Store::pending_actions`, `accept_actions`, `reject_actions`
+- **Notes:** This device's decision on each launch action; never synced (`protocol/v1/lapis-sync.md` §8). An action with no mark here is pending; one marked `rejected` is hidden from `GameEntity.actions` and stays in the shared record, also across a local edit of the game. A local write marks every action it creates or changes `accepted`; received ops never mark. V21 marked every action of every record that has a `device_installs` row `accepted`. An action edited elsewhere has a new fingerprint and is pending again (reason `changed` when this device had a mark for its id).
+
 ### settings
 
 - **Since:** 0.1.0-beta.5 or earlier (migration V1)
 - **Shape:** `key` (PK), `value` (text, mostly JSON), `updated_at`
 - **Owner:** `lapis-store`
 - **Notes:** Key-value settings; the keys are below.
+
+## Sync calls
+
+Added in 0.1.0-beta.9 for the sync API (`protocol/v1/lapis-sync.md` §5); hosts use the engine API.
+
+- **`Store::receive_from(remote_id, ops)`**: `receive_batch` that also records `sync_ops.remote_id` for the new ops, in the same transaction. `receive_batch` is `receive_from(None, ..)`.
+- **`Store::export_changes(since, limit)`**: up to `min(limit, 2000)` ops and 4 MiB of op JSON newer than a version vector, ordered by `(hlc, deviceId)` so each device's part is a prefix; `next` advances `since` per device, `more` says ops were left out. Stored op text is returned as stored, so unknown kinds, schemas and members round-trip; ops pulled through any instance are exported too.
+- **`Store::devices()`, `write_own_device(name, os, last_sync_at)`, `forget_device(id)`**: the `device` ops of §3.8. `write_own_device` keeps what it is not given and appends an op only when the value changes; `forget_device` tombstones another device's record (`StoreError::ThisDevice` for this one). A forgotten device shows again once it writes a new record.
+- **`Store::save_nodes(game)`, `save_node(game, node)`**: every valid node of the game's history from any device, newest `savedAt` first, with `head_of` (devices whose current `saveHead` it is), the label (newest `saveLabel`, else the local row's) and `conflict` (a parent of a merge node whose manifest differs, or a conflict copy set aside here).
+- **`Store::append_adopted_save(entry, manifest, node)`**: records that this device's saves are now the stored node `node` of another device: a lineage row, this device's `saveHead`, the recomputed save state; no node is created. **`Store::append_merge_save(entry, manifest, parents, labels)`** writes the merge node (all heads as parents), `saveLabel`s for other nodes, this device's head, and recomputes the state; the conflict row goes away.
+- **`Store::wanted_blobs()`**: the manifests of every device's current head for games installed here, and the file blobs of those games' config profiles and of media overrides. The files a manifest lists are known once the manifest is local.
+- **`AliasView`**: see [`game_aliases`](#game_aliases). `Store::split_alias` is in [Merging received ops](merge.md#alias-rules).
 
 ## Settings keys
 

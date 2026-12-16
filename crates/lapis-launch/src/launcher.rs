@@ -2,16 +2,15 @@
 //! caller that goes away never leaves it half done.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use lapis_domain::{CoreError, GameEntity};
-use lapis_saves::{HostEnv, ResolveContext};
+use lapis_saves::ResolveContext;
 use lapis_store::{EngineLock, Store, StoreError};
 use tokio::sync::{Mutex, OwnedMutexGuard, broadcast, mpsc, oneshot, watch};
 use uuid::Uuid;
 
-use crate::companion::{self, CompanionSource};
+use crate::companion;
 use crate::control::{LiveProcess, Permit};
 use crate::ipc::hand_out_token;
 use crate::postexit::{RunRecord, run_record_key};
@@ -22,34 +21,12 @@ pub(crate) use crate::state::Engine;
 use crate::supervise::supervise;
 use crate::{
     ExitSummary, LaunchError, LaunchEvent, LaunchFailure, LaunchNotice, LaunchRequest,
-    OverlayApplier, ProcessRunner, RecoveryReport, Result, RunningProcess, liveness, orphans,
-    recovery,
+    LauncherConfig, OverlayApplier, ProcessRunner, RecoveryReport, Result, RunningProcess,
+    liveness, orphans, recovery,
 };
 
 /// Events a slow receiver may fall behind by.
 const EVENT_BACKLOG: usize = 64;
-
-#[derive(Debug, Clone)]
-pub struct LauncherConfig {
-    pub device_id: String,
-    pub host: HostEnv,
-    /// For scripts without their own; 60 s is a sensible value.
-    pub hook_timeout: Duration,
-    /// How often games an earlier engine started are checked on; 2 s is sensible.
-    pub orphan_poll: Duration,
-    /// How often a running game is noted as seen, which bounds what a later engine can get
-    /// wrong about one that ended meanwhile; 60 s is sensible.
-    pub heartbeat: Duration,
-    /// Where games reach the host's IPC. When set, a native run is told it, along with a
-    /// token of its own.
-    pub ipc_endpoint: Option<String>,
-    /// What runs beside each game that has a token; `None` for nothing.
-    pub companions: Option<Arc<dyn CompanionSource>>,
-    /// How long a companion has to exit by itself once its run has ended; 5 s is sensible.
-    pub companion_grace: Duration,
-    /// Runs the executable processor's tools; `None` is the game runner.
-    pub tool_runner: Option<Arc<dyn ProcessRunner>>,
-}
 
 #[derive(Debug, Clone)]
 pub struct GameLauncher {

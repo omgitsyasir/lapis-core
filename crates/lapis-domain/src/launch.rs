@@ -41,6 +41,9 @@ pub struct LaunchAction {
     /// What it is built for; `None` if that doesn't matter.
     pub arch: Option<Arch>,
     pub kind: ActionKind,
+    /// Derived, this device only: it came from another device and is not accepted here yet.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pending: bool,
 }
 
 impl LaunchAction {

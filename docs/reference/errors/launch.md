@@ -72,6 +72,13 @@ reason); they never fail a launch. See [dtos.md](../dtos.md#launchnotice).
 - **Returned by:** TODO
 - **Notes:** From `LaunchError::Io`. Source: `lapis-engine/src/error.rs`.
 
+### launch.actionPending
+
+- **Since:** 0.1.0-beta.9
+- **Meaning:** The requested action came from another device and has not been accepted on this one (`LaunchAction.pending`).
+- **Returned by:** `launch`
+- **Notes:** From `LaunchError::ActionPending`. Accept it with `accept_actions`, or reject it. The automatic choice skips pending actions and fails with this code only when nothing else would run. Source: `lapis-engine/src/error.rs`.
+
 ### launch.unknownAction
 
 - **Since:** 0.1.0-beta.5 or earlier

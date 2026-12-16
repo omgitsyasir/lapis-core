@@ -27,12 +27,15 @@ pub use envelope::{
     Notification, PARSE_ERROR, REFUSED, Request, Response,
 };
 pub use limits::{
-    MAX_APP_ID, MAX_DISPLAY_NAME, MAX_FIELD_KEY, MAX_FIELD_VALUE, MAX_FIELDS, MAX_IN_PROGRESS,
-    MAX_LABEL, MAX_PLATFORM, MAX_RECENT, MAX_STAT_NAME, MAX_STAT_NAMES, MAX_STATS, MAX_STATUS,
-    is_app_id, normalize_platform,
+    MAX_APP_ID, MAX_CODE, MAX_DISPLAY_NAME, MAX_FIELD_KEY, MAX_FIELD_VALUE, MAX_FIELDS,
+    MAX_IN_PROGRESS, MAX_LABEL, MAX_PLATFORM, MAX_RECENT, MAX_STAT_NAME, MAX_STAT_NAMES, MAX_STATS,
+    MAX_STATUS, MAX_SYNC_NAME, SYNC_DATASETS, SYNC_STATES, is_app_id, is_stable_code,
+    normalize_platform,
 };
 pub use method::{Method, NotificationMethod};
-pub use notifications::{AchievementDetails, AchievementUnlockedNotice};
+pub use notifications::{
+    AchievementDetails, AchievementUnlockedNotice, ConflictDetectedNotice, SyncStateChangedNotice,
+};
 pub use params::{
     AchievementUnlockedParams, EmptyParams, HelloParams, PlatformParams, RichPresenceParams,
     StatsUpdatedParams, TakeSnapshotParams, UserIdentityParams,
@@ -43,7 +46,7 @@ pub use results::{
 };
 pub use validate::{Invalid, Validate};
 
-/// The protocol version the engine speaks. IPC 1.1 only added to version 1.
+/// The protocol version the engine speaks. IPC 1.1 and 1.2 only added to version 1.
 pub const PROTOCOL_VERSION: u32 = 1;
 
 #[cfg(test)]

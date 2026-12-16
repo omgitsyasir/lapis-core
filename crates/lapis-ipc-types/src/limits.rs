@@ -31,6 +31,33 @@ pub const MAX_RECENT: usize = 10;
 /// `inProgress` entries of an `achievementSummary`.
 pub const MAX_IN_PROGRESS: usize = 100;
 
+/// Bytes of a `syncStateChanged` `remote` and of a `conflictDetected` `conflictId`.
+pub const MAX_SYNC_NAME: usize = 128;
+/// Bytes of a stable error code.
+pub const MAX_CODE: usize = 64;
+/// The `state` of a `syncStateChanged`.
+pub const SYNC_STATES: [&str; 4] = ["syncing", "synced", "error", "offline"];
+/// The datasets a sync notice may name.
+pub const SYNC_DATASETS: [&str; 6] = [
+    "library",
+    "playtime",
+    "achievements",
+    "history",
+    "configProfiles",
+    "saves",
+];
+
+/// A stable code: `[a-z0-9][a-z0-9._-]{0,63}`.
+pub fn is_stable_code(code: &str) -> bool {
+    let allowed =
+        |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-');
+    let first = code
+        .bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+    first && code.len() <= MAX_CODE && code.bytes().all(allowed)
+}
+
 /// The platform lower-cased, or `None` when it is not 1 to 32 of `a-z`, `0-9` and `-`.
 pub fn normalize_platform(platform: &str) -> Option<String> {
     let name = platform.to_ascii_lowercase();

@@ -273,7 +273,17 @@ impl Fixture {
         host: Os,
         overlays: Arc<dyn OverlayApplier>,
     ) -> (GameLauncher, RecoveryReport) {
-        let config = LauncherConfig {
+        self.open_tuned(host, overlays, |_| ()).await
+    }
+
+    /// Like [`open_with`](Self::open_with), with the config changed by `tune` first.
+    pub(crate) async fn open_tuned(
+        &self,
+        host: Os,
+        overlays: Arc<dyn OverlayApplier>,
+        tune: impl FnOnce(&mut LauncherConfig),
+    ) -> (GameLauncher, RecoveryReport) {
+        let mut config = LauncherConfig {
             device_id: "pc".to_owned(),
             host: HostEnv::new(host, self.path("home")),
             hook_timeout: Duration::from_millis(100),
@@ -282,13 +292,27 @@ impl Fixture {
             ipc_endpoint: self.ipc_endpoint.clone(),
             companions: None,
             companion_grace: Duration::ZERO,
+            post_exit_sync: None,
+            post_exit_sync_cap: Duration::from_secs(10),
+            companion_cap: Duration::from_secs(15),
             tool_runner: self.tool_runner.clone(),
         };
+        tune(&mut config);
         let runner: Arc<dyn ProcessRunner> = self.runner.clone();
         let store = Arc::clone(&self.store);
         GameLauncher::open(store, runner, overlays, config, &self.lock)
             .await
             .unwrap()
+    }
+
+    /// A launcher that is this store's own device, as the engine's is, so that its saves
+    /// become nodes of the shared history.
+    pub(crate) async fn synced_launcher(&self) -> GameLauncher {
+        let own = self.store.op_device_id().unwrap();
+        let tune = move |config: &mut LauncherConfig| config.device_id = own;
+        self.open_tuned(Os::Windows, Arc::new(FakeOverlays), tune)
+            .await
+            .0
     }
 
     pub(crate) async fn launcher(&self) -> GameLauncher {

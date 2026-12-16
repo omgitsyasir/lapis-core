@@ -65,16 +65,28 @@ pub enum NotificationMethod {
     AchievementUnlocked,
     Suspended,
     Resumed,
+    /// Since IPC 1.2.
+    SyncStateChanged,
+    /// Since IPC 1.2.
+    ConflictDetected,
 }
 
 impl NotificationMethod {
-    pub const ALL: [Self; 3] = [Self::AchievementUnlocked, Self::Suspended, Self::Resumed];
+    pub const ALL: [Self; 5] = [
+        Self::AchievementUnlocked,
+        Self::Suspended,
+        Self::Resumed,
+        Self::SyncStateChanged,
+        Self::ConflictDetected,
+    ];
 
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::AchievementUnlocked => "achievementUnlocked",
             Self::Suspended => "suspended",
             Self::Resumed => "resumed",
+            Self::SyncStateChanged => "syncStateChanged",
+            Self::ConflictDetected => "conflictDetected",
         }
     }
 

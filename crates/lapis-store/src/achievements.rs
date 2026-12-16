@@ -7,6 +7,7 @@ use lapis_domain::{Achievement, AchievementDefinition, AchievementProgress};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use uuid::Uuid;
 
+use crate::alias_view::{AliasView, shown_in};
 use crate::codec::{opt_time_from_text, time_to_text};
 use crate::op_emit::{achievement_op_in, definitions_op_in, synced_definitions};
 use crate::uninstall::not_busy;
@@ -49,14 +50,29 @@ impl Store {
     pub fn achievements(&self, game_id: Uuid) -> Result<Vec<Achievement>> {
         self.read(|tx| {
             exists(tx, game_id)?;
-            let key = game_id.to_string();
+            // Aliased records are one game: their unlocks union, and the definitions come
+            // from the record shown, else the first member that has any.
+            let view = AliasView::load(tx)?;
+            let mut members = view.group(game_id);
+            let shown = shown_in(tx, &view, game_id)?;
+            members.sort_by_key(|member| *member != shown);
+            let list = serde_json::json!(members).to_string();
             let mut progress: HashMap<String, AchievementProgress> = HashMap::new();
-            let mut statement = tx.prepare(&format!("{PROGRESS} WHERE game_id = ?1"))?;
-            for row in statement.query_and_then([&key], read_progress)? {
+            let mut statement = tx.prepare(&format!(
+                "{PROGRESS} WHERE game_id IN (SELECT value FROM json_each(?1))"
+            ))?;
+            for row in statement.query_and_then([&list], read_progress)? {
                 let (api_name, _, one) = row?;
                 progress.entry(api_name).or_default().merge(&one);
             }
-            Ok(definitions_in(tx, &key)?
+            let mut definitions = Vec::new();
+            for member in &members {
+                definitions = definitions_in(tx, &member.to_string())?;
+                if !definitions.is_empty() {
+                    break;
+                }
+            }
+            Ok(definitions
                 .into_iter()
                 .map(|definition| Achievement {
                     rarity: definition.rarity(),

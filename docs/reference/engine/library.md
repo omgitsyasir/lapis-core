@@ -14,17 +14,17 @@ Guide: [engine-api.md](../../engine-api.md#calls). Source: `crates/lapis-engine/
 - **Errors:** TODO
 - **Events:** -
 - **Example:** `let games = engine.games().await?;`
-- **Notes:** Every game by title, with what can be done with it right now.
+- **Notes:** Every game by title, with what can be done with it right now. Since 0.1.0-beta.9: records of one game that two devices made apart are merged and show as one game (the *alias display rule*: the survivor, the record with the smaller id, unless an alias alone is installed here; a member installed here is never hidden), with the merged-away ids in `aliases`, and their playtime, sessions and achievements united; `sync` says where the game stands with syncing (`notSynced`, `pending` with `pendingOps`, `syncing`, `synced` with `lastSyncedAt`, `conflict`); and `actions[].pending` is true for an action another device wrote that this device has not accepted (see [pending_actions](sync.md#pending_actions)). `sync` is derived on every read and is never stored; a change of it is announced with `gameChanged`.
 
 ### game
 
 - **Since:** 0.1.0-beta.5 or earlier
 - **Params:** `id: Uuid`
 - **Result:** `Result<Option<GameEntity>>`
-- **Errors:** TODO
+- **Errors:** -
 - **Events:** -
-- **Example:** TODO
-- **Notes:** TODO
+- **Example:** `let game = engine.game(id).await?;`
+- **Notes:** One game, read like [`games`](#games) (derived `sync`, `aliases`, `actions[].pending`). The id of a merged-away record returns the game it follows, with the survivor's own id: match on the returned `id`. After [`split_alias`](sync.md#split_alias) it returns the record itself again.
 
 ### emulator_template
 

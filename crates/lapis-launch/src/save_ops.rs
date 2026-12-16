@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use lapis_domain::{GameEntity, PrefixTarget, Runtime};
 use lapis_saves::{
-    PreLaunch, ResolveContext, RestoreReport, SaveSession, resolve_snapshot_locations,
+    NodeTarget, PreLaunch, ResolveContext, RestoreReport, SaveSession, resolve_snapshot_locations,
 };
 
 use crate::emulator_saves::emulator_save_dir;
@@ -14,6 +14,18 @@ use crate::identity::store_users;
 use crate::launcher::{Engine, claim_error};
 use crate::select::{Choice, choose_for_saves};
 use crate::{GameLauncher, LaunchError, LaunchRequest, Result};
+
+/// What following another device's save node came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FastForward {
+    /// The node's files are in place and this device's head is the node.
+    Restored,
+    /// The live saves differ from this device's head: they were recorded as a new state of
+    /// this device (`save_id`, when there was anything to record) and nothing was restored.
+    Diverged { save_id: Option<String> },
+    /// The game isn't installed here.
+    NotHere,
+}
 
 impl GameLauncher {
     /// Records the saves as they are now. `request` says which game and how it would be
@@ -32,6 +44,64 @@ impl GameLauncher {
         let save_id = save_id.to_owned();
         self.with_saves(request, move |session| {
             Ok(session.restore(&save_id, Utc::now())?)
+        })
+        .await
+    }
+
+    /// Makes this device follow another device's save node `node` (whose manifest blob is
+    /// `manifest`; its file blobs must be local). Where the live saves still equal this
+    /// device's head the node is restored and becomes the head; otherwise the live saves are
+    /// recorded first as this device's own new state, so that nothing is lost, and the
+    /// histories now diverge. A game that isn't installed here has nothing to follow.
+    pub async fn fast_forward(
+        &self,
+        request: LaunchRequest,
+        node: String,
+        manifest: String,
+    ) -> Result<FastForward> {
+        let done = self
+            .with_saves(request, move |session| {
+                if !session.live_matches_head()? {
+                    let kept = session.pre_launch(Utc::now())?;
+                    return Ok(FastForward::Diverged {
+                        save_id: kept.fingerprint,
+                    });
+                }
+                let save_id = session.import_manifest(&manifest)?;
+                let target = NodeTarget::Adopt { node, manifest };
+                session.restore_node(&save_id, target, Utc::now())?;
+                Ok(FastForward::Restored)
+            })
+            .await;
+        match done {
+            Err(LaunchError::NotInstalled(_)) => Ok(FastForward::NotHere),
+            other => other,
+        }
+    }
+
+    /// [`restore_saves`](Self::restore_saves) of the imported snapshot `save_id`, recorded
+    /// as `target` in the shared save history.
+    pub async fn restore_node(
+        &self,
+        request: LaunchRequest,
+        save_id: String,
+        target: NodeTarget,
+    ) -> Result<RestoreReport> {
+        self.with_saves(request, move |session| {
+            Ok(session.restore_node(&save_id, target, Utc::now())?)
+        })
+        .await
+    }
+
+    /// Records the saves as they are as the merge node `target` names, writing no files.
+    pub async fn record_merge(
+        &self,
+        request: LaunchRequest,
+        target: NodeTarget,
+        saved_at: DateTime<Utc>,
+    ) -> Result<()> {
+        self.with_saves(request, move |session| {
+            Ok(session.record_merge(target, saved_at, Utc::now())?)
         })
         .await
     }

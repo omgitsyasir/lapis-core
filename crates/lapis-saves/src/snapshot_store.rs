@@ -18,7 +18,7 @@ use crate::{Captured, Result, SavesError};
 #[derive(Debug, Clone)]
 pub struct SnapshotStore {
     dir: PathBuf,
-    blobs: BlobStore,
+    pub(crate) blobs: BlobStore,
 }
 
 impl SnapshotStore {
@@ -43,7 +43,7 @@ impl SnapshotStore {
         Ok(self.blobs.path(blake3)?)
     }
 
-    fn manifest(&self, hex: &str) -> PathBuf {
+    pub(crate) fn manifest(&self, hex: &str) -> PathBuf {
         self.dir.join("snapshots").join(format!("{hex}.json"))
     }
 

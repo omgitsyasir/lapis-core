@@ -3,6 +3,9 @@
 use std::error::Error;
 use std::fmt;
 
+use crate::limits::{MAX_SYNC_NAME, SYNC_DATASETS, SYNC_STATES, is_stable_code};
+use crate::notifications::{ConflictDetectedNotice, SyncStateChangedNotice};
+
 /// Why params are refused; the engine answers it as `-32602`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Invalid {
@@ -37,5 +40,40 @@ pub(crate) fn bounded(member: &'static str, text: Option<&str>, max: usize) -> R
     match text {
         Some(text) if text.len() > max => Err(Invalid::new(member, "is too long")),
         _ => Ok(()),
+    }
+}
+
+impl Validate for SyncStateChangedNotice {
+    fn validate(&mut self) -> Result<(), Invalid> {
+        if !SYNC_STATES.contains(&self.state.as_str()) {
+            return Err(Invalid::new(
+                "state",
+                "is not syncing, synced, error or offline",
+            ));
+        }
+        if let Some(dataset) = &self.dataset
+            && !SYNC_DATASETS.contains(&dataset.as_str())
+        {
+            return Err(Invalid::new("dataset", "is not a dataset"));
+        }
+        bounded("remote", self.remote.as_deref(), MAX_SYNC_NAME)?;
+        match (&self.code, self.state == "error") {
+            (None, _) => Ok(()),
+            (Some(code), true) if is_stable_code(code) => Ok(()),
+            (Some(_), true) => Err(Invalid::new("code", "is not a stable code")),
+            (Some(_), false) => Err(Invalid::new("code", "is only for the state error")),
+        }
+    }
+}
+
+impl Validate for ConflictDetectedNotice {
+    fn validate(&mut self) -> Result<(), Invalid> {
+        if !SYNC_DATASETS.contains(&self.dataset.as_str()) {
+            return Err(Invalid::new("dataset", "is not a dataset"));
+        }
+        match (1..=MAX_SYNC_NAME).contains(&self.conflict_id.len()) {
+            true => Ok(()),
+            false => Err(Invalid::new("conflictId", "is empty or too long")),
+        }
     }
 }

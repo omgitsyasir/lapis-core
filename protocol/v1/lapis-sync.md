@@ -258,7 +258,11 @@ An alias is a view: rows keep their own game id and reads follow the alias, so o
 alias id show on the survivor, and `split_alias` (§5.1) undoes it on every device by writing
 `{"into": null, "apartFrom": "<survivor>"}` (LWW). A pair split apart is never merged again: an `apartFrom` in an alias op of either
 record, whatever its order against a racing `into`, keeps them apart. The survivor is the smallest
-id among the live records of the group.
+id among the live records of the group. **Display rule:** reads show a group as its survivor
+(`GameEntity.aliases` lists the others), unless only an alias of the group is installed on this
+device, in which case that record is shown; a record installed here is never hidden. Playtime,
+play sessions and achievements are the union over the group, and `game(alias_id)` returns the
+group's game.
 
 **Devices.** `device` values are `{"name": "Living room PC", "os": "windows", "lastSyncAt": "..."}`,
 written by that device only (`set_device_name`, the OS at open, `lastSyncAt` at most hourly), or
@@ -319,7 +323,7 @@ All are `async` on `LapisEngine`, return `Result<_>` with the codes in §5.4, an
 | `sync_status()` | `SyncStatusDto` |
 | `export_changes(since: VersionVector, limit: Option<u32>)` | `ChangeBatch` |
 | `apply_changes(batch: ChangeBatch)` | `ApplyReport` |
-| `list_conflicts(game_id: Option<Uuid>)` | `Vec<ConflictDto>` |
+| `list_conflicts(game_id: Option<Uuid>)` | `Vec<SyncConflictDto>` (wire shape `ConflictDto` below; the Rust type is named apart from the extension registry's `ConflictDto`) |
 | `resolve_conflict(id: &str, choice: ConflictChoice)` | `ResolveResult { saveId }` |
 | `sync_now(remote_id: Option<&str>)` | `SyncPassReport` (when every pass started has ended) |
 | `devices()` | `Vec<DeviceDto>` |
@@ -333,7 +337,9 @@ All are `async` on `LapisEngine`, return `Result<_>` with the codes in §5.4, an
 `VersionVector` is `{"<deviceId>": "<hlc>"}`: the newest op per device already held; `{}` means
 everything. `batchId` is a lowercase UUID. `export_changes`/`apply_changes` let a host carry ops
 without a `Remote` (tests, a custom transport); blobs then move only through remotes. `deferred`
-counts ops kept but not applied (newer schema, unknown kind, waiting for ancestry).
+counts ops kept but not applied (newer schema, unknown kind, waiting for ancestry). A batch with
+any malformed op, another op schema, over 2000 ops or over 4 MiB is refused whole (`sync.invalidBatch`)
+and nothing is stored; ops that a merge finds invalid (`sync.invalidOp`) are counted in `deferred`.
 
 ```json
 // ChangeBatch
@@ -358,7 +364,16 @@ counts ops kept but not applied (newer schema, unknown kind, waiting for ancestr
 ```
 
 - `SyncStatusDto.state`: `disabled` (no instance), `idle`, `syncing`, `offline`, `error`; `remotes`
-  holds each `RemoteDto` with its last `status`, including `usedBytes`/`quotaBytes`.
+  holds each `RemoteDto` with its last `status`, including `usedBytes`/`quotaBytes`. (`remotes`
+  lands with §5.2, P4-core-06: P4-core-05's `SyncStatusDto` has no `remotes` field.)
+- `SaveNodeDto.conflict` is true for a node that is a parent of a merge node whose manifest
+  differs from it (a side that lost), and for a local state a restore set aside.
+- `resolve_conflict` keeps as `local` this device's own head, else (this device has no head
+  among the conflict's) the newest head by `savedAt`; `keepRemote` is then the newest of the
+  others. `keepRemote` on a game that is not installed here only records the merge node.
+- `set_device_name` trims the name and takes 1 to 128 bytes without control characters, else
+  `sync.invalidDeviceName`. `EngineError` gains `data: Option<Value>`, serialized only when set
+  (`sync.blobMissing`: `{"retryable"}`; `sync.remoteFailed`: `{"code"}`).
 - `ConflictChoice` is `keepLocal`, `keepRemote` or `keepBoth` (§3.6); refused while the game runs
   (`game.running`). `playtimeSeconds` is that device's playtime for the game when it saved.
 - **Devices.** `devices()` lists every device with a live `device` record, this one first.
@@ -448,6 +463,7 @@ counts ops kept but not applied (newer schema, unknown kind, waiting for ancestr
 | `sync.invalidBatch` | `apply_changes` batch over the limits or not an op batch |
 | `sync.remoteFailed` | a sync pass failed; `error.code` is the remote's code, unchanged |
 | `sync.thisDevice` | `forget_device` named this device |
+| `sync.invalidDeviceName` | `set_device_name` got an empty or too long name, or one with control characters |
 | `sync.notAnAlias` | `split_alias` named a game that was not merged |
 | `sync.actionNotPending` | `accept_actions`/`reject_actions` named an action that is not pending |
 | `launch.actionPending` | the action came from another device and is not accepted here (§8) |
@@ -485,8 +501,9 @@ A running game's own connections receive, for **that game only**:
 | `code` | with `error` only: the stable code (`remote.*`, `sync.*`); never raw text |
 
 Each is left out when not known, never `null`. `syncStateChanged` is sent only on a change of
-`state` per `dataset` (no repeated `syncing`), at most one per second per connection; the final
-state of a pass is always sent. Both may arrive during the run.
+`state` per `dataset` (no repeated `syncing`), at most one per second per connection and
+dataset (a state inside the second is held and sent when it ends, replacing the one held); the
+final state of a pass is always sent, and what is held goes out before the connections close. Both may arrive during the run.
 
 **After exit.** The post-exit save sync (§6.6) is part of the clean-up after the game; it is
 capped at **10 s** from the game's exit. Within it the run's connections may receive
@@ -708,8 +725,9 @@ Every change emits `extensionProcessChanged`; in-flight calls fail with `extensi
 - A remote is trusted with the user's data, not with the device. Received values are validated
   like local edits; the invalid part is dropped (`sync.unsafeValueDropped`).
 - `scripts`, `processor` and overlay bindings are never synced: they run code.
-- **Received launch actions are pending on each device.** `DeviceInstall` keeps the fingerprints
-  (BLAKE3 of the action's canonical JSON) of the actions accepted here; an action created or edited
+- **Received launch actions are pending on each device.** A device-only table (`action_marks`,
+  never synced; the `DeviceInstall` document is not changed) keeps the fingerprints
+  (BLAKE3 of the action's canonical JSON) of the actions accepted or rejected here; an action created or edited
   on this device is accepted here. Any other action in the record (new, or changed by another
   device) is pending: `GameEntity.actions[].pending` is true, launching it fails with
   `launch.actionPending`, and the game gets the diagnostic `sync.actionsPending`.

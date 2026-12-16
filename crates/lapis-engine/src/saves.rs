@@ -8,6 +8,7 @@ use lapis_saves::SnapshotStore;
 use uuid::Uuid;
 
 use crate::error::LibraryError;
+use crate::sync_saves::restorable;
 use crate::{
     ConflictReason, EngineEvent, LapisEngine, LaunchRequestDto, PreUpdateSnapshot, RestoreResult,
     Result, SaveChange, SnapshotResult,
@@ -92,6 +93,8 @@ impl LapisEngine {
         let save_id = save_id.to_owned();
         self.run(|inner| async move {
             let game_id = request.game_id;
+            // A node of another device's history is fetched first.
+            let save_id = restorable(&inner, game_id, save_id).await?;
             let report = inner
                 .launcher
                 .restore_saves(request.into(), &save_id)

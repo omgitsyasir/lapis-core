@@ -9,7 +9,7 @@ use lapis_fs::BlobStore;
 use lapis_saves::{
     backfill_save_nodes, materialize_profiles, migrate_snapshot_blobs, publish_profiles,
 };
-use lapis_store::{Store, StoreError};
+use lapis_store::{MergeReport, Store, StoreError};
 
 use crate::Result;
 use crate::media_blobs::{adopt_media, materialize_media};
@@ -41,12 +41,14 @@ pub(crate) fn publish_all_profiles(store: &Store, data_dir: &Path) {
 /// Applies the received ops that are waiting, adopts the media copies made before blob
 /// references existed, and writes the media and config profile files that arrived as blob
 /// references. Each step is independent and none can stop the open: what fails stays for the
-/// next open, so a merge problem never keeps the library closed.
-pub(crate) fn merge_received(store: &Store, data_dir: &Path) {
-    let _ = store.apply_pending();
+/// next open, so a merge problem never keeps the library closed. Returns what applying found,
+/// for the engine to act on once it is assembled.
+pub(crate) fn merge_received(store: &Store, data_dir: &Path) -> Option<MergeReport> {
+    let report = store.apply_pending().ok();
     let _ = adopt_media(store, data_dir);
     let _ = materialize_media(store, data_dir);
     let _ = materialize_profiles(store, data_dir, &BlobStore::in_data_dir(data_dir));
+    report
 }
 
 #[cfg(test)]

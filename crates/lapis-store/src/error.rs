@@ -73,6 +73,9 @@ pub enum StoreError {
     #[error("'{0}' is not a blob name")]
     InvalidBlob(String),
 
+    #[error("that is this device")]
+    ThisDevice,
+
     #[error("file error: {0}")]
     Io(#[from] std::io::Error),
 }

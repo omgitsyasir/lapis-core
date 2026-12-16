@@ -126,3 +126,66 @@ pub(crate) fn state_snapshot(store: &crate::Store) -> serde_json::Value {
         "conflicts": rows(store, "SELECT id, game_id, heads FROM save_conflicts ORDER BY id"),
     })
 }
+
+/// 64 hex digits of `c`: a blob or node name.
+pub(crate) fn hex(c: char) -> String {
+    c.to_string().repeat(64)
+}
+
+/// A game record (id, canonical id, title) created by device `z` as received ops.
+pub(crate) fn record_ops(id: uuid::Uuid) -> Vec<serde_json::Value> {
+    let entity = id.to_string();
+    let set = |wall, field: &str, value| {
+        remote_op(
+            "z",
+            lapis_domain::Hlc::new(wall, 0),
+            "game",
+            &entity,
+            field,
+            lapis_domain::OpChange::Set(value),
+        )
+    };
+    vec![
+        set(1, "", serde_json::json!({})),
+        set(2, "/canonicalId", serde_json::json!("steam:1")),
+        set(3, "/title", serde_json::json!("One")),
+    ]
+}
+
+/// A received `saveNode` op by `device` at `wall` for `game`, and the node's id.
+pub(crate) fn node_op(
+    device: &str,
+    wall: u64,
+    game: uuid::Uuid,
+    manifest: char,
+    parents: &[&str],
+) -> (String, serde_json::Value) {
+    let parents: Vec<String> = parents.iter().map(|p| (*p).to_owned()).collect();
+    let name = lapis_domain::save_node_id(&game, &hex(manifest), &parents);
+    let value = serde_json::json!({
+        "gameId": game.to_string(), "parents": parents, "manifest": hex(manifest),
+        "deviceId": device, "savedAt": format!("2026-01-01T00:00:{:02}Z", wall % 60),
+        "sizeBytes": 1, "playtimeSeconds": 0, "reason": null,
+    });
+    let op = remote_op(
+        device,
+        lapis_domain::Hlc::new(wall, 0),
+        "saveNode",
+        &name,
+        "",
+        lapis_domain::OpChange::Set(value),
+    );
+    (name, op)
+}
+
+/// A received `saveHead` op.
+pub(crate) fn head_op(device: &str, wall: u64, game: uuid::Uuid, node: &str) -> serde_json::Value {
+    remote_op(
+        device,
+        lapis_domain::Hlc::new(wall, 0),
+        "saveHead",
+        &format!("{game}/{device}"),
+        "",
+        lapis_domain::OpChange::Set(serde_json::json!({"node": node})),
+    )
+}

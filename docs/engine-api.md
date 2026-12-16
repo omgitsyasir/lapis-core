@@ -114,7 +114,15 @@ future does not leave the work half done. Every call can fail with `engine.shutt
 | `suspend_game(game_id)`, `resume_game(game_id)` | `()` |
 | `forget_run(game_id)` | `()` |
 | `play_sessions(from, to, game)` | `Vec<PlayInterval>` |
-| `playtime_days(from, to, utc_offset_minutes)` | `Vec<PlaytimeDay>` |
+| `playtime_days(from, to, utc_offset_minutes, device_id: Option<&str>)` | `Vec<PlaytimeDay>` |
+| `sync_status()` | `SyncStatusDto` |
+| `export_changes(since, limit)`, `apply_changes(batch)` | `ChangeBatch`, `ApplyReport` |
+| `sync_now(remote_id: Option<&str>)` | `SyncPassReport` |
+| `list_conflicts(game_id)`, `resolve_conflict(id, ConflictChoice)` | `Vec<SyncConflictDto>`, `ResolveResult` |
+| `devices()`, `set_device_name(name)`, `forget_device(device_id)` | `Vec<DeviceDto>`, `()`, `()` |
+| `save_nodes(game_id)`, `fetch_save(game_id, save_id)` | `Vec<SaveNodeDto>`, `()` |
+| `split_alias(alias_id)` | `GameEntity` |
+| `pending_actions(game_id)`, `accept_actions(game_id, ids)`, `reject_actions(game_id, ids)` | `Vec<PendingActionDto>`, `()`, `()` |
 | `diagnostics(DiagnosticFilter)` | `Vec<Diagnostic>` |
 | `snapshot_saves(request)` | `SnapshotResult { fingerprint, change, skipped_links, conflict_copy }` |
 | `snapshot_before_update(game_id, reason)` | `PreUpdateSnapshot { saveId, change, reason }` |
@@ -848,7 +856,10 @@ game runs, and time suspended is in no stretch.
 `{date, gameId, seconds}`. Days turn at midnight of a fixed offset from UTC that you pass; an
 offset of a day or more is `playtime.invalidOffset`. No time zone is stored.
 
-Both cover **this device's sessions only**, not the totals synced from other devices.
+Both cover the sessions of **every device that syncs with this one** (since 0.1.0-beta.9; a
+game's merged records count as one game). `playtime_days` takes `device_id: Option<&str>`:
+`None` adds up every device, `Some(id)` only that device's, so pass `sync_status().device_id`
+for this device alone, which is what it counted before.
 
 ### Playtime nobody saw
 
@@ -1001,8 +1012,10 @@ A receiver more than 256 events behind gets `RecvError::Lagged`; treat it like `
 
 ## Errors
 
-`EngineError { code, message, notices }` serializes as is. Match on `code`; `message` may
-change. `notices` is present when a failed launch had noticed something.
+`EngineError { code, message, notices, data }` serializes as is. Match on `code`; `message` may
+change. `notices` is present when a failed launch had noticed something. `data` (since
+0.1.0-beta.9) is present only for codes that carry detail: `sync.blobMissing` has
+`{"retryable": bool}` and `sync.remoteFailed` has `{"code": "<the remote's code>"}`.
 
 The full list of codes `LapisEngine` calls return:
 
@@ -1036,6 +1049,86 @@ A failed transfer's `job.error.code` is a separate set: the provider's own code 
 `job.invalid` and `engine.error`. Two of them are still snake_case: `overlay.strip_incomplete`
 and `commit.half_applied`.
 
+## Sync
+
+Since 0.1.0-beta.9 every synced write is an op in a log, and the engine can exchange the log
+with other devices. Specification: [lapis-sync.md](../protocol/v1/lapis-sync.md); calls:
+[reference/engine/sync.md](reference/engine/sync.md).
+
+**What moves.** Six datasets: `library`, `playtime`, `achievements`, `history`,
+`configProfiles` and `saves` (nodes and heads of each game's save history, with the blobs of
+their files). Blobs travel apart from ops and are fetched when a device wants them. What is true
+only on this device (install state, paths, accepted actions) never moves.
+
+**Two ways to move it.** `export_changes(since, limit)` and `apply_changes(batch)` carry ops by
+hand, with no instance (a host that has its own transport, or a test). A *sync instance* is a
+transport the engine pulls from and pushes to; it is internal to the crate (`SyncTransport`,
+`pub(crate)`) and is the plug point for the Remote sidecar adapter of a later release. Until one
+is registered there is no pass: `sync_status().state` is `disabled`, `sync_now` returns an empty
+report, and every `GameEntity.sync` is `notSynced`.
+
+**A pass** for one instance: `status`; pull and apply every page since the stored cursor; fetch
+missing blobs; push what is pending (blobs first, save nodes before heads). One pass at a time
+for each instance, instances in parallel. Positions are stored after each batch, so an
+interrupted pass resumes, and no op goes back to the instance it came from. The passes run on
+`sync_now` and after a game exits.
+
+**After a game exits** the clean-up syncs that game's saves first, then everything else, on every
+instance that carries saves. The save sync is capped at 10 s from the exit and carries on in the
+background after it; `gameExited` and the closing of the game's IPC connections come after it.
+The game's own connections hear `syncStateChanged` and `conflictDetected` meanwhile
+([ipc.md](reference/ipc.md)). A companion is stopped 5 s after the clean-up ends and never later
+than 15 s after the exit. Without a registered instance, timing is as before.
+
+**Save histories.** Each device's saves form a graph of nodes. A node another device added is
+followed (its files restored) only when the game is installed here, not running, this device's
+files equal its head and every blob is here; otherwise the pass leaves it, and tries again after
+the game exits. If the files changed since the head, they are saved as a node first, and the two
+histories are a **conflict**: `list_conflicts` shows the sides and `resolve_conflict` with
+`keepLocal`, `keepRemote` or `keepBoth` writes one merge node with every head as parent. The
+other devices see the conflict end with their next pass (`conflictResolved`). A game that runs
+refuses it (`game.running`). `save_nodes` lists every device's nodes, `fetch_save` makes one's
+blobs local and `restore_saves` of a node that is not local fetches first.
+
+**Devices.** `devices()` lists the devices that wrote a record, this one first; `set_device_name`
+names this one for all; `forget_device` hides another until it writes again.
+
+**Merged games.** Two devices that add the same game apart make two records, and the merge
+joins them: the larger id follows the smaller. Hosts see one game (`games()`, `game(id)`, with
+`aliases` listing the merged-away ids), except that a record installed here is never hidden.
+`split_alias` undoes it for good on every device.
+
+**Actions from other devices are code.** An action another device wrote is `pending` here
+(`actions[].pending`) and cannot be launched (`launch.actionPending`) until `accept_actions`;
+`reject_actions` hides it. Decisions are per device and by fingerprint of the whole action.
+
+**`GameEntity.sync`.** Derived on each read, never stored: `conflict` (a save conflict is
+open), else `notSynced` (no instance carries anything), `syncing` (a running pass covers the
+game), `pending` (ops of it wait to be pushed; `pendingOps` counts them), else `synced`
+(`lastSyncedAt` is the oldest successful pass among the instances, once each has one). A change
+is announced with `gameChanged`: when a pass ends, and for the post-exit pass also when it
+starts.
+
+**Events** (see [Events](#events)): `syncStateChanged`, `conflictDetected`, `conflictResolved`,
+`devicesChanged`, `saveFetchProgress`. **Errors**: [errors/sync.md](reference/errors/sync.md),
+with `data` on `sync.blobMissing` and `sync.remoteFailed`.
+
+## Changes in 0.1.0-beta.9
+
+Breaking for Rust hosts:
+
+- `playtime_days(from, to, utc_offset_minutes)` gained a fourth argument, `device_id:
+  Option<&str>`. Pass `None` for the new default (every device's sessions) or `Some(id)` for one
+  device's, which is what the old call counted.
+- `play_sessions` and `playtime_days` now include sessions of other devices.
+- `GameEntity` gained `sync` and `aliases` and `LaunchAction` gained `pending` (all
+  `#[serde(default)]`; build struct literals with `..Default::default()`).
+- `EngineError` gained `data: Option<Value>`.
+- `games()` hides records merged into another (see [Sync](#sync)).
+
+Added: the sync calls, events and error codes above, IPC 1.2 notifications, and the `device_id`
+filter.
+
 ## Known limitations
 
 - **Stale `Running`.** `games()` and `game()` can report `Running` while saves are being
@@ -1067,9 +1160,10 @@ These are left to the host or to extensions:
   network call is PCGamingWiki in `suggest_save_paths`; artwork URLs are never downloaded.
 - **UI, hotkeys and notifications.** The engine sends events; a HUD is a
   [companion](extensions.md#companions) extension.
-- **Syncing** saves, playtime or achievements between devices, a network server and a
-  background daemon: none exists. Playtime and achievement progress are kept per device in a
-  form that merges cleanly, but no call exchanges them with another device.
+- **Sync instances** (what moves ops and blobs between devices: a `Remote` extension's
+  sidecar) and a network server. The engine runs the passes, merges, conflicts and devices
+  (see [Sync](#sync)), but no instance ships with it, and `add_remote` and the other calls that
+  configure instances arrive with a later release. Without one, `sync_now` has nothing to do.
 - **Sandboxing.** Enabled extensions, hook scripts and processor tools run with the player's
   rights.
 - **macOS** is not tested in CI, and cannot suspend games.

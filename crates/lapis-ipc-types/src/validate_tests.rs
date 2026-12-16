@@ -173,3 +173,66 @@ fn optional_members_are_left_out_and_ids_kept_apart_from_null() {
     let want = json!({"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "message": "ipc.rateLimited", "data": {"code": "ipc.rateLimited"}}});
     assert_eq!(written, want);
 }
+
+fn state(state: &str) -> SyncStateChangedNotice {
+    SyncStateChangedNotice {
+        state: state.to_owned(),
+        dataset: Some("saves".to_owned()),
+        remote: None,
+        code: None,
+    }
+}
+
+#[test]
+fn a_sync_state_notice_names_a_state_a_dataset_and_a_code_only_for_errors() {
+    for known in ["syncing", "synced", "error", "offline"] {
+        assert!(state(known).validate().is_ok(), "{known}");
+    }
+    assert!(state("idle").validate().is_err());
+    assert!(state("authRequired").validate().is_err());
+    let mut wrong = state("synced");
+    wrong.dataset = Some("games".to_owned());
+    assert_eq!(wrong.validate().unwrap_err().member, "dataset");
+    let mut nameless = state("synced");
+    nameless.dataset = None;
+    assert!(nameless.validate().is_ok());
+
+    let mut remote = state("synced");
+    remote.remote = Some("r".repeat(MAX_SYNC_NAME));
+    assert!(remote.validate().is_ok());
+    remote.remote = Some("r".repeat(MAX_SYNC_NAME + 1));
+    assert_eq!(remote.validate().unwrap_err().member, "remote");
+
+    let mut failed = state("error");
+    failed.code = Some("remote.auth-required".to_owned());
+    assert!(failed.validate().is_ok());
+    for bad in ["Remote.Auth", "has space", "", "-lead", &"c".repeat(65)] {
+        failed.code = Some(bad.to_owned());
+        assert_eq!(failed.validate().unwrap_err().member, "code", "{bad}");
+    }
+    let mut stray = state("synced");
+    stray.code = Some("remote.offline".to_owned());
+    assert_eq!(stray.validate().unwrap_err().member, "code");
+}
+
+#[test]
+fn a_conflict_notice_needs_a_dataset_and_an_id_that_fits() {
+    let mut notice = ConflictDetectedNotice {
+        dataset: "saves".to_owned(),
+        conflict_id: "sc_0f3a".to_owned(),
+    };
+    assert!(notice.validate().is_ok());
+    notice.conflict_id = String::new();
+    assert_eq!(notice.validate().unwrap_err().member, "conflictId");
+    notice.conflict_id = "c".repeat(MAX_SYNC_NAME + 1);
+    assert!(notice.validate().is_err());
+    notice.conflict_id = "sc_1".to_owned();
+    notice.dataset = "nope".to_owned();
+    assert_eq!(notice.validate().unwrap_err().member, "dataset");
+}
+
+#[test]
+fn the_sync_notices_leave_out_what_is_unknown_and_never_write_null() {
+    let written = serde_json::to_value(state("syncing").clone()).unwrap();
+    assert_eq!(written, json!({"state": "syncing", "dataset": "saves"}));
+}

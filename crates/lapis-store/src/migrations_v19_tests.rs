@@ -32,7 +32,7 @@ fn a_v18_database_gains_the_node_columns_and_keeps_its_rows() {
 
     let store = Store::open(&path).unwrap();
 
-    assert_eq!(count(&store, "PRAGMA user_version"), 20);
+    assert_eq!(count(&store, "PRAGMA user_version"), 21);
     assert_eq!(count(&store, "SELECT count(*) FROM save_lineage"), 1);
     let nulls = "SELECT count(*) FROM save_lineage WHERE node_id IS NULL AND manifest IS NULL";
     assert_eq!(count(&store, nulls), 1);
@@ -42,5 +42,5 @@ fn a_v18_database_gains_the_node_columns_and_keeps_its_rows() {
 
     // Opening again changes nothing.
     let store = Store::open(&path).unwrap();
-    assert_eq!(count(&store, "PRAGMA user_version"), 20);
+    assert_eq!(count(&store, "PRAGMA user_version"), 21);
 }

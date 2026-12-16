@@ -29,6 +29,7 @@ fn creates_the_schema_once() {
         [
             "achievement_unlocks",
             "achievements",
+            "action_marks",
             "device_installs",
             "diagnostics",
             "extension_configs",
@@ -47,6 +48,7 @@ fn creates_the_schema_once() {
             "settings",
             "sync_clock",
             "sync_ops",
+            "sync_remote_state",
             "transfer_jobs",
             "uninstalls",
         ]

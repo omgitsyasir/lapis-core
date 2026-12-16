@@ -211,9 +211,12 @@ async fn history_is_by_session_and_by_day() {
     let played = engine.play_sessions(from, to, Some(id)).await.unwrap();
     assert_eq!(played.len(), 1);
     assert!(!played[0].estimated && played[0].ended_at.is_some());
-    let days = engine.playtime_days(from, to, 0).await.unwrap();
+    let days = engine.playtime_days(from, to, 0, None).await.unwrap();
     assert!(days.iter().map(|d| d.seconds).sum::<u64>() >= 1);
-    let refused = engine.playtime_days(from, to, 1440).await.unwrap_err();
+    let refused = engine
+        .playtime_days(from, to, 1440, None)
+        .await
+        .unwrap_err();
     assert_eq!(refused.code, "playtime.invalidOffset");
     engine.shutdown().await;
 }

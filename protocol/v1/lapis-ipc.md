@@ -221,6 +221,37 @@ The path is told only to the run's own connections.
 A suspended game reads `suspended` once it runs again. A game need not read at all: what
 doesn't fit its queue of 64 lines is dropped, so none of these is guaranteed.
 
+## Notifications added in IPC 1.2
+
+A running game's own connections also receive these, for **that game only**. They are additive:
+`protocolVersion` stays 1, and a game that doesn't read them loses nothing.
+
+```
+< {"jsonrpc":"2.0","method":"syncStateChanged","params":{"state":"synced","dataset":"saves","remote":"My bucket"}}
+< {"jsonrpc":"2.0","method":"syncStateChanged","params":{"state":"error","dataset":"saves","code":"remote.auth-required"}}
+< {"jsonrpc":"2.0","method":"conflictDetected","params":{"dataset":"saves","conflictId":"sc_0f3a9c1d"}}
+```
+
+| Param | |
+| :--- | :--- |
+| `state` | `syncing`, `synced`, `error` or `offline`. An instance that needs signing in or is locked is sent as `error`; a degraded one as `synced` |
+| `dataset` | `library`, `playtime`, `achievements`, `history`, `configProfiles` or `saves` |
+| `remote` | The instance's display name, at most 128 bytes. Never a URL, a path or a config value |
+| `code` | With `error` only: a stable code such as `remote.auth-required`. Never raw text |
+| `conflictId` | `conflictDetected`: the id of the save conflict |
+
+Each member is left out when it isn't known, and is never `null`. `syncStateChanged` is sent
+only when the `state` of a `dataset` changes (no repeated `syncing`), and at most once a second
+per connection and dataset; the final state of a sync is always sent. `conflictDetected` means the game's
+saves have diverged between devices; the player resolves it in the host, not through the IPC.
+
+**After the game exits.** The sync of the game's saves that follows an exit is part of the
+clean-up after the game and is capped at 10 s from the exit. Within it the run's connections
+may still receive `syncStateChanged` for `saves` and `conflictDetected`; nothing else is sent
+after the exit. The connections close when the clean-up ends. A sync still running at the cap
+goes on in the background and is no longer reported here. A [companion](lapis-companion.md#lifecycle)
+is stopped 5 s after the connections close, and never later than 15 s after the exit.
+
 ## Errors
 
 ```

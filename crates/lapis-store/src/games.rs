@@ -8,6 +8,8 @@ use lapis_domain::{CanonicalId, GameEntity, GameState, PlaytimeLedger};
 use rusqlite::{Transaction, params};
 use uuid::Uuid;
 
+use crate::action_marks::apply_marks_in;
+use crate::alias_view::{AliasView, shown_in};
 use crate::codec::{enum_from_text, enum_to_text, time_to_text};
 use crate::game_rows::{SELECT, ensure_install_row, find_record, read_game, write_game_in};
 use crate::merge_lww::unapply_dependents_in;
@@ -23,15 +25,24 @@ impl Store {
         self.write(|tx| upsert_game_in(tx, game))
     }
 
+    /// The game as this device shows it: the id of a hidden alias gives the record shown for
+    /// its group, with the group's playtime folded in and its other records in `aliases`.
     pub fn game(&self, id: Uuid) -> Result<Option<GameEntity>> {
-        self.one_game("WHERE r.id = ?1", &id.to_string())
+        self.read(|tx| shown_game_in(tx, id))
     }
 
     pub fn game_by_canonical_id(&self, canonical_id: &CanonicalId) -> Result<Option<GameEntity>> {
-        self.one_game(
-            "WHERE r.canonical_id = ?1 ORDER BY r.id",
-            &canonical_id.to_string(),
-        )
+        self.read(|tx| {
+            let raw = game_in(
+                tx,
+                "WHERE r.canonical_id = ?1 ORDER BY r.id",
+                &canonical_id.to_string(),
+            )?;
+            match raw {
+                Some(raw) => shown_game_in(tx, raw.id),
+                None => Ok(None),
+            }
+        })
     }
 
     /// Every game, by title. Capabilities are left for the caller to compute.
@@ -41,12 +52,15 @@ impl Store {
             let mut statement =
                 tx.prepare(&format!("{SELECT} ORDER BY r.title COLLATE NOCASE, r.id"))?;
             let rows = statement.query_and_then([], read_game)?;
-            rows.map(|game| {
-                let mut game = game?;
-                game.playtime = ledgers.remove(&game.id).unwrap_or_default();
-                Ok(game)
-            })
-            .collect()
+            let games: Result<Vec<GameEntity>> = rows
+                .map(|game| {
+                    let mut game = game?;
+                    apply_marks_in(tx, &mut game)?;
+                    game.playtime = ledgers.remove(&game.id).unwrap_or_default();
+                    Ok(game)
+                })
+                .collect();
+            Ok(AliasView::load(tx)?.fold(games?))
         })
     }
 
@@ -83,10 +97,27 @@ impl Store {
             Ok(deleted > 0)
         })
     }
+}
 
-    fn one_game(&self, filter: &str, value: &str) -> Result<Option<GameEntity>> {
-        self.read(|tx| game_in(tx, filter, value))
+/// The game `id` stands for on this device, folded with the rest of its group.
+fn shown_game_in(tx: &Transaction<'_>, id: Uuid) -> Result<Option<GameEntity>> {
+    let view = AliasView::load(tx)?;
+    let group = view.group(id);
+    if group.len() < 2 {
+        return game_in(tx, "WHERE r.id = ?1", &id.to_string());
     }
+    let mut members = Vec::new();
+    for member in &group {
+        members.extend(game_in(tx, "WHERE r.id = ?1", &member.to_string())?);
+    }
+    let shown = shown_in(tx, &view, id)?;
+    let folded = view.fold(members);
+    let wanted = if folded.iter().any(|g| g.id == id) {
+        id
+    } else {
+        shown
+    };
+    Ok(folded.into_iter().find(|g| g.id == wanted))
 }
 
 /// [`Store::upsert_game`] inside a caller's write transaction.
@@ -117,6 +148,7 @@ pub(crate) fn game_in(
     let Some(mut game) = game else {
         return Ok(None);
     };
+    apply_marks_in(tx, &mut game)?;
     game.playtime = load_ledgers(tx, Some(game.id))?
         .remove(&game.id)
         .unwrap_or_default();

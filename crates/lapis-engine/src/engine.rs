@@ -23,6 +23,7 @@ use crate::ipc::Ipc;
 use crate::open::{Parts, open};
 use crate::probe::Suggesters;
 use crate::refresh::Refreshes;
+use crate::sync_conductor::SyncConductor;
 use crate::{EngineConfig, EngineError, EngineEvent, Result, StartupReport};
 
 /// Events a slow receiver may fall behind by.
@@ -47,6 +48,8 @@ pub(crate) struct Inner {
     pub host: HostEnv,
     /// Names this device in what it records.
     pub device_id: String,
+    /// The sync instances and the passes with them.
+    pub sync: SyncConductor,
     pub log: Arc<Log>,
     /// Held while artwork files and the record naming them change.
     pub artwork: Mutex<()>,
@@ -109,6 +112,8 @@ impl LapisEngine {
             flush_delay,
             achievement_poll,
             lock,
+            late,
+            opened_merge,
         } = parts;
         let ingested = events.subscribe();
         let inner = Arc::new(Inner {
@@ -125,6 +130,7 @@ impl LapisEngine {
             data_dir,
             host,
             device_id,
+            sync: SyncConductor::default(),
             log,
             artwork: Mutex::new(()),
             edits,
@@ -138,6 +144,7 @@ impl LapisEngine {
             ingest: Mutex::default(),
             lock: Mutex::new(Some(lock)),
         });
+        late.set(&inner);
         drop(blob_gc::start(
             Arc::downgrade(&inner),
             inner.stopping.subscribe(),
@@ -147,6 +154,9 @@ impl LapisEngine {
         if let Some(bound) = ipc {
             let serving = Ipc::start(bound, &inner, flush_delay);
             *inner.ipc.lock().unwrap_or_else(PoisonError::into_inner) = Some(serving);
+        }
+        if let Some(report) = opened_merge {
+            crate::sync_effects::after_open(&inner, report);
         }
         Ok(Opened {
             engine: Self { inner },
@@ -182,6 +192,11 @@ impl LapisEngine {
 
     pub(crate) fn inner(&self) -> &Inner {
         &self.inner
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shared(&self) -> Arc<Inner> {
+        Arc::clone(&self.inner)
     }
 
     /// Runs `work` on its own task, holding off shutdown until it is done.

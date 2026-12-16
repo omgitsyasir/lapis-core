@@ -1,0 +1,76 @@
+//! The datasets a sync instance can carry (`protocol/v1/lapis-sync.md` §3): which kinds of op
+//! belong to which.
+
+use serde::{Deserialize, Serialize};
+
+use crate::OpKind;
+
+/// A group of op kinds that an instance carries, or not, as one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Dataset {
+    Library,
+    Playtime,
+    Achievements,
+    History,
+    ConfigProfiles,
+    Saves,
+}
+
+impl Dataset {
+    /// Every dataset, in the order the protocol lists them.
+    pub const ALL: [Dataset; 6] = [
+        Self::Library,
+        Self::Playtime,
+        Self::Achievements,
+        Self::History,
+        Self::ConfigProfiles,
+        Self::Saves,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Library => "library",
+            Self::Playtime => "playtime",
+            Self::Achievements => "achievements",
+            Self::History => "history",
+            Self::ConfigProfiles => "configProfiles",
+            Self::Saves => "saves",
+        }
+    }
+
+    /// The inverse of [`as_str`](Self::as_str).
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|d| d.as_str() == text)
+    }
+
+    /// The op kinds of this dataset.
+    pub fn kinds(self) -> &'static [OpKind] {
+        match self {
+            Self::Library => &[OpKind::Game, OpKind::Alias, OpKind::Device],
+            Self::Playtime => &[OpKind::Playtime],
+            Self::Achievements => &[OpKind::Achievement, OpKind::AchievementDefinitions],
+            Self::History => &[OpKind::Session],
+            Self::ConfigProfiles => &[OpKind::ConfigProfile],
+            Self::Saves => &[OpKind::SaveNode, OpKind::SaveLabel, OpKind::SaveHead],
+        }
+    }
+}
+
+impl OpKind {
+    /// The dataset that carries ops of this kind.
+    pub fn dataset(self) -> Dataset {
+        match self {
+            Self::Game | Self::Alias | Self::Device => Dataset::Library,
+            Self::Playtime => Dataset::Playtime,
+            Self::Achievement | Self::AchievementDefinitions => Dataset::Achievements,
+            Self::Session => Dataset::History,
+            Self::ConfigProfile => Dataset::ConfigProfiles,
+            Self::SaveNode | Self::SaveLabel | Self::SaveHead => Dataset::Saves,
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "sync_dataset_tests.rs"]
+mod tests;

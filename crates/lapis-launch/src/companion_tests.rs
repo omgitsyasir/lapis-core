@@ -34,11 +34,11 @@ pub(crate) enum Plays {
 
 /// Starts games like the [`FakeRunner`], and keeps account of the companion.
 #[derive(Debug)]
-struct Runner {
+pub(crate) struct Runner {
     inner: Arc<FakeRunner>,
     plays: Plays,
     specs: Mutex<Vec<ProcessSpec>>,
-    exit: watch::Sender<bool>,
+    pub(crate) exit: watch::Sender<bool>,
     /// Killed through its handle, and so reaped.
     reaped: Arc<AtomicUsize>,
 }
@@ -136,7 +136,7 @@ pub(crate) fn source(f: &Fixture) -> Source {
 
 pub(crate) struct Bed {
     pub(crate) f: Fixture,
-    runner: Arc<Runner>,
+    pub(crate) runner: Arc<Runner>,
     pub(crate) source: Arc<Source>,
     pub(crate) launcher: GameLauncher,
 }
@@ -148,6 +148,19 @@ pub(crate) async fn open(
     host: Os,
     grace: Duration,
 ) -> Bed {
+    open_tuned(f, plays, source, host, |config| {
+        config.companion_grace = grace
+    })
+    .await
+}
+
+pub(crate) async fn open_tuned(
+    f: Fixture,
+    plays: Plays,
+    source: Source,
+    host: Os,
+    tune: impl FnOnce(&mut LauncherConfig),
+) -> Bed {
     let runner = Arc::new(Runner {
         inner: Arc::clone(&f.runner),
         plays,
@@ -156,7 +169,7 @@ pub(crate) async fn open(
         reaped: Arc::default(),
     });
     let source = Arc::new(source);
-    let config = LauncherConfig {
+    let mut config = LauncherConfig {
         device_id: "pc".to_owned(),
         host: HostEnv::new(host, f.path("home")),
         hook_timeout: Duration::from_millis(100),
@@ -164,9 +177,13 @@ pub(crate) async fn open(
         heartbeat: Duration::from_millis(20),
         ipc_endpoint: Some(ENDPOINT.to_owned()),
         companions: Some(source.clone()),
-        companion_grace: grace,
+        companion_grace: Duration::ZERO,
+        post_exit_sync: None,
+        post_exit_sync_cap: Duration::from_secs(10),
+        companion_cap: Duration::from_secs(15),
         tool_runner: None,
     };
+    tune(&mut config);
     let store: Arc<Store> = Arc::clone(&f.store);
     let (launcher, _) = GameLauncher::open(
         store,
@@ -185,7 +202,7 @@ pub(crate) async fn open(
     }
 }
 
-async fn native(plays: Plays, grace: Duration) -> Bed {
+pub(crate) async fn native(plays: Plays, grace: Duration) -> Bed {
     let f = Fixture::new();
     let source = source(&f);
     open(f, plays, source, Os::Windows, grace).await
@@ -200,7 +217,7 @@ impl Bed {
         wait_until(|| !self.companions().is_empty()).await;
     }
 
-    fn reaped(&self) -> usize {
+    pub(crate) fn reaped(&self) -> usize {
         self.runner.reaped.load(Ordering::SeqCst)
     }
 }

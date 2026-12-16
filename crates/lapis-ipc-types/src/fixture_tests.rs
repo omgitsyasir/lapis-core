@@ -126,7 +126,15 @@ fn exchange(name: &str, steps: &[Value]) {
                             round_trip::<AchievementUnlockedNotice>(&told.params, &what);
                         };
                     }
-                    _ => {
+                    NotificationMethod::SyncStateChanged => {
+                        let mut notice = round_trip::<SyncStateChangedNotice>(&told.params, &what);
+                        notice.validate().expect(&what);
+                    }
+                    NotificationMethod::ConflictDetected => {
+                        let mut notice = round_trip::<ConflictDetectedNotice>(&told.params, &what);
+                        notice.validate().expect(&what);
+                    }
+                    NotificationMethod::Suspended | NotificationMethod::Resumed => {
                         round_trip::<EmptyParams>(&told.params, &what);
                     }
                 }
