@@ -122,9 +122,9 @@ vector then returns the surviving (latest) ops, which merge to the same state.
 | `saveLabel` | save id | `""` | `saves` | LWW |
 | `saveHead` | `<gameId>/<deviceId>` | `""` | `saves` | per-device LWW, then DAG (ยง3.6) |
 | `device` | device id | `""` | `library` | LWW, own device only |
-| `gameExtensionSettings` | `<gameId>/<extensionId>` (id lowercased) | `/<key>` (RFC 6901 token) | `library` | LWW per key (ง3.8) |
-| `extensionConfig` | `<extensionId>` (lowercased) | `/<key>` | `library` | LWW per key (ง3.8) |
-| `hostSettings` | host name (`^[a-z][a-z0-9.-]*$`, 1 to 64 bytes) | `/<key>` | `library` | LWW per key (ง3.8) |
+| `gameExtensionSettings` | `<gameId>/<extensionId>` (id lowercased) | `/<key>` (RFC 6901 token) | `library` | LWW per key (ยง3.8) |
+| `extensionConfig` | `<extensionId>` (lowercased) | `/<key>` | `library` | LWW per key (ยง3.8) |
+| `hostSettings` | host name (`^[a-z][a-z0-9.-]*$`, 1 to 64 bytes) | `/<key>` | `library` | LWW per key (ยง3.8) |
 
 An op whose `kind` is unknown, or whose `field` is not allowed for its kind, is kept but not
 applied (diagnostic `sync.invalidOp`, once per batch). Winners are taken among the ops the engine
@@ -286,7 +286,7 @@ equal key.
 
 - Received values are never checked against a schema: a newer build may know keys, or accept
   values, that this one doesn't. Such a key is kept, synced onward and given to hosts as it is
-  (version skew, ง9). Only a local write is checked, and only for the keys it changes.
+  (version skew, ยง9). Only a local write is checked, and only for the keys it changes.
 - `gameExtensionSettings` needs no record of the game: the map is read from the ops, and it is
   kept when the game is deleted and comes back with a create of the same id. Aliases don't move
   it.
@@ -295,7 +295,7 @@ equal key.
 - `hostSettings` hold at most 256 keys and 16 KiB per value as JSON. The host decides which keys
   it syncs and whether the user may switch that off; core never reads them.
 - A pre-0.1.0-beta.10 peer keeps these kinds as unknown ones: it stores them, doesn't apply
-  them and forwards them (ง9).
+  them and forwards them (ยง9).
 
 ## 4. Blob store (P4-core-04)
 
@@ -487,7 +487,7 @@ and nothing is stored; ops that a merge finds invalid (`sync.invalidOp`) are cou
   - A successful `unlock`, `lock` or `test` makes the engine ask `status` of that instance
     (best effort) and store it; a `status` result is stored like a `statusChanged`.
   - An answer (result or error) to a call naming an instance ends that instance's wait for the
-    user (ง6.6).
+    user (ยง6.6).
 
 ### 5.3 Events
 | Event | Payload |
@@ -812,7 +812,7 @@ state of every process; in-flight calls fail with `extension.notRunning`.
 - The sidecar `protocolVersion` is `1`; an engine refuses a sidecar answering a version it does
   not know (`extension.protocolMismatch`). New methods are additive; a sidecar answers `-32601` to
   methods it does not know, and must ignore unknown params.
-- Settings maps (ง3.8) are merged without any schema, so a device on a newer version may write
+- Settings maps (ยง3.8) are merged without any schema, so a device on a newer version may write
   keys or values this one rejects: they are kept, synced onward and passed to the extension, and a
   local write that leaves them as they are is not refused for them.
 - IPC `protocolVersion` stays 1 (the notifications are additive). Remotes store ops opaquely, so

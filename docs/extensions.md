@@ -568,7 +568,7 @@ server, a folder. Since `0.1.0-beta.9` the engine runs it.
 ## Service
 
 A `Service` (`provides: service:<key>`) is a program the engine keeps running and a host talks
-to through `extension_call` (`protocol/v1/lapis-sync.md` ง7). It owns nothing in the engine:
+to through `extension_call` (`protocol/v1/lapis-sync.md` ยง7). It owns nothing in the engine:
 no instances, no staging, nothing persisted. Since `0.1.0-beta.9` the engine runs it.
 
 - **Manifest.** `schemaVersion` 2 and at least one entry point, with an optional `service`
