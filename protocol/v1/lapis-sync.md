@@ -576,9 +576,9 @@ capped at **10 s** from the game's exit. Within it the run's connections may rec
 A sync still running at the cap continues in the background, reported only by engine events.
 
 **Companion timing** (replaces the 5 s rule of [lapis-companion.md](lapis-companion.md)
-§Lifecycle): a companion is killed up to 5 s after the run's connections close, and never later
-than 15 s after the game's exit (the post-exit sync is capped at 10 s), so the time left after the
-sync ends can be shorter than 5 s. Without a post-exit sync the connections close as before, so
+§Lifecycle): a companion is kept at least 5 s after the run's connections close when they close
+within 10 s of the game's exit (the post-exit sync is capped at 10 s), and is killed no later than
+15 s after the exit; a clean-up past 10 s shortens the time after the close, to none past 15 s. Without a post-exit sync the connections close as before, so
 the deadline is unchanged in practice.
 
 ## 6. `Remote` sidecar protocol (P4-core-06)

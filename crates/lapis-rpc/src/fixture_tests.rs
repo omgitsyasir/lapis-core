@@ -24,6 +24,8 @@ type Answer = Result<Reply, Refusal>;
 #[derive(Debug, Default)]
 struct Scripted {
     platform: Option<String>,
+    /// The steps marked `"arrival": true`: what a connection is told right after its hello.
+    arrival: Vec<Notification>,
     answers: Mutex<HashMap<&'static str, VecDeque<Answer>>>,
 }
 
@@ -50,6 +52,10 @@ impl RunHandler for Scripted {
             platform: self.platform.clone(),
         });
         Box::pin(async move { admitted })
+    }
+
+    fn opening(&self, _game_id: Uuid, _token: &Token) -> Vec<Notification> {
+        self.arrival.clone()
     }
 
     fn handle<'a>(
@@ -144,8 +150,14 @@ async fn replay(file: &str, fixture: &Value) {
         .iter()
         .find_map(|s| s["expect"]["result"].get("gameId").map(|_| s));
     let platform = hello.and_then(|s| s["expect"]["result"]["platform"].as_str());
+    let arrival = steps
+        .iter()
+        .filter(|s| s["arrival"] == true)
+        .map(|s| notification(&s["expect"]))
+        .collect();
     let handler = Arc::new(Scripted {
         platform: platform.map(str::to_owned),
+        arrival,
         ..Scripted::default()
     });
     let bound = bind(&name()).await.unwrap();
@@ -186,7 +198,8 @@ async fn replay(file: &str, fixture: &Value) {
             };
             assert!(client.try_send(line.as_bytes()).await, "{what}");
         } else if let Some(expected) = step.get("expect") {
-            if expected.get("id").is_none() {
+            // An arrival notice comes from `opening`; any other notification is sent now.
+            if expected.get("id").is_none() && step["arrival"] != true {
                 server.notify(&Token::new(TOKEN), &notification(expected));
             }
             let got = client.receive().await;

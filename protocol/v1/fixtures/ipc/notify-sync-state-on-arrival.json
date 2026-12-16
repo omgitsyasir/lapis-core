@@ -1,0 +1,72 @@
+{
+  "description": "A connection that arrives while datasets of its run are not settled is told their state right after the hello answer, in dataset-name order, before anything else; the answer to its next request marks the end of the arrival notices (IPC 1.3).",
+  "direction": "game-engine",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "hello",
+        "params": {
+          "token": "fixture-token",
+          "protocolVersion": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": 1,
+          "protocolMinor": 3,
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "platform": "steam"
+        }
+      }
+    },
+    {
+      "arrival": true,
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "syncStateChanged",
+        "params": {
+          "state": "offline",
+          "dataset": "playtime"
+        }
+      }
+    },
+    {
+      "arrival": true,
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "syncStateChanged",
+        "params": {
+          "state": "error",
+          "dataset": "saves",
+          "code": "remote.auth-required"
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "sessionInfo"
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "startedAt": "2026-01-02T03:04:05Z",
+          "playtimeSeconds": 754,
+          "totalPlaytimeSeconds": 36754,
+          "gameName": "Example Game",
+          "attributes": {}
+        }
+      }
+    }
+  ]
+}

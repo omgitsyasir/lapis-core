@@ -261,8 +261,7 @@ clean-up after the game and is capped at 10 s from the exit. Within it the run's
 may still receive `syncStateChanged` for `saves` and `conflictDetected`; nothing else is sent
 after the exit. The connections close when the clean-up ends. A sync still running at the cap
 goes on in the background and is no longer reported here. A [companion](lapis-companion.md#lifecycle)
-is stopped up to 5 s after the connections close, and never later than 15 s after the exit. The
-sync is capped at 10 s, so the time left after it ends can be shorter than 5 s.
+is kept at least 5 s after the run's connections close, as long as they close within 10 s of the game's exit (the usual case: the post-exit sync is capped at 10 s), and is killed no later than 15 s after the exit. A clean-up that runs past 10 s shortens the time after the close, to none past 15 s. These are the host's sensible settings (`companion_grace` 5 s, `companion_cap` 15 s, `post_exit_sync_cap` 10 s).
 
 ## Run attributes (added in IPC 1.3)
 
@@ -318,13 +317,22 @@ current map. Another run's connections never get it.
 
 Also since IPC 1.3. When a connection says `hello`, the engine sends it, right after the answer
 and before any other notification, the current `syncStateChanged` of each dataset of the run whose
-last told state is `syncing`, `error` or `offline`, in the order of the dataset names. A `synced`
+last told state is `syncing`, `error` or `offline`, sorted by dataset name (the wire name, ascending,
+bytewise: `achievements`, `configProfiles`, `history`, `library`, `playtime`, `saves`). A `synced`
 dataset is the quiet default and is not sent. Each counts in the once-a-second limit of its
 dataset, so a [companion](lapis-companion.md) that connects in the middle of a pass sees it. Only
 the new connection is told. The order is: the connection is subscribed first, then the snapshot is
 taken and sent, then what happened since is forwarded. A change that happens in between arrives
 after the snapshot, never before it and never lost, and a notice equal to the one already sent to
 that connection for the dataset is dropped, so the new state is told exactly once.
+
+**Where arrival ends.** The engine queues every arrival notice before it reads the connection's
+next request, so they all come before the answer to any request sent after `hello`. A client that
+needs an exact end sends a request after `hello` (for example `sessionInfo`): when its answer
+arrives, the arrival notices are over. At `protocolMinor` 3 and later, a dataset with no arrival
+notice by then is **settled** (not syncing, no error), so a client clears any `syncing`, `error` or
+`offline` it still shows for it from an earlier connection. Fixture:
+`fixtures/ipc/notify-sync-state-on-arrival.json`.
 
 ## Errors
 

@@ -35,6 +35,8 @@ Every file has the same shape:
     show a line that is not JSON); anything else is written as one line of JSON.
   - `{"expect": <message>}`: the next line from the responder, the responder's notifications
     included.
+  - An `expect` step may also carry `"arrival": true`: a notification the engine sends right after
+    the `hello` answer, before anything else (IPC 1.3, sync state on arrival).
   - `{"expectClosed": true}`: the responder closes the connection, with nothing more written.
 - Messages are whole JSON-RPC objects, compared as JSON values: member order and whitespace do
   not matter. A request without `id` is never answered, so it has no `expect`.
@@ -53,6 +55,9 @@ Every file has the same shape:
   `data.paths` `["/key"]`) and `notify-run-attributes-changed.json` (the notification alone, as
   after a host's change). The answer and the notification of one change may arrive in either order;
   the fixtures show the answer first.
+- `notify-sync-state-on-arrival.json` (since 0.1.0-beta.10, IPC 1.3): a connection arrives while
+  `playtime` is `offline` and `saves` is in `error`; both are told right after the `hello` answer,
+  in dataset-name order, and the answer to its `sessionInfo` marks the end of the arrival notices.
 - Some answers depend on the engine's state (`ipc.runOver`, `ipc.rateLimited`,
   `ipc.tooManyAchievements`, `ipc.tooManyStats`, `ipc.tooManyConnections`): the fixture shows the
   exchange once that state is reached. For `hello-too-many-connections`, the run already has 4
