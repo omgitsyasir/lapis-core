@@ -278,6 +278,14 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Example:** TODO
 - **Notes:** The library record of a game with what can be done with it right now. Defined in `lapis-domain`.
 
+### LaunchNotice
+
+- **Since:** 0.1.0-beta.5 or earlier (`overlayPrepareSkipped` since 0.1.0-beta.8)
+- **Fields:** a tagged enum (`type` + camelCase fields), one of `conflictCopy {saveId}`, `changedOutside`, `skippedLinks`, `skippedSaveRules`, `skippedConfigSession {gameId, reason}`, `overlayRemoved`, `prefixNotInitialised`, `sessionNotRecorded`, `scriptFailed {...}`, `scriptsSkipped`, `processorSkipped {code, reason}`, `overlayPrepareSkipped {extensionId, code, reason}`
+- **Used by:** `LaunchResult.notices`, `ExitSummary.notices`, `EngineError.notices`
+- **Example:** `{"type": "overlayPrepareSkipped", "extensionId": "lapis-emu-example", "code": "overlay.prepareFailed", "reason": "the overlay's prepare failed: sidecar.exited: the sidecar exited (exit code: 1) without a response"}`
+- **Notes:** Each is also logged as a diagnostic `launch.notice.<name>` (warning unless noted; `scriptsSkipped` is `script.skipped`, info; `scriptFailed` and `processorSkipped` use their own code). `overlayPrepareSkipped`: an overlay pack with `overlay.prepareOptional` whose `prepare` failed (`code` is `overlay.prepareFailed` or `overlay.prepareTooLarge`); the launch went on with the pack but without the prepared files. Defined in `lapis-launch` (`request.rs`).
+
 ### GameStat
 
 - **Since:** 0.1.0-beta.7

@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use lapis_domain::{AddRule, OverlayRules, ProtectionInfo};
+use lapis_domain::{AddRule, ExtensionKind, OverlayRules, ProtectionInfo};
 use lapis_fs::FsError;
 
 use super::*;

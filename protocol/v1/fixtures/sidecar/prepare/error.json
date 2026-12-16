@@ -1,0 +1,41 @@
+{
+  "description": "A prepare that fails with a stable code; the launch aborts with overlay.prepareFailed unless the pack sets prepareOptional.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "prepare",
+        "params": {
+          "protocolVersion": 1,
+          "dataDir": "/data/extension-data/lapis-emu-example",
+          "gameId": "0b0f4c6e-5a43-4d7e-9a43-2f4f3c1d7a10",
+          "canonicalId": "steam:70",
+          "title": "Half-Life",
+          "installDir": "/games/half-life",
+          "stagingDir": "/data/overlay-staging/0b0f4c6e-5a43-4d7e-9a43-2f4f3c1d7a10/lapis-emu-example",
+          "targetDirs": [""],
+          "metadata": {},
+          "achievements": [],
+          "stats": [],
+          "dlc": []
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32000,
+          "message": "the settings template is missing",
+          "data": {
+            "code": "prepare.template_missing",
+            "retryable": false
+          }
+        }
+      }
+    }
+  ]
+}

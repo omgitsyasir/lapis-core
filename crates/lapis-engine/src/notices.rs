@@ -121,6 +121,15 @@ fn describe(notice: &LaunchNotice) -> (DiagnosticLevel, String, String) {
             code.clone(),
             format!("the game ran with its original executable: {reason}"),
         ),
+        LaunchNotice::OverlayPrepareSkipped {
+            extension_id,
+            code,
+            reason,
+        } => {
+            let message =
+                format!("the prepare of overlay '{extension_id}' was skipped ({code}): {reason}");
+            warn("overlayPrepareSkipped", message)
+        }
         LaunchNotice::SessionNotRecorded => {
             warn("sessionNotRecorded", "playtime may be lost".to_owned())
         }

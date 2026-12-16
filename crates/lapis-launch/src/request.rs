@@ -119,6 +119,14 @@ pub enum LaunchNotice {
         code: String,
         reason: String,
     },
+    /// An overlay pack's `prepare` failed, but the pack sets `prepareOptional`: it went
+    /// on without the files `prepare` makes.
+    OverlayPrepareSkipped {
+        extension_id: String,
+        /// `overlay.prepareFailed` or `overlay.prepareTooLarge`.
+        code: String,
+        reason: String,
+    },
 }
 
 /// How a run ended and what was done after it.

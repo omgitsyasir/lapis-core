@@ -41,6 +41,8 @@ mod library_error;
 mod media;
 mod notices;
 mod open;
+mod overlay_prepare;
+mod overlay_prepare_params;
 mod overlays;
 mod playtime;
 mod probe;

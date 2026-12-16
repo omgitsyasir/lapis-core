@@ -4,16 +4,14 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{
-    ExtensionKind, OverlayBinding, OverlayManifest, OverlayTextFile, Permission, ProtectionInfo,
-};
+use lapis_domain::{OverlayBinding, OverlayManifest, OverlayTextFile, ProtectionInfo};
 use lapis_fs::{OverlayFile, OverlayRequest, OverlaySource};
 
-use crate::load::Package;
-use crate::{ExtensionError, ExtensionManager, Result};
+use crate::overlay_arch::{Rules, Source, pick};
+use crate::{ExtensionError, ExtensionManager, PreparedFile, Result};
 
 /// Root folders of a game that belong to the launcher.
 const SKIPPED: &[&str] = &[".lapis-vanilla", ".lancommander"];
@@ -28,6 +26,20 @@ impl ExtensionManager {
         game_root: &Path,
         protection: &ProtectionInfo,
         now: DateTime<Utc>,
+    ) -> Result<OverlayManifest> {
+        self.apply_overlay_prepared(binding, game_root, protection, now, &[])
+    }
+
+    /// [`apply_overlay`](Self::apply_overlay), with the files the pack's `prepare` staged
+    /// (see [`collect_prepared`](crate::collect_prepared)) laid over the game as well: a game
+    /// file at one of their paths is kept and restored on strip, as for replaced files.
+    pub fn apply_overlay_prepared(
+        &self,
+        binding: &OverlayBinding,
+        game_root: &Path,
+        protection: &ProtectionInfo,
+        now: DateTime<Utc>,
+        prepared: &[PreparedFile],
     ) -> Result<OverlayManifest> {
         let mut state = self.lock();
         let record = self.record(&binding.extension_id)?;
@@ -55,6 +67,14 @@ impl ExtensionManager {
             .collect();
         for file in &binding.extra_files {
             requested.push(extra_file(file, &mut expected)?);
+        }
+        // A path the pack writes too is refused by the overlay as listed twice.
+        for file in prepared {
+            expected.insert(file.path.to_lowercase(), file.blake3.clone());
+            requested.push(OverlayFile {
+                path: file.path.clone(),
+                source: OverlaySource::File(file.source.clone()),
+            });
         }
 
         let provider = package.manifest.id.to_ascii_lowercase();
@@ -87,71 +107,23 @@ impl ExtensionManager {
     }
 }
 
-#[derive(Clone)]
-struct Source {
-    path: PathBuf,
-    /// What the manifest says it holds.
-    blake3: String,
-}
-
-/// The pack's rules, with their sources found among its files.
-struct Rules {
-    /// By lowercased target name.
-    replace: HashMap<String, Source>,
-    /// Added at the path, whatever the game holds.
-    at_root: Vec<(String, Source)>,
-    /// By lowercased neighbour name.
-    beside: HashMap<String, Vec<(String, Source)>>,
-}
-
-impl Rules {
-    fn of(package: &Package) -> Result<Self> {
-        let manifest = &package.manifest;
-        let mut rules = Self {
-            replace: HashMap::new(),
-            at_root: Vec::new(),
-            beside: HashMap::new(),
-        };
-        let allowed = manifest.kind == ExtensionKind::Overlay
-            && manifest.permissions.contains(&Permission::GameFiles);
-        let source = |named: &str| {
-            let file = manifest.files.iter().find(|f| f.path == named)?;
-            Some(Source {
-                path: package.folder.join(&file.path),
-                blake3: file.blake3.to_ascii_lowercase(),
-            })
-        };
-        for overlay in manifest.overlay.iter().filter(|_| allowed) {
-            for rule in &overlay.replace {
-                if let Some(source) = source(&rule.source) {
-                    rules.replace.insert(rule.target.to_lowercase(), source);
-                }
-            }
-            for rule in &overlay.add {
-                let Some(source) = source(&rule.source) else {
-                    continue;
-                };
-                let added = (rule.path.clone(), source);
-                match &rule.beside {
-                    Some(name) => {
-                        let found = rules.beside.entry(name.to_lowercase()).or_default();
-                        found.push(added);
-                    }
-                    None => rules.at_root.push(added),
-                }
-            }
-        }
-        if rules.replace.is_empty() && rules.at_root.is_empty() && rules.beside.is_empty() {
-            return Err(ExtensionError::NotAnOverlay(manifest.id.clone()));
-        }
-        Ok(rules)
-    }
-}
-
 /// What the pack puts where. Every replace match is kept. An added file that meets one
 /// already listed, on one path with one source, counts once; with two sources both stay, and
 /// the overlay refuses them, as it does two matches differing only in case.
-fn pack_files(root: &Path, rules: &Rules) -> Result<Vec<(String, Source)>> {
+pub(crate) fn pack_files(root: &Path, rules: &Rules) -> Result<Vec<(String, Source)>> {
+    let (mut replaced, mut added) = matches(root, rules)?;
+    let key = |(path, source): &(String, Source)| (path.to_lowercase(), source.path.clone());
+    let mut seen: HashSet<_> = replaced.iter().map(key).collect();
+    added.retain(|file| seen.insert(key(file)));
+    replaced.extend(added);
+    Ok(replaced)
+}
+
+/// The game files the replace rules match, each with the source picked for it, and the
+/// files the add rules put in.
+pub(crate) type Matches = (Vec<(String, Source)>, Vec<(String, Source)>);
+
+pub(crate) fn matches(root: &Path, rules: &Rules) -> Result<Matches> {
     let mut replaced = Vec::new();
     let mut added = rules.at_root.clone();
     let mut pending = vec![(root.to_path_buf(), String::new())];
@@ -172,9 +144,10 @@ fn pack_files(root: &Path, rules: &Rules) -> Result<Vec<(String, Source)>> {
                 }
             } else if kind.is_file() {
                 let name = name.to_lowercase();
-                if let Some(source) = rules.replace.get(&name) {
+                if let Some(choices) = rules.replace.get(&name) {
                     let path = format!("{prefix}{}", entry.file_name().to_string_lossy());
-                    replaced.push((path, source.clone()));
+                    let source = pick(&entry.path(), &path, choices)?;
+                    replaced.push((path, source));
                 }
                 for (path, source) in rules.beside.get(&name).into_iter().flatten() {
                     added.push((format!("{prefix}{path}"), source.clone()));
@@ -183,11 +156,7 @@ fn pack_files(root: &Path, rules: &Rules) -> Result<Vec<(String, Source)>> {
         }
     }
 
-    let key = |(path, source): &(String, Source)| (path.to_lowercase(), source.path.clone());
-    let mut seen: HashSet<_> = replaced.iter().map(key).collect();
-    added.retain(|file| seen.insert(key(file)));
-    replaced.extend(added);
-    Ok(replaced)
+    Ok((replaced, added))
 }
 
 /// One of the binding's own files, noting what it has to hold.

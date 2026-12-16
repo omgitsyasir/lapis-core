@@ -22,6 +22,7 @@ mod error;
 mod github;
 mod github_wire;
 mod host;
+mod host_prepare;
 mod host_search;
 mod host_version;
 mod http;
@@ -33,6 +34,10 @@ mod lines;
 mod load;
 mod manager;
 mod overlay;
+mod overlay_arch;
+mod prepare;
+mod prepare_files;
+mod prepare_target;
 mod process;
 mod publish;
 mod reconcile;
@@ -78,6 +83,9 @@ pub use host::{SidecarConfig, SidecarHost};
 pub use install::{Fetched, InstallRequest};
 pub use load::MANIFEST_NAME;
 pub use manager::ExtensionManager;
+pub use prepare::{PREPARE_TIMEOUT, PrepareAchievement, PrepareDlc, PrepareRequest, PrepareStat};
+pub use prepare_files::{MAX_PREPARED_BYTES, PreparedFile, collect_prepared};
+pub use prepare_target::PreparePlan;
 pub use process::{
     ExitFuture, OsRunner, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec,
 };

@@ -108,7 +108,8 @@ pub(crate) async fn pre_launch(
     let fingerprint = prepare_saves(engine, game, &context, client_id, notices).await?;
     // After the snapshot, which is of the game's own files.
     let protection = game.metadata.protection.clone();
-    overlays::apply(engine, game_id, install_dir.clone(), protection, bindings).await?;
+    let folder = install_dir.clone();
+    overlays::apply(engine, game_id, folder, protection, bindings, notices).await?;
     processor::mount(engine, game, processed, notices).await;
 
     run_pre_launch(engine, &scripts, game, &install_dir, notices).await?;

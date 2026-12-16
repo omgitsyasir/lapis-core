@@ -27,6 +27,7 @@ async fn start(idle_timeout: Duration, cancel_grace: Duration) -> Running {
     let config = SidecarConfig {
         idle_timeout,
         cancel_grace,
+        ..SidecarConfig::default()
     };
     let request = b"{\"id\":1,\"method\":\"acquire\"}\n".to_vec();
     let task = tokio::spawn(drive(

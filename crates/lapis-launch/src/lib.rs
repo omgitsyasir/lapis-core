@@ -19,6 +19,7 @@ mod launcher;
 mod liveness;
 mod orphans;
 mod overlays;
+mod overlays_prepare;
 mod postexit;
 mod prelaunch;
 mod process;
@@ -53,7 +54,7 @@ pub use flush::{FlushOutcome, FlushSkip};
 pub use identity::{game_identity_key, store_identity_key};
 pub use ipc::IpcToken;
 pub use launcher::{GameLauncher, LaunchHandle, LauncherConfig};
-pub use overlays::{OverlayApplier, OverlayRefusal};
+pub use overlays::{OverlayApplier, OverlayRefusal, PrepareFuture, PrepareOutcome, PrepareRequest};
 pub use process::{
     OutputCapture, ProcessFuture, ProcessMark, ProcessRunner, ProcessSpec, RunningProcess,
     SuspendJournal, TokioRunner,

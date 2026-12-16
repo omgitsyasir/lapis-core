@@ -35,6 +35,7 @@ fn install_pack(bed: &Bed, id: &str) {
             replace: vec![ReplaceRule {
                 target: "emu.dll".into(),
                 source: "files/emu.dll".into(),
+                arch: None,
             }],
             ..Default::default()
         }),

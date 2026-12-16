@@ -193,7 +193,12 @@ pub(crate) async fn open(
     let (launcher, launch_report) = GameLauncher::open(
         Arc::clone(&store),
         config.process_runner,
-        Arc::new(ManagerOverlays(Arc::clone(&manager))),
+        Arc::new(ManagerOverlays {
+            manager: Arc::clone(&manager),
+            sidecars: Arc::clone(&sidecars),
+            store: Arc::clone(&store),
+            data_dir: lock.data_dir().to_path_buf(),
+        }),
         launcher_config,
         &lock,
     )

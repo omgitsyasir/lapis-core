@@ -8,6 +8,7 @@ use lapis_domain::CanonicalId;
 use serde_json::Value;
 
 use crate::describe::{DescribeRequest, describe_line, description};
+use crate::prepare::{PrepareRequest, prepare_line, prepared_files};
 use crate::search::{
     DiscoverMode, DiscoverRequest, SearchRequest, candidates, discover_line, search_line,
     tag_groups,
@@ -98,6 +99,10 @@ fn built(sent: &Value) -> Vec<u8> {
                 data_dir(),
             )
         }
+        "prepare" => {
+            let request: PrepareRequest = serde_json::from_value(params.clone()).unwrap();
+            prepare_line(&request, data_dir())
+        }
         "version" => {
             let request = VersionRequest {
                 canonical_id: id(params),
@@ -119,6 +124,12 @@ fn read_result(request: &Value, result: Value) -> Result<(), String> {
         "discover" if request["params"]["mode"] == "tags" => tag_groups(result).map(drop),
         "discover" => candidates(result).map(drop),
         "version" => latest(result).map(drop),
+        "prepare" => {
+            let expected = result["files"].clone();
+            let files = prepared_files(result)?;
+            assert_eq!(serde_json::to_value(files).unwrap(), expected);
+            Ok(())
+        }
         other => Err(format!("no result for {other}")),
     }
 }
@@ -127,7 +138,7 @@ fn read_result(request: &Value, result: Value) -> Result<(), String> {
 fn every_sidecar_fixture_is_what_the_host_writes_and_reads() {
     let all = fixtures();
     let methods = [
-        "acquire", "cancel", "describe", "discover", "search", "version",
+        "acquire", "cancel", "describe", "discover", "prepare", "search", "version",
     ];
     for method in methods {
         assert!(

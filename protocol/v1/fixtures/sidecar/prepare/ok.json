@@ -1,0 +1,73 @@
+{
+  "description": "A prepare: every param, and the staged files it returns, one nested and one at a target folder's root.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "prepare",
+        "params": {
+          "protocolVersion": 1,
+          "dataDir": "/data/extension-data/lapis-emu-example",
+          "gameId": "0b0f4c6e-5a43-4d7e-9a43-2f4f3c1d7a10",
+          "canonicalId": "steam:70",
+          "title": "Half-Life",
+          "installDir": "/games/half-life",
+          "stagingDir": "/data/overlay-staging/0b0f4c6e-5a43-4d7e-9a43-2f4f3c1d7a10/lapis-emu-example",
+          "targetDirs": ["", "bin"],
+          "metadata": {
+            "developers": ["Valve"],
+            "releaseDate": "1998-11-19"
+          },
+          "achievements": [
+            {
+              "apiName": "ACH_WIN",
+              "name": "Winner",
+              "description": "Finish the game.",
+              "hidden": false,
+              "iconPath": "/data/media/achievements/ach_win.png",
+              "unlockedAt": "2026-01-02T03:04:05Z"
+            },
+            {
+              "apiName": "ACH_SECRET",
+              "name": "Secret",
+              "hidden": true
+            }
+          ],
+          "stats": [],
+          "dlc": [
+            {
+              "canonicalId": "steam:323130",
+              "storeId": "323130",
+              "name": "Soundtrack",
+              "owned": true
+            },
+            {
+              "canonicalId": "steam:323140",
+              "storeId": "323140",
+              "name": "Artbook",
+              "owned": false
+            }
+          ],
+          "language": "en-US",
+          "storeIdentity": {
+            "platform": "steam",
+            "userId": "76561198000000000",
+            "accountId": null,
+            "displayName": "Player"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "files": ["bin/steam_settings/configs.user.ini", "bin/steam_appid.txt"]
+        }
+      }
+    }
+  ]
+}

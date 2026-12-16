@@ -127,6 +127,13 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 
 ## `overlay.`
 
+### overlay.archMismatch
+
+- **Since:** 0.1.0-beta.8
+- **Meaning:** No overlay rule fits '…', built for … (or an unreadable machine): the pack's replace rules for that file name carry `arch`, and none is the file's PE, ELF or Mach-O machine.
+- **Returned by:** `launch` (the launch fails, nothing is applied; an Error diagnostic with this code is logged)
+- **Notes:** Not retryable. From `ExtensionError::ArchMismatch`. Source: `lapis-engine/src/error.rs`, `lapis-extensions/src/overlay_arch.rs`.
+
 ### overlay.blocked
 
 - **Since:** 0.1.0-beta.5 or earlier
@@ -154,6 +161,20 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Meaning:** '…' already belongs to the … overlay; path is listed twice: '…'.
 - **Returned by:** TODO
 - **Notes:** From `FsError::PathOwned`, `FsError::DuplicatePath`. Source: `lapis-engine/src/fs_codes.rs`.
+
+### overlay.prepareFailed
+
+- **Since:** 0.1.0-beta.8
+- **Meaning:** The overlay's prepare failed: an error response, an exit without a result, over 30 s, a result that doesn't read, or a returned path outside `targetDirs`, unsafe, absent from the staging folder, behind a link or listed twice.
+- **Returned by:** `launch` (the launch fails before any pack goes on, the game is not started); with `overlay.prepareOptional` the launch goes on with the notice `overlayPrepareSkipped` carrying this code
+- **Notes:** Not retryable. From `ExtensionError::PrepareFailed` and every failure of the `prepare` run. Source: `lapis-engine/src/error.rs`, `lapis-engine/src/overlay_prepare.rs`, `lapis-engine/src/overlay_prepare_params.rs`.
+
+### overlay.prepareTooLarge
+
+- **Since:** 0.1.0-beta.8
+- **Meaning:** The overlay's prepare staged more than 1 GiB in total.
+- **Returned by:** `launch`, as for `overlay.prepareFailed`; checked before anything is copied
+- **Notes:** Not retryable. From `ExtensionError::PrepareTooLarge`. Source: `lapis-engine/src/error.rs`.
 
 ### overlay.protectedTitle
 

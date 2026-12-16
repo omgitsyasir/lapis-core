@@ -85,6 +85,7 @@ fn overlay_manifest() -> ExtensionManifest {
         replace: vec![ReplaceRule {
             target: "steam_api64.dll".into(),
             source: "data/saves.json".into(),
+            arch: None,
         }],
         ..Default::default()
     });

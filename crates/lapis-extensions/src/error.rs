@@ -1,4 +1,4 @@
-use lapis_domain::CoreError;
+use lapis_domain::{CoreError, MachineArch};
 use lapis_fs::FsError;
 use lapis_store::StoreError;
 
@@ -57,6 +57,21 @@ pub enum ExtensionError {
 
     #[error("'{0}' changed while it was applied, so the overlay was removed")]
     SourceChanged(String),
+
+    /// The pack's rules for a game file carry `arch`, and none is for its machine.
+    #[error("no overlay rule fits '{path}', built for {}", found.map_or("an unreadable machine", MachineArch::name))]
+    ArchMismatch {
+        path: String,
+        found: Option<MachineArch>,
+    },
+
+    /// The pack's `prepare` failed, timed out, or returned files that can't be used.
+    #[error("the overlay's prepare failed: {0}")]
+    PrepareFailed(String),
+
+    /// The files `prepare` staged are larger in total than allowed.
+    #[error("the overlay's prepare staged {bytes} bytes, more than the {limit} allowed")]
+    PrepareTooLarge { bytes: u64, limit: u64 },
 
     #[error("invalid lapis-extension.json: {0}")]
     InvalidManifest(String),

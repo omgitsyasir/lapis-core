@@ -67,3 +67,6 @@ checkout of `protocol/v1/fixtures` at the tag works for any language.
   line and compares, on each `expect` it writes the line, on `expectClosed` it closes.
 - **A sidecar** reads each `send` of `sidecar/` from stdin and must write lines that its own tests
   compare with the `expect` lines.
+- `sidecar/prepare/` (since 0.1.0-beta.8) shows the overlay pack `prepare` call: `ok.json` with
+  every param (DLC, language, store identity, empty `stats`) and a result naming a nested
+  settings file and a file at a target folder's root; `error.json` a failure with a stable code.

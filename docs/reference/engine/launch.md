@@ -11,10 +11,10 @@ Guide: [engine-api.md](../../engine-api.md#launching-and-saves). Source: `crates
 - **Since:** 0.1.0-beta.5 or earlier
 - **Params:** `request: LaunchRequestDto`
 - **Result:** `Result<LaunchResult>`
-- **Errors:** TODO
-- **Events:** `gameExited`
+- **Errors:** TODO; for bound overlay packs also `overlay.archMismatch`, `overlay.prepareFailed`, `overlay.prepareTooLarge` (since 0.1.0-beta.8)
+- **Events:** `gameExited`; `diagnostic` for each notice (e.g. `launch.notice.overlayPrepareSkipped`, warning) and for the error of a failed launch
 - **Example:** TODO
-- **Notes:** Starts a game. `EngineEvent::GameExited` reports how it ends.
+- **Notes:** Starts a game. `EngineEvent::GameExited` reports how it ends. Since 0.1.0-beta.8 each bound pack with `overlay.prepare` runs its [`prepare`](../overlay-packs.md#overlay-prepare) first, before any pack goes on; a failure stops the launch unless the pack sets `prepareOptional`, which turns it into the notice `overlayPrepareSkipped` ([LaunchNotice](../dtos.md#launchnotice)).
 
 ### stop
 

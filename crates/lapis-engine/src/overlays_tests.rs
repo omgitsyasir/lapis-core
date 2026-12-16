@@ -35,6 +35,7 @@ fn install_pack(bed: &Bed) {
             replace: vec![ReplaceRule {
                 target: "emu.dll".into(),
                 source: path.into(),
+                arch: None,
             }],
             add: vec![AddRule {
                 path: "cfg/added.txt".into(),
@@ -43,6 +44,7 @@ fn install_pack(bed: &Bed) {
             }],
             role: OverlayRole::Emulator,
             emulates: Some("steam".into()),
+            ..Default::default()
         }),
         config_schema: None,
     };

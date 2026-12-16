@@ -1,7 +1,7 @@
 //! Which overlay packs go on a game, and putting them there for the launcher.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
@@ -9,9 +9,10 @@ use lapis_domain::{
     ExtensionKind, InstalledExtension, OverlayBinding, OverlayManifest, ProtectionInfo,
     overlay_bindings_key,
 };
-use lapis_extensions::{ExtensionError, ExtensionManager};
-use lapis_launch::{OverlayApplier, OverlayRefusal};
-use lapis_store::StoreError;
+use lapis_extensions::{ExtensionError, ExtensionManager, SidecarHost};
+use lapis_fs::OverlayFile;
+use lapis_launch::{OverlayApplier, OverlayRefusal, PrepareFuture, PrepareRequest};
+use lapis_store::{Store, StoreError};
 use uuid::Uuid;
 
 use crate::engine::Inner;
@@ -21,9 +22,15 @@ use crate::{EngineError, LapisEngine, Result};
 const MAX_EXTRA_FILES: usize = 64;
 const MAX_EXTRA_BYTES: usize = 256 * 1024;
 
-/// The launcher's applier: the packs the extension manager trusts.
+/// The launcher's applier: the packs the extension manager trusts, and their `prepare`
+/// run by the sidecar host.
 #[derive(Debug)]
-pub(crate) struct ManagerOverlays(pub Arc<ExtensionManager>);
+pub(crate) struct ManagerOverlays {
+    pub manager: Arc<ExtensionManager>,
+    pub sidecars: Arc<SidecarHost>,
+    pub store: Arc<Store>,
+    pub data_dir: PathBuf,
+}
 
 impl OverlayApplier for ManagerOverlays {
     fn apply(
@@ -33,18 +40,33 @@ impl OverlayApplier for ManagerOverlays {
         protection: &ProtectionInfo,
         now: DateTime<Utc>,
     ) -> std::result::Result<OverlayManifest, OverlayRefusal> {
-        self.0
-            .apply_overlay(binding, game_root, protection, now)
-            .map_err(|error| {
-                let EngineError { code, message, .. } = error.into();
-                OverlayRefusal { code, message }
-            })
+        self.apply_prepared(game_root, binding, protection, now, &[])
+    }
+
+    fn prepare<'a>(&'a self, request: PrepareRequest<'a>) -> PrepareFuture<'a> {
+        Box::pin(self.run_prepare(request))
+    }
+
+    /// The prepared files are hashed again here, as they are handed to the overlay: what it
+    /// writes must match that.
+    fn apply_prepared(
+        &self,
+        game_root: &Path,
+        binding: &OverlayBinding,
+        protection: &ProtectionInfo,
+        now: DateTime<Utc>,
+        prepared: &[OverlayFile],
+    ) -> std::result::Result<OverlayManifest, OverlayRefusal> {
+        let prepared = crate::overlay_prepare::hashed(prepared)?;
+        self.manager
+            .apply_overlay_prepared(binding, game_root, protection, now, &prepared)
+            .map_err(refusal)
     }
 
     /// The D5 detection: no dedicated emulator kind exists, so an emulator is an overlay
     /// extension named `lapis-emu-*` or providing `overlay:emu-*`.
     fn is_emulator(&self, binding: &OverlayBinding) -> bool {
-        let Ok(installed) = self.0.list() else {
+        let Ok(installed) = self.manager.list() else {
             return false;
         };
         let named = installed
@@ -52,6 +74,12 @@ impl OverlayApplier for ManagerOverlays {
             .find(|e| e.id.eq_ignore_ascii_case(&binding.extension_id));
         named.is_some_and(is_emulator)
     }
+}
+
+/// What the launcher is told about an extension error.
+pub(crate) fn refusal(error: ExtensionError) -> OverlayRefusal {
+    let EngineError { code, message, .. } = error.into();
+    OverlayRefusal { code, message }
 }
 
 /// Whether an installed extension is a storefront emulator.

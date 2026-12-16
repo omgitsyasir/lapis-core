@@ -65,7 +65,11 @@
                 "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^[^/]+$" }],
                 "description": "A file name, matched anywhere in the game folder, ignoring case."
               },
-              "source": { "$ref": "#/$defs/path", "description": "One of files[].path." }
+              "source": { "$ref": "#/$defs/path", "description": "One of files[].path." },
+              "arch": {
+                "enum": ["x86", "x86_64", "arm64"],
+                "description": "Since 0.1.0-beta.8. The rule applies only to game files whose PE, ELF or Mach-O machine is this. One rule per (target, arch); a target's rules either all carry arch or none does. A target whose machine is unreadable or has no rule fails with overlay.archMismatch."
+              }
             }
           }
         },
@@ -96,6 +100,16 @@
           "type": "string",
           "pattern": "^[a-z0-9-]{1,64}$",
           "description": "Since 0.1.0-beta.7. A canonical-id namespace the pack declares it stands in for. Core never interprets it."
+        },
+        "prepare": {
+          "type": "boolean",
+          "default": false,
+          "description": "Since 0.1.0-beta.8. Before each launch, run entryPoints[0] with the sidecar prepare call and lay the files it stages over the game too. Needs an entry point."
+        },
+        "prepareOptional": {
+          "type": "boolean",
+          "default": false,
+          "description": "Since 0.1.0-beta.8. A failed prepare (overlay.prepareFailed, overlay.prepareTooLarge) only warns and the launch goes on without its files. Needs prepare."
         }
       }
     },

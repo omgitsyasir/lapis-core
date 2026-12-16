@@ -3,7 +3,9 @@
 //! of where to clean up.
 
 use std::fmt;
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
@@ -11,13 +13,38 @@ use lapis_domain::{
     OVERLAY_MARKER_PREFIX, OverlayBinding, OverlayFileChange, OverlayLayer, OverlayManifest,
     OverlayState, ProtectionInfo, SettingKey, overlay_bindings_key,
 };
-use lapis_fs::FsError;
+use lapis_fs::{FsError, OverlayFile};
 use lapis_store::Store;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::launcher::Engine;
-use crate::{LaunchError, Result};
+use crate::overlays_prepare::{Staged, prepare_all, remove_staging};
+use crate::{LaunchError, LaunchNotice, Result};
+
+/// What [`OverlayApplier::prepare`] returns.
+pub type PrepareFuture<'a> =
+    Pin<Box<dyn Future<Output = std::result::Result<PrepareOutcome, OverlayRefusal>> + Send + 'a>>;
+
+/// One binding to prepare before a launch.
+#[derive(Debug, Clone, Copy)]
+pub struct PrepareRequest<'a> {
+    pub game_id: Uuid,
+    pub install_dir: &'a Path,
+    pub binding: &'a OverlayBinding,
+}
+
+/// What preparing a binding gave.
+#[derive(Debug, Default)]
+pub struct PrepareOutcome {
+    /// Laid over the game with the binding's pack, recorded with its layer.
+    pub files: Vec<OverlayFile>,
+    /// Removed once the overlays are on, or the launch has failed.
+    pub staging_dir: Option<PathBuf>,
+    /// The prepare failed but may be skipped: the launch goes on without its files and
+    /// notes this.
+    pub skipped: Option<OverlayRefusal>,
+}
 
 /// Puts overlay packs on a game. The host supplies it, so that the launcher needs to know
 /// nothing about where packs come from.
@@ -36,6 +63,25 @@ pub trait OverlayApplier: fmt::Debug + Send + Sync {
     /// of its own per game.
     fn is_emulator(&self, _binding: &OverlayBinding) -> bool {
         false
+    }
+
+    /// Runs whatever the binding's pack does before each launch, and returns the files it
+    /// made. A refusal stops the launch before any pack goes on. Nothing by default.
+    fn prepare<'a>(&'a self, _request: PrepareRequest<'a>) -> PrepareFuture<'a> {
+        Box::pin(async { Ok(PrepareOutcome::default()) })
+    }
+
+    /// [`apply`](Self::apply), with the files [`prepare`](Self::prepare) made laid over
+    /// the game too. Blocking. By default they are ignored.
+    fn apply_prepared(
+        &self,
+        game_root: &Path,
+        binding: &OverlayBinding,
+        protection: &ProtectionInfo,
+        now: DateTime<Utc>,
+        _prepared: &[OverlayFile],
+    ) -> std::result::Result<OverlayManifest, OverlayRefusal> {
+        self.apply(game_root, binding, protection, now)
     }
 }
 
@@ -109,35 +155,69 @@ pub(crate) fn prepare(
     Ok(bindings)
 }
 
-/// Applies `bindings` in order and records the layers. Stops at the first that fails.
+/// Prepares `bindings` in order, then applies them in order and records the layers. Stops
+/// at the first that fails; what prepare staged is removed either way.
 pub(crate) async fn apply(
     engine: &Arc<Engine>,
     game_id: Uuid,
     install_dir: PathBuf,
     protection: ProtectionInfo,
     bindings: Vec<OverlayBinding>,
+    notices: &mut Vec<LaunchNotice>,
 ) -> Result<()> {
     if bindings.is_empty() {
         return Ok(());
     }
+    let mut staged = Staged::default();
+    let prepared = prepare_all(
+        engine,
+        game_id,
+        &install_dir,
+        &bindings,
+        &mut staged,
+        notices,
+    );
+    let result = match prepared.await {
+        Ok(()) => {
+            let files = std::mem::take(&mut staged.files);
+            apply_all(engine, game_id, install_dir, protection, bindings, files).await
+        }
+        Err(error) => Err(error),
+    };
+    remove_staging(engine, staged.dirs).await;
+    result
+}
+
+async fn apply_all(
+    engine: &Arc<Engine>,
+    game_id: Uuid,
+    install_dir: PathBuf,
+    protection: ProtectionInfo,
+    bindings: Vec<OverlayBinding>,
+    prepared: Vec<Vec<OverlayFile>>,
+) -> Result<()> {
     engine
         .blocking(move |e| {
             let now = Utc::now();
             let mut layers = Vec::new();
-            for binding in &bindings {
+            for (binding, files) in bindings.iter().zip(&prepared) {
                 let manifest = e
                     .overlays
-                    .apply(&install_dir, binding, &protection, now)
-                    .map_err(|refusal| LaunchError::Overlay {
-                        extension_id: binding.extension_id.clone(),
-                        code: refusal.code,
-                        message: refusal.message,
-                    })?;
+                    .apply_prepared(&install_dir, binding, &protection, now, files)
+                    .map_err(|refusal| refused(binding, refusal))?;
                 layers.push(layer(manifest));
             }
             Ok(e.store.set_overlay(game_id, &OverlayState { layers })?)
         })
         .await
+}
+
+pub(crate) fn refused(binding: &OverlayBinding, refusal: OverlayRefusal) -> LaunchError {
+    LaunchError::Overlay {
+        extension_id: binding.extension_id.clone(),
+        code: refusal.code,
+        message: refusal.message,
+    }
 }
 
 pub(crate) fn layer(manifest: OverlayManifest) -> OverlayLayer {
@@ -162,3 +242,7 @@ pub(crate) fn layer(manifest: OverlayManifest) -> OverlayLayer {
 #[cfg(test)]
 #[path = "overlays_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "overlays_prepare_tests.rs"]
+mod prepare_tests;

@@ -2,6 +2,11 @@
 
 Entry format: [README](../README.md#doc-standard); the message text is not stable, match on the code.
 
+Launch notices are logged as `diagnostic` entries with the code `launch.notice.<notice>` (for
+example `launch.notice.overlayPrepareSkipped`, a warning since 0.1.0-beta.8 whose message names the
+extension, the code it carries, `overlay.prepareFailed` or `overlay.prepareTooLarge`, and the
+reason); they never fail a launch. See [dtos.md](../dtos.md#launchnotice).
+
 ## `launch.`
 
 ### launch.dlcRequired

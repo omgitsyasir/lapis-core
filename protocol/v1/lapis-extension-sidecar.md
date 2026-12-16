@@ -3,10 +3,11 @@
 How the engine runs an extension's program and talks to it. Packaging and integrity are in
 [lapis-extension-package.md](lapis-extension-package.md).
 
-Version 1 covers five methods: `acquire`, served by `acquisition:<key>` capabilities, and
+Version 1 covers six methods: `acquire`, served by `acquisition:<key>` capabilities,
 [`describe`](#describe-host-to-sidecar), [`search`](#search-host-to-sidecar),
 [`discover`](#discover-host-to-sidecar) and [`version`](#version-host-to-sidecar), all four served
-by `metadata:<namespace>` capabilities. A provider that does not know `search`, `discover` or
+by `metadata:<namespace>` capabilities, and [`prepare`](#prepare-host-to-sidecar), run for an
+overlay pack that sets `overlay.prepare`. A provider that does not know `search`, `discover` or
 `version` answers JSON-RPC error `-32601`.
 
 An `acquisition:depot` capability serves the driver key `depot` and any `depot.<variant>` that no
@@ -21,7 +22,8 @@ before this start, the package is:
 - enabled, and won the capability key;
 - intact: every file unchanged, as listed (this is checked again for every start);
 - not of kind `Overlay`, `Remote` or `Service` (the latter two are listed, not run yet), and
-  has an entry point;
+  has an entry point. The one exception: an `Overlay` pack with `overlay.prepare` is started for
+  [`prepare`](#prepare-host-to-sidecar) only;
 - reachable: a package with the `server` permission is not started while the server is offline.
 
 The entry point must be a regular file inside the package folder, not a link. It is started
@@ -35,7 +37,7 @@ Long-lived daemons are out of scope for v1.
 
 ## Process model
 
-- One process per operation. It is started for one `acquire`, `describe`, `search`, `discover` or `version` and ends with it.
+- One process per operation. It is started for one `acquire`, `describe`, `search`, `discover`, `version` or `prepare` and ends with it.
 - Working directory: the extension's data folder, `<data root>/extension-data/<id in lower
   case>/`. It persists between operations. The sidecar must not write into its package folder:
   an added or changed file makes the package fail verification.
@@ -76,7 +78,7 @@ JSON-RPC 2.0, one UTF-8 JSON object per line, each ended by `\n` (`\r\n` is acce
 | Stream | Carries | Limit |
 | :--- | :--- | :--- |
 | stdin | messages from the host | none |
-| stdout | messages from the sidecar, and nothing else | per line, without the newline: 1 MiB for `acquire` and `version`, 8 MiB for `describe`, `search` and `discover` |
+| stdout | messages from the sidecar, and nothing else | per line, without the newline: 1 MiB for `acquire`, `version` and `prepare`, 8 MiB for `describe`, `search` and `discover` |
 | stderr | free-form log lines | lines are cut to 8 KiB |
 
 Every stdout line must be a message. A blank line, other text, a batch array, a request from
@@ -422,6 +424,75 @@ Unknown members are ignored.
 
 As for `search`.
 
+## `prepare` (host to sidecar)
+
+Since 0.1.0-beta.8. Asks an overlay pack for files made for one game, before each launch of a
+game the pack is bound to. They are laid over the game with the pack's own files.
+
+**Who is started.** A pack of kind `Overlay` whose manifest sets `overlay.prepare: true`
+(schema version 2). Its program is `entryPoints[0]` of the package installed for this
+platform: packages are per platform (`lapis-extension-<platform>.zip`), so every platform
+package of such a pack declares one, e.g. `lapis-emu-prepare.exe` in the `windows-x86_64`
+package and `lapis-emu-prepare` in the `linux-x86_64` one. The other checks of
+[Who is started](#who-is-started) apply: enabled, intact, a regular file inside the package.
+
+**Process model.** As for every method: one request (id `1`) per process, then the host
+closes stdin and the sidecar exits. The whole run, from the start to the end of the process
+tree, may take **30 s**; then the tree is killed and the run fails. There is no `cancel`.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"prepare","params":{ ... }}
+```
+
+| Param | Type | Meaning |
+| :--- | :--- | :--- |
+| `protocolVersion` | integer | `1` |
+| `dataDir` | string | absolute; the data folder |
+| `gameId` | string | the game's record UUID |
+| `canonicalId` | string | the game, e.g. `steam:70` |
+| `title` | string | the game's name |
+| `installDir` | string | absolute; the game's folder. **Never write into it.** |
+| `stagingDir` | string | absolute; exists and is empty; where the files go |
+| `targetDirs` | array of string | relative, `/`-separated folders holding the files the pack's replace rules match; `""` is `installDir` itself |
+| `metadata` | object | the game's metadata, as the engine's `GameMetadata` DTO |
+| `achievements` | array | `{apiName, name, description?, hidden, iconPath?, unlockedAt?}`; `iconPath` is the absolute path of the cached icon, `unlockedAt` an RFC 3339 time when unlocked on any device |
+| `stats` | array | `{apiName, type: "int" \| "float" \| "avgrate", default?}`; empty until a provider supplies definitions |
+| `dlc` | array | `{canonicalId, storeId?, name?, owned}` for each DLC with a canonical id; `storeId` is its key when it is on the game's own store |
+| `language` | string | omitted unless set; the host's UI language as a BCP 47 tag (setting `host.language`); map it to store names yourself |
+| `storeIdentity` | object | omitted unless set; `{platform, userId, accountId, displayName}`, the identity the player set for the namespace of `canonicalId` (never one a game reported) |
+
+Sidecars must ignore params they don't know: the host may add some without a protocol bump.
+
+The `result` names the files written, relative to `stagingDir` (and so to `installDir`):
+
+```json
+{"files":["bin/steam_settings/configs.user.ini","bin/steam_appid.txt"]}
+```
+
+Unknown members are ignored.
+
+### Rules
+
+- Each path must be a safe relative path (`/`-separated, no `..`, not absolute, not into
+  `.lapis-vanilla/`), lie below one of `targetDirs` (compared ignoring ASCII case; a file
+  directly in a target folder is fine), name a regular file in `stagingDir` reached through no
+  link, and appear once ignoring case. Anything else fails the run.
+- **1 GiB in all**, no cap per file. More fails with `overlay.prepareTooLarge` before anything
+  is copied.
+- The engine copies the files into `installDir` and records them in the pack's overlay layer.
+  A game file at the same path is kept and put back when the overlay comes off, as for replaced
+  files. A path the pack itself writes is refused (`overlay.pathConflict`).
+- `stagingDir` is removed after the launch's overlays are on, or the launch failed.
+
+### Failure
+
+An error response, a run that exits without a result or takes over 30 s, a result that does not
+read, or a path that breaks a rule aborts the launch with `overlay.prepareFailed`; nothing is
+applied and the game is not started. If the manifest also sets `overlay.prepareOptional: true`,
+such a failure (and `overlay.prepareTooLarge`) only adds the launch notice
+`overlayPrepareSkipped` and a warning diagnostic `launch.notice.overlayPrepareSkipped` carrying
+the code; the pack goes on without the prepared files.
+
 ## Codes the host produces
 
 | Code | `retryable` | When |
@@ -430,6 +501,7 @@ As for `search`.
 | `sidecar.spawn` | yes* | the data folder or the process could not be created |
 | `sidecar.exited` | yes | it exited, or closed stdout, without a response; the message has the exit status |
 | `sidecar.timeout` | yes | it wrote no stdout or stderr line for 5 minutes (default) |
+| `sidecar.timedOut` | no | a `prepare` took longer than 30 s in all; the engine reports `overlay.prepareFailed` |
 | `sidecar.protocol` | no | it broke the framing or message rules above |
 | `sidecar.cancelled` | yes | it was cancelled and did not respond |
 | `sidecar.unsupported` | no | the sidecar answered JSON-RPC error `-32601` without a usable `data.code`; the engine reports it as `metadata.unsupported`, or `version.unsupported` for `version` |

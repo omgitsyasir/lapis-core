@@ -450,6 +450,18 @@ Since 0.1.0-beta.7 `overlay` may also say what the pack is: `"role": "emulator"`
 `^[a-z0-9-]{1,64}$`). Both are labels for hosts, shown on `registry().overlay[]`; core applies
 every role the same way and never interprets `emulates`.
 
+Since 0.1.0-beta.8 (schema version 2), a rule may carry `"arch": "x86" | "x86_64" | "arm64"`,
+so one target name can have a rule per machine (two `libsteam_api.so` builds, say); each game
+file then gets the rule for its PE, ELF or Mach-O machine, and a file whose machine is unreadable
+or has no rule fails the launch with `overlay.archMismatch`. And `"prepare": true` makes the pack
+run its program (`entryPoints[0]` of each platform package) with the sidecar
+[`prepare`](../protocol/v1/lapis-extension-sidecar.md#prepare-host-to-sidecar) call before each
+launch: it gets the game's details, achievements, DLC, the host's language and the player's
+store identity, writes files into an empty staging folder under the target folders, and returns
+their paths; the engine checks them (1 GiB in all) and lays them over the game with the pack. A
+failure stops the launch with `overlay.prepareFailed` / `overlay.prepareTooLarge`, or only warns
+when `"prepareOptional": true`. See [overlay prepare](reference/overlay-packs.md#overlay-prepare).
+
 ## Config
 
 Since 0.1.0-beta.7 a version 2 manifest may declare `configSchema`, a JSON Schema object in

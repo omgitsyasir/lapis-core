@@ -251,6 +251,13 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Returned by:** a provider error from an extension sidecar; a transfer's `job.error.code`, or mapped by metadata calls
 - **Notes:** Source: `lapis-extensions/src/host.rs`, `lapis-extensions/src/host_search.rs`, `lapis-extensions/src/host_version.rs`, `lapis-extensions/src/session.rs`.
 
+### sidecar.timedOut
+
+- **Since:** 0.1.0-beta.8
+- **Meaning:** An overlay pack's `prepare` took longer than its 30 s in all; its process tree was killed.
+- **Returned by:** a provider error from `SidecarHost::run_prepare`; launches report it as `overlay.prepareFailed`
+- **Notes:** Not retryable. Source: `lapis-extensions/src/host_prepare.rs`.
+
 ### sidecar.timeout
 
 - **Since:** 0.1.0-beta.5 or earlier

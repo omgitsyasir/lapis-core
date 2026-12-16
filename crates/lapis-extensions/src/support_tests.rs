@@ -98,6 +98,7 @@ pub(crate) fn pack(id: &str, version: &str) -> ExtensionManifest {
         replace: vec![ReplaceRule {
             target: "steam_api64.dll".into(),
             source: "files/steam_api64.dll".into(),
+            arch: None,
         }],
         ..Default::default()
     });

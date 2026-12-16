@@ -50,10 +50,10 @@ Normative sources:
 
 ### overlay
 
-- **Since:** 0.1.0-beta.5 or earlier (`role`, `emulates` since 0.1.0-beta.7)
-- **Params:** `replace` (`target`, `source`), `add` (`path`, `source`, `beside`), `role` (`emulator` \| `patch` \| `mod`, default `patch`), `emulates` (optional, `^[a-z0-9-]{1,64}$`)
+- **Since:** 0.1.0-beta.5 or earlier (`role`, `emulates` since 0.1.0-beta.7; `prepare`, `prepareOptional`, `replace[].arch` since 0.1.0-beta.8, schema version 2 only)
+- **Params:** `replace` (`target`, `source`, `arch?`: `x86` \| `x86_64` \| `arm64`), `add` (`path`, `source`, `beside`), `role` (`emulator` \| `patch` \| `mod`, default `patch`), `emulates` (optional, `^[a-z0-9-]{1,64}$`), `prepare` (boolean, default `false`), `prepareOptional` (boolean, default `false`)
 - **Result:** the pack's files laid over a game ([overlay-packs.md](overlay-packs.md#overlay-pack)); `role` and `emulates` appear on its `RegistryDto.overlay[]` entry
-- **Errors:** `extension.invalidManifest` for unsafe paths, a source that isn't one of its files, a non-`Overlay` kind, a missing `gameFiles` permission, an unknown `role` or a bad `emulates`
+- **Errors:** `extension.invalidManifest` for unsafe paths, a source that isn't one of its files, a non-`Overlay` kind, a missing `gameFiles` permission, an unknown `role` or a bad `emulates`; `prepare` without an entry point, `prepareOptional` without `prepare`, `prepare`/`prepareOptional`/`arch` in a schema version 1 manifest, the same (target, arch) twice, or one target mixing rules with and without `arch`
 - **Events:** -
 - **Example:** `"overlay": {"replace": [{"target": "steam_api64.dll", "source": "files/steam_api64.dll"}], "role": "emulator", "emulates": "steam"}`
-- **Notes:** `role` and `emulates` are labels for hosts: core applies every role the same way and never interprets `emulates` (a canonical-id namespace the pack declares it stands in for).
+- **Notes:** `role` and `emulates` are labels for hosts: core applies every role the same way and never interprets `emulates` (a canonical-id namespace the pack declares it stands in for). `prepare` runs `entryPoints[0]` of each platform package before each launch ([overlay prepare](overlay-packs.md#overlay-prepare)), so every platform package of such a pack declares its own program (e.g. `lapis-emu-prepare.exe` / `lapis-emu-prepare`). `arch` picks a rule by the game file's machine ([replace arch](overlay-packs.md#replace-arch)).

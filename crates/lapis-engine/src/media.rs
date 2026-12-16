@@ -15,7 +15,7 @@ use crate::engine::Inner;
 use crate::error::LibraryError;
 use crate::{ArtworkInput, ArtworkRequest, LapisEngine, Result};
 
-const MEDIA_FOLDER: &str = "media";
+pub(crate) const MEDIA_FOLDER: &str = "media";
 const MAX_IMAGES: usize = 256;
 const IMAGE_LIMIT: u64 = 64 * 1024 * 1024;
 const VIDEO_LIMIT: u64 = 2 * 1024 * 1024 * 1024;

@@ -10,7 +10,7 @@ version 1 is kept as `lapis-extension.v1.schema.json`). This file holds what a s
 
 | Kind | `provides` prefix | Runs |
 | :--- | :--- | :--- |
-| `Overlay` | `overlay:` | never started; applied to a game's files at launch |
+| `Overlay` | `overlay:` | applied to a game's files at launch; with `overlay.prepare`, its entry point is started for [`prepare`](lapis-extension-sidecar.md#prepare-host-to-sidecar) first |
 | `Acquisition` | `acquisition:` | sidecar (`acquire`) |
 | `MetadataProvider` | `metadata:` | sidecar (`describe`, `search`, `discover`, `version`) |
 | `Companion` | `companion:` | beside a game ([companions](lapis-companion.md)) |
@@ -105,6 +105,22 @@ in `LAPIS_EXTENSION_SECRETS`.
 `overlay` may also carry `role` (`emulator`, `patch` or `mod`; default `patch`) and `emulates`
 (a canonical-id namespace, `^[a-z0-9-]{1,64}$`). Both only label the pack for hosts; core never
 interprets them.
+
+## Overlay rules
+
+Since 0.1.0-beta.8, an overlay may run a program before each launch and pick a replacement by
+the game file's machine. Each rule below is refused with `extension.invalidManifest`:
+
+| Rule | Refused when |
+| :--- | :--- |
+| `overlay.prepare` (boolean) runs `entryPoints[0]` with the sidecar [`prepare`](lapis-extension-sidecar.md#prepare-host-to-sidecar) call | `prepare` is `true` and `entryPoints` is empty. Packages are per platform (`lapis-extension-<platform>.zip`), so each platform package of such a pack declares its own program, e.g. `lapis-emu-prepare.exe` (`windows-x86_64`) and `lapis-emu-prepare` (`linux-x86_64`) |
+| `overlay.prepareOptional` (boolean): a failed `prepare` only warns | it is `true` and `prepare` is not |
+| `replace[].arch` (`x86`, `x86_64`, `arm64`): the rule applies only to game files of that PE, ELF or Mach-O machine | the same target (ignoring case) and arch appear twice, or one target has rules with and without `arch` |
+| all three are schema version 2 | any of them is used with `schemaVersion` 1 |
+
+An overlay with `prepare` still needs at least one `replace` or `add` rule. A game file matched
+by rules carrying `arch` whose machine can't be read (a text file, a fat Mach-O, a truncated
+header) or has no rule fails the launch with `overlay.archMismatch`; it is never skipped.
 
 ## Permissions are not a sandbox
 

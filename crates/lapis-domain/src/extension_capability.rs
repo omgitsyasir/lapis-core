@@ -39,6 +39,17 @@ pub struct OverlayRules {
     /// interprets it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub emulates: Option<String>,
+    /// Before each launch, run the pack's program (`entryPoints[0]`) with the sidecar
+    /// `prepare` call and lay the files it stages over the game too. Schema version 2 only.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub prepare: bool,
+    /// A failed `prepare` only warns and the launch goes on without its files. Needs `prepare`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub prepare_optional: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// What an overlay pack is. Only a label: it changes nothing about how the pack is applied.
@@ -74,6 +85,31 @@ pub struct ReplaceRule {
     pub target: String,
     /// The path, among the manifest's `files`, of what replaces it.
     pub source: String,
+    /// The rule only applies to game files built for this machine. Schema version 2 only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arch: Option<MachineArch>,
+}
+
+/// The machine a PE, ELF or Mach-O binary is built for, as an overlay rule names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MachineArch {
+    #[serde(rename = "x86")]
+    X86,
+    #[serde(rename = "x86_64")]
+    X86_64,
+    #[serde(rename = "arm64")]
+    Arm64,
+}
+
+impl MachineArch {
+    /// The manifest's spelling.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::X86 => "x86",
+            Self::X86_64 => "x86_64",
+            Self::Arm64 => "arm64",
+        }
+    }
 }
 
 impl ExtensionKind {

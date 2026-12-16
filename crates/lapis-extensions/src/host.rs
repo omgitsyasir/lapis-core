@@ -18,7 +18,7 @@ use crate::process::{SidecarProcess, SidecarRunner, SpawnSpec, sidecar_env};
 use crate::running::Running;
 use crate::session::{drive, drive_as};
 use crate::wire::{AcquireParams, PROTOCOL_VERSION, acquire_line};
-use crate::{ExtensionManager, SidecarTarget, config_file_path};
+use crate::{ExtensionManager, PREPARE_TIMEOUT, SidecarTarget, config_file_path};
 
 const DATA_FOLDER: &str = "extension-data";
 
@@ -31,6 +31,8 @@ pub struct SidecarConfig {
     pub idle_timeout: Duration,
     /// How long it has to answer `cancel`, and to exit after it has responded.
     pub cancel_grace: Duration,
+    /// How long an overlay pack's `prepare` may take in all.
+    pub prepare_timeout: Duration,
 }
 
 impl Default for SidecarConfig {
@@ -38,6 +40,7 @@ impl Default for SidecarConfig {
         Self {
             idle_timeout: Duration::from_secs(300),
             cancel_grace: Duration::from_secs(10),
+            prepare_timeout: PREPARE_TIMEOUT,
         }
     }
 }
@@ -79,6 +82,14 @@ impl SidecarHost {
 
     pub(crate) fn manager(&self) -> &ExtensionManager {
         &self.manager
+    }
+
+    pub(crate) fn manager_arc(&self) -> Arc<ExtensionManager> {
+        Arc::clone(&self.manager)
+    }
+
+    pub(crate) fn data_root(&self) -> &Path {
+        &self.data_root
     }
 
     pub(crate) fn connectivity(&self) -> ConnectivityState {
@@ -181,7 +192,7 @@ impl SidecarHost {
         let connectivity = self.connectivity();
         let key = capability_key.to_owned();
         let data_root = self.data_root.clone();
-        let prepared = tokio::task::spawn_blocking(move || {
+        tokio::task::spawn_blocking(move || {
             let target =
                 manager
                     .sidecar_target(&key, &connectivity)
@@ -189,19 +200,28 @@ impl SidecarHost {
                         action: Some("Enable the extension, then try again.".into()),
                         ..failed("extension.unusable", e, false)
                     })?;
-            let data_dir = data_folder(&data_root, &target)?;
-            manager
-                .write_config_file(&target.extension_id, &data_dir)
-                .map_err(|e| failed("sidecar.spawn", e, true))?;
-            let secrets = manager
-                .start_secrets(&target.extension_id)
-                .map_err(|e| failed("sidecar.spawn", e, true))?;
-            Ok((target, data_dir, secrets))
-        });
-        prepared
-            .await
-            .map_err(|e| failed("sidecar.spawn", e, true))?
+            ready(&manager, &data_root, target)
+        })
+        .await
+        .map_err(|e| failed("sidecar.spawn", e, true))?
     }
+}
+
+/// For a target that passed its checks: the folder it runs in, with the extension's
+/// `.lapis/extension-config.json` written into it, and its secrets. Blocking.
+pub(crate) fn ready(
+    manager: &ExtensionManager,
+    data_root: &Path,
+    target: SidecarTarget,
+) -> Result<Prepared, ProviderError> {
+    let data_dir = data_folder(data_root, &target)?;
+    manager
+        .write_config_file(&target.extension_id, &data_dir)
+        .map_err(|e| failed("sidecar.spawn", e, true))?;
+    let secrets = manager
+        .start_secrets(&target.extension_id)
+        .map_err(|e| failed("sidecar.spawn", e, true))?;
+    Ok((target, data_dir, secrets))
 }
 
 /// Creates the extension's data folder, which is never part of its package.

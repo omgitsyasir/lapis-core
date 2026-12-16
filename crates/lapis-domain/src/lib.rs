@@ -89,7 +89,9 @@ pub use exe_processor_check::ProcessorError;
 pub use extension::{
     ExtensionFile, ExtensionKind, ExtensionManifest, InstalledExtension, SCHEMA_VERSION,
 };
-pub use extension_capability::{AddRule, OverlayRole, OverlayRules, Permission, ReplaceRule};
+pub use extension_capability::{
+    AddRule, MachineArch, OverlayRole, OverlayRules, Permission, ReplaceRule,
+};
 pub use extension_record::{ExtensionLoadError, ReleaseOrigin};
 pub use extension_source::ExtensionSource;
 pub use game::{GameEntity, InstallOrigin};
