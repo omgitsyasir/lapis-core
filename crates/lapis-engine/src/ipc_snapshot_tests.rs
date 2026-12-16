@@ -15,9 +15,14 @@ async fn a_snapshot_is_recorded_now_and_marked_as_taken_by_hand() {
     let answer = client.call("takeSnapshot", json!({"label": "Boss"})).await;
     assert_eq!(answer["result"], json!({"scheduled": true}), "{answer}");
     eventually("the labelled save", || saved(&rig, &engine, game, 2)).await;
+    // The save is recorded first and marked after, in a second step.
+    eventually("its label", || async {
+        let saves = rig.saves(&engine, game).await;
+        saves[1].label.as_deref() == Some("Boss")
+    })
+    .await;
     let saves = rig.saves(&engine, game).await;
     assert_eq!(saves[1].reason.as_deref(), Some("manual"));
-    assert_eq!(saves[1].label.as_deref(), Some("Boss"));
 
     rig.bed.put("games/70/save/slot", "after the boss");
     let answer = client.call("takeSnapshot", json!({})).await;

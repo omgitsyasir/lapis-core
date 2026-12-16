@@ -30,6 +30,13 @@ async fn codes(engine: &LapisEngine) -> Vec<String> {
     logged.unwrap().into_iter().map(|d| d.code).collect()
 }
 
+/// Whether the run of `game` has a flush waiting or under way.
+fn flushing(engine: &LapisEngine, game: Uuid) -> bool {
+    let ipc = engine.inner().ipc.lock().unwrap();
+    let runs = ipc.as_ref().map(|ipc| ipc.runs.games());
+    runs.is_some_and(|games| games.get(&game).is_some_and(|run| run.flush_task.is_some()))
+}
+
 async fn refused(run: &Told) {
     let mut client = Client::connect(&run.endpoint).await;
     client.send("hello", json!({"token": run.token})).await;
@@ -238,7 +245,7 @@ async fn a_flush_that_is_skipped_is_noted_once() {
 
     for _ in 0..2 {
         client.call("saveFlush", steam(json!({}))).await;
-        sleep(Duration::from_millis(400)).await;
+        eventually("the flush to end", || async { !flushing(&engine, game) }).await;
     }
     let noted = codes(&engine).await;
     let noted = noted.iter().filter(|c| *c == "ipc.flushSkipped");

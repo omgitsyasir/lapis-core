@@ -235,11 +235,21 @@ pub(crate) async fn settle() {
     }
 }
 
+/// One step of paused time, taken only once the runtime is idle.
+///
+/// A paused clock auto-advances only when no task can run and no `spawn_blocking` work of
+/// this runtime is in flight, whichever crate started it (`lapis-extensions` and others do
+/// not count theirs in [`crate::blocking_count`]). `tokio::time::advance` ignores both, so a
+/// loop of advances could burn its whole span while one slow blocking call was still running.
+async fn step() {
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+}
+
 /// Lets `span` of paused time pass in steps, letting the engine's work finish after each.
 pub(crate) async fn run_for(span: std::time::Duration) {
     let end = tokio::time::Instant::now() + span;
     while tokio::time::Instant::now() < end {
-        tokio::time::advance(std::time::Duration::from_millis(250)).await;
+        step().await;
         settle().await;
     }
 }
@@ -259,7 +269,7 @@ where
         if tokio::time::Instant::now() >= end {
             return false;
         }
-        tokio::time::advance(std::time::Duration::from_millis(250)).await;
+        step().await;
     }
 }
 

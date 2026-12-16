@@ -136,6 +136,8 @@ async fn five_exits_in_ten_minutes_are_a_crash_loop_with_a_diagnostic() {
     let rig = Rig::new().await;
     rig.add("a").await;
     let mut events = rig.engine.subscribe();
+    // The warning is recorded on its own task: it may come before or after `Failed`.
+    let mut warnings = rig.engine.subscribe();
     rig.sidecar.store.state().crash_on = Some("configure".into());
     rig.sidecar.crash();
 
@@ -145,7 +147,7 @@ async fn five_exits_in_ten_minutes_are_a_crash_loop_with_a_diagnostic() {
         Some(EngineEvent::ExtensionProcessChanged { restarts: 4, .. })
     ));
     wait_until(|| spawns(&rig) == 5).await;
-    until(&mut events, |e| {
+    until(&mut warnings, |e| {
         matches!(e, EngineEvent::Diagnostic { diagnostic } if diagnostic.code == "extension.crashLoop")
     })
     .await;
