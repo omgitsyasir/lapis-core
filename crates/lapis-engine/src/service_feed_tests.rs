@@ -23,6 +23,8 @@ fn presence(n: u32) -> EngineEvent {
 async fn a_launch_and_its_exit_are_told_with_the_run_id_and_times_in_milliseconds() {
     let f = feed("open", &ALL, true, |_| {}).await;
     f.launch(GAME).await;
+    // Events reach the service asynchronously: wait for the one under test, not for quiet.
+    f.wait_for("runStarted", 1).await;
 
     let started = f.of("runStarted");
     assert_eq!(started.len(), 1, "{:?}", f.events());
@@ -93,6 +95,7 @@ async fn the_processes_of_a_run_are_told_after_a_change_at_the_poll_not_before()
 async fn thirty_presence_updates_in_a_second_give_at_most_twenty_sends_and_the_newest_last() {
     let f = feed("open", &ALL, true, |_| {}).await;
     f.launch(GAME).await;
+    f.wait_for("runStarted", 1).await;
     for n in 1..=30 {
         f.rig.engine.shared().publish(presence(n));
     }
@@ -101,7 +104,13 @@ async fn thirty_presence_updates_in_a_second_give_at_most_twenty_sends_and_the_n
     assert_eq!(first[0]["type"], "runStarted");
     assert!(first.len() <= 20, "{}", first.len());
 
-    run_for(Duration::from_secs(3)).await;
+    let newest = run_until(Duration::from_secs(5), || async {
+        f.of("richPresence")
+            .last()
+            .is_some_and(|last| last["fields"] == json!({"n": "30"}))
+    })
+    .await;
+    assert!(newest, "{:?}", f.events());
     let all = f.of("richPresence");
     assert!(all.len() < 30);
     let last = all.last().unwrap();

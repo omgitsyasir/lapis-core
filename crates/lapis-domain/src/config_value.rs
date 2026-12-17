@@ -73,7 +73,8 @@ fn check(schema: &Value, value: &Value, path: &str, found: &mut Vec<ConfigProble
         });
     };
 
-    if let Some(kind) = schema.get("type").and_then(Value::as_str)
+    if let Some((kind, nullable)) = schema_type(schema)
+        && !(nullable && value.is_null())
         && !is_type(value, kind)
     {
         let article = if kind == "object" || kind == "array" || kind == "integer" {
@@ -81,7 +82,8 @@ fn check(schema: &Value, value: &Value, path: &str, found: &mut Vec<ConfigProble
         } else {
             "a"
         };
-        say(format!("must be {article} {kind}"));
+        let or_null = if nullable { " or null" } else { "" };
+        say(format!("must be {article} {kind}{or_null}"));
         return;
     }
     if let Some(allowed) = schema.get("enum").and_then(Value::as_array)
@@ -144,6 +146,23 @@ fn check(schema: &Value, value: &Value, path: &str, found: &mut Vec<ConfigProble
         for (index, item) in array.iter().enumerate() {
             check(items, item, &format!("{path}/{index}"), found);
         }
+    }
+}
+
+/// A schema's `type`: one name, or a name and `"null"` in either order, as `(name, nullable)`.
+pub(crate) fn schema_type(schema: &Value) -> Option<(&str, bool)> {
+    match schema.get("type")? {
+        Value::String(kind) => Some((kind.as_str(), false)),
+        Value::Array(kinds) => match kinds.as_slice() {
+            [Value::String(kind), Value::String(null)]
+            | [Value::String(null), Value::String(kind)]
+                if null == "null" && kind != "null" =>
+            {
+                Some((kind.as_str(), true))
+            }
+            _ => None,
+        },
+        _ => None,
     }
 }
 

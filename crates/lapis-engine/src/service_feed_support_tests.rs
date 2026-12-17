@@ -121,6 +121,15 @@ impl Feed {
             .collect()
     }
 
+    /// Waits until the service has heard at least `count` events of `kind`.
+    pub(crate) async fn wait_for(&self, kind: &str, count: usize) {
+        let heard = run_until(Duration::from_secs(20), || async {
+            self.of(kind).len() >= count
+        })
+        .await;
+        assert!(heard, "{kind}: {:?}", self.events());
+    }
+
     pub(crate) async fn launch(&self, game: Uuid) {
         self.rig.engine.launch(request(game)).await.unwrap();
         settle().await;

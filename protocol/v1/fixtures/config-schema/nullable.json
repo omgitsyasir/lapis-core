@@ -1,0 +1,17 @@
+{
+  "description": "Since 0.1.0-beta.11. A scalar type paired with \"null\": null is valid, and the keywords apply to the non-null value. Each case gives a config value and the problems core reports for it, as validate_config does (path: reason).",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "idleHideMinutes": {"type": ["integer", "null"], "minimum": 1, "maximum": 1440, "default": null},
+      "label": {"type": ["null", "string"], "maxLength": 8}
+    }
+  },
+  "cases": [
+    {"value": {"idleHideMinutes": null, "label": null}, "problems": []},
+    {"value": {"idleHideMinutes": 30, "label": "short"}, "problems": []},
+    {"value": {"idleHideMinutes": 0}, "problems": ["/idleHideMinutes: must be at least 1"]},
+    {"value": {"idleHideMinutes": "x"}, "problems": ["/idleHideMinutes: must be an integer or null"]},
+    {"value": {"label": "far too long"}, "problems": ["/label: must have at most 8 characters"]}
+  ]
+}

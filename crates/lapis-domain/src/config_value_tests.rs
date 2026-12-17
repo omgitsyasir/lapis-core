@@ -84,3 +84,39 @@ fn secrets_are_stripped_at_any_depth() {
     let stripped = without_secrets(&schema(), &value);
     assert_eq!(stripped, json!({"host": "a", "nested": {"on": true}}));
 }
+
+#[test]
+fn a_nullable_integer_takes_null_or_a_bounded_integer() {
+    let schema = json!({"type": "object", "properties": {
+        "idleHideMinutes": {"type": ["integer", "null"], "minimum": 1, "maximum": 1440}
+    }});
+    let check = |value: Value| validate_config(&schema, &json!({"idleHideMinutes": value}));
+    assert!(check(json!(null)).is_empty());
+    assert!(check(json!(30)).is_empty());
+    assert_eq!(
+        check(json!(0)),
+        vec!["/idleHideMinutes: must be at least 1"]
+    );
+    assert_eq!(
+        check(json!(1441)),
+        vec!["/idleHideMinutes: must be at most 1440"]
+    );
+    assert_eq!(
+        check(json!("x")),
+        vec!["/idleHideMinutes: must be an integer or null"]
+    );
+}
+
+#[test]
+fn the_nullable_fixture_matches() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../protocol/v1/fixtures/config-schema/nullable.json"
+    ))
+    .unwrap();
+    let schema = &fixture["schema"];
+    assert_eq!(crate::check_config_schema(schema), Ok(()));
+    for case in fixture["cases"].as_array().unwrap() {
+        let found = validate_config(schema, &case["value"]);
+        assert_eq!(json!(found), case["problems"], "{}", case["value"]);
+    }
+}

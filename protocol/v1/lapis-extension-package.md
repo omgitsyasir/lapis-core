@@ -85,7 +85,9 @@ of draft 2020-12 and refuses anything else with `extension.invalidManifest`, nam
 path (`configSchema/properties/port: unsupported keyword 'oneOf'`):
 
 - The root is `"type": "object"`; `$schema` (a string) only at the root.
-- `type` (`object`, `array`, `string`, `number`, `integer`, `boolean`), `properties`,
+- `type` (`object`, `array`, `string`, `number`, `integer`, `boolean`; since 0.1.0-beta.11 also
+  a scalar type paired with `"null"`, like `["integer", "null"]`: `null` is then valid and the
+  other keywords apply to the non-null value), `properties`,
   `required` (unique names of listed properties), `enum` (non-empty), `minimum` / `maximum`
   (numbers, on `number` or `integer`), `minLength` / `maxLength` (non-negative integers, on
   `string`), `pattern` (on `string`, at most 1024 bytes; Rust `regex` syntax, so no lookaround

@@ -133,6 +133,10 @@ async fn ludusavi_rules_follow_the_wikis_and_say_where_they_come_from() {
     config.host = Some(HostEnv::new(Os::Windows, bed.path("home")));
     config.wiki = celeste();
     let yaml = super::manifest_tests::YAML.replace("\nHollow Knight:\n", "\nCeleste:\n");
+    assert!(
+        yaml.contains("\nCeleste:\n"),
+        "the fixture must have LF line endings"
+    );
     config.manifest_fetcher = Arc::new(FixtureManifest::new(yaml, "\"v1\""));
     config.save_manifest = SaveManifestConfig {
         id_namespaces: vec!["steam".into()],

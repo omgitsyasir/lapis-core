@@ -147,3 +147,47 @@ fn game_settings_schema_refuses_secret() {
             .starts_with("gameSettingsSchema/")
     );
 }
+
+fn with_field(field: Value) -> Value {
+    json!({"type": "object", "properties": {"field": field}})
+}
+
+#[test]
+fn a_scalar_type_may_be_paired_with_null_and_keeps_its_keywords() {
+    for field in [
+        json!({"type": ["integer", "null"], "minimum": 1, "maximum": 1440, "default": null}),
+        json!({"type": ["null", "number"], "minimum": 0.5}),
+        json!({"type": ["string", "null"], "maxLength": 8, "default": "ok"}),
+        json!({"type": ["boolean", "null"]}),
+    ] {
+        assert_eq!(
+            check_config_schema(&with_field(field.clone())),
+            Ok(()),
+            "{field}"
+        );
+    }
+}
+
+#[test]
+fn other_type_arrays_are_refused() {
+    for kinds in [
+        json!(["object", "null"]),
+        json!(["array", "null"]),
+        json!(["integer", "string"]),
+        json!(["null", "null"]),
+        json!(["integer"]),
+        json!(["integer", "null", "string"]),
+        json!("null"),
+    ] {
+        let schema = with_field(json!({"type": kinds}));
+        let error = check_config_schema(&schema).unwrap_err();
+        assert!(error.contains("unsupported type"), "{kinds}: {error}");
+    }
+}
+
+#[test]
+fn a_nullable_default_must_fit() {
+    let schema = with_field(json!({"type": ["integer", "null"], "minimum": 1, "default": 0}));
+    let error = check_config_schema(&schema).unwrap_err();
+    assert!(error.contains("default doesn't fit"), "{error}");
+}

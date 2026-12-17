@@ -7,6 +7,7 @@ itself against exactly what core speaks:
 | :--- | :--- | :--- | :--- |
 | `ipc/*.json` | [lapis-ipc.md](../lapis-ipc.md) | the game or its companion | the engine |
 | `sidecar/<method>/*.json` | [lapis-extension-sidecar.md](../lapis-extension-sidecar.md) | the host (engine) | the sidecar |
+| `config-schema/*.json` | [lapis-extension-package.md](../lapis-extension-package.md) (`configSchema`) | test vectors: a schema and config values with the problems core reports | - |
 | `identity/*.json` | [lapis-identity.md](../lapis-identity.md) | test vectors, not exchanges: each file has its own shape | - |
 
 Core replays them in its own tests: `lapis-ipc-types` reads every IPC message into its type and

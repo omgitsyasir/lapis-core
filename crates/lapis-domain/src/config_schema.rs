@@ -1,6 +1,7 @@
 //! The JSON Schema subset an extension's `configSchema` may use, and its checks.
 //!
-//! A closed subset of draft 2020-12: `$schema` (root only), `type`, `properties`, `required`,
+//! A closed subset of draft 2020-12: `$schema` (root only), `type` (one name, or a scalar type
+//! and `"null"`, like `["integer", "null"]`), `properties`, `required`,
 //! `enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `pattern`, `items`, `default`,
 //! `description`, `title` and `format: "secret"`. Anything else is refused, so nothing can
 //! point outside the manifest. `pattern` uses Rust regex syntax (no lookaround or
@@ -9,7 +10,7 @@
 use regex::{Regex, RegexBuilder};
 use serde_json::{Map, Value};
 
-use crate::config_value::problems;
+use crate::config_value::{problems, schema_type};
 
 /// The most bytes a schema, or a config value, may take as JSON.
 pub const MAX_CONFIG_BYTES: usize = 64 * 1024;
@@ -22,6 +23,8 @@ const MAX_PATTERN: usize = 1024;
 /// How much memory a compiled `pattern` may use.
 const PATTERN_SIZE_LIMIT: usize = 1 << 20;
 const TYPES: &[&str] = &["object", "array", "string", "number", "integer", "boolean"];
+/// The types that may be paired with `"null"` in a `type` array.
+const NULLABLE: &[&str] = &["string", "number", "integer", "boolean"];
 
 /// Whether `schema` is a config schema core can check. The error names the schema path,
 /// like `configSchema/properties/port: unsupported keyword 'oneOf'`.
@@ -82,13 +85,16 @@ fn check_node(
     if depth > MAX_DEPTH {
         return fail(format!("nested deeper than {MAX_DEPTH}"));
     }
+    let typed = schema_type(node);
     let Some(node) = node.as_object() else {
         return fail("a schema must be an object".into());
     };
-    let kind = match node.get("type") {
-        None => None,
-        Some(Value::String(t)) if TYPES.contains(&t.as_str()) => Some(t.as_str()),
-        Some(other) => return fail(format!("unsupported type {other}")),
+    // Keywords check against the non-null type, so `["integer", "null"]` takes `minimum`.
+    let kind = match (node.get("type"), typed) {
+        (None, _) => None,
+        (Some(_), Some((t, false))) if TYPES.contains(&t) => Some(t),
+        (Some(_), Some((t, true))) if NULLABLE.contains(&t) => Some(t),
+        (Some(other), _) => return fail(format!("unsupported type {other}")),
     };
     let only_on = |keyword: &str, types: &[&str]| -> Result<(), String> {
         if kind.is_some_and(|k| types.contains(&k)) {
