@@ -20,6 +20,9 @@ pub(crate) const SERVICE: &str = "lapis-identity";
 /// The account of the user key: base64url of the 32-byte secret.
 pub(crate) const USER_KEY_ACCOUNT: &str = "user-key";
 
+/// The account of the key a rotation is about to make the user key (Since 0.1.0-beta.11).
+pub(crate) const USER_KEY_NEXT_ACCOUNT: &str = "user-key-next";
+
 /// The user's signing key. Zeroized when dropped; `Debug` shows only the UserID.
 pub(crate) struct UserKey(SigningKey);
 
@@ -132,9 +135,11 @@ pub(crate) fn verify_envelope(
     envelope.payload_bytes().map_err(bad)
 }
 
-/// The key in the keychain. A missing or damaged entry is `None`.
-pub(crate) fn load_user_key(secrets: &dyn SecretStore) -> Result<Option<UserKey>, IdentityError> {
-    let Some(text) = secrets.get(SERVICE, USER_KEY_ACCOUNT)? else {
+fn read_account(
+    secrets: &dyn SecretStore,
+    account: &str,
+) -> Result<Option<UserKey>, IdentityError> {
+    let Some(text) = secrets.get(SERVICE, account)? else {
         return Ok(None);
     };
     let text = Zeroizing::new(text);
@@ -145,16 +150,45 @@ pub(crate) fn load_user_key(secrets: &dyn SecretStore) -> Result<Option<UserKey>
     Ok(secret.map(|secret| UserKey::from_secret(&secret)))
 }
 
+fn write_account(
+    secrets: &dyn SecretStore,
+    account: &str,
+    key: &UserKey,
+) -> Result<(), IdentityError> {
+    let text = Zeroizing::new(base64url_encode(&*key.secret()));
+    Ok(secrets.set(SERVICE, account, &text)?)
+}
+
+/// The key in the keychain. A missing or damaged entry is `None`.
+pub(crate) fn load_user_key(secrets: &dyn SecretStore) -> Result<Option<UserKey>, IdentityError> {
+    read_account(secrets, USER_KEY_ACCOUNT)
+}
+
 pub(crate) fn store_user_key(
     secrets: &dyn SecretStore,
     key: &UserKey,
 ) -> Result<(), IdentityError> {
-    let text = Zeroizing::new(base64url_encode(&*key.secret()));
-    Ok(secrets.set(SERVICE, USER_KEY_ACCOUNT, &text)?)
+    write_account(secrets, USER_KEY_ACCOUNT, key)
 }
 
 pub(crate) fn delete_user_key(secrets: &dyn SecretStore) -> Result<(), IdentityError> {
     Ok(secrets.delete(SERVICE, USER_KEY_ACCOUNT)?)
+}
+
+/// The key a rotation made and has not yet promoted. A missing or damaged entry is `None`.
+pub(crate) fn load_next_key(secrets: &dyn SecretStore) -> Result<Option<UserKey>, IdentityError> {
+    read_account(secrets, USER_KEY_NEXT_ACCOUNT)
+}
+
+pub(crate) fn store_next_key(
+    secrets: &dyn SecretStore,
+    key: &UserKey,
+) -> Result<(), IdentityError> {
+    write_account(secrets, USER_KEY_NEXT_ACCOUNT, key)
+}
+
+pub(crate) fn delete_next_key(secrets: &dyn SecretStore) -> Result<(), IdentityError> {
+    Ok(secrets.delete(SERVICE, USER_KEY_NEXT_ACCOUNT)?)
 }
 
 fn join_account(request_id: &str) -> String {

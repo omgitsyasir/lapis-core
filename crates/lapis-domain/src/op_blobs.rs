@@ -29,6 +29,8 @@ impl OpBlobRefs {
 /// - `saveNode`: `value.manifest`.
 /// - `configProfile`: the `blob` of every file of the value.
 /// - `game`: every `{"blob": hex, "sizeBytes": n}` object anywhere in the value (media).
+/// - `profile`: the `avatar.hash` of the signed envelope in `value` (read from its payload,
+///   unverified: it is only a reference, the blob is checked by hash when it arrives).
 /// - any other kind: none.
 pub fn op_blob_refs(op: &Value) -> OpBlobRefs {
     let mut found = OpBlobRefs::default();
@@ -59,9 +61,23 @@ pub fn op_blob_refs(op: &Value) -> OpBlobRefs {
             }
         }
         OpKind::Game => scan_media(value, &mut found.blobs),
+        OpKind::Profile => {
+            if let Some(hash) = profile_avatar(value) {
+                found.blobs.insert(hash);
+            }
+        }
         _ => {}
     }
     found
+}
+
+/// The avatar hash a `profile` op's envelope names, if its payload is well formed JSON.
+fn profile_avatar(value: &Value) -> Option<String> {
+    let payload = value.get("payload")?.as_str()?;
+    let bytes = crate::base64url_decode(payload).ok()?;
+    let document: Value = serde_json::from_slice(&bytes).ok()?;
+    let hash = document.get("avatar")?.get("hash")?.as_str()?;
+    is_blob_hex(hash).then(|| hash.to_owned())
 }
 
 fn scan_media(value: &Value, found: &mut BTreeSet<String>) {

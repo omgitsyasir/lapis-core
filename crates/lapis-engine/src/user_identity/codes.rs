@@ -19,6 +19,8 @@ pub(crate) const KEYCHAIN: &str = "identity.keychain";
 pub(crate) const INVALID_TRANSPORT_IDS: &str = "identity.invalidTransportIds";
 /// A diagnostic only: a received identity op whose signature did not verify was skipped.
 pub(crate) const BAD_SIGNATURE: &str = "identity.badSignature";
+/// A diagnostic only: verified rotations replace one key by different new keys.
+pub(crate) const ROTATION_CONFLICT: &str = "identity.rotationConflict";
 pub(crate) const CODE_MISMATCH: &str = "join.codeMismatch";
 pub(crate) const CANCELLED: &str = "join.cancelled";
 pub(crate) const STALE: &str = "join.stale";

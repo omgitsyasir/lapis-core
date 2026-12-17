@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use lapis_domain::{
     DiagnosticLevel, DiagnosticSource, IDENTITY_REVOKED_KEY, IDENTITY_TRANSPORT_IDS_KEY, KdfParams,
-    SettingKey, TransportId,
+    SettingKey, TransportId, UserId,
 };
 use lapis_extensions::SecretStore;
 use lapis_store::Store;
@@ -19,21 +19,23 @@ use lapis_store::Store;
 use crate::engine::Inner;
 use crate::probe::Clock;
 
-mod api;
-mod codes;
+pub(crate) mod api;
+pub(crate) mod codes;
 mod dto;
 mod join_api;
 mod join_check;
 mod join_complete;
 mod join_mailbox;
-mod keys;
+pub(crate) mod keys;
 mod kit;
 mod random;
 pub(crate) mod reconcile;
+pub(crate) mod rotation;
 mod seal;
 pub(crate) mod transport;
-mod view;
+pub(crate) mod view;
 
+pub(crate) use codes::IdentityError;
 pub use dto::{IdentityState, IdentityStateKind, JoinRequestDto, JoinRequestInfo, RecoveryKitDto};
 use join_check::JoinMemory;
 
@@ -52,6 +54,9 @@ mod join_api_tests;
 #[cfg(test)]
 #[path = "join_check_tests.rs"]
 mod join_check_tests;
+#[cfg(test)]
+#[path = "join_complete_tests.rs"]
+mod join_complete_tests;
 #[cfg(test)]
 #[path = "join_grant_tests.rs"]
 mod join_grant_tests;
@@ -84,7 +89,7 @@ mod seal_tests;
 mod sentinel_tests;
 #[cfg(test)]
 #[path = "test_support.rs"]
-mod test_support;
+pub(crate) mod test_support;
 #[cfg(test)]
 #[path = "transport_tests.rs"]
 mod transport_tests;
@@ -104,6 +109,8 @@ pub(crate) struct UserIdentity {
     seen: Mutex<BTreeSet<String>>,
     /// The number of skipped ops the log last said so for.
     reported_skipped: AtomicUsize,
+    /// The competing UserIDs the log was told of in this run.
+    conflicting: Mutex<BTreeSet<UserId>>,
     /// What this device remembers of the join requests it answered.
     join: Mutex<JoinMemory>,
     /// The join requests the host was told about in this run.
@@ -132,6 +139,7 @@ impl UserIdentity {
             lock: tokio::sync::Mutex::new(()),
             seen: Mutex::new(BTreeSet::new()),
             reported_skipped: AtomicUsize::new(0),
+            conflicting: Mutex::new(BTreeSet::new()),
             join: Mutex::new(JoinMemory::default()),
             announced: Mutex::new(HashSet::new()),
         }
@@ -160,6 +168,15 @@ impl UserIdentity {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         told.insert(request_id.to_owned())
+    }
+
+    /// True when `user_id` was not yet reported as a competing identity in this run.
+    fn conflict_is_news(&self, user_id: &UserId) -> bool {
+        let mut told = self
+            .conflicting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        told.insert(user_id.clone())
     }
 
     /// True when `skipped` is news: more than nothing and not what was last reported.
@@ -193,5 +210,23 @@ pub(crate) fn note_skipped(inner: &Inner, skipped: usize) {
             None,
         );
         inner.log.write(vec![entry]);
+    }
+}
+
+/// Says once per competing identity and run that the user key was rotated two ways.
+pub(crate) fn note_conflicts(inner: &Inner, conflicts: &BTreeSet<UserId>) {
+    for user_id in conflicts {
+        if inner.identity.conflict_is_news(user_id) {
+            let message = "the user key was rotated to more than one new key: \
+                           the user has to settle which identity to keep";
+            let entry = crate::diagnostics::entry(
+                DiagnosticLevel::Warning,
+                DiagnosticSource::Engine,
+                codes::ROTATION_CONFLICT,
+                message.to_owned(),
+                None,
+            );
+            inner.log.write(vec![entry]);
+        }
     }
 }

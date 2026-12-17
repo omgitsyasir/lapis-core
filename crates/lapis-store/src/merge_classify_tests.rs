@@ -241,7 +241,10 @@ fn every_signed_kind_refuses_tombstones() {
         vec![
             OpKind::UserKey,
             OpKind::DeviceCertificate,
-            OpKind::DeviceRevocation
+            OpKind::DeviceRevocation,
+            OpKind::Profile,
+            OpKind::IdentitySettings,
+            OpKind::KeyRotation
         ]
     );
     for kind in signed {

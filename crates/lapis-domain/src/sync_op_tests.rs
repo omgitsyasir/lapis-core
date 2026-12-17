@@ -138,7 +138,21 @@ fn fields_are_allowed_per_kind() {
 
 #[test]
 fn settings_kinds_round_trip_and_fields() {
-    assert_eq!(OpKind::ALL.len(), 19);
+    assert_eq!(OpKind::ALL.len(), 22);
+    assert_eq!(OpKind::SIGNED_KINDS.len(), 6);
+    for kind in [
+        OpKind::Profile,
+        OpKind::IdentitySettings,
+        OpKind::KeyRotation,
+    ] {
+        assert!(OpKind::ALL.contains(&kind));
+        assert!(OpKind::SIGNED_KINDS.contains(&kind));
+        assert!(kind.is_signed());
+        assert_eq!(OpKind::parse(kind.as_str()), Some(kind));
+    }
+    assert_eq!(OpKind::Profile.as_str(), "profile");
+    assert_eq!(OpKind::IdentitySettings.as_str(), "identitySettings");
+    assert_eq!(OpKind::KeyRotation.as_str(), "keyRotation");
     for (kind, name) in [
         (OpKind::GameExtensionSettings, "gameExtensionSettings"),
         (OpKind::ExtensionConfig, "extensionConfig"),

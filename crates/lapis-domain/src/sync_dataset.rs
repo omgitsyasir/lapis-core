@@ -87,6 +87,9 @@ impl Dataset {
                 OpKind::UserKey,
                 OpKind::DeviceCertificate,
                 OpKind::DeviceRevocation,
+                OpKind::Profile,
+                OpKind::IdentitySettings,
+                OpKind::KeyRotation,
             ],
             Self::JoinMailbox => &[OpKind::JoinRequest, OpKind::JoinGrant],
         }
@@ -108,7 +111,12 @@ impl OpKind {
             Self::Session => Dataset::History,
             Self::ConfigProfile => Dataset::ConfigProfiles,
             Self::SaveNode | Self::SaveLabel | Self::SaveHead => Dataset::Saves,
-            Self::UserKey | Self::DeviceCertificate | Self::DeviceRevocation => Dataset::Identity,
+            Self::UserKey
+            | Self::DeviceCertificate
+            | Self::DeviceRevocation
+            | Self::Profile
+            | Self::IdentitySettings
+            | Self::KeyRotation => Dataset::Identity,
             Self::JoinRequest | Self::JoinGrant => Dataset::JoinMailbox,
         }
     }

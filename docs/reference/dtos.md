@@ -853,3 +853,107 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Used by:** inside [`GameEntity`](#gameentity) (`capabilities`), from `games`, `game` and the editing calls
 - **Example:** `{"canPlay": true, "canSyncSaves": false, ...}`
 - **Notes:** Truthful: an action is offered only when something here can do it. `canSyncSaves` needs the game installed here **and** an enabled, configured `Remote` extension. Until Remotes run, "configured" means the Remote is in the registry (enabled, intact, present; one asking for the `server` permission only while the server is online), so with no Remote installed it is always `false`. The server flags (`showsServerCloudStatus`, `canReportIssue`, `canManageServerLibrary`, `hasServerTools`) need a server source of the game matching the connectivity's server **and** an enabled Remote asking for the `server` permission; all but `showsServerCloudStatus` also need that server online. `canInstall` through the server (acquisition) needs only the matching, online server source. Defined in `lapis-domain`.
+
+### ProfileInput
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `displayName` `String` (1 to 64 bytes after trimming); `statusText` `Option<String>` (at most 140 characters, absent clears it); `accent` `Option<String>` (`#rrggbb`, absent clears it)
+- **Used by:** `set_profile`
+- **Example:** `{"displayName":"Ada","statusText":"hi","accent":"#7aa2f7"}`
+- **Notes:** Control and bidirectional characters are refused, not stripped (`document.invalid` with `data.paths`). Defined in `lapis-engine` (`user_documents/dto.rs`).
+
+### ProfileDto
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `version` `String` (a clock, 23 characters); `issuedAtMs` `i64`; `displayName` `String`; `statusText` `String`; `avatar` `Option<`[`AvatarRef`](#avatarref)`>`; `accent` `Option<String>` (lower case); `storeIds` `Vec<StoreIdRef>` (`{namespace, id}`, at most 16); `relay` ([`RelaySettings`](#relaysettings))
+- **Used by:** `set_profile`, [`MyDocuments`](#mydocuments) (`profile`)
+- **Example:** `{"version":"0001797411600000-000001","issuedAtMs":1797411600000,"displayName":"Ada","statusText":"","relay":{"profile":true,"stats":true},"storeIds":[]}`
+- **Notes:** The payload of the signed `profile` document, as the domain type `ProfilePayload`. The avatar is named, never carried: its bytes are read with `avatar(hash)`. Formats: `protocol/v1/lapis-identity.md` §9.1.
+
+### AvatarRef
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `hash` `String` (BLAKE3 of the bytes, 64 lower-case hex digits); `format` (`png` or `webp`); `size` `u32` (bytes)
+- **Used by:** [`ProfileDto`](#profiledto) (`avatar`)
+- **Example:** `{"hash":"a40fcf80...","format":"png","size":183}`
+- **Notes:** The avatar a profile names.
+
+### AvatarDto
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `hash` `String`; `format` (`png` or `webp`); `size` `u32`; `width` `u32`; `height` `u32` (read from the image's header)
+- **Used by:** `set_avatar`
+- **Example:** `{"hash":"a40fcf80...","format":"png","size":183,"width":48,"height":32}`
+- **Notes:** Defined in `lapis-engine` (`user_documents/dto.rs`).
+
+### IdentitySettings
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `deviceVisibility` ([`DeviceVisibility`](#devicevisibility)); `relay` ([`RelaySettings`](#relaysettings))
+- **Used by:** `identity_settings`, `set_identity_settings`
+- **Example:** `{"deviceVisibility":"type","relay":{"profile":true,"stats":true}}`
+- **Notes:** `identity.deviceVisibility` and `identity.relay` are the host-facing names of the two members; they are not settings keys but one signed, synced document. Defined in `lapis-domain`.
+
+### IdentitySettingsInput
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `deviceVisibility` `Option<`[`DeviceVisibility`](#devicevisibility)`>`; `relay` `Option<`[`RelaySettings`](#relaysettings)`>`
+- **Used by:** `set_identity_settings`
+- **Example:** `{"deviceVisibility":"name"}`
+- **Notes:** A member left out keeps its value.
+
+### DeviceVisibility
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `type`, `name`, `hidden`
+- **Used by:** [`IdentitySettings`](#identitysettings)
+- **Example:** `"type"`
+- **Notes:** What friends learn of the user's devices that are online: the operating system only, that and the device's name, or no `devices` list at all.
+
+### RelaySettings
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `profile` `bool`; `stats` `bool` (both true by default)
+- **Used by:** [`IdentitySettings`](#identitysettings), [`ProfileDto`](#profiledto) (`relay`)
+- **Example:** `{"profile":true,"stats":true}`
+- **Notes:** Whether a friend that holds this user's token may hand the profile or the stats on to the friend's own friends. Presence is never relayed, only the time of the last contact.
+
+### FriendDocuments
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `profile` `Option<`[`FriendProfile`](#friendprofile)`>`; `presence` `Option<`[`FriendPresence`](#friendpresence)`>`; `stats` `Option<`[`FriendStats`](#friendstats)`>`; `updatedAtMs` `Option<i64>`; `viaRelay` `bool`
+- **Used by:** `friend_documents`
+- **Example:** `{"profile":null,"presence":null,"stats":null,"updatedAtMs":null,"viaRelay":false}`
+- **Notes:** What a friend last published. Defined in `lapis-engine` (`user_documents/friend_dto.rs`).
+
+### FriendProfile
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `version` `String`; `issuedAtMs` `i64`; `displayName` `String`; `statusText` `String`; `avatarHash` `Option<String>`; `accent` `Option<String>`; `storeIds` `Vec<StoreIdRef>`; `receivedAtMs` `i64`
+- **Used by:** [`FriendDocuments`](#frienddocuments) (`profile`)
+- **Example:** `{"version":"0001797411600000-000001","issuedAtMs":1797411600000,"displayName":"Ada","statusText":"","avatarHash":null,"accent":null,"storeIds":[],"receivedAtMs":1797411601000}`
+- **Notes:** `avatarHash` is present only when `avatar(hash)` can serve the image.
+
+### FriendPresence
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `state` `Option<String>` (`online`, `inGame`); `game` `Option<{canonicalId, name}>`; `lastSeenMs` `i64`; `devices` `Option<Vec<{type, name, state, game}>>`; `receivedAtMs` `i64`
+- **Used by:** [`FriendDocuments`](#frienddocuments) (`presence`)
+- **Example:** `{"state":"online","game":null,"lastSeenMs":1797411600000,"devices":null,"receivedAtMs":1797411601000}`
+- **Notes:** `state` is absent when only a relay's last-seen time is known. Whether the friend is online now is not decided here.
+
+### FriendStats
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `version` `String`; `issuedAtMs` `i64`; `totalSeconds` `u64`; `games` `Vec<StatsGame>`; `recent` `Vec<String>`; `receivedAtMs` `i64`
+- **Used by:** [`FriendDocuments`](#frienddocuments) (`stats`)
+- **Example:** `{"version":"0001797411600000-000002","issuedAtMs":1797411600000,"totalSeconds":0,"games":[],"recent":[],"receivedAtMs":1797411601000}`
+- **Notes:** The friend's own claims, never verified against anything.
+
+### MyDocuments
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `profile` `Option<`[`ProfileDto`](#profiledto)`>`; `presence` `Option<PresencePayload>`; `stats` `StatsPayload`; `publishedAtMs` `Option<i64>`
+- **Used by:** `my_documents`
+- **Example:** `{"profile":{...},"presence":{"version":"...","issuedAtMs":1797411600000,"state":"online","lastSeenMs":1797411600000},"stats":{"version":"...","issuedAtMs":1797411600000,"totalSeconds":0,"games":[],"recent":[]},"publishedAtMs":1797411600000}`
+- **Notes:** `presence` and `stats` are the signed documents' payloads (`protocol/v1/lapis-identity.md` §10.1, §11); `presence` is absent until the first one is published. Defined in `lapis-engine` (`user_documents/dto.rs`).

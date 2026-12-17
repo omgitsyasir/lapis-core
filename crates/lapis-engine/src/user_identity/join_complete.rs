@@ -2,10 +2,12 @@
 //! against the user key it holds, and the identity is installed (`protocol/v1/lapis-identity.md`
 //! §7.4).
 
+use std::collections::HashSet;
+
 use lapis_domain::{
     DeviceCertificate, DeviceList, DiagnosticLevel, DiagnosticSource, JoinGrantRecord,
-    JoinRequestRecord, KIND_DEVICE_CERTIFICATE, KIND_DEVICE_LIST, OpChange, OpKind,
-    base64url_decode, certificate_entity,
+    JoinRequestRecord, KIND_DEVICE_CERTIFICATE, KIND_DEVICE_LIST, OpChange, OpKind, SignedEnvelope,
+    UserKeyRecord, base64url_decode, certificate_entity,
 };
 use lapis_store::IdentityOpRow;
 use serde_json::Value;
@@ -79,6 +81,38 @@ fn open_grant(
     Ok(Granted { key, grant, list })
 }
 
+/// Whether the log holds a `userKey` version for the granted key that verifies. A garbled
+/// op for the same entity, however new, does not count and never hides the real one.
+fn holds_user_key(inner: &Inner, granted: &Granted) -> Result<bool, IdentityError> {
+    let (public, user_id) = (granted.key.public(), granted.key.user_id());
+    let versions = inner.store.identity_all_versions(OpKind::UserKey)?;
+    Ok(versions.iter().any(|row| {
+        let record = row.value.clone();
+        let record = record.and_then(|v| serde_json::from_value::<UserKeyRecord>(v).ok());
+        row.entity == user_id.as_str()
+            && record.is_some_and(|r| {
+                r.user_id == user_id && r.checked_public_key().is_ok_and(|k| k == public)
+            })
+    }))
+}
+
+/// The certificate entities with a version that verifies under the granted key and names that
+/// entity; versions that do not are not held, whatever their clock.
+fn held_certificates(inner: &Inner, granted: &Granted) -> Result<HashSet<String>, IdentityError> {
+    let (public, user_id) = (granted.key.public(), granted.key.user_id());
+    let versions = inner
+        .store
+        .identity_all_versions(OpKind::DeviceCertificate)?;
+    let verified = versions.into_iter().filter_map(|row| {
+        let envelope = serde_json::from_value::<SignedEnvelope>(row.value?).ok()?;
+        let payload = verify_envelope(&envelope, &public).ok()?;
+        let certificate = DeviceCertificate::from_payload(&payload).ok()?;
+        let entity = certificate_entity(&user_id, &certificate.device_id);
+        (entity == row.entity).then_some(entity)
+    });
+    Ok(verified.collect())
+}
+
 /// The ops that make the grant this device's identity, in one write: the `userKey` record
 /// (unless the log has it already), this device's certificate, the live certificates of the
 /// device list the log lacks, and the tombstones of the request and its grants.
@@ -89,8 +123,7 @@ fn grant_ops(
 ) -> Result<Vec<(OpKind, String, OpChange)>, IdentityError> {
     let (key, user_id) = (&granted.key, granted.key.user_id());
     let mut ops = Vec::new();
-    let held = inner.store.identity_ops(OpKind::UserKey)?;
-    if !held.iter().any(|row| row.entity == user_id.as_str()) {
+    if !holds_user_key(inner, granted)? {
         let created = granted.list.created_at_ms;
         ops.push((
             OpKind::UserKey,
@@ -106,7 +139,7 @@ fn grant_ops(
     ));
     // The others reach this device through sync as well; those it has are not overwritten, as
     // a newer certificate of theirs must not be shadowed by an older copy.
-    let certificates = inner.store.identity_ops(OpKind::DeviceCertificate)?;
+    let held = held_certificates(inner, granted)?;
     for envelope in &granted.list.certificates {
         let parsed = verify_envelope(envelope, &key.public())
             .ok()
@@ -115,7 +148,7 @@ fn grant_ops(
         let entity = certificate_entity(&user_id, &certificate.device_id);
         let skip = entity == own
             || granted.list.revoked.contains(&certificate.serial)
-            || certificates.iter().any(|row| row.entity == entity);
+            || held.contains(&entity);
         if !skip {
             ops.push((OpKind::DeviceCertificate, entity, set_op(envelope)?));
         }

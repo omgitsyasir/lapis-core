@@ -1,0 +1,13 @@
+{
+  "description": "A profile envelope signed with the RFC 8032 TEST 2 key. The avatar names the hash of avatar-png.json; the bytes never travel inside the profile.",
+  "envelope": {
+    "kind": "profile",
+    "payload": "eyJ2ZXJzaW9uIjoiMDAwMTcwMDAwMDAwMDAwMC0wMDAwMDEiLCJpc3N1ZWRBdE1zIjoxNzAwMDAwMDAwMDAwLCJkaXNwbGF5TmFtZSI6IkFkYSIsInN0YXR1c1RleHQiOiJQbGF5aW5nIHNvbWV0aGluZyBjYWxtIiwiYXZhdGFyIjp7Imhhc2giOiJhNDBmY2Y4MGJkYzFlYTczNzlmM2ViMjNlZTQxNzEzNjhkMzU5MmY0ZDRkZTZmMmIzMGU0NDY4NmM2YzU3NmFkIiwiZm9ybWF0IjoicG5nIiwic2l6ZSI6MTgzfSwiYWNjZW50IjoiIzMzNjZjYyIsInN0b3JlSWRzIjpbeyJuYW1lc3BhY2UiOiJwcm92aWRlcmEiLCJpZCI6IjEyMzQ1In1dLCJyZWxheSI6eyJwcm9maWxlIjp0cnVlLCJzdGF0cyI6ZmFsc2V9fQ",
+    "sig": "QrHP5Put88l9pTnqeA2OyazcQVsoGE0HjZZXMaso3eot-_In7r3_DWi98-PU7ZEnYHjtVt8rjR_lcVFWCbNHCA",
+    "userId": "hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq"
+  },
+  "envelopeBytes": 648,
+  "payloadJson": "{\"version\":\"0001700000000000-000001\",\"issuedAtMs\":1700000000000,\"displayName\":\"Ada\",\"statusText\":\"Playing something calm\",\"avatar\":{\"hash\":\"a40fcf80bdc1ea7379f3eb23ee4171368d3592f4d4de6f2b30e44686c6c576ad\",\"format\":\"png\",\"size\":183},\"accent\":\"#3366cc\",\"storeIds\":[{\"namespace\":\"providera\",\"id\":\"12345\"}],\"relay\":{\"profile\":true,\"stats\":false}}",
+  "publicKeyHex": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  "secretKeyHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"
+}

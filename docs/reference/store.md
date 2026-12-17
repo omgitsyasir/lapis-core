@@ -204,6 +204,34 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 - **Owner:** `lapis-store` (`presence_cache.rs`); `Store::presence_text`, `put_presence_text`
 - **Notes:** What metadata providers answered to `presenceText`, for `getPresenceText` and `presence_text`. Device-local: never in the op log, never exported or synced, and no event. `put_presence_text` replaces the row under its key; a document that no longer parses reads as no row. An answer without tokens is kept too (a negative result). A row is fresh while `stored_at_ms` plus `max_age_seconds` is in the future; an older one is still served while a refresh runs.
 
+### document_peers
+
+- **Since:** 0.1.0-beta.11 (migration V25)
+- **Shape:** `user_id` (PK; a UserID), `public_key` (the 32 bytes the user's documents verify with), `added_at_ms`
+- **Owner:** `lapis-store` (`document_cache.rs`); `Store::put_peer`, `peer_key`, `peers`, `remove_peer`, `rekey_peer`
+- **Notes:** The users whose documents are accepted: a UserID is known to the document layer exactly when it has a row. Never synced, never in the op log. The store verifies nothing cryptographic; it keeps what the engine gives it. `put_peer` is idempotent and refuses another key for a known user (a UserID is the hash of its key). `remove_peer` deletes the peer, its documents, its avatar row and a pending rotation in one transaction; the avatar blob stays until collected.
+
+### friend_documents
+
+- **Since:** 0.1.0-beta.11 (migration V25)
+- **Shape:** `user_id`, `kind` (`profile`, `presence`, `stats` or `revokedTokens`, checked by the table; the two form the PK), `version` (HLC text), `issued_at_ms`, `received_at_ms`, `via_relay` (0 or 1), `doc` (the sanitized JSON the API reads), `envelope` (the verified original, `NULL` after a re-key)
+- **Owner:** `lapis-store` (`document_cache.rs`); `Store::put_document`, `document`, `documents_of`
+- **Notes:** The newest accepted document of each kind per user; never synced. `put_document` compares the `version` texts (fixed width, so string order is clock order): an equal or older version is `PutOutcome::Stale` and changes nothing. A presence whose `doc.hint` is true (a relay's last-seen hint) is taken only when it raises `lastSeenMs`: on a direct presence it changes that member alone (version, state and time of receipt stay), on a hint it replaces it. A direct presence always replaces a hint, whatever its version, keeping the later `lastSeenMs`. A document for an unknown user is `NotFound`. `rekey_peer(old, new, key)` moves a user's rows to the new UserID with `envelope` cleared, so they can never be relayed and the first document signed by the new key replaces them.
+
+### friend_avatars
+
+- **Since:** 0.1.0-beta.11 (migration V25)
+- **Shape:** `user_id` (PK), `hash` (the BLAKE3 hex of the avatar bytes in the blob store), `received_at_ms`
+- **Owner:** `lapis-store` (`document_avatars.rs`); `Store::set_peer_avatar`, `peer_avatar`, `clear_peer_avatar`, `friend_avatar_hashes`, `own_avatar_hashes`, `avatar_known`
+- **Notes:** One avatar per user; a new one replaces the row. The hashes are roots of the blob garbage collection (`blob_roots`), together with the avatar hash of every well formed own `profile` op (the store cannot tell which version verifies, so a replaced own avatar stays until the op log is pruned: at most 256 KiB per change). `wanted_blobs` wants only the own avatar hashes: friends' avatars arrive as chunks and are never fetched. `avatar_known(hash)` is true for a friend's row and for a hash an own profile op names, so the engine can serve no other blob.
+
+### pending_rotations
+
+- **Since:** 0.1.0-beta.11 (migration V25)
+- **Shape:** `old_user_id` (PK), `new_user_id`, `new_public_key`, `at_ms`, `version`, `seen_at_ms`, `envelope` (the verified `keyRotation` as JSON text)
+- **Owner:** `lapis-store` (`document_rotations.rs`); `Store::put_pending_rotation`, `pending_rotation`, `pending_rotations`, `remove_pending_rotation`
+- **Notes:** A key rotation a known friend announced and the user has not accepted; it survives restarts and is never synced. The newest `version` wins per old user (an equal or older one is `Stale`). `rekey_peer` deletes the row.
+
 ### action_marks
 
 - **Since:** 0.1.0-beta.9 (migration V21)
@@ -220,6 +248,7 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 
 ## Migrations
 
+- **V25** (0.1.0-beta.11): creates `document_peers`, `friend_documents`, `friend_avatars` and `pending_rotations`, all empty, local and never synced. No op is written and no key stored: opening an engine creates nothing here.
 - **V24** (0.1.0-beta.11): `ALTER TABLE sync_remotes ADD COLUMN sync_private INTEGER NOT NULL DEFAULT 0`. Existing instances stay off. There is no identity table and no secret column: the user key and the one-time join keys are never in `records.db`; identity ops are in the op log (see [Identity rule](merge.md#identity-rule)).
 
 ## Sync calls
@@ -233,6 +262,11 @@ Added in 0.1.0-beta.9 for the sync API (`protocol/v1/lapis-sync.md` §5); hosts 
 - **`Store::append_adopted_save(entry, manifest, node)`**: records that this device's saves are now the stored node `node` of another device: a lineage row, this device's `saveHead`, the recomputed save state; no node is created. **`Store::append_merge_save(entry, manifest, parents, labels)`** writes the merge node (all heads as parents), `saveLabel`s for other nodes, this device's head, and recomputes the state; the conflict row goes away.
 - **`Store::wanted_blobs()`**: the manifests of every device's current head for games installed here, and the file blobs of those games' config profiles and of media overrides. The files a manifest lists are known once the manifest is local.
 - **`AliasView`**: see [`game_aliases`](#game_aliases). `Store::split_alias` is in [Merging received ops](merge.md#alias-rules).
+
+## Document calls
+
+- **`Store::next_version() -> Result<Hlc>`** (0.1.0-beta.11, `version_clock.rs`): ticks and persists the store's op clock without writing an op. Every call returns a clock strictly greater than the last one and than every op this device wrote or received, across restarts; the 23-character text is the `version` of every signed document (`protocol/v1/lapis-identity.md` §8).
+- **`PutOutcome`**: `Stored`, or `Stale` for an equal or older version.
 
 ## Settings keys
 

@@ -9,7 +9,7 @@ use crate::test_support::Bed;
 use crate::{EngineConfig, LapisEngine, MemorySecretStore, SecretStore};
 
 /// One device: its data folder, its engine and its keychain.
-pub(super) struct Dev {
+pub(crate) struct Dev {
     pub bed: Bed,
     pub engine: LapisEngine,
     pub secrets: Arc<MemorySecretStore>,
@@ -17,13 +17,23 @@ pub(super) struct Dev {
 }
 
 impl Dev {
-    pub(super) async fn new() -> Self {
+    pub(crate) async fn new() -> Self {
         Self::with(|_| {}).await
     }
 
     /// A device whose configuration `edit` changes first (its clock, for one).
-    pub(super) async fn with(edit: impl FnOnce(&mut EngineConfig)) -> Self {
+    pub(crate) async fn with(edit: impl FnOnce(&mut EngineConfig)) -> Self {
+        Self::build(|_| {}, edit).await
+    }
+
+    /// A device whose data folder `prepare` fills (games, say) before the engine opens.
+    pub(crate) async fn seeded(prepare: impl FnOnce(&Bed)) -> Self {
+        Self::build(prepare, |_| {}).await
+    }
+
+    async fn build(prepare: impl FnOnce(&Bed), edit: impl FnOnce(&mut EngineConfig)) -> Self {
         let bed = Bed::new();
+        prepare(&bed);
         let secrets = Arc::new(MemorySecretStore::default());
         let mut config = bed.config();
         config.secret_store = secrets.clone();
@@ -38,7 +48,7 @@ impl Dev {
     }
 
     /// Whether the keychain holds the user key.
-    pub(super) fn has_key(&self) -> bool {
+    pub(crate) fn has_key(&self) -> bool {
         self.secrets
             .get(SERVICE, USER_KEY_ACCOUNT)
             .unwrap()
@@ -46,13 +56,13 @@ impl Dev {
     }
 
     /// Every entry of the keychain's identity service.
-    pub(super) fn entries(&self) -> Vec<String> {
+    pub(crate) fn entries(&self) -> Vec<String> {
         self.secrets.list(SERVICE).unwrap().unwrap()
     }
 }
 
 /// Everything `from` wrote, applied to `to`.
-pub(super) async fn carry(from: &LapisEngine, to: &LapisEngine) {
+pub(crate) async fn carry(from: &LapisEngine, to: &LapisEngine) {
     let batch = from
         .export_changes(VersionVector::new(), None)
         .await
@@ -61,20 +71,20 @@ pub(super) async fn carry(from: &LapisEngine, to: &LapisEngine) {
 }
 
 /// A to B and B to A, twice: whatever either wrote reaches the other.
-pub(super) async fn exchange(a: &LapisEngine, b: &LapisEngine) {
+pub(crate) async fn exchange(a: &LapisEngine, b: &LapisEngine) {
     for _ in 0..2 {
         carry(a, b).await;
         carry(b, a).await;
     }
 }
 
-pub(super) const PASSPHRASE: &str = "correct horse battery staple";
+pub(crate) const PASSPHRASE: &str = "correct horse battery staple";
 
-pub(super) fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-pub(super) fn unhex(text: &str) -> Vec<u8> {
+pub(crate) fn unhex(text: &str) -> Vec<u8> {
     (0..text.len())
         .step_by(2)
         .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
@@ -82,7 +92,7 @@ pub(super) fn unhex(text: &str) -> Vec<u8> {
 }
 
 /// A device that holds a ready identity, and a second engine restored from its kit.
-pub(super) async fn pair() -> (Dev, Dev) {
+pub(crate) async fn pair() -> (Dev, Dev) {
     let a = Dev::new().await;
     a.engine.create_identity().await.unwrap();
     let b = Dev::new().await;
@@ -101,14 +111,18 @@ pub(super) async fn pair() -> (Dev, Dev) {
 
 /// A clock the test moves.
 #[derive(Debug)]
-pub(super) struct TestClock(std::sync::Mutex<chrono::DateTime<chrono::Utc>>);
+pub(crate) struct TestClock(std::sync::Mutex<chrono::DateTime<chrono::Utc>>);
 
 impl TestClock {
-    pub(super) fn new() -> Arc<Self> {
+    pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self(std::sync::Mutex::new(chrono::Utc::now())))
     }
 
-    pub(super) fn advance_ms(&self, ms: i64) {
+    pub(crate) fn now_ms(&self) -> i64 {
+        self.0.lock().unwrap().timestamp_millis()
+    }
+
+    pub(crate) fn advance_ms(&self, ms: i64) {
         let mut now = self.0.lock().unwrap();
         *now += chrono::Duration::milliseconds(ms);
     }

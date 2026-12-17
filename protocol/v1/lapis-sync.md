@@ -129,6 +129,9 @@ vector then returns the surviving (latest) ops, which merge to the same state.
 | `userKey` | user id | `""` | `identity` | LWW; the earliest `createdAtMs` is the key (§3.9) |
 | `deviceCertificate` | `<userId>/<deviceId>` | `""` | `identity` | newest certificate per device (§3.9) |
 | `deviceRevocation` | `<userId>/<serial>` | `""` | `identity` | grow-only set (§3.9) |
+| `profile` | user id | `""` | `identity` | newest version that verifies (§3.9) |
+| `identitySettings` | user id | `""` | `identity` | newest version that verifies (§3.9) |
+| `keyRotation` | old user id | `""` | `identity` | newest version that verifies (§3.9) |
 | `joinRequest` | request id (lower-case UUID) | `""` | `joinMailbox` | written once, then a tombstone (§3.9) |
 | `joinGrant` | request id | `""` | `joinMailbox` | written once, then a tombstone (§3.9) |
 
@@ -305,7 +308,8 @@ equal key.
 
 ### 3.9 Identity and the join mailbox
 
-Since 0.1.0-beta.11. Five kinds carry a user's identity (`protocol/v1/lapis-identity.md`). The
+Since 0.1.0-beta.11. Five kinds carry a user's identity, and three more (`profile`,
+`identitySettings`, `keyRotation`, below) carry the documents the user publishes (`protocol/v1/lapis-identity.md`). The
 store keeps them like any op and applies them by marking them applied; what they mean is read from
 the op log by the engine, which checks every signature and skips an op that does not verify.
 
@@ -322,7 +326,11 @@ the op log by the engine, which checks every signature and skips an op that does
   ones it wrote, with a tombstone, once they are used or expired. A mailbox record never holds a
   secret in the clear: the one-time key that opens a grant stays on the joining device and the user
   key in a grant is sealed to it.
-- All five take `field: ""`; any other field makes the op invalid. A tombstone is the delete of a
+- `profile` (entity: the UserID), `identitySettings` (entity: the UserID) and `keyRotation`
+  (entity: the old UserID) hold a signed envelope (`lapis-identity.md` §8 to §14). They are signed
+  kinds like the three above: a tombstone is refused, and a reader takes, per entity, the newest
+  version that verifies. A `profile` op that names an avatar refers to a blob (§4).
+- All eight take `field: ""`; any other field makes the op invalid. A tombstone is the delete of a
   mailbox record.
 - Datasets: `identity` is private and only goes to end-to-end encrypted instances (§6.8);
   `joinMailbox` goes to every instance. Neither is ever in a list a user or a manifest chooses.
@@ -360,14 +368,22 @@ is `<gameId>/user/<blob>.<ext>` and its `sizeBytes` is known. The media types ar
 (ico). A `Local` without `sizeBytes`, or named otherwise, travels as it is and receivers drop the
 field (§8); a reference with another media type is dropped the same way.
 
+**Avatar blobs.** Since 0.1.0-beta.11 a `profile` op (§3.9) names the avatar of the user's profile:
+the `avatar.hash` in the payload of its envelope is the blob. The name is read without verifying
+the signature, as it is only a reference: the blob is checked by its hash on arrival and by the
+image header check (`lapis-identity.md` §12) before it is used. Every own device fetches these
+blobs, so a newly joined device has the avatar. Friends' avatars are never blobs of an op: they
+arrive as chunks and are kept in the blob store without an op.
+
 **What is fetched.** A device fetches the blobs of: save heads (and their manifests) of games installed here, the
-config profiles of those games, and user media of every game. Applied ops emit `gameChanged`. A device may keep more by its
+config profiles of those games, user media of every game, and the avatar blobs named by the
+user's own `profile` ops. Applied ops emit `gameChanged`. A device may keep more by its
 setting `sync.keepAllBlobs` (an always-on device keeps everything). Other blobs are fetched on
 demand (restoring an older save, opening a profile).
 
 **Garbage collection.** Mark and sweep, at open (after 1 min) and daily. Roots: every save node kept by the
 local save history retention, every device's head for games installed here, live config profiles,
-media overrides in live records, blobs referenced by ops not yet pushed to every remote (from
+media overrides in live records, the avatars of every own `profile` op and of every friend, blobs referenced by ops not yet pushed to every remote (from
 P4-core-06, when remotes exist), and `.incoming/`. A blob that is reused or written again starts
 its 24 hours over. Unmarked blobs older than 24 hours are deleted. The engine never asks a remote to
 delete a blob in v1.

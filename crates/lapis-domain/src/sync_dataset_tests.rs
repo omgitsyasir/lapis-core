@@ -59,6 +59,9 @@ fn the_identity_kinds_map_to_their_datasets() {
         ("userKey", Dataset::Identity),
         ("deviceCertificate", Dataset::Identity),
         ("deviceRevocation", Dataset::Identity),
+        ("profile", Dataset::Identity),
+        ("identitySettings", Dataset::Identity),
+        ("keyRotation", Dataset::Identity),
         ("joinRequest", Dataset::JoinMailbox),
         ("joinGrant", Dataset::JoinMailbox),
     ] {

@@ -1,38 +1,32 @@
 //! Opening, in the order that keeps a second engine and an unrecovered run out.
 
-use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
-use lapis_domain::{
-    ConnectivityState, DiagnosticLevel, DiagnosticSource, ExtensionLoadError, ipc_endpoint_key,
-};
+use lapis_domain::{ConnectivityState, DiagnosticLevel, DiagnosticSource};
 use lapis_extensions::{ExtensionManager, ExtensionProviders, ReleaseSource, SidecarHost};
 use lapis_launch::{GameLauncher, LauncherConfig};
 use lapis_rpc::Bound;
 use lapis_saves::HostEnv;
-use lapis_store::{EngineLock, MergeReport, Store, StoreError};
+use lapis_store::{EngineLock, MergeReport, Store};
 use lapis_transfers::{LayeredProviders, StaticProviders, TransferManager};
 use tokio::sync::{broadcast, mpsc, watch};
 use uuid::Uuid;
 
-use crate::blob_open::{merge_received, prepare_blobs, publish_all_profiles};
+use crate::blob_open::{merge_received, publish_all_profiles};
 use crate::companion::Companions;
 use crate::diagnostics::{Log, entry, startup_entries};
 use crate::extension_notices::LogNotices;
 use crate::forward::Forwarder;
+use crate::open_prepare::{Prepared, prepare};
 use crate::overlays::ManagerOverlays;
 use crate::post_exit_sync::{EnginePostExit, Late};
 use crate::probe::{SaveManifest, Suggesters};
-use crate::refresh::STAGING_FOLDER;
-use crate::sync_devices::ensure_own_device;
+use crate::user_documents::Documents;
 use crate::user_identity::UserIdentity;
-use crate::{BundledReport, EngineConfig, EngineEvent, Result, StartupReport};
+use crate::{EngineConfig, EngineEvent, Result, StartupReport};
 
-const DATABASE: &str = "records.db";
-const EXTENSIONS_FOLDER: &str = "extensions";
 /// How often a running game is noted as seen.
 const HEARTBEAT: Duration = Duration::from_secs(60);
 /// How long a companion has to exit after its game.
@@ -69,85 +63,7 @@ pub(crate) struct Parts {
     /// What applying the ops that waited at open found.
     pub opened_merge: Option<MergeReport>,
     pub identity: UserIdentity,
-}
-
-/// What has to be done on a blocking thread before the async parts.
-struct Prepared {
-    config: EngineConfig,
-    lock: EngineLock,
-    store: Arc<Store>,
-    device_id: String,
-    host: HostEnv,
-    manager: Arc<ExtensionManager>,
-    extension_errors: Vec<ExtensionLoadError>,
-    bundled: BundledReport,
-    endpoint_name: String,
-}
-
-fn prepare(config: EngineConfig) -> Result<Prepared> {
-    let lock = EngineLock::acquire(&config.data_dir)?;
-    // What a crash left of a metadata refresh. Nothing else reads it, so a failure only
-    // leaves it for next time.
-    let _ = fs::remove_dir_all(lock.data_dir().join(STAGING_FOLDER));
-    let store = Arc::new(Store::open_as(
-        lock.data_dir().join(DATABASE),
-        config.device_id.as_deref(),
-    )?);
-    let device_id = device_id(&store, config.device_id.as_deref())?;
-    prepare_blobs(&store, lock.data_dir())?;
-    ensure_own_device(&store);
-    let host = match &config.host {
-        Some(host) => host.clone(),
-        None => HostEnv::from_process()?,
-    };
-    let mut roots = config.extension_roots.clone();
-    if roots.is_empty() {
-        let root = lock.data_dir().join(EXTENSIONS_FOLDER);
-        fs::create_dir_all(&root).map_err(StoreError::from)?;
-        roots.push(root);
-    }
-    let manager = ExtensionManager::new(Arc::clone(&store), roots, host.os)
-        .with_secret_store(Arc::clone(&config.secret_store));
-    let manager = Arc::new(manager);
-    // What a download left behind. Discovery skips it, so failing only leaves it there.
-    let _ = manager.clean_incoming();
-    manager.reload(Utc::now())?;
-    // Never a reason not to open: what failed is in the report.
-    let bundled = match &config.bundled_extensions_dir {
-        Some(dir) => manager.install_bundled(dir, Utc::now()).into(),
-        None => BundledReport::default(),
-    };
-    let extension_errors = manager.errors()?;
-    let endpoint_name = endpoint_name(&store)?;
-    Ok(Prepared {
-        config,
-        lock,
-        store,
-        device_id,
-        host,
-        manager,
-        extension_errors,
-        bundled,
-        endpoint_name,
-    })
-}
-
-/// The configured id wins and is not kept; else the store's own.
-fn device_id(store: &Store, configured: Option<&str>) -> Result<String> {
-    match configured {
-        Some(id) => Ok(id.to_owned()),
-        None => Ok(store.device_id()?),
-    }
-}
-
-/// Kept, so that a running game finds the next engine of this data folder.
-fn endpoint_name(store: &Store) -> Result<String> {
-    if let Some(name) = store.setting(&ipc_endpoint_key())? {
-        return Ok(name);
-    }
-    let name = Uuid::new_v4().simple().to_string();
-    store.set_setting(&ipc_endpoint_key(), &name)?;
-    Ok(name)
+    pub documents: Documents,
 }
 
 pub(crate) async fn open(
@@ -272,6 +188,7 @@ pub(crate) async fn open(
     .await;
     let parts = Parts {
         identity: UserIdentity::new(&config.secret_store, &config.clock, config.kit_kdf),
+        documents: Documents::new(&config.clock),
         store,
         manager,
         sidecars,

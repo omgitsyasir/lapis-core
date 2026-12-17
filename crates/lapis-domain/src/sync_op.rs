@@ -47,11 +47,14 @@ pub enum OpKind {
     DeviceRevocation,
     JoinRequest,
     JoinGrant,
+    Profile,
+    IdentitySettings,
+    KeyRotation,
 }
 
 impl OpKind {
     /// Every kind this build knows.
-    pub const ALL: [OpKind; 19] = [
+    pub const ALL: [OpKind; 22] = [
         Self::Game,
         Self::Alias,
         Self::Playtime,
@@ -71,14 +74,20 @@ impl OpKind {
         Self::DeviceRevocation,
         Self::JoinRequest,
         Self::JoinGrant,
+        Self::Profile,
+        Self::IdentitySettings,
+        Self::KeyRotation,
     ];
 
     /// The kinds whose ops carry a signature the engine verifies. They are never tombstoned:
     /// a tombstone would hide signed state.
-    pub const SIGNED_KINDS: [OpKind; 3] = [
+    pub const SIGNED_KINDS: [OpKind; 6] = [
         Self::UserKey,
         Self::DeviceCertificate,
         Self::DeviceRevocation,
+        Self::Profile,
+        Self::IdentitySettings,
+        Self::KeyRotation,
     ];
 
     /// Whether ops of this kind are signed ([`SIGNED_KINDS`](Self::SIGNED_KINDS)).
@@ -112,6 +121,9 @@ impl OpKind {
             Self::DeviceRevocation => "deviceRevocation",
             Self::JoinRequest => "joinRequest",
             Self::JoinGrant => "joinGrant",
+            Self::Profile => "profile",
+            Self::IdentitySettings => "identitySettings",
+            Self::KeyRotation => "keyRotation",
         }
     }
 }

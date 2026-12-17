@@ -1,0 +1,13 @@
+{
+  "description": "A stats envelope: two games named by canonical id, one with a rare unlock.",
+  "envelope": {
+    "kind": "stats",
+    "payload": "eyJ2ZXJzaW9uIjoiMDAwMTcwMDAwMDAwMDAwMC0wMDAwMDMiLCJpc3N1ZWRBdE1zIjoxNzAwMDAwMDAwMDAwLCJ0b3RhbFNlY29uZHMiOjQ1MDAsImdhbWVzIjpbeyJjYW5vbmljYWxJZCI6InByb3ZpZGVyYToxMDAiLCJuYW1lIjoiRXhhbXBsZSBHYW1lIiwic2Vjb25kcyI6MzYwMCwibGFzdFBsYXllZE1zIjoxNjk5OTk5OTQwMDAwLCJhY2hpZXZlbWVudHMiOnsidW5sb2NrZWQiOjQsInRvdGFsIjoyMH0sInJhcmUiOlt7ImlkIjoiQUNIX1JBUkUiLCJuYW1lIjoiUmFyZSBPbmUiLCJwZXJjZW50IjoyLjV9XX0seyJjYW5vbmljYWxJZCI6InByb3ZpZGVyYjo3IiwibmFtZSI6IkFub3RoZXIgR2FtZSIsInNlY29uZHMiOjkwMH1dLCJyZWNlbnQiOlsicHJvdmlkZXJhOjEwMCIsInByb3ZpZGVyYjo3Il19",
+    "sig": "yANxSs1OKjJ1rJ4Q8yVCb5iQjVDDG9xXh7IUjGDJgAQoAxX9O70K8_SVwfbx4V6bgo6DMWtuU0j56P3UaEYfAw",
+    "userId": "hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq"
+  },
+  "envelopeBytes": 720,
+  "payloadJson": "{\"version\":\"0001700000000000-000003\",\"issuedAtMs\":1700000000000,\"totalSeconds\":4500,\"games\":[{\"canonicalId\":\"providera:100\",\"name\":\"Example Game\",\"seconds\":3600,\"lastPlayedMs\":1699999940000,\"achievements\":{\"unlocked\":4,\"total\":20},\"rare\":[{\"id\":\"ACH_RARE\",\"name\":\"Rare One\",\"percent\":2.5}]},{\"canonicalId\":\"providerb:7\",\"name\":\"Another Game\",\"seconds\":900}],\"recent\":[\"providera:100\",\"providerb:7\"]}",
+  "publicKeyHex": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  "secretKeyHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"
+}

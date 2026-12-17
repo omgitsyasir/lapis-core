@@ -7,6 +7,7 @@ use lapis_domain::{GameState, OpKind, is_blob_hex};
 use uuid::Uuid;
 
 use crate::codec::{enum_from_text, uuid_from_text};
+use crate::document_avatars::own_avatar_hashes_in;
 use crate::media_rows::local_media_in;
 use crate::merge_saves::graph_in;
 use crate::save_graph::rows_in;
@@ -63,6 +64,8 @@ impl Store {
                     }
                 }
             }
+            // The own avatars: friends' avatars arrive as chunks and are never fetched.
+            wanted.blobs.extend(own_avatar_hashes_in(tx)?);
             for (_, path, _) in local_media_in(tx)? {
                 let name = path.rsplit('/').next().unwrap_or_default();
                 if let Some((blob, _)) = name.split_once('.')

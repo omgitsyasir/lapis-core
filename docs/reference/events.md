@@ -254,10 +254,10 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 
 - **Since:** 0.1.0-beta.11
 - **Payload:** `state` (`none` or `ready`)
-- **Emitted when:** This device got a user identity (`ready`: created, restored, or another device of the user was seen after a merge) or lost it (`none`: another device revoked this one).
-- **Emitted by:** `create_identity`, `restore_identity`, a merge of identity ops (sync, `apply_changes`)
+- **Emitted when:** This device got a user identity (`ready`: created, restored, rotated, or another device of the user was seen after a merge), or a merge brought a newer own profile or identity settings, or the avatar the profile names arrived as a blob; or it lost it (`none`: another device revoked this one or rotated the key).
+- **Emitted by:** `create_identity`, `restore_identity`, `rotate_user_key`, a merge of identity ops (sync, `apply_changes`), a sync pass that fetched blobs
 - **Example:** `{"type":"identityChanged","state":"ready"}`
-- **Notes:** Read the detail with `identity`. After a merge that brought a device in or took one out, `ready` is sent together with `devicesChanged`. A revoked device gets `none` once, with `deviceRevoked` for itself.
+- **Notes:** Read the detail with `identity`. After a merge that brought a device in or took one out, `ready` is sent together with `devicesChanged`. A revoked device gets `none` once, with `deviceRevoked` for itself; a device whose key was rotated elsewhere gets `none` and `devicesChanged`. A profile or settings change made on this device is not announced, only one that arrives from another. The same event is sent once more when the avatar blob named by the own profile has arrived, because `avatar(hash)` is `avatar.unknown` until then.
 
 ### joinRequested
 
@@ -276,6 +276,33 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 - **Emitted by:** `revoke_device`, a merge of identity ops
 - **Example:** `{"type":"deviceRevoked","deviceId":"6f1c..."}`
 - **Notes:** `devicesChanged` follows. A device that learns of a revocation of a third device through sync sees it in `identity().devices`.
+
+### friendDocumentsChanged
+
+- **Since:** 0.1.0-beta.11
+- **Payload:** `userId` `String`; `kinds` `Vec<String>` (`profile`, `presence`, `stats`, `revokedTokens`, `avatar`)
+- **Emitted when:** A newer document of a friend was stored, or their avatar arrived.
+- **Emitted by:** the receipt of a friend's documents
+- **Example:** `{"type":"friendDocumentsChanged","userId":"hh3r...","kinds":["profile"]}`
+- **Notes:** Read `friend_documents` again. One event for each document stored.
+
+### identityRotationSeen
+
+- **Since:** 0.1.0-beta.11
+- **Payload:** `oldUserId` `String`; `newUserId` `String`
+- **Emitted when:** A friend published a key rotation: a verified statement that their UserID `oldUserId` is now `newUserId`.
+- **Emitted by:** the receipt of a friend's `keyRotation` document
+- **Example:** `{"type":"identityRotationSeen","oldUserId":"hh3r...","newUserId":"k5a2..."}`
+- **Notes:** Nothing changes until the user accepts it with `accept_rotation`; documents from the new UserID are dropped until then. A second statement naming another new key replaces the first and is announced again; `accept_rotation` takes the `newUserId` shown, so a swap in between is refused. The same statement heard again changes nothing.
+
+### friendRotated
+
+- **Since:** 0.1.0-beta.11
+- **Payload:** `oldUserId` `String`; `newUserId` `String`
+- **Emitted when:** A friend's rotation was accepted: the friend is known by `newUserId` from now on.
+- **Emitted by:** `accept_rotation`
+- **Example:** `{"type":"friendRotated","oldUserId":"hh3r...","newUserId":"k5a2..."}`
+- **Notes:** `friend_documents` answers to `newUserId` from now on, and `friends.unknown` to `oldUserId`.
 
 ### initialSyncComplete
 

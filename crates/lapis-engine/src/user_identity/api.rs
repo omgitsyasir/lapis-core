@@ -13,34 +13,35 @@ use super::keys::{UserKey, delete_user_key, new_serial};
 use super::kit::{MIN_PASSPHRASE_CHARS, open_kit, seal_kit};
 use super::random::random_bytes;
 use super::view::IdentityView;
-use super::{is_revoked, note_skipped, revoked_key, transport_ids_key};
+use super::{is_revoked, note_conflicts, note_skipped, revoked_key, transport_ids_key};
 use crate::engine::Inner;
 use crate::sync_effects::blocking;
 use crate::{EngineEvent, LapisEngine, Result};
 
-pub(super) fn set_op<T: Serialize>(value: &T) -> Result<OpChange, IdentityError> {
+pub(crate) fn set_op<T: Serialize>(value: &T) -> Result<OpChange, IdentityError> {
     let value = serde_json::to_value(value).map_err(StoreError::from)?;
     Ok(OpChange::Set(value))
 }
 
-/// The view with its skipped ops noted in the log.
-pub(super) fn load(inner: &Inner) -> Result<Option<IdentityView>, IdentityError> {
+/// The view with its skipped ops and competing identities noted in the log.
+pub(crate) fn load(inner: &Inner) -> Result<Option<IdentityView>, IdentityError> {
     let view = IdentityView::load(&inner.store, &*inner.identity.secrets)?;
     if let Some(view) = &view {
         note_skipped(inner, view.skipped);
+        note_conflicts(inner, &view.conflicts);
     }
     Ok(view)
 }
 
 /// Whether this device can act as the user: it holds the key and a live certificate.
-pub(super) fn is_ready(inner: &Inner) -> Result<bool, IdentityError> {
+pub(crate) fn is_ready(inner: &Inner) -> Result<bool, IdentityError> {
     let view = load(inner)?;
     Ok(view.is_some_and(|view| view.ready_key(&inner.device_id).is_some()))
 }
 
 /// The view of a device that can act as the user: not revoked, holding the key and a live
 /// certificate. Else `identity.revoked` or `identity.none`.
-pub(super) fn require_ready(inner: &Inner) -> Result<IdentityView, IdentityError> {
+pub(crate) fn require_ready(inner: &Inner) -> Result<IdentityView, IdentityError> {
     if is_revoked(&inner.store)? {
         return Err(IdentityError::Revoked);
     }
@@ -51,7 +52,7 @@ pub(super) fn require_ready(inner: &Inner) -> Result<IdentityView, IdentityError
     }
 }
 
-pub(super) fn current_state(inner: &Inner) -> Result<IdentityState, IdentityError> {
+pub(crate) fn current_state(inner: &Inner) -> Result<IdentityState, IdentityError> {
     if is_revoked(&inner.store)? {
         return Ok(IdentityState::None);
     }
@@ -62,7 +63,7 @@ pub(super) fn current_state(inner: &Inner) -> Result<IdentityState, IdentityErro
 }
 
 /// The transport ids this device's certificate names.
-pub(super) fn own_transport_ids(
+pub(crate) fn own_transport_ids(
     store: &Store,
 ) -> Result<Vec<lapis_domain::TransportId>, IdentityError> {
     Ok(store.setting(&transport_ids_key())?.unwrap_or_default())

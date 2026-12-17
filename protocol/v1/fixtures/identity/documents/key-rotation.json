@@ -1,0 +1,16 @@
+{
+  "acceptPayloadJson": "{\"oldUserId\":\"hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq\",\"newUserId\":\"eh7ddx5bksrgcytl7bkai36se4nxx3klnk7elksyq57pi74xeg4q\",\"atMs\":1700000000000}",
+  "description": "A keyRotation envelope signed by the old key (TEST 2). `accept` inside the payload is an envelope of kind keyRotationAccept signed by the new key (TEST 1).",
+  "envelope": {
+    "kind": "keyRotation",
+    "payload": "eyJ2ZXJzaW9uIjoiMDAwMTcwMDAwMDAwMDAwMC0wMDAwMDUiLCJpc3N1ZWRBdE1zIjoxNzAwMDAwMDAwMDAwLCJvbGRVc2VySWQiOiJoaDNyaHVmZ2lxc3Q2YmNzc3FxM3Q1aTN0bWVqcGhpaWZmbXZ0cmh0dGVob21mN3Zjb3BxIiwibmV3VXNlcklkIjoiZWg3ZGR4NWJrc3JnY3l0bDdia2FpMzZzZTRueHgza2xuazdlbGtzeXE1N3BpNzR4ZWc0cSIsIm5ld1B1YmxpY0tleSI6IjExcVlBWUt4Q3JmVlNfN1R5V1FIT2c3aGN2UGFwaU1scndJYWFQY0hVUm8iLCJhdE1zIjoxNzAwMDAwMDAwMDAwLCJhY2NlcHQiOnsia2luZCI6ImtleVJvdGF0aW9uQWNjZXB0IiwidXNlcklkIjoiZWg3ZGR4NWJrc3JnY3l0bDdia2FpMzZzZTRueHgza2xuazdlbGtzeXE1N3BpNzR4ZWc0cSIsInBheWxvYWQiOiJleUp2YkdSVmMyVnlTV1FpT2lKb2FETnlhSFZtWjJseGMzUTJZbU56YzNGeE0zUTFhVE4wYldWcWNHaHBhV1ptYlhaMGNtaDBkR1ZvYjIxbU4zWmpiM0J4SWl3aWJtVjNWWE5sY2tsa0lqb2laV2czWkdSNE5XSnJjM0puWTNsMGJEZGlhMkZwTXpaelpUUnVlSGd6YTJ4dWF6ZGxiR3R6ZVhFMU4zQnBOelI0WldjMGNTSXNJbUYwVFhNaU9qRTNNREF3TURBd01EQXdNREI5Iiwic2lnIjoiUUVVN09FajBnT3NYa3ctQlg4SGZOUHBPWGJ2MW1TemFkcHBYbzJtS2ZUSG50SDBQTXE2OHBUNFJjZDI0ellqc3Z3Z3ZoNExCbUZlemNGMWVjbDJMQUEifX0",
+    "sig": "9QHlw6JZ0NQPX0E5rzALO7b5FA8q9sVc25YVykLLQD0rTUite-qfCkc1WjZTKSz7kwFLEBNppKicXRRa0bAmAA",
+    "userId": "hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq"
+  },
+  "envelopeBytes": 1125,
+  "newPublicKeyHex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+  "newSecretKeyHex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+  "payloadJson": "{\"version\":\"0001700000000000-000005\",\"issuedAtMs\":1700000000000,\"oldUserId\":\"hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq\",\"newUserId\":\"eh7ddx5bksrgcytl7bkai36se4nxx3klnk7elksyq57pi74xeg4q\",\"newPublicKey\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\",\"atMs\":1700000000000,\"accept\":{\"kind\":\"keyRotationAccept\",\"userId\":\"eh7ddx5bksrgcytl7bkai36se4nxx3klnk7elksyq57pi74xeg4q\",\"payload\":\"eyJvbGRVc2VySWQiOiJoaDNyaHVmZ2lxc3Q2YmNzc3FxM3Q1aTN0bWVqcGhpaWZmbXZ0cmh0dGVob21mN3Zjb3BxIiwibmV3VXNlcklkIjoiZWg3ZGR4NWJrc3JnY3l0bDdia2FpMzZzZTRueHgza2xuazdlbGtzeXE1N3BpNzR4ZWc0cSIsImF0TXMiOjE3MDAwMDAwMDAwMDB9\",\"sig\":\"QEU7OEj0gOsXkw-BX8HfNPpOXbv1mSzadppXo2mKfTHntH0PMq68pT4Rcd24zYjsvwgvh4LBmFezcF1ecl2LAA\"}}",
+  "publicKeyHex": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  "secretKeyHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"
+}

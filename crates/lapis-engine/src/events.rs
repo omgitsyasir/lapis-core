@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use lapis_domain::{Dataset, Diagnostic, GameState, ProcessorRecord, TransferJob};
+use lapis_domain::{Dataset, Diagnostic, GameState, ProcessorRecord, TransferJob, UserId};
 use lapis_extensions::DaemonState;
 use lapis_launch::{ExitSummary, LaunchNotice, ProcessorTrigger};
 use serde::Serialize;
@@ -193,6 +193,24 @@ pub enum EngineEvent {
     /// A device's certificate was revoked, here or by a merged op. Since 0.1.0-beta.11.
     DeviceRevoked {
         device_id: String,
+    },
+    /// Documents of a friend arrived: `kinds` names them (`profile`, `presence`, `stats`,
+    /// `revokedTokens`, `avatar`). Read them with `friend_documents`. Since 0.1.0-beta.11.
+    FriendDocumentsChanged {
+        user_id: UserId,
+        kinds: Vec<String>,
+    },
+    /// A friend published a key rotation: their old UserID names a new key, and nothing
+    /// changes until it is accepted. Since 0.1.0-beta.11.
+    IdentityRotationSeen {
+        old_user_id: UserId,
+        new_user_id: UserId,
+    },
+    /// A friend's rotation was accepted: the friend is now known by `new_user_id`. Since
+    /// 0.1.0-beta.11.
+    FriendRotated {
+        old_user_id: UserId,
+        new_user_id: UserId,
     },
     /// The first full pull of a dataset finished on this device; sent once ever for each.
     /// Since 0.1.0-beta.11.

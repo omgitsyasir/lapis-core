@@ -24,7 +24,7 @@ fn a_v21_database_migrates_and_keeps_its_instance_state() {
 
     let store = Store::open(&path).unwrap();
 
-    assert_eq!(count(&store, "PRAGMA user_version"), 24);
+    assert_eq!(count(&store, "PRAGMA user_version"), 25);
     assert_eq!(store.remote_state("r").unwrap().pushed_seq, 5);
     assert_eq!(count(&store, "SELECT count(*) FROM sync_remotes"), 0);
     assert_eq!(

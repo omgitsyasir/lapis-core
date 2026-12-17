@@ -26,7 +26,6 @@ pub(crate) fn live_run(inner: &Inner, game_id: Uuid) -> Option<LiveRun> {
 }
 
 /// Every live run, by game id.
-#[allow(dead_code)] // The first caller is P8-core-02.
 pub(crate) fn live_runs(inner: &Inner) -> Vec<LiveRun> {
     inner.launcher.live_runs()
 }

@@ -16,7 +16,7 @@ use super::join_complete::{complete, waiting};
 use super::join_mailbox::{Mailbox, sweep_own};
 use super::keys::delete_user_key;
 use super::view::IdentityView;
-use super::{is_revoked, note_skipped, revoked_key};
+use super::{is_revoked, note_conflicts, note_skipped, revoked_key};
 use crate::EngineEvent;
 use crate::engine::Inner;
 use crate::sync_effects::blocking;
@@ -94,34 +94,40 @@ fn reconcile(inner: &Inner) -> Result<Vec<EngineEvent>, IdentityError> {
     if is_revoked(&inner.store)? {
         return Ok(Vec::new());
     }
+    // A rotation that was written but not promoted, before the view names the key.
+    crate::user_documents::finish_rotation(inner)?;
     let Some(view) = IdentityView::load(&inner.store, &*inner.identity.secrets)? else {
         return Ok(Vec::new());
     };
     note_skipped(inner, view.skipped);
+    note_conflicts(inner, &view.conflicts);
     let own = &inner.device_id;
-    if view.is_revoked(own) {
-        // Without the key this device can no longer act as the user, and must not look as if
-        // it could.
+    // A revoked certificate, or a key that a verified rotation replaced: either way this
+    // device can no longer act as the user, and must not look as if it could.
+    if view.is_revoked(own) || view.holds_replaced_key() {
         delete_user_key(&*inner.identity.secrets)?;
         inner.store.set_setting(&revoked_key(), &true)?;
         inner.identity.swap_seen(BTreeSet::new());
-        return Ok(vec![
-            EngineEvent::IdentityChanged {
-                state: IdentityStateKind::None,
-            },
-            EngineEvent::DeviceRevoked {
+        let mut events = vec![EngineEvent::IdentityChanged {
+            state: IdentityStateKind::None,
+        }];
+        if view.is_revoked(own) {
+            events.push(EngineEvent::DeviceRevoked {
                 device_id: own.clone(),
-            },
-            EngineEvent::DevicesChanged,
-        ]);
+            });
+        }
+        events.push(EngineEvent::DevicesChanged);
+        return Ok(events);
     }
-    if view.ready_key(own).is_some() && inner.identity.swap_seen(view.live_devices()) {
-        return Ok(vec![
-            EngineEvent::DevicesChanged,
-            EngineEvent::IdentityChanged {
-                state: IdentityStateKind::Ready,
-            },
-        ]);
+    if view.ready_key(own).is_none() {
+        return Ok(Vec::new());
     }
-    Ok(Vec::new())
+    let landed = crate::user_documents::own_landed(inner, &view)?;
+    let ready = EngineEvent::IdentityChanged {
+        state: IdentityStateKind::Ready,
+    };
+    if inner.identity.swap_seen(view.live_devices()) {
+        return Ok(vec![EngineEvent::DevicesChanged, ready]);
+    }
+    Ok(if landed { vec![ready] } else { Vec::new() })
 }

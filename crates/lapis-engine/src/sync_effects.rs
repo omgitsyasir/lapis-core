@@ -135,6 +135,10 @@ pub(crate) fn after_merge<'a>(
         }
         crate::sync_effects_settings::announce_settings(inner, report).await;
         crate::sync_fast_forward::run(inner, &report.fast_forwards).await;
+        if !report.changed_games.is_empty() || !report.removed_games.is_empty() {
+            // Playtime or achievements may be among them.
+            inner.documents.mark_stats_dirty();
+        }
         crate::user_identity::reconcile::after_merge(inner, report).await;
     })
 }

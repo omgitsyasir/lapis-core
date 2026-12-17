@@ -16,6 +16,7 @@ use serde_json::Value;
 use super::codes::IdentityError;
 use super::dto::IdentityState;
 use super::keys::{UserKey, load_user_key, verify_envelope};
+use super::rotation::verified_rotations;
 use crate::sync_devices::device_dtos;
 
 /// A certificate that verified, with the envelope it came in.
@@ -39,6 +40,14 @@ pub(crate) struct IdentityView {
     pub key: Option<UserKey>,
     /// How many ops were skipped because they did not verify or were not well formed.
     pub skipped: usize,
+    /// Whether a verified `keyRotation` replaces this key: it is then no longer the user's,
+    /// and this device is not ready.
+    pub replaced: bool,
+    /// The ids of the other identities a verified rotation speaks of: their ops do not verify
+    /// under this key and are not counted as skipped.
+    pub superseded: BTreeSet<String>,
+    /// The new UserIDs that compete with this identity (`Rotations::conflicts`).
+    pub conflicts: BTreeSet<UserId>,
 }
 
 fn parse_envelope(value: &Value) -> Option<SignedEnvelope> {
@@ -78,16 +87,30 @@ impl IdentityView {
             return Ok(None);
         }
         let held = load_user_key(secrets)?;
-        // The key this device holds names the identity; else the earliest record does.
+        let rotations = verified_rotations(store, &keys)?;
+        // The key this device holds names the identity; else the earliest record that no
+        // rotation replaced does.
         let chosen = held
             .as_ref()
             .and_then(|key| keys.iter().find(|(r, _)| r.user_id == key.user_id()))
-            .or_else(|| keys.iter().min_by_key(|(r, _)| r.created_at_ms));
+            .or_else(|| {
+                let current = keys.iter().filter(|(r, _)| !rotations.replaces(&r.user_id));
+                current
+                    .min_by_key(|(r, _)| r.created_at_ms)
+                    .or_else(|| keys.iter().min_by_key(|(r, _)| r.created_at_ms))
+            });
         let Some((record, public_key)) = chosen else {
             return Ok(None);
         };
         let (record, public_key) = (record.clone(), *public_key);
         let key = held.filter(|key| key.public() == public_key);
+        let replaced = rotations.replaces(&record.user_id);
+        let conflicts = rotations.conflicts(&record.user_id);
+        let superseded = rotations
+            .ids()
+            .filter(|id| **id != record.user_id)
+            .map(|id| id.as_str().to_owned())
+            .collect();
         let mut view = Self {
             user_id: record.user_id,
             public_key,
@@ -96,6 +119,9 @@ impl IdentityView {
             revoked: BTreeSet::new(),
             key,
             skipped,
+            replaced,
+            superseded,
+            conflicts,
         };
         view.read_certificates(store)?;
         view.read_revocations(store)?;
@@ -123,7 +149,7 @@ impl IdentityView {
                 })
             });
             let Some(found) = parsed else {
-                self.skipped += 1;
+                self.skip(&row.entity);
                 continue;
             };
             let device = found.certificate.device_id.clone();
@@ -154,10 +180,18 @@ impl IdentityView {
                 Some(serial) => {
                     self.revoked.insert(serial);
                 }
-                None => self.skipped += 1,
+                None => self.skip(&row.entity),
             }
         }
         Ok(())
+    }
+
+    /// Counts an op that did not verify, unless it belongs to another identity of a rotation.
+    fn skip(&mut self, entity: &str) {
+        let owner = entity.split('/').next().unwrap_or_default();
+        if !self.superseded.contains(owner) {
+            self.skipped += 1;
+        }
     }
 
     /// The certificates that are not revoked, by device id.
@@ -180,11 +214,18 @@ impl IdentityView {
             .is_some_and(|c| self.revoked.contains(&c.certificate.serial))
     }
 
-    /// The key, when this device is ready: it holds the key and a live certificate.
+    /// The key, when this device is ready: it holds the key, a live certificate, and no
+    /// verified rotation replaced the key.
     pub(crate) fn ready_key(&self, device_id: &str) -> Option<&UserKey> {
         self.key
             .as_ref()
+            .filter(|_| !self.replaced)
             .filter(|_| self.live_certificate(device_id).is_some())
+    }
+
+    /// Whether this device holds a key that a verified rotation replaced.
+    pub(crate) fn holds_replaced_key(&self) -> bool {
+        self.key.is_some() && self.replaced
     }
 
     /// The ids of the devices with a live certificate.

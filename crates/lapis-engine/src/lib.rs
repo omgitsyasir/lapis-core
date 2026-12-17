@@ -29,6 +29,7 @@ mod editing;
 mod emulator_saves;
 mod engine;
 mod engine_close;
+mod engine_opened;
 mod error;
 mod events;
 mod extension_call;
@@ -69,6 +70,7 @@ mod media;
 mod media_blobs;
 mod notices;
 mod open;
+mod open_prepare;
 mod overlay_prepare;
 mod overlay_prepare_params;
 mod overlays;
@@ -80,6 +82,7 @@ mod probe;
 mod probe_dto;
 mod processor;
 mod redact;
+mod reexports;
 mod refresh;
 mod refresh_check;
 mod refresh_hints;
@@ -148,6 +151,7 @@ mod sync_work;
 mod transfers;
 mod uninstall;
 mod user_details;
+mod user_documents;
 mod user_dto;
 mod user_identity;
 mod user_media;
@@ -258,46 +262,14 @@ pub use sync_save_dto::{
     ConflictChoice, ConflictSide, ConflictSideKind, DeviceDto, PendingActionDto,
     PendingActionReason, ResolveResult, SaveNodeDto, SyncConflictDto,
 };
+pub use user_documents::{
+    AvatarDto, FriendDocuments, FriendPresence, FriendProfile, FriendStats, MyDocuments,
+    ProfileDto, ProfileInput,
+};
 pub use user_dto::{MediaOverrideInput, ScreenshotInput, TrailerInput, UserDetailsInput};
 pub use user_identity::{
     IdentityState, IdentityStateKind, JoinRequestDto, JoinRequestInfo, RecoveryKitDto,
 };
 pub use version_dto::{InstalledVersionInput, PreUpdateSnapshot};
 
-pub use lapis_domain::{
-    Achievement, AchievementDefinition, AchievementProgress, AchievementRarity, AchievementSource,
-    ActionKind, AgeRating, Arch, ArtworkImage, ArtworkKind, ArtworkSet, CanonicalId, ChangeBatch,
-    Compatibility, CompatibilityLevel, CompletionStatus, ConfigFileSwap, ConfigProfile,
-    ConfigTarget, ConnectivityMode, ConnectivityState, ControllerSupport, Dataset,
-    DeliveredContent, DepotRef, Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource,
-    DlcEntry, EffectiveDetails, EmulatorSaves, ExeCandidate, ExtensionKind, ExtensionLoadError,
-    ExtensionSource, FeatureSource, GameCapabilities, GameEntity, GameLink, GameMetadata,
-    GameProbe, GameProcessor, GameScripts, GameSource, GameSourceKind, GameStat, GameState,
-    GameSyncKind, GameSyncState, GameVersion, InstallOrigin, InstalledExtension, KdfParams,
-    KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MediaOverride,
-    MultiplayerMode, Os, OverlayBinding, OverlayRole, OverlayTextFile, Permission, PlayInterval,
-    PlaytimeDay, PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
-    ProtectionInfo, Rating, RemoteAction, RemoteManifest, RemoteState, RemoteStatus, RomEntry,
-    RuleSuggestion, RuleSuggestions, SaveLineageEntry, SavePathKind, SavePathRule, ScriptHook,
-    ScriptShell, ScriptsSettings, SnapshotCategory, SteamFeatures, SteamworksInfo, StoreIdentity,
-    StreamKind, TransferJob, TransferKind, TransferState, TransportId, TreeHash, UninstallCategory,
-    UninstallItem, UninstallOptions, UninstallPlan, UninstallReport, UserDetails, UserDetailsError,
-    VersionCheck, VersionSource, VersionVector,
-};
-pub use lapis_extensions::{
-    CandidateArtwork, DaemonState, DiscoveredTag, ExitFuture, ExtensionError, GitHubReleases,
-    KeyringSecretStore, LatestVersion, MemorySecretStore, OsRunner, Release, ReleaseAsset,
-    ReleaseSource, ReleaseToken, RepoRef, SearchCandidate, SecretStore, SecretStoreError,
-    SidecarConfig, SidecarPipes, SidecarProcess, SidecarRunner, SpawnError, SpawnSpec, TagGroup,
-    TagKind,
-};
-pub use lapis_launch::{
-    EmulatorTemplate, ExitSummary, Hook, LaunchNotice, ProcessFuture, ProcessMark, ProcessRunner,
-    ProcessSpec, ProcessorTrigger, RunningProcess, ScriptReport, ScriptScope, SuspendJournal,
-    TokioRunner,
-};
-pub use lapis_saves::HostEnv;
-pub use lapis_transfers::{
-    AcquisitionContext, AcquisitionProvider, CancelSignal, Delivery, ProgressReporter,
-    ProviderError, ProviderFuture, TransferConfig,
-};
+pub use reexports::*;

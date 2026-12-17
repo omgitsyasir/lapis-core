@@ -66,7 +66,10 @@ pub(crate) fn game_of(op: &SyncOp) -> Option<Uuid> {
         | OpKind::DeviceCertificate
         | OpKind::DeviceRevocation
         | OpKind::JoinRequest
-        | OpKind::JoinGrant => None,
+        | OpKind::JoinGrant
+        | OpKind::Profile
+        | OpKind::IdentitySettings
+        | OpKind::KeyRotation => None,
     }
 }
 
@@ -207,7 +210,10 @@ fn check(kind: OpKind, op: &SyncOp) -> Result<(), String> {
         | OpKind::DeviceCertificate
         | OpKind::DeviceRevocation
         | OpKind::JoinRequest
-        | OpKind::JoinGrant => {
+        | OpKind::JoinGrant
+        | OpKind::Profile
+        | OpKind::IdentitySettings
+        | OpKind::KeyRotation => {
             // The identity kinds are never removed: a tombstone would hide signed state.
             // Only the mailbox kinds are tombstoned, when a request ends.
             if kind.is_signed() {

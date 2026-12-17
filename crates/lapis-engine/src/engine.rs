@@ -11,13 +11,13 @@ use lapis_launch::GameLauncher;
 use lapis_saves::HostEnv;
 use lapis_store::{EngineLock, Store};
 use lapis_transfers::TransferManager;
-use tokio::runtime::Handle;
 use tokio::sync::{OwnedRwLockReadGuard, RwLock, broadcast, mpsc, watch};
 use uuid::Uuid;
 
 use crate::achievement_ingest::Ingest;
 use crate::blob_gc;
 use crate::diagnostics::Log;
+use crate::engine_opened::Opened;
 use crate::forward::Forwarder;
 use crate::ipc::Ipc;
 use crate::open::{Parts, open};
@@ -62,6 +62,8 @@ pub(crate) struct Inner {
     pub storage: crate::storage::StorageCache,
     /// The user identity: its key is in the keychain, never in the store.
     pub identity: crate::user_identity::UserIdentity,
+    /// The signed public documents: profile, avatar, settings, presence and stats.
+    pub documents: crate::user_documents::Documents,
     /// Games a call changed, for the forwarder to announce.
     edits: mpsc::UnboundedSender<Uuid>,
     events: broadcast::Sender<EngineEvent>,
@@ -124,6 +126,7 @@ impl LapisEngine {
             late,
             opened_merge,
             identity,
+            documents,
         } = parts;
         let ingested = events.subscribe();
         let inner = Arc::new(Inner {
@@ -147,6 +150,7 @@ impl LapisEngine {
             artwork: Mutex::new(()),
             storage: crate::storage::StorageCache::default(),
             identity,
+            documents,
             edits,
             events,
             gate: Arc::default(),
@@ -159,6 +163,7 @@ impl LapisEngine {
             lock: Mutex::new(Some(lock)),
         });
         late.set(&inner);
+        crate::user_documents::finish_rotation_at_open(&inner).await;
         drop(blob_gc::start(
             Arc::downgrade(&inner),
             inner.stopping.subscribe(),
@@ -171,6 +176,7 @@ impl LapisEngine {
         ));
         let ingest = Ingest::start(ingested, &inner, achievement_poll);
         *inner.ingest.lock().unwrap_or_else(PoisonError::into_inner) = Some(ingest);
+        crate::user_documents::publisher::start(&inner);
         if let Some(bound) = ipc {
             let serving = Ipc::start(bound, &inner, flush_delay);
             *inner.ipc.lock().unwrap_or_else(PoisonError::into_inner) = Some(serving);
@@ -241,33 +247,6 @@ impl LapisEngine {
     ) -> Result<T> {
         self.run(|inner| async move { crate::blocking_count::spawn(move || work(&inner)).await? })
             .await
-    }
-}
-
-/// An open engine on its way to the caller of [`LapisEngine::open`]. Dropped unclaimed,
-/// because that caller is gone, it shuts the engine down.
-struct Opened {
-    engine: LapisEngine,
-    report: StartupReport,
-    claimed: bool,
-}
-
-impl Opened {
-    fn claim(mut self) -> (LapisEngine, StartupReport) {
-        self.claimed = true;
-        (self.engine.clone(), self.report.clone())
-    }
-}
-
-impl Drop for Opened {
-    fn drop(&mut self) {
-        // Outside a runtime there is nothing left that could be running for the engine.
-        if !self.claimed
-            && let Ok(runtime) = Handle::try_current()
-        {
-            let engine = self.engine.clone();
-            runtime.spawn(async move { engine.shutdown().await });
-        }
     }
 }
 

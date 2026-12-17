@@ -59,3 +59,40 @@ fn junk_names_nothing() {
     assert!(op_blob_refs(&json!({"kind": "saveNode"})).is_empty());
     assert!(op_blob_refs(&json!(3)).is_empty());
 }
+
+fn profile_op(document: Value) -> Value {
+    let payload = crate::base64url_encode(document.to_string().as_bytes());
+    op(
+        "profile",
+        json!({"kind": "profile", "userId": "u", "payload": payload, "sig": "s"}),
+    )
+}
+
+#[test]
+fn a_profile_names_its_avatar_and_nothing_else() {
+    let named = profile_op(
+        json!({"displayName": "A", "avatar": {"hash": hex('a'), "format": "png", "size": 3},
+        "storeIds": [{"namespace": "x", "id": hex('b')}]}),
+    );
+    let refs = op_blob_refs(&named);
+    assert_eq!(refs.blobs, BTreeSet::from([hex('a')]));
+    assert!(refs.manifests.is_empty());
+    assert!(op_blob_refs(&profile_op(json!({"displayName": "A"}))).is_empty());
+}
+
+#[test]
+fn a_garbled_profile_names_nothing() {
+    assert!(op_blob_refs(&profile_op(json!({"avatar": {"hash": "ZZ"}}))).is_empty());
+    assert!(op_blob_refs(&profile_op(json!({"avatar": {"hash": hex('A')}}))).is_empty());
+    assert!(op_blob_refs(&profile_op(json!({"avatar": 3}))).is_empty());
+    assert!(op_blob_refs(&op("profile", json!({"payload": "!!"}))).is_empty());
+    assert!(op_blob_refs(&op("profile", json!({"payload": 4}))).is_empty());
+    assert!(op_blob_refs(&op("profile", json!({"junk": 1}))).is_empty());
+    assert!(
+        op_blob_refs(&op(
+            "identitySettings",
+            json!({"avatar": {"hash": hex('a')}})
+        ))
+        .is_empty()
+    );
+}

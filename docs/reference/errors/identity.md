@@ -52,9 +52,9 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 ### identity.revoked
 
 - **Since:** 0.1.0-beta.11
-- **Meaning:** Another device of the user revoked this device's certificate; its key was deleted from the keychain.
+- **Meaning:** Another device of the user revoked this device's certificate, or rotated the user key (`rotate_user_key`) while this device still held the old one; the key was deleted from the keychain.
 - **Returned by:** every call that needs an identity, in place of `identity.none`
-- **Notes:** Until `create_identity`, `restore_identity` or a completed join clears the device-local `identity.revoked` marker.
+- **Notes:** Until `create_identity`, `restore_identity` or a completed join clears the device-local `identity.revoked` marker. After a rotation, join again through the device that rotated the key; when two did ([`identity.rotationConflict`](#identityrotationconflict)), the one that approves the join decides which key this device gets.
 
 ### identity.keychain
 
@@ -76,6 +76,13 @@ Entry format: [README](../README.md#doc-standard); the message text is not stabl
 - **Meaning:** Received identity ops did not verify (a signature, a UserID that does not belong to the key, a certificate filed under another entity) and were skipped.
 - **Returned by:** a `diagnostic` log entry (warning)
 - **Notes:** Logged when the number of skipped ops changes, not on every read. Source: `lapis-engine/src/user_identity/mod.rs`.
+
+### identity.rotationConflict
+
+- **Since:** 0.1.0-beta.11
+- **Meaning:** Verified rotations replaced one user key by different new keys: two devices rotated before hearing of each other, or someone else who holds the old key signed one. The user now has two separate identities until they settle it.
+- **Returned by:** a `diagnostic` log entry (warning)
+- **Notes:** A device that holds one of the new keys (or a key rotated onward from it) keeps it and stays ready. Logged once per competing new UserID per engine run; the message holds no key or document content. To settle it, the user picks an identity: another device of the other identity revokes each of its devices with `revoke_device`, and each then joins through the kept one. No call makes a device leave its identity by itself. A user who did not make the other rotation should treat the old key as compromised and confirm the new fingerprint with friends outside Lapis. Source: `lapis-engine/src/user_identity/mod.rs`.
 
 ## `join.`
 

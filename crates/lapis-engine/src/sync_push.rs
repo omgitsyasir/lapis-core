@@ -48,7 +48,10 @@ pub(crate) fn op_game_id(op: &SyncOp) -> Option<Uuid> {
         | OpKind::DeviceCertificate
         | OpKind::DeviceRevocation
         | OpKind::JoinRequest
-        | OpKind::JoinGrant => None,
+        | OpKind::JoinGrant
+        | OpKind::Profile
+        | OpKind::IdentitySettings
+        | OpKind::KeyRotation => None,
     }
 }
 

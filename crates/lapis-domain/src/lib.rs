@@ -19,6 +19,17 @@ mod connectivity;
 mod device_value;
 mod diagnostic;
 mod dlc;
+mod document_avatar;
+mod document_avatar_chunk;
+mod document_error;
+mod document_exports;
+mod document_kind;
+mod document_presence;
+mod document_profile;
+mod document_rotation;
+mod document_stats;
+mod document_token;
+mod document_wire;
 mod effective;
 mod error;
 mod exe_processor;
@@ -47,6 +58,7 @@ mod identity_envelope;
 mod identity_error;
 mod identity_join;
 mod identity_kit;
+mod identity_settings;
 mod identity_user_id;
 mod installed_version;
 mod language_tag;
@@ -119,6 +131,7 @@ pub use diagnostic::{
     Diagnostic, DiagnosticFilter, DiagnosticLevel, DiagnosticSource, NewDiagnostic,
 };
 pub use dlc::DlcEntry;
+pub use document_exports::*;
 pub use effective::EffectiveDetails;
 pub use error::CoreError;
 pub use exe_processor::{
@@ -178,6 +191,10 @@ pub use identity_kit::{
     KDF_ARGON2ID, KIT_CIPHERTEXT_LEN, KIT_HEADER_LEN, KIT_LEN, KIT_MAGIC, KIT_PLAINTEXT_LEN,
     KdfParams, KitHeader, MAX_KIT_BYTES, assemble_kit, kit_ciphertext, kit_from_input,
     kit_from_text, kit_plaintext, kit_to_text, parse_kit_plaintext,
+};
+pub use identity_settings::{
+    DeviceVisibility, IdentitySettings, IdentitySettingsInput, IdentitySettingsPayload,
+    RelaySettings,
 };
 pub use identity_user_id::{USER_ID_CHARS, UserId};
 pub use installed_version::{

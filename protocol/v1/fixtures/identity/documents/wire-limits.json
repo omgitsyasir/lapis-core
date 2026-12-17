@@ -1,0 +1,13 @@
+{
+  "avatarMaxBytes": 262144,
+  "avatarMaxDimension": 512,
+  "chunkRawBytes": 24576,
+  "description": "The limits of the wire formats and the size of their worst cases, measured with a 52-character userId and an 86-character signature.",
+  "maxChunkEnvelopeBytes": 33177,
+  "maxChunks": 12,
+  "maxDocumentEnvelopeBytes": 33528,
+  "maxDocumentPayloadBytes": 25000,
+  "maxEnvelopeBytes": 34816,
+  "maxWireBase64Characters": 62806,
+  "maxWireBytes": 47104
+}

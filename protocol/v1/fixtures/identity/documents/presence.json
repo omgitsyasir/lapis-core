@@ -1,0 +1,13 @@
+{
+  "description": "A presence envelope (inGame) with one device entry that carries no device id.",
+  "envelope": {
+    "kind": "presence",
+    "payload": "eyJ2ZXJzaW9uIjoiMDAwMTcwMDAwMDAwMDAwMC0wMDAwMDIiLCJpc3N1ZWRBdE1zIjoxNzAwMDAwMDAwMDAwLCJzdGF0ZSI6ImluR2FtZSIsImdhbWUiOnsiY2Fub25pY2FsSWQiOiJwcm92aWRlcmE6MTAwIiwibmFtZSI6IkV4YW1wbGUgR2FtZSJ9LCJsYXN0U2Vlbk1zIjoxNzAwMDAwMDAwMDAwLCJkZXZpY2VzIjpbeyJ0eXBlIjoibGludXgiLCJzdGF0ZSI6ImluR2FtZSIsImdhbWUiOnsiY2Fub25pY2FsSWQiOiJwcm92aWRlcmE6MTAwIiwibmFtZSI6IkV4YW1wbGUgR2FtZSJ9fV19",
+    "sig": "WlQTzzhi8M_JwDoRPO2foyVVjwj3xb2aKcQzVVXkfcr8paN2Y9EbM42gjm2a2zjRLL6yOLBRP64Fk3BUO4W9DQ",
+    "userId": "hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq"
+  },
+  "envelopeBytes": 559,
+  "payloadJson": "{\"version\":\"0001700000000000-000002\",\"issuedAtMs\":1700000000000,\"state\":\"inGame\",\"game\":{\"canonicalId\":\"providera:100\",\"name\":\"Example Game\"},\"lastSeenMs\":1700000000000,\"devices\":[{\"type\":\"linux\",\"state\":\"inGame\",\"game\":{\"canonicalId\":\"providera:100\",\"name\":\"Example Game\"}}]}",
+  "publicKeyHex": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  "secretKeyHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"
+}

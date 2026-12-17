@@ -1,0 +1,13 @@
+{
+  "description": "An identitySettings envelope, the signed document behind identity.deviceVisibility and identity.relay.",
+  "envelope": {
+    "kind": "identitySettings",
+    "payload": "eyJ2ZXJzaW9uIjoiMDAwMTcwMDAwMDAwMDAwMC0wMDAwMDQiLCJpc3N1ZWRBdE1zIjoxNzAwMDAwMDAwMDAwLCJkZXZpY2VWaXNpYmlsaXR5IjoibmFtZSIsInJlbGF5Ijp7InByb2ZpbGUiOnRydWUsInN0YXRzIjpmYWxzZX19",
+    "sig": "9JcKALZ9_vGqGEL-w8NiLYYVxyrkay9Z3ORfMaKecCofEJgtpEhuBNAsG_hzQj85-ZOXuLAHp1glnkul2IQOBg",
+    "userId": "hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq"
+  },
+  "envelopeBytes": 371,
+  "payloadJson": "{\"version\":\"0001700000000000-000004\",\"issuedAtMs\":1700000000000,\"deviceVisibility\":\"name\",\"relay\":{\"profile\":true,\"stats\":false}}",
+  "publicKeyHex": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  "secretKeyHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"
+}

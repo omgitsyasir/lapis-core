@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use lapis_domain::{OpKind, is_blob_hex, op_blob_refs};
 use serde_json::Value;
 
+use crate::document_avatars::{friend_avatar_hashes_in, own_avatar_hashes_in};
 use crate::media_rows::local_media_in;
 use crate::remote_state::pending_rows;
 use crate::remotes::remotes_in;
@@ -34,7 +35,8 @@ impl BlobRoots {
 impl Store {
     /// The manifest of every entry of the local save history (nothing is pruned yet), the
     /// manifest of each device's newest `saveHead` node, and every file of each live
-    /// `configProfile`, and the blob of every `Local` media override.
+    /// `configProfile`, the blob of every `Local` media override, the avatar hash of every own
+    /// `profile` op and every friend's avatar.
     pub fn blob_roots(&self) -> Result<BlobRoots> {
         self.read(|tx| {
             let mut roots = BlobRoots::default();
@@ -69,6 +71,9 @@ impl Store {
                     }
                 }
             }
+            // Avatars: those of every own profile op, and of every friend.
+            roots.blobs.extend(own_avatar_hashes_in(tx)?);
+            roots.blobs.extend(friend_avatar_hashes_in(tx)?);
             // User media: the blob of a copy is the name of its file.
             for (_, path, _) in local_media_in(tx)? {
                 let name = path.rsplit('/').next().unwrap_or_default();

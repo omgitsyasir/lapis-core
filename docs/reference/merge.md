@@ -58,7 +58,7 @@ keeps a deleted game installed here and the `alias` ops of [Alias rules](#alias-
 - **Errors:** `StoreError::Op` for another kind
 - **Events:** -
 - **Example:** `let certificates = store.identity_ops(OpKind::DeviceCertificate)?;`
-- **Notes:** Per entity, the newest op by `(hlc, deviceId)` among the ops this build can apply, from any source; a tombstone gives `value: None`. A tombstone of `userKey`, `deviceCertificate` or `deviceRevocation` is refused by merge (`OpKind::is_signed`) and by `write_identity_op`; only the mailbox kinds have tombstones. `Store::identity_all_versions(kind)` returns every well formed version of every entity, oldest first: the engine takes the newest one that verifies. `Store::newest_identity_hlc()` is the greatest clock of a `userKey`, certificate or revocation op, or `None`.
+- **Notes:** Per entity, the newest op by `(hlc, deviceId)` among the ops this build can apply, from any source; a tombstone gives `value: None`. A tombstone of a signed kind (`userKey`, `deviceCertificate`, `deviceRevocation`, `profile`, `identitySettings`, `keyRotation`) is refused by merge (`OpKind::is_signed`) and by `write_identity_op`; only the mailbox kinds have tombstones. `Store::identity_all_versions(kind)` returns every well formed version of every entity, oldest first: the engine takes the newest one that verifies. `Store::newest_identity_hlc()` is the greatest clock of an op of the `identity` dataset (a `userKey`, certificate, revocation, `profile`, `identitySettings` or `keyRotation`), or `None`.
 
 ### Store::aliases
 
@@ -232,9 +232,9 @@ keeps a deleted game installed here and the `alias` ops of [Alias rules](#alias-
 ### Identity rule
 
 - **Since:** 0.1.0-beta.11
-- **Shape:** `userKey`, `deviceCertificate`, `deviceRevocation` (dataset `identity`), `joinRequest`, `joinGrant` (dataset `joinMailbox`); field `""`
+- **Shape:** `userKey`, `deviceCertificate`, `deviceRevocation`, and since the second part of 0.1.0-beta.11 `profile` and `identitySettings` (entity: the UserID) and `keyRotation` (entity: the old UserID) (dataset `identity`), `joinRequest`, `joinGrant` (dataset `joinMailbox`); field `""`
 - **Owner:** `merge_classify.rs`, `identity_ops.rs` (`apply_identity`)
-- **Notes:** Applied when the entity is 1 to 512 bytes and the field is empty; any other field is invalid. Applying marks the op applied and sets `identity_changed` or `join_mailbox_changed`: no table is written, the state is read from the op log (`Store::identity_ops`), as for `device`. The store never checks a signature or a sealed value; the engine verifies on read. Tombstones of the signed kinds (`OpKind::SIGNED_KINDS`) are invalid. Rules (`protocol/v1/lapis-sync.md` §3.9): the newest certificate per device, grow-only revocations, mailbox records deleted by a tombstone once used.
+- **Notes:** Applied when the entity is 1 to 512 bytes and the field is empty; any other field is invalid. Applying marks the op applied and sets `identity_changed` or `join_mailbox_changed`: no table is written, the state is read from the op log (`Store::identity_ops`), as for `device`. The store never checks a signature or a sealed value; the engine verifies on read. Tombstones of the signed kinds (`OpKind::SIGNED_KINDS`) are invalid. Rules (`protocol/v1/lapis-sync.md` §3.9): the newest certificate per device, grow-only revocations, the newest verifying version of a `profile`, `identitySettings` or `keyRotation` per entity (never a tombstone), mailbox records deleted by a tombstone once used. `op_blob_refs` reads `avatar.hash` from the envelope payload of a `profile` op, so the avatar blob syncs and is a GC root (`blob_roots`) and a wanted blob (`wanted_blobs`).
 
 ### Media rule
 
