@@ -10,7 +10,7 @@ use tokio::task::{AbortHandle, JoinHandle, JoinSet};
 use uuid::Uuid;
 
 use crate::endpoint::Listener;
-use crate::hub::{Hub, QUEUE};
+use crate::hub::{Connected, Hub, QUEUE};
 use crate::protocol::{dedup_key, notification};
 use crate::{Admitted, Bound, ClientMessage, Notification, Refusal, Reply, Token, connection};
 
@@ -70,6 +70,15 @@ impl IpcServer {
     pub fn notify(&self, token: &Token, told: &Notification) {
         self.hub
             .notify(token, &notification(told), dedup_key(told).as_deref());
+    }
+
+    /// Asks `told` about every connection that has said hello, of every run, and tells each
+    /// what it answers for it. `told` runs under the server's lock: it must be quick and must
+    /// not call the server. Like [`notify`](Self::notify), never waits. Since IPC 1.4.
+    pub fn notify_each(&self, mut told: impl FnMut(Connected<'_>) -> Option<Notification>) {
+        self.hub.notify_each(|connection| {
+            told(connection).map(|told| (notification(&told), dedup_key(&told)))
+        });
     }
 
     /// Closes the game's connections that speak for any run but `current`.

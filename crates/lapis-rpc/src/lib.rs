@@ -25,6 +25,9 @@ mod windows;
 mod attribute_limit_tests;
 
 #[cfg(test)]
+#[path = "notify_each_tests.rs"]
+mod notify_each_tests;
+#[cfg(test)]
 #[path = "opening_tests.rs"]
 mod opening_tests;
 
@@ -50,6 +53,7 @@ mod fixture_tests;
 
 pub use endpoint::{Bound, bind};
 pub use error::{Error, Result};
+pub use hub::Connected;
 /// The wire types, so that a host needs only this crate.
 pub use lapis_ipc_types as types;
 pub use lapis_ipc_types::{PROTOCOL_MINOR, PROTOCOL_VERSION};

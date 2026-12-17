@@ -34,6 +34,8 @@ fn absorb_merges_every_field() {
         devices_changed: true,
         identity_changed: true,
         join_mailbox_changed: true,
+        friends_changed: [lapis_domain::UserId::from_public_key(&[1; 32])].into(),
+        friend_signed_changed: true,
         game_settings_changed: [(game, "ext".to_owned())].into(),
         extension_configs_changed: ["ext".to_owned()].into(),
         host_settings_changed: ["desktop".to_owned()].into(),

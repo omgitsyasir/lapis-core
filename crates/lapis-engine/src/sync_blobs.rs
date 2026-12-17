@@ -110,7 +110,6 @@ pub(crate) async fn fetch_step(
     work: &mut PassWork,
 ) -> std::result::Result<(), PassFail> {
     // The second round brings the files of the manifests the first one fetched.
-    let mut any_stored = false;
     for _ in 0..2 {
         let missing =
             blocking(inner, |inner| missing_wanted(&inner.store, &inner.data_dir)).await?;
@@ -126,13 +125,9 @@ pub(crate) async fn fetch_step(
             let nothing: ProgressFn = Arc::new(|_, _| {});
             stored |= fetch_one(inner, transport, hash, nothing).await? == Fetched::Stored;
         }
-        any_stored |= stored;
         if !stored {
             break;
         }
-    }
-    if any_stored {
-        crate::user_documents::avatar_arrived(inner).await;
     }
     let waiting = inner.sync.take_waiting();
     blocking(inner, |inner| {

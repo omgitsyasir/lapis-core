@@ -49,8 +49,8 @@
     "permissions": {
       "type": "array",
       "uniqueItems": true,
-      "items": { "enum": ["network", "server", "gameFiles", "library"] },
-      "description": "Not a sandbox. `library` (since 0.1.0-beta.10) reads the library (titles, tags, playtime, artwork links, what is being played) and gates service.events delivery and the requests of a Service."
+      "items": { "enum": ["network", "server", "gameFiles", "library", "friends"] },
+      "description": "Not a sandbox. `library` (since 0.1.0-beta.10) reads the library (titles, tags, playtime, artwork links, what is being played) and gates service.events delivery and the requests of a Service. `friends` (since 0.1.0-beta.12) makes a Service the friend transport."
     },
     "overlay": {
       "type": ["object", "null"],
@@ -132,9 +132,9 @@
           "description": "The datasets it can carry; all six when absent. identity and joinMailbox are implicit and may not be listed."
         },
         "encryption": {
-          "enum": ["none", "endToEnd"],
+          "enum": ["none", "endToEnd", "perInstance"],
           "default": "none",
-          "description": "Since 0.1.0-beta.11. endToEnd only when every instance encrypts before anything leaves the device; then private datasets may be pushed to it (lapis-sync.md section 6.8)."
+          "description": "Since 0.1.0-beta.11. endToEnd only when every instance encrypts before anything leaves the device; then private datasets may be pushed to it (lapis-sync.md section 6.8). Since 0.1.0-beta.12, perInstance: each instance reports it in status."
         },
         "maxInstances": { "type": "integer", "minimum": 1, "description": "Unlimited when absent." },
         "maxBlobBytes": {

@@ -29,7 +29,6 @@ async fn every_call_is_identity_none_before_an_identity() {
         dev.engine.my_documents().await.err(),
         dev.engine.identity_settings().await.err(),
         dev.engine.clear_avatar().await.err(),
-        dev.engine.rotate_user_key().await.err(),
         dev.engine.avatar(&"0".repeat(64)).await.err(),
         dev.engine.set_avatar(vec![1, 2, 3]).await.err(),
         dev.engine
@@ -66,7 +65,7 @@ async fn set_profile_publishes_a_verifying_version() {
     let mine = dev.engine.my_documents().await.unwrap();
     assert_eq!(mine.profile.as_ref(), Some(&shown));
     let inner = dev.engine.shared();
-    let view = IdentityView::load(&inner.store, &*dev.secrets)
+    let view = IdentityView::load(&inner.store, &*dev.engine.shared().identity.secrets)
         .unwrap()
         .unwrap();
     let rows = inner
@@ -167,7 +166,7 @@ async fn a_newer_garbled_op_does_not_hide_the_profile() {
     dev.engine.create_identity().await.unwrap();
     let shown = dev.engine.set_profile(input("Ada")).await.unwrap();
     let inner = dev.engine.shared();
-    let view = IdentityView::load(&inner.store, &*dev.secrets)
+    let view = IdentityView::load(&inner.store, &*dev.engine.shared().identity.secrets)
         .unwrap()
         .unwrap();
     inner

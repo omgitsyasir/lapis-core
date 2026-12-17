@@ -62,7 +62,7 @@ async fn hello_says_the_engine_speaks_minor_three() {
         answer["result"]["protocolMinor"], PROTOCOL_MINOR,
         "{answer}"
     );
-    assert_eq!(PROTOCOL_MINOR, 3);
+    assert_eq!(PROTOCOL_MINOR, 4);
     engine.shutdown().await;
 }
 

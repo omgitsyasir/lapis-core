@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Utc};
 use lapis_domain::{
     DeviceCertificate, DeviceList, DeviceRevocation, Hlc, OpKind, SignedEnvelope, UserId,
-    UserKeyRecord, certificate_entity, revocation_entity,
+    certificate_entity, revocation_entity,
 };
 use lapis_extensions::SecretStore;
 use lapis_store::Store;
@@ -15,9 +15,9 @@ use serde_json::Value;
 
 use super::codes::IdentityError;
 use super::dto::IdentityState;
+use super::key_trust::KeyRecords;
 use super::keys::{UserKey, load_user_key, verify_envelope};
 use super::rotation::verified_rotations;
-use crate::sync_devices::device_dtos;
 
 /// A certificate that verified, with the envelope it came in.
 #[derive(Debug, Clone)]
@@ -47,6 +47,7 @@ pub(crate) struct IdentityView {
     /// under this key and are not counted as skipped.
     pub superseded: BTreeSet<String>,
     /// The new UserIDs that compete with this identity (`Rotations::conflicts`).
+    #[allow(dead_code)] // deferred 0.6.0
     pub conflicts: BTreeSet<UserId>,
 }
 
@@ -54,40 +55,20 @@ fn parse_envelope(value: &Value) -> Option<SignedEnvelope> {
     serde_json::from_value(value.clone()).ok()
 }
 
-/// Every `userKey` op, whatever its age, whose record is well formed. Ops that are not are
-/// skipped, so a newer bad one never hides a good one.
-fn user_keys(
-    store: &Store,
-    skipped: &mut usize,
-) -> Result<Vec<(UserKeyRecord, [u8; 32])>, IdentityError> {
-    let mut found = Vec::new();
-    for row in store.identity_all_versions(OpKind::UserKey)? {
-        let Some(value) = row.value else { continue };
-        let record = serde_json::from_value::<UserKeyRecord>(value).ok();
-        let checked = record.and_then(|r| Some((r.checked_public_key().ok()?, r)));
-        match checked {
-            Some((key, record)) if record.user_id.as_str() == row.entity => {
-                found.push((record, key));
-            }
-            _ => *skipped += 1,
-        }
-    }
-    Ok(found)
-}
-
 impl IdentityView {
-    /// `None` when there is no `userKey` op. The keychain is read only when there is one.
+    /// `None` when no `userKey` record counts (`key_trust`). The keychain is read only when
+    /// there is a record.
     pub(crate) fn load(
         store: &Store,
         secrets: &dyn SecretStore,
     ) -> Result<Option<Self>, IdentityError> {
-        let mut skipped = 0;
-        let keys = user_keys(store, &mut skipped)?;
-        if keys.is_empty() {
+        let records = KeyRecords::read(store)?;
+        if records.all.is_empty() {
             return Ok(None);
         }
         let held = load_user_key(secrets)?;
-        let rotations = verified_rotations(store, &keys)?;
+        let keys = records.counted(held.as_ref());
+        let rotations = verified_rotations(store, &records.all)?;
         // The key this device holds names the identity; else the earliest record that no
         // rotation replaced does.
         let chosen = held
@@ -99,10 +80,9 @@ impl IdentityView {
                     .min_by_key(|(r, _)| r.created_at_ms)
                     .or_else(|| keys.iter().min_by_key(|(r, _)| r.created_at_ms))
             });
-        let Some((record, public_key)) = chosen else {
+        let Some((record, public_key)) = chosen.map(|found| (found.0.clone(), found.1)) else {
             return Ok(None);
         };
-        let (record, public_key) = (record.clone(), *public_key);
         let key = held.filter(|key| key.public() == public_key);
         let replaced = rotations.replaces(&record.user_id);
         let conflicts = rotations.conflicts(&record.user_id);
@@ -118,7 +98,7 @@ impl IdentityView {
             certificates: BTreeMap::new(),
             revoked: BTreeSet::new(),
             key,
-            skipped,
+            skipped: records.skipped,
             replaced,
             superseded,
             conflicts,
@@ -208,6 +188,7 @@ impl IdentityView {
     }
 
     /// Whether the newest certificate of `device_id` is revoked.
+    #[allow(dead_code)] // deferred 0.6.0
     pub(crate) fn is_revoked(&self, device_id: &str) -> bool {
         self.certificates
             .get(device_id)
@@ -224,11 +205,13 @@ impl IdentityView {
     }
 
     /// Whether this device holds a key that a verified rotation replaced.
+    #[allow(dead_code)] // deferred 0.6.0
     pub(crate) fn holds_replaced_key(&self) -> bool {
         self.key.is_some() && self.replaced
     }
 
     /// The ids of the devices with a live certificate.
+    #[allow(dead_code)] // deferred 0.6.0
     pub(crate) fn live_devices(&self) -> BTreeSet<String> {
         self.live()
             .map(|c| c.certificate.device_id.clone())
@@ -236,34 +219,25 @@ impl IdentityView {
     }
 
     /// `Ready` for `device_id`, or `None` when this device is not ready.
-    pub(crate) fn state(
-        &self,
-        store: &Store,
-        device_id: &str,
-    ) -> Result<IdentityState, IdentityError> {
+    pub(crate) fn state(&self, device_id: &str) -> IdentityState {
         if self.ready_key(device_id).is_none() {
-            return Ok(IdentityState::None);
+            return IdentityState::None;
         }
-        let live = self.live_devices();
-        let devices = device_dtos(store)?
-            .into_iter()
-            .filter(|d| live.contains(&d.device_id))
-            .collect();
         let created_at = DateTime::<Utc>::from_timestamp_millis(self.created_at_ms)
             .unwrap_or(DateTime::UNIX_EPOCH);
-        Ok(IdentityState::Ready {
+        IdentityState::Ready {
             fingerprint: self.user_id.fingerprint(),
             user_id: self.user_id.clone(),
             created_at,
             device_id: device_id.to_owned(),
-            devices,
-        })
+        }
     }
 
     /// The signed device list (`deviceList`), built from this state, with `version` the clock
     /// of the newest identity op held. The oldest revoked serials are left out when the
     /// document would be over the envelope limit. `joining` is a certificate that is about to
     /// be written: the list carries it in place of any older one of its device.
+    #[allow(dead_code)] // deferred 0.6.0
     pub(crate) fn signed_device_list(
         &self,
         key: &UserKey,

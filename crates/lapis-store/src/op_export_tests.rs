@@ -1,4 +1,4 @@
-use lapis_domain::{Hlc, OpChange, VersionVector};
+use lapis_domain::{FriendField, Hlc, OpChange, OpKind, UserId, VersionVector};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -124,4 +124,30 @@ fn unknown_kinds_and_members_travel_unchanged() {
     let batch = store.export_changes(&VersionVector::new(), 10).unwrap();
 
     assert_eq!(batch.ops, vec![op]);
+}
+
+#[test]
+fn ops_of_datasets_that_are_not_synced_are_not_exported() {
+    let store = Store::open_in_memory().unwrap();
+    let user = UserId::from_public_key(&[1; 32]);
+    let record = OpChange::Set(json!({}));
+    store
+        .write_identity_op(OpKind::UserKey, user.as_str(), record)
+        .unwrap();
+    let nickname = [(FriendField::Nickname, Some(json!("Ada")))];
+    store.write_friend_fields(&user, &nickname).unwrap();
+    store.upsert_game(&game(1)).unwrap();
+
+    let batch = store.export_changes(&VersionVector::new(), 2000).unwrap();
+
+    let kinds: Vec<&str> = batch
+        .ops
+        .iter()
+        .filter_map(|op| op["kind"].as_str())
+        .collect();
+    assert!(kinds.contains(&"game"), "{kinds:?}");
+    assert!(!kinds.contains(&"userKey") && !kinds.contains(&"friend"));
+    assert!(!batch.more);
+    // Nothing of them is counted as sent either.
+    assert_eq!(batch.ops.len(), ops_json(&store).len() - 2);
 }

@@ -141,6 +141,16 @@ fn exchange(name: &str, steps: &[Value]) {
                     NotificationMethod::RunAttributesChanged => {
                         round_trip::<RunAttributesChangedNotice>(&told.params, &what);
                     }
+                    NotificationMethod::FriendPresenceChanged => {
+                        let mut notice =
+                            round_trip::<FriendPresenceChangedNotice>(&told.params, &what);
+                        notice.validate().expect(&what);
+                    }
+                    NotificationMethod::FriendRequestReceived => {
+                        let mut notice =
+                            round_trip::<FriendRequestReceivedNotice>(&told.params, &what);
+                        notice.validate().expect(&what);
+                    }
                     NotificationMethod::Suspended | NotificationMethod::Resumed => {
                         round_trip::<EmptyParams>(&told.params, &what);
                     }
@@ -180,7 +190,7 @@ fn every_ipc_fixture_reads_and_writes_back_the_same() {
         assert_eq!(fixture["direction"], "game-engine", "{name}");
         let steps = fixture["exchange"].as_array().expect(&name);
         exchange(&name, steps);
-        hello_results_name_minor_three(&name, steps);
+        hello_results_name_minor_four(&name, steps);
     }
 }
 
@@ -198,8 +208,8 @@ fn every_method_and_notification_has_a_fixture() {
     }
 }
 
-/// Every `hello` answer says the engine is of minor 3.
-fn hello_results_name_minor_three(name: &str, steps: &[Value]) {
+/// Every `hello` answer says the engine is of minor 4.
+fn hello_results_name_minor_four(name: &str, steps: &[Value]) {
     for step in steps {
         let answer = &step["expect"]["result"];
         if answer.get("protocolVersion").is_some() {

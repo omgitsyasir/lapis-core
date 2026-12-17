@@ -17,9 +17,20 @@ pub use crate::document_stats::{
     MAX_STATS_RARE_NAME_BYTES, MAX_STATS_RECENT, RareUnlock, StatsGame, StatsPayload,
 };
 pub use crate::document_token::{
-    FriendTokenPayload, KIND_LAST_SEEN, LastSeenHint, RELAY_KINDS, RelayRequestPayload,
-    RevokedTokensPayload,
+    FriendTokenPayload, KIND_LAST_SEEN, LastSeenHint, MAX_REVOKED_TOKENS, RELAY_KINDS,
+    RelayRequestPayload, RevokedTokensPayload,
 };
 pub use crate::document_wire::{
     KIND_FORWARD, Wire, encode_envelope, encode_forward, encode_last_seen, parse_wire,
+};
+pub use crate::friend_hello::{
+    FriendRemovePayload, HELLO_MAX_AGE_MS, HelloPayload, MAX_HELLO_PAYLOAD_BYTES,
+};
+pub use crate::friend_invite::{
+    INVITE_SECRET_BYTES, INVITE_TEXT_PREFIX, InvitePayload, InviteRecordPayload, InviteState,
+    MAX_INVITE_TEXT_BYTES, MAX_INVITE_TTL_SECONDS, MAX_PAIRING_BYTES, MIN_INVITE_TTL_SECONDS,
+    check_invite_ttl, effective_invite, invite_secret_hash,
+};
+pub use crate::friend_record::{
+    FriendField, FriendState, MAX_DEFERRED_TRANSPORTS, TokenRef, effective_friend_state,
 };

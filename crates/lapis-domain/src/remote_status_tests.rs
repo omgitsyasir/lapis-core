@@ -1,6 +1,7 @@
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::*;
+use crate::RemoteEncryption;
 
 #[test]
 fn a_full_status_is_read() {
@@ -76,7 +77,36 @@ fn empty() -> RemoteStatus {
         used_bytes: None,
         quota_bytes: None,
         detail: None,
+        encryption: None,
     }
+}
+
+#[test]
+fn an_instance_reports_none_or_end_to_end_and_nothing_else() {
+    let read = |wire: Value| RemoteStatus::from_wire(&wire).unwrap().encryption;
+    for (file, expected) in [
+        (
+            include_str!("../../../protocol/v1/fixtures/sidecar/status/ok-endToEnd.json"),
+            RemoteEncryption::EndToEnd,
+        ),
+        (
+            include_str!("../../../protocol/v1/fixtures/sidecar/status/ok-none.json"),
+            RemoteEncryption::None,
+        ),
+    ] {
+        let fixture: Value = serde_json::from_str(file).unwrap();
+        assert_eq!(
+            read(fixture["exchange"][1]["expect"]["result"].clone()),
+            Some(expected)
+        );
+    }
+    for other in [json!("perInstance"), json!("yes"), json!(true)] {
+        assert_eq!(read(json!({"state": "ok", "encryption": other})), None);
+    }
+    assert_eq!(read(json!({"state": "ok"})), None);
+    let status = RemoteStatus::from_wire(&json!({"state": "ok", "encryption": "endToEnd"}));
+    let shown = serde_json::to_value(status.unwrap()).unwrap();
+    assert_eq!(shown["encryption"], "endToEnd");
 }
 
 #[test]

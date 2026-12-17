@@ -1,4 +1,5 @@
 //! Tells connected games what happened to their run, and lets go of runs that are over.
+//! What they hear of friends is `ipc_friends`.
 
 use std::sync::{Arc, Weak};
 
@@ -9,6 +10,7 @@ use tokio::sync::broadcast::{self, error::RecvError};
 use uuid::Uuid;
 
 use crate::engine::Inner;
+use crate::ipc_friends::FriendNotices;
 use crate::ipc_runs::Runs;
 use crate::ipc_sync::{StateEvent, SyncNotifier};
 use crate::run_attributes::live_run;
@@ -22,8 +24,16 @@ pub(crate) async fn pump(
     runs: Arc<Runs>,
     notifier: Arc<SyncNotifier>,
 ) {
+    let mut friends = FriendNotices::new(Arc::clone(&server), inner.clone());
     loop {
-        let event = match events.recv().await {
+        let received = tokio::select! {
+            event = events.recv() => event,
+            () = friends.wait() => {
+                friends.flush().await;
+                continue;
+            }
+        };
+        let event = match received {
             Ok(event) => event,
             // Each message checks its run again, so a missed end costs nothing.
             Err(RecvError::Lagged(_)) => continue,
@@ -108,6 +118,13 @@ pub(crate) async fn pump(
                     runs.retain(game_id, current.as_ref());
                 }
             }
+            EngineEvent::FriendPresenceChanged {
+                user_id,
+                online,
+                in_game,
+            } => friends.presence(user_id, online, in_game).await,
+            EngineEvent::FriendRequestReceived { user_id, .. } => friends.request(user_id).await,
+            EngineEvent::FriendChanged { user_id, state } => friends.changed(&user_id, state),
             _ => {}
         }
     }

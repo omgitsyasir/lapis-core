@@ -160,7 +160,6 @@ impl FakeLink {
             .filter(|(index, port)| {
                 *index != from
                     && match &out.audience {
-                        Audience::OwnDevices => port.user == delivery.from_user,
                         Audience::User(user) => port.user == *user,
                         Audience::Friends => state
                             .friends

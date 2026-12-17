@@ -179,9 +179,9 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 ### sync_remote_state
 
 - **Since:** 0.1.0-beta.9 (migration V21)
-- **Shape:** `remote_id` (PK), `pushed_seq` (default 0), `cursor`, `last_ok_at`, `last_error`; since 0.1.0-beta.11 `push_generation` (`INTEGER NOT NULL DEFAULT 0`, migration V24)
-- **Owner:** `lapis-store` (`remote_state.rs`); `Store::remote_state`, `set_cursor`, `advance_pushed`, `note_pass`, `forget_remote_state`
-- **Notes:** Where each sync instance stands: ops with a `seq` up to `pushed_seq` were pushed to it (it moves back to 0 only when `set_remote_datasets` or `set_remote_private_datasets` is given `restart_push`, which the engine does when the instance newly carries a dataset; the same transaction increments `push_generation`, and `advance_pushed(id, seq, generation)` changes nothing when the generation is not the current one, so a pass that began before a restart can't skip the history; it returns whether it moved, and a pass that sees `false` ends with `Ok` so the next one pushes from 0), `cursor` is how far its pull got. `Store::pending_for_remote` lists the ops above `pushed_seq` that did not come through the instance itself, of the datasets it carries and of every kind this build does not know (those are passed on); `Store::pending_by_game` counts each op once over a set of instances. A row appears with the first call that names the instance and is removed with it.
+- **Shape:** `remote_id` (PK), `pushed_seq` (default 0), `cursor`, `last_ok_at`, `last_error`; since 0.1.0-beta.11 `push_generation` (`INTEGER NOT NULL DEFAULT 0`, migration V24); since 0.1.0-beta.12 `private_skipped` (`INTEGER NOT NULL DEFAULT 0`, migration V28, see [Migrations](#migrations))
+- **Owner:** `lapis-store` (`remote_state.rs`); `Store::remote_state`, `set_cursor`, `advance_cursor`, `advance_pushed`, `note_pass`, `forget_remote_state`; since 0.1.0-beta.12 `note_private_skipped`, `restart_for_private` (`remote_private.rs`)
+- **Notes:** Where each sync instance stands: ops with a `seq` up to `pushed_seq` were pushed to it (it moves back to 0 only when `set_remote_datasets` or `set_remote_private_datasets` is given `restart_push`, which the engine does when the instance newly carries a dataset; the same transaction increments `push_generation` (for the private datasets it also clears `cursor`, and `advance_cursor(id, cursor, generation)` then changes nothing for a pass that began earlier), and `advance_pushed(id, seq, generation)` changes nothing when the generation is not the current one, so a pass that began before a restart can't skip the history; it returns whether it moved, and a pass that sees `false` ends with `Ok` so the next one pushes from 0), `cursor` is how far its pull got. `Store::pending_for_remote` lists the ops above `pushed_seq` that did not come through the instance itself, of the datasets it carries and of every kind this build does not know (those are passed on); `Store::pending_by_game` counts each op once over a set of instances. A row appears with the first call that names the instance and is removed with it.
 
 ### sync_remotes
 
@@ -232,6 +232,20 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 - **Owner:** `lapis-store` (`document_rotations.rs`); `Store::put_pending_rotation`, `pending_rotation`, `pending_rotations`, `remove_pending_rotation`
 - **Notes:** A key rotation a known friend announced and the user has not accepted; it survives restarts and is never synced. The newest `version` wins per old user (an equal or older one is `Stale`). `rekey_peer` deletes the row.
 
+### friend_fields
+
+- **Since:** 0.1.0-beta.12 (migration V26)
+- **Shape:** `user_id`, `field` (`state`, `nickname`, `addedAtMs`, `deviceList`, `certificate`, `tokenForThem`, `tokenFromThem`, `publicKey`, `pairTransport`, `blocked`, `deferredUntilMs`, `deferredTransports`, `helloAtMs` or `rotatedAtMs`; the two form the PK), `value` (the JSON value of the field), `hlc` (the clock of the op it came from)
+- **Owner:** `lapis-store` (`friends_ops.rs`); `Store::write_friend_fields`, `write_friend_fields_if` (compare-and-set on where the record stands, with an identity op in the same transaction), `friend_fields`, `friend_records`, `remove_friend_record` (leaves `blocked`, `deferredUntilMs`, `deferredTransports`, `helloAtMs` and `rotatedAtMs`), `unblock_friend`, `rekey_friend`; `receive_pulled` in `op_origin.rs` refuses the private datasets an instance does not carry
+- **Notes:** A projection of the `friend` ops of `sync_ops` (`protocol/v1/lapis-identity.md` §16.1): one row per field that has a value, decided by the greatest `(hlc, deviceId)`. A tombstone removes the row; a user with no row has no record. Written in the same transaction as the op, here or by a merge. The `friendToken`, `invite` and `revokedTokens` ops have no table: they are read from the op log like the identity ops.
+
+### pending_forgets
+
+- **Since:** 0.1.0-beta.12 (migration V26)
+- **Shape:** `seq` (PK, new on each write), `transport_kind`, `transport_id`, `user_id` (unique together with the transport), `cause` (`remove`, `theirs` or `block`), `paired` (pairing gave the transport), `lifts_ms` (the deferral that ends once the user's calls are answered), `at_ms`
+- **Owner:** `lapis-store` (`pending_forgets.rs`); `Store::pending_forgets`, `put_pending_forgets`, `remove_friend_record_forgetting` and `block_friend` (the record and the rows in one transaction), `forgets_answered`, `keep_deferral`, `cancel_pending_removes`; `unblock_friend` drops the user's `block` rows
+- **Notes:** Not written since 0.1.0-beta.12 (deferred to 0.6.0). The `friend.forgetPeer` calls still to be answered (`protocol/v1/lapis-identity.md` §16.5). Device-local, never synced, no op. A stronger cause (`remove` < `theirs` < `block`) replaces a weaker one, never the reverse.
+
 ### action_marks
 
 - **Since:** 0.1.0-beta.9 (migration V21)
@@ -248,6 +262,10 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 
 ## Migrations
 
+- **V29** (0.1.0-beta.12): deletes every `sync_ops` row with `from_remote = 1` whose kind is of the `identity`, `friends` or `joinMailbox` dataset. 0.1.0-beta.11 stored kinds it did not know from any remote, unapplied, and they would be applied at open.
+- **V28** (0.1.0-beta.12): `ALTER TABLE sync_remote_state ADD COLUMN private_skipped INTEGER NOT NULL DEFAULT 0`: set when a pass moved the instance's cursor or `pushed_seq` while it carried no private datasets (device-local, never synced; `Store::note_private_skipped`). `Store::restart_for_private`, for an instance that carries them now, forgets the cursor, restarts the push and clears it, and returns whether it was set ([lapis-sync.md](../../protocol/v1/lapis-sync.md) §6.8). The migration sets it for every instance with `sync_private = 0`, since what each carried before was never stored.
+- **V27** (0.1.0-beta.12): `ALTER TABLE sync_ops ADD COLUMN unvetted INTEGER NOT NULL DEFAULT 0`. Sets it on every `userKey` op with `from_remote = 1` and a `remote_id` that is not an instance with `sync_private = 1` (removed and end-to-end encrypted instances included), and forgets the pull cursor of each instance that delivered one ([lapis-identity.md](../../protocol/v1/lapis-identity.md) §5).
+- **V26** (0.1.0-beta.12): creates `friend_fields` and the device-local `pending_forgets`, empty. `friend` ops an older build stored unapplied are applied by the next merge pass.
 - **V25** (0.1.0-beta.11): creates `document_peers`, `friend_documents`, `friend_avatars` and `pending_rotations`, all empty, local and never synced. No op is written and no key stored: opening an engine creates nothing here.
 - **V24** (0.1.0-beta.11): `ALTER TABLE sync_remotes ADD COLUMN sync_private INTEGER NOT NULL DEFAULT 0`. Existing instances stay off. There is no identity table and no secret column: the user key and the one-time join keys are never in `records.db`; identity ops are in the op log (see [Identity rule](merge.md#identity-rule)).
 
@@ -255,8 +273,8 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 
 Added in 0.1.0-beta.9 for the sync API (`protocol/v1/lapis-sync.md` §5); hosts use the engine API.
 
-- **`Store::receive_from(remote_id, ops)`**: `receive_batch` that also records `sync_ops.remote_id` for the new ops, in the same transaction. `receive_batch` is `receive_from(None, ..)`.
-- **`Store::export_changes(since, limit)`**: up to `min(limit, 2000)` ops and 4 MiB of op JSON newer than a version vector, ordered by `(hlc, deviceId)` so each device's part is a prefix; `next` advances `since` per device, `more` says ops were left out. Stored op text is returned as stored, so unknown kinds, schemas and members round-trip; ops pulled through any instance are exported too.
+- **`Store::receive_from(remote_id, ops)`**: `receive_batch` that also records `sync_ops.remote_id` for the new ops, in the same transaction. `receive_batch` is `receive_from(None, ..)`. Since 0.1.0-beta.12 the new `userKey` ops of a named instance are stored `unvetted`; `receive_pulled`, whose caller says what the instance carries, stores them vetted and clears the mark of a `userKey` op that arrives again. Since 0.1.0-beta.12 an op of a dataset that is not synced (`Dataset::is_synced`) is skipped: not stored, not applied.
+- **`Store::export_changes(since, limit)`**: up to `min(limit, 2000)` ops and 4 MiB of op JSON newer than a version vector, ordered by `(hlc, deviceId)` so each device's part is a prefix; `next` advances `since` per device, `more` says ops were left out. Stored op text is returned as stored, so unknown kinds, schemas and members round-trip; ops pulled through any instance are exported too. Since 0.1.0-beta.12 ops of the datasets that are not synced are not exported, nor is an `unvetted` `userKey` op.
 - **`Store::devices()`, `write_own_device(name, os, last_sync_at)`, `forget_device(id)`**: the `device` ops of §3.8. `write_own_device` keeps what it is not given and appends an op only when the value changes; `forget_device` tombstones another device's record (`StoreError::ThisDevice` for this one). A forgotten device shows again once it writes a new record.
 - **`Store::save_nodes(game)`, `save_node(game, node)`**: every valid node of the game's history from any device, newest `savedAt` first, with `head_of` (devices whose current `saveHead` it is), the label (newest `saveLabel`, else the local row's) and `conflict` (a parent of a merge node whose manifest differs, or a conflict copy set aside here).
 - **`Store::append_adopted_save(entry, manifest, node)`**: records that this device's saves are now the stored node `node` of another device: a lineage row, this device's `saveHead`, the recomputed save state; no node is created. **`Store::append_merge_save(entry, manifest, parents, labels)`** writes the merge node (all heads as parents), `saveLabel`s for other nodes, this device's head, and recomputes the state; the conflict row goes away.
@@ -289,14 +307,21 @@ registry with the headings below. Values are JSON; a key's spelling never change
 - **Since:** 0.1.0-beta.11
 - **Shape:** JSON array of `TransportId { kind, id }`: at most 8, sorted by `(kind, id)`, no duplicates
 - **Owner:** registry `IDENTITY_TRANSPORT_IDS_KEY`; lapis-engine (`user_identity/transport.rs`)
-- **Notes:** Device-local. The ids this device's certificate names; they go into the first certificate when an identity is created, joined or restored, and a change re-issues the certificate.
+- **Notes:** Device-local. The ids this device's certificate names; they go into the first certificate when an identity is created, and a change re-issues the certificate.
 
 ### identity.revoked
 
 - **Since:** 0.1.0-beta.11
 - **Shape:** JSON boolean
-- **Owner:** registry `IDENTITY_REVOKED_KEY`; lapis-engine (`user_identity/reconcile.rs`)
-- **Notes:** Device-local. Set when another device of the user revoked this one: the identity then reads as none and calls that need one fail with `identity.revoked`. Cleared by create, restore and join.
+- **Owner:** registry `IDENTITY_REVOKED_KEY`
+- **Notes:** Device-local. Not read or written since 0.1.0-beta.12: device revocation is deferred to 0.6.0.
+
+### friends.toastsInGame
+
+- **Since:** 0.1.0-beta.12
+- **Shape:** JSON boolean
+- **Owner:** registry `FRIENDS_TOASTS_KEY`; lapis-engine
+- **Notes:** Device-local, never synced. Whether friend notices are sent to running games; absent reads as `true`.
 
 ### sync.intervalMinutes
 

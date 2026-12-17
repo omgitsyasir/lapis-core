@@ -1,0 +1,45 @@
+{
+  "description": "Someone asked to be a friend, once with a name known and once without (IPC 1.4).",
+  "direction": "game-engine",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "hello",
+        "params": {
+          "token": "fixture-token",
+          "protocolVersion": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": 1,
+          "protocolMinor": 4,
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "platform": "steam"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "friendRequestReceived",
+        "params": {
+          "displayName": "Ada"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "friendRequestReceived",
+        "params": {}
+      }
+    }
+  ]
+}

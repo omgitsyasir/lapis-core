@@ -39,11 +39,9 @@ blake3 = "1"
 # User identity (lapis-engine only). Ed25519 signatures for the user key and device certificates.
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast", "zeroize"] }
 # X25519 key agreement that seals the user key for a joining device (lapis-engine only).
-x25519-dalek = { version = "3.0.0", default-features = false, features = ["precomputed-tables", "zeroize", "static_secrets"] }
 # XChaCha20-Poly1305 for the join seal and the recovery kit; `getrandom` is the OS randomness source.
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["getrandom", "zeroize"] }
 # Argon2id for the recovery kit passphrase (lapis-engine only).
-argon2 = { version = "0.6.0", default-features = false, features = ["zeroize"] }
 # Wipes key material and derived keys from memory when they go out of scope.
 zeroize = "1"
 chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
@@ -97,8 +95,6 @@ unimplemented = "deny"
 
 # Release-speed crypto in debug builds, so the key derivation and signing in tests don't
 # starve timing-sensitive tests.
-[profile.dev.package.argon2]
-opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 [profile.dev.package.chacha20]
@@ -110,6 +106,4 @@ opt-level = 3
 [profile.dev.package.curve25519-dalek]
 opt-level = 3
 [profile.dev.package.ed25519-dalek]
-opt-level = 3
-[profile.dev.package.x25519-dalek]
 opt-level = 3

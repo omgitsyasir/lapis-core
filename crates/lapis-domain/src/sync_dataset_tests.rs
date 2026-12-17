@@ -34,20 +34,21 @@ fn settings_kinds_are_library() {
 }
 
 #[test]
-fn all_has_eight_and_selectable_the_old_six() {
-    assert_eq!(Dataset::ALL.len(), 8);
+fn all_has_nine_and_selectable_the_old_six() {
+    assert_eq!(Dataset::ALL.len(), 9);
     assert_eq!(&Dataset::ALL[..6], &Dataset::SELECTABLE[..]);
     assert_eq!(Dataset::ALL[6], Dataset::Identity);
-    assert_eq!(Dataset::ALL[7], Dataset::JoinMailbox);
+    assert_eq!(Dataset::ALL[7], Dataset::Friends);
+    assert_eq!(Dataset::ALL[8], Dataset::JoinMailbox);
     assert_eq!(Dataset::SELECTABLE.len(), 6);
 }
 
 #[test]
-fn only_identity_is_private() {
+fn only_identity_and_friends_are_private() {
     for dataset in Dataset::ALL {
         assert_eq!(
             dataset.is_private(),
-            dataset == Dataset::Identity,
+            matches!(dataset, Dataset::Identity | Dataset::Friends),
             "{dataset:?}"
         );
     }
@@ -68,5 +69,15 @@ fn the_identity_kinds_map_to_their_datasets() {
         let kind = OpKind::parse(name).unwrap();
         assert_eq!(kind.dataset(), dataset);
         assert!(dataset.kinds().contains(&kind));
+    }
+}
+
+#[test]
+fn the_friend_kinds_are_the_friends_dataset() {
+    assert_eq!(Dataset::Friends.as_str(), "friends");
+    for name in ["friend", "friendToken", "invite", "revokedTokens"] {
+        let kind = OpKind::parse(name).unwrap();
+        assert_eq!(kind.dataset(), Dataset::Friends);
+        assert!(Dataset::Friends.kinds().contains(&kind));
     }
 }

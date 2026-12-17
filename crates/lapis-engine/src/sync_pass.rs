@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use chrono::{Duration, Utc};
-use lapis_domain::{Dataset, MAX_BATCH_OPS};
+use lapis_domain::Dataset;
 use uuid::Uuid;
 
 use crate::engine::Inner;
@@ -14,7 +14,8 @@ use crate::sync_blobs::fetch_step;
 use crate::sync_conductor::RunningPass;
 use crate::sync_devices::write_last_sync;
 use crate::sync_dto::{RemotePassReport, SyncEventError, SyncEventState};
-use crate::sync_effects::{blocking, merge};
+use crate::sync_effects::blocking;
+use crate::sync_pull::pull;
 use crate::sync_push::push;
 use crate::sync_state::announce_changes;
 use crate::sync_transport::{OFFLINE, QUOTA_EXCEEDED, SyncTransport, TransportState};
@@ -75,6 +76,18 @@ fn announce(
     });
 }
 
+/// What a pass of `scope` moves of what the instance carries now.
+fn scoped(transport: &dyn SyncTransport, scope: &PassScope) -> Vec<Dataset> {
+    let carried = transport.datasets();
+    match scope.datasets.is_empty() {
+        true => carried,
+        false => carried
+            .into_iter()
+            .filter(|d| scope.datasets.contains(d))
+            .collect(),
+    }
+}
+
 /// Runs one pass, waiting for an earlier one of the same instance first, and reports how it
 /// went. Never fails: a failure is the report.
 pub(crate) async fn run_pass(
@@ -85,14 +98,7 @@ pub(crate) async fn run_pass(
     let remote_id = transport.remote_id().to_owned();
     let serial = inner.sync.pass_lock(&remote_id);
     let _one_at_a_time = serial.lock().await;
-    let carried = transport.datasets();
-    let datasets: Vec<Dataset> = match scope.datasets.is_empty() {
-        true => carried,
-        false => carried
-            .into_iter()
-            .filter(|d| scope.datasets.contains(d))
-            .collect(),
-    };
+    let mut datasets = scoped(&*transport, &scope);
     let running = inner.sync.begin(RunningPass {
         game: scope.game,
         datasets: datasets.clone(),
@@ -101,7 +107,7 @@ pub(crate) async fn run_pass(
     let mut work = PassWork::default();
     let mut stopping = inner.stopping.subscribe();
     let outcome = tokio::select! {
-        done = steps(&inner, &*transport, &scope, &datasets, &mut work, &mut report) => done,
+        done = steps(&inner, &*transport, &scope, &mut datasets, &mut work, &mut report) => done,
         _ = stopping.wait_for(|stopping| *stopping) => {
             Err(PassFail::from(EngineError::shutting_down()))
         }
@@ -186,7 +192,7 @@ async fn steps(
     inner: &Arc<Inner>,
     transport: &dyn SyncTransport,
     scope: &PassScope,
-    datasets: &[Dataset],
+    datasets: &mut Vec<Dataset>,
     work: &mut PassWork,
     report: &mut RemotePassReport,
 ) -> Result<Outcome, PassFail> {
@@ -211,6 +217,8 @@ async fn steps(
         announce(inner, &remote_id, state, None, None, Some(error));
         return Ok(Outcome::Refused);
     }
+    // The status just read may be the first to say the instance encrypts.
+    *datasets = scoped(transport, scope);
     let games = scope.game.map(|game| vec![game]);
     announce(
         inner,
@@ -246,44 +254,6 @@ async fn steps(
     Ok(Outcome::Done {
         degraded: status.state == TransportState::Degraded,
     })
-}
-
-/// Step 2: every page since the stored cursor is applied, then its cursor stored.
-async fn pull(
-    inner: &Arc<Inner>,
-    transport: &dyn SyncTransport,
-    work: &mut PassWork,
-) -> Result<(), PassFail> {
-    let remote_id = transport.remote_id().to_owned();
-    let limit = u32::try_from(MAX_BATCH_OPS).unwrap_or(u32::MAX);
-    loop {
-        let id = remote_id.clone();
-        let state = blocking(inner, move |inner| Ok(inner.store.remote_state(&id)?)).await?;
-        let page = transport.pull(state.cursor.clone(), limit).await?;
-        let count = u32::try_from(page.ops.len()).unwrap_or(u32::MAX);
-        let (id, ops) = (remote_id.clone(), page.ops.clone());
-        let applied = merge(inner, &remote_id, &page.ops, move |store| {
-            let (received, report) = store.receive_from(Some(&id), &ops)?;
-            Ok((Some(received), report))
-        })
-        .await?;
-        work.pulled += count;
-        work.applied += applied.report.applied;
-        work.conflicts
-            .extend(applied.report.conflicts_detected.iter().cloned());
-        work.moved.extend(&applied.report.changed_games);
-        work.announced.extend(&applied.report.changed_games);
-        let (id, cursor) = (remote_id.clone(), page.cursor.clone());
-        blocking(inner, move |inner| {
-            Ok(inner.store.set_cursor(&id, Some(&cursor))?)
-        })
-        .await?;
-        // A page that brings nothing new must not keep the pass here for good.
-        let stuck = page.ops.is_empty() && state.cursor.as_deref() == Some(page.cursor.as_str());
-        if !page.more || stuck {
-            return Ok(());
-        }
-    }
 }
 
 #[cfg(test)]

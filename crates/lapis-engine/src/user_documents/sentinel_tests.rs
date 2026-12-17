@@ -7,7 +7,7 @@ use super::friend_helpers_tests::{Friend, png, register};
 use super::link_tests::{FakeLink, first_publication};
 use super::relay::build_request;
 use crate::user_identity::api::require_ready;
-use crate::user_identity::keys::{SERVICE, USER_KEY_ACCOUNT, USER_KEY_NEXT_ACCOUNT};
+use crate::user_identity::keys::{SERVICE, USER_KEY_ACCOUNT};
 use crate::user_identity::test_support::{Dev, TestClock, hex};
 use crate::{DiagnosticFilter, ProfileInput, SecretStore};
 
@@ -15,7 +15,8 @@ const NAME: &str = "Sentinelname";
 const STATUS: &str = "sentinel status text";
 
 fn secret(dev: &Dev) -> Vec<u8> {
-    let text = dev.secrets.get(SERVICE, USER_KEY_ACCOUNT).unwrap().unwrap();
+    let account = format!("{USER_KEY_ACCOUNT}/{}", dev.id);
+    let text = dev.secrets.get(SERVICE, &account).unwrap().unwrap();
     base64url_decode(&text).unwrap()
 }
 
@@ -61,7 +62,7 @@ async fn nothing_secret_leaks() {
     first_publication(&x.engine).await;
     let mut events = y.engine.subscribe();
     let mut own_events = x.engine.subscribe();
-    let mut keys = vec![secret(&x), secret(&y)];
+    let keys = vec![secret(&x), secret(&y)];
 
     let input = ProfileInput {
         display_name: NAME.into(),
@@ -71,14 +72,6 @@ async fn nothing_secret_leaks() {
     x.engine.set_profile(input).await.unwrap();
     x.engine.set_avatar(png(30_000)).await.unwrap();
     while link.pump().await {}
-    x.engine.rotate_user_key().await.unwrap();
-    keys.push(secret(&x));
-    while link.pump().await {}
-    let new_id = require_ready(&x.engine.shared()).unwrap().user_id;
-    y.engine
-        .accept_rotation(old.user_id.as_str(), new_id.as_str())
-        .await
-        .unwrap();
     let friend = Friend::new(&TestClock::new());
     register(&y, &friend.id, &friend.key.public());
     let token = friend.sign(lapis_domain::KIND_FRIEND_TOKEN, b"{}");
@@ -96,9 +89,6 @@ async fn nothing_secret_leaks() {
         let again = friend.profile(NAME);
         let _ = friend.send(&y, &again).await;
     }
-    let next = x.secrets.get(SERVICE, USER_KEY_NEXT_ACCOUNT).unwrap();
-    assert!(next.is_none());
-
     let mut texts = vec![request.message, errors.join("\n").into_bytes()];
     let mut logged = Vec::new();
     for (dev, events) in [(&x, &mut own_events), (&y, &mut events)] {

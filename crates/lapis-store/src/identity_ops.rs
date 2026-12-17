@@ -1,12 +1,13 @@
-//! The identity ops (`protocol/v1/lapis-identity.md`, `lapis-sync.md` §3): `userKey`,
-//! `deviceCertificate`, `deviceRevocation`, `joinRequest` and `joinGrant`. The store keeps and
-//! returns them; it never verifies a signature or opens a sealed key. The engine does that when
-//! it reads, and skips what does not verify.
+//! The identity ops (`protocol/v1/lapis-identity.md`, `lapis-sync.md` §3): the signed kinds
+//! (those of the `identity` dataset and `friendToken`, `invite`, `revokedTokens`),
+//! `joinRequest` and `joinGrant`. The store keeps and returns them; it never verifies a
+//! signature or opens a sealed key. The engine does that when it reads, and skips what does not
+//! verify.
 
 use std::collections::BTreeMap;
 
 use lapis_domain::{Dataset, Hlc, OpChange, OpError, OpKind, SyncOp};
-use rusqlite::{Transaction, params_from_iter};
+use rusqlite::{Rows, Transaction, params_from_iter};
 use serde_json::Value;
 
 use crate::merge_apply::Work;
@@ -24,16 +25,62 @@ pub struct IdentityOpRow {
     pub device_id: String,
     /// `None` for a tombstone.
     pub value: Option<Value>,
+    /// Set only on a `userKey` op that came through an instance not carrying `identity`: nothing
+    /// signs the record, so the engine does not count it on its word
+    /// (`protocol/v1/lapis-identity.md` §5).
+    pub unvetted: bool,
+}
+
+/// The well formed ops among `rows` of `(op text, unvetted)`, oldest first by `(hlc, deviceId)`.
+fn read_ops(mut rows: Rows<'_>) -> Result<Vec<(SyncOp, bool)>> {
+    let mut ops = Vec::new();
+    while let Some(row) = rows.next()? {
+        let op: SyncOp = serde_json::from_str(&row.get::<_, String>(0)?)?;
+        if matches!(classify(&op), Class::Apply(_)) {
+            ops.push((op, row.get(1)?));
+        }
+    }
+    ops.sort_by(|(a, _), (b, _)| a.order().cmp(&b.order()));
+    Ok(ops)
+}
+
+fn row_of((op, unvetted): (SyncOp, bool)) -> IdentityOpRow {
+    IdentityOpRow {
+        entity: op.entity,
+        hlc: op.hlc,
+        device_id: op.device_id,
+        value: op.value,
+        unvetted,
+    }
 }
 
 fn is_identity_kind(kind: OpKind) -> bool {
-    matches!(kind.dataset(), Dataset::Identity | Dataset::JoinMailbox)
+    kind.is_signed() || matches!(kind.dataset(), Dataset::Identity | Dataset::JoinMailbox)
 }
 
 fn refuse(kind: OpKind) -> StoreError {
     StoreError::Op(OpError::Invalid {
         reason: format!("{} is not an identity kind", kind.as_str()),
     })
+}
+
+/// One identity op written here, in the caller's transaction.
+pub(crate) fn append_identity_in(
+    tx: &Transaction<'_>,
+    kind: OpKind,
+    entity: &str,
+    change: &OpChange,
+) -> Result<SyncOp> {
+    if !is_identity_kind(kind) {
+        return Err(refuse(kind));
+    }
+    // The identity kinds are never removed (`merge_classify`); the mailbox kinds are.
+    if kind.is_signed() && matches!(change, OpChange::Tombstone) {
+        return Err(StoreError::Op(OpError::Invalid {
+            reason: format!("a {} op can't be a tombstone", kind.as_str()),
+        }));
+    }
+    append_local_in(tx, kind, entity, "", change.clone())
 }
 
 /// Marks received identity ops applied. Their state is read from the op log, as for `device`.
@@ -47,6 +94,7 @@ pub(crate) fn apply_identity(
         report.applied += 1;
         match item.kind.dataset() {
             Dataset::JoinMailbox => report.join_mailbox_changed = true,
+            Dataset::Friends => report.friend_signed_changed = true,
             _ => report.identity_changed = true,
         }
     }
@@ -67,23 +115,9 @@ impl Store {
 
     /// Appends several identity ops in one transaction: all of them or none.
     pub fn write_identity_ops(&self, ops: Vec<(OpKind, String, OpChange)>) -> Result<Vec<SyncOp>> {
-        if let Some((kind, _, _)) = ops.iter().find(|(kind, _, _)| !is_identity_kind(*kind)) {
-            return Err(refuse(*kind));
-        }
-        // The identity kinds are never removed (`merge_classify`); the mailbox kinds are.
-        let removes = |kind: OpKind, change: &OpChange| {
-            kind.is_signed() && matches!(change, OpChange::Tombstone)
-        };
-        if let Some((kind, _, _)) = ops.iter().find(|(kind, _, change)| removes(*kind, change)) {
-            return Err(StoreError::Op(OpError::Invalid {
-                reason: format!("a {} op can't be a tombstone", kind.as_str()),
-            }));
-        }
         self.write(|tx| {
             ops.iter()
-                .map(|(kind, entity, change)| {
-                    append_local_in(tx, *kind, entity, "", change.clone())
-                })
+                .map(|(kind, entity, change)| append_identity_in(tx, *kind, entity, change))
                 .collect()
         })
     }
@@ -95,30 +129,13 @@ impl Store {
             return Err(refuse(kind));
         }
         self.read(|tx| {
-            let mut statement = tx.prepare("SELECT op FROM sync_ops WHERE kind = ?1")?;
-            let texts = statement.query_map([kind.as_str()], |row| row.get::<_, String>(0))?;
-            let mut newest: BTreeMap<String, SyncOp> = BTreeMap::new();
-            for text in texts {
-                let op: SyncOp = serde_json::from_str(&text?)?;
-                if !matches!(classify(&op), Class::Apply(_)) {
-                    continue;
-                }
-                let wins = newest
-                    .get(&op.entity)
-                    .is_none_or(|held| op.order() > held.order());
-                if wins {
-                    newest.insert(op.entity.clone(), op);
-                }
+            let mut statement = tx.prepare("SELECT op, unvetted FROM sync_ops WHERE kind = ?1")?;
+            let mut newest: BTreeMap<String, (SyncOp, bool)> = BTreeMap::new();
+            // Oldest first, so the newest of an entity stays.
+            for found in read_ops(statement.query([kind.as_str()])?)? {
+                newest.insert(found.0.entity.clone(), found);
             }
-            Ok(newest
-                .into_values()
-                .map(|op| IdentityOpRow {
-                    entity: op.entity,
-                    hlc: op.hlc,
-                    device_id: op.device_id,
-                    value: op.value,
-                })
-                .collect())
+            Ok(newest.into_values().map(row_of).collect())
         })
     }
 
@@ -128,25 +145,9 @@ impl Store {
             return Err(refuse(kind));
         }
         self.read(|tx| {
-            let mut statement = tx.prepare("SELECT op FROM sync_ops WHERE kind = ?1")?;
-            let texts = statement.query_map([kind.as_str()], |row| row.get::<_, String>(0))?;
-            let mut ops = Vec::new();
-            for text in texts {
-                let op: SyncOp = serde_json::from_str(&text?)?;
-                if matches!(classify(&op), Class::Apply(_)) {
-                    ops.push(op);
-                }
-            }
-            ops.sort_by(|a, b| a.order().cmp(&b.order()));
-            Ok(ops
-                .into_iter()
-                .map(|op| IdentityOpRow {
-                    entity: op.entity,
-                    hlc: op.hlc,
-                    device_id: op.device_id,
-                    value: op.value,
-                })
-                .collect())
+            let mut statement = tx.prepare("SELECT op, unvetted FROM sync_ops WHERE kind = ?1")?;
+            let ops = read_ops(statement.query([kind.as_str()])?)?;
+            Ok(ops.into_iter().map(row_of).collect())
         })
     }
 
@@ -158,26 +159,9 @@ impl Store {
         }
         self.read(|tx| {
             let mut statement =
-                tx.prepare("SELECT op FROM sync_ops WHERE kind = ?1 AND entity = ?2")?;
-            let texts =
-                statement.query_map([kind.as_str(), entity], |row| row.get::<_, String>(0))?;
-            let mut ops = Vec::new();
-            for text in texts {
-                let op: SyncOp = serde_json::from_str(&text?)?;
-                if matches!(classify(&op), Class::Apply(_)) {
-                    ops.push(op);
-                }
-            }
-            ops.sort_by(|a, b| a.order().cmp(&b.order()));
-            Ok(ops
-                .into_iter()
-                .map(|op| IdentityOpRow {
-                    entity: op.entity,
-                    hlc: op.hlc,
-                    device_id: op.device_id,
-                    value: op.value,
-                })
-                .collect())
+                tx.prepare("SELECT op, unvetted FROM sync_ops WHERE kind = ?1 AND entity = ?2")?;
+            let ops = read_ops(statement.query([kind.as_str(), entity])?)?;
+            Ok(ops.into_iter().map(row_of).collect())
         })
     }
 

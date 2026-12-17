@@ -54,11 +54,11 @@ keeps a deleted game installed here and the `alias` ops of [Alias rules](#alias-
 
 - **Since:** 0.1.0-beta.11
 - **Params:** `kind: OpKind` (an identity kind)
-- **Result:** `Result<Vec<IdentityOpRow { entity, hlc, device_id, value: Option<Value> }>>`
+- **Result:** `Result<Vec<IdentityOpRow { entity, hlc, device_id, value: Option<Value>, unvetted: bool }>>`
 - **Errors:** `StoreError::Op` for another kind
 - **Events:** -
 - **Example:** `let certificates = store.identity_ops(OpKind::DeviceCertificate)?;`
-- **Notes:** Per entity, the newest op by `(hlc, deviceId)` among the ops this build can apply, from any source; a tombstone gives `value: None`. A tombstone of a signed kind (`userKey`, `deviceCertificate`, `deviceRevocation`, `profile`, `identitySettings`, `keyRotation`) is refused by merge (`OpKind::is_signed`) and by `write_identity_op`; only the mailbox kinds have tombstones. `Store::identity_all_versions(kind)` returns every well formed version of every entity, oldest first: the engine takes the newest one that verifies. `Store::newest_identity_hlc()` is the greatest clock of an op of the `identity` dataset (a `userKey`, certificate, revocation, `profile`, `identitySettings` or `keyRotation`), or `None`.
+- **Notes:** Per entity, the newest op by `(hlc, deviceId)` among the ops this build can apply, from any source; a tombstone gives `value: None`. A tombstone of a signed kind (`userKey`, `deviceCertificate`, `deviceRevocation`, `profile`, `identitySettings`, `keyRotation`) is refused by merge (`OpKind::is_signed`) and by `write_identity_op`; only the mailbox kinds have tombstones. `Store::identity_all_versions(kind)` returns every well formed version of every entity, oldest first: the engine takes the newest one that verifies. Since 0.1.0-beta.12 `unvetted` is set on a `userKey` op that came through an instance not carrying `identity`: the engine counts it only for a key this device holds ([lapis-identity.md](../../protocol/v1/lapis-identity.md) §5). Read every version, not only the newest of an entity, before trusting a `userKey`. `Store::newest_identity_hlc()` is the greatest clock of an op of the `identity` dataset (a `userKey`, certificate, revocation, `profile`, `identitySettings` or `keyRotation`), or `None`.
 
 ### Store::aliases
 

@@ -1,6 +1,6 @@
 //! Ops that arrive from elsewhere are stored, not applied: applying is a later pass.
 
-use lapis_domain::SyncOp;
+use lapis_domain::{OpKind, SyncOp};
 use rusqlite::Transaction;
 use serde_json::Value;
 
@@ -24,7 +24,9 @@ pub struct ReceivedOps {
 impl Store {
     /// Stores received ops in one transaction, unapplied, de-duplicated by `opId`, and moves
     /// the clock past each new one. Ops of a newer schema or an unknown kind are kept like any
-    /// other. Nothing is applied to the game tables.
+    /// other, except that an op of a dataset that is not synced is left out, wherever it came
+    /// from: no received row can become an identity, friend or token record. Nothing is
+    /// applied to the game tables.
     pub fn append_received(&self, ops: &[Value]) -> Result<ReceivedOps> {
         self.write(|tx| append_in(tx, ops))
     }
@@ -42,6 +44,10 @@ pub(crate) fn append_in(tx: &Transaction<'_>, ops: &[Value]) -> Result<ReceivedO
         };
         if let Err(error) = op.check() {
             report.rejected.push((index, error.to_string()));
+            continue;
+        }
+        // Before the clock: a refused op changes nothing here.
+        if OpKind::parse(&op.kind).is_some_and(|kind| !kind.dataset().is_synced()) {
             continue;
         }
         match insert_op(tx, &op, true, false)? {

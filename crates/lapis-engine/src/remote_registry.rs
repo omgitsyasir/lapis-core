@@ -20,7 +20,7 @@ pub(crate) struct RemoteInstance {
     row: RwLock<RemoteRow>,
     status: RwLock<RemoteStatus>,
     blob_limit: AtomicU64,
-    /// Whether the extension declares end-to-end encryption; read from its manifest.
+    /// What the extension declares of encryption; read from its manifest.
     encryption: RwLock<RemoteEncryption>,
     /// The JSON pointers the sidecar blamed when it last refused this instance's config.
     invalid: Mutex<Option<Vec<String>>>,
@@ -78,17 +78,38 @@ impl RemoteInstance {
         *write(&self.encryption) = encryption;
     }
 
+    /// Whether what goes to the instance is encrypted end to end: by its manifest, or, for a
+    /// `perInstance` one, by what its latest status says.
+    pub(crate) fn encrypted(&self) -> bool {
+        match self.encryption() {
+            RemoteEncryption::None => false,
+            RemoteEncryption::EndToEnd => true,
+            RemoteEncryption::PerInstance => {
+                read(&self.status).encryption == Some(RemoteEncryption::EndToEnd)
+            }
+        }
+    }
+
+    /// Forgets what the latest status said of encryption: it was said of another config.
+    pub(crate) fn forget_reported_encryption(&self) {
+        write(&self.status).encryption = None;
+    }
+
     /// What the instance carries: its chosen datasets, `joinMailbox` always (its secret part
-    /// is sealed), and `identity` only through end-to-end encryption or when the row opts in
-    /// (`protocol/v1/lapis-sync.md` §6.8). In [`Dataset::ALL`] order.
+    /// is sealed), and `identity` and `friends` only through end-to-end encryption or when the
+    /// row opts in, which a `perInstance` instance ignores (`protocol/v1/lapis-sync.md` §6.8).
+    /// In [`Dataset::ALL`] order.
     pub(crate) fn datasets(&self) -> Vec<Dataset> {
         let row = read(&self.row);
-        let private = self.encryption() == RemoteEncryption::EndToEnd || row.sync_private_datasets;
+        let opted_in = self.encryption() != RemoteEncryption::PerInstance;
+        let private = self.encrypted() || (opted_in && row.sync_private_datasets);
         Dataset::ALL
             .into_iter()
+            // Deferred 0.6.0: the arms of the datasets that are not synced are not reached.
+            .filter(|d| d.is_synced())
             .filter(|d| match d {
                 Dataset::JoinMailbox => true,
-                Dataset::Identity => private,
+                Dataset::Identity | Dataset::Friends => private,
                 other => row.datasets.contains(other),
             })
             .collect()
@@ -262,3 +283,10 @@ impl Remotes {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "remote_per_instance_tests.rs"]
+mod per_instance_tests;
+#[cfg(test)]
+#[path = "remote_start_over_tests.rs"]
+mod start_over_tests;

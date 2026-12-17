@@ -189,3 +189,22 @@ pub(crate) fn head_op(device: &str, wall: u64, game: uuid::Uuid, node: &str) -> 
         lapis_domain::OpChange::Set(serde_json::json!({"node": node})),
     )
 }
+
+/// [`Store::receive_batch`] without the refusal of the datasets that are not synced: the
+/// merge of those is deferred 0.6.0 and still tested.
+pub(crate) fn receive_unfiltered(
+    store: &crate::Store,
+    ops: &[serde_json::Value],
+) -> crate::MergeReport {
+    store
+        .write(|tx| {
+            for value in ops {
+                let op: lapis_domain::SyncOp = serde_json::from_value(value.clone())?;
+                if op.check().is_ok() && crate::op_log::insert_op(tx, &op, true, false)?.is_some() {
+                    crate::op_clock::observe_in(tx, op.hlc)?;
+                }
+            }
+            crate::merge_apply::apply_in(tx)
+        })
+        .unwrap()
+}

@@ -7,6 +7,10 @@ use crate::{IdentityFormatError, UserId, base64url_decode, base64url_encode};
 
 /// The largest serialized envelope.
 pub const MAX_ENVELOPE_BYTES: usize = 34 * 1024;
+/// The bytes of a serialized envelope with an empty payload and a kind of 32 characters.
+pub const ENVELOPE_OVERHEAD_BYTES: usize = 215;
+/// The largest payload that fits an envelope whatever its kind: base64url takes 4 bytes for 3.
+pub const MAX_SIGNED_PAYLOAD_BYTES: usize = (MAX_ENVELOPE_BYTES - ENVELOPE_OVERHEAD_BYTES) / 4 * 3;
 /// What every signature covers first, so a signature can't be moved to another purpose.
 pub const SIGNING_PREFIX: &[u8] = b"lapis-doc-v1\0";
 /// The envelope kind of a device certificate.
@@ -101,3 +105,7 @@ fn bad(reason: &str) -> IdentityFormatError {
 #[cfg(test)]
 #[path = "identity_envelope_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "identity_size_tests.rs"]
+mod identity_size_tests;

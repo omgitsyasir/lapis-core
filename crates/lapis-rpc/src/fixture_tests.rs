@@ -123,6 +123,12 @@ fn notification(told: &Value) -> Notification {
         "runAttributesChanged" => Notification::RunAttributesChanged(
             serde_json::from_value(told["params"].clone()).unwrap(),
         ),
+        "friendPresenceChanged" => Notification::FriendPresenceChanged(
+            serde_json::from_value(told["params"].clone()).unwrap(),
+        ),
+        "friendRequestReceived" => Notification::FriendRequestReceived(
+            serde_json::from_value(told["params"].clone()).unwrap(),
+        ),
         other => panic!("no notification {other}"),
     }
 }

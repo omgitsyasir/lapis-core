@@ -189,13 +189,14 @@ impl Store {
     }
 
     /// Lets instance `id` carry the private datasets though it does not encrypt (or stops it).
-    /// `restart_push` as for [`set_remote_datasets`](Self::set_remote_datasets).
+    /// `restart` (they are newly carried) sends the push position back to 0 and forgets the
+    /// pull cursor, since their ops were refused until now.
     pub fn set_remote_private_datasets(
         &self,
         id: &str,
         on: bool,
         at: DateTime<Utc>,
-        restart_push: bool,
+        restart: bool,
     ) -> Result<()> {
         self.write(|tx| {
             let args: [&dyn rusqlite::ToSql; 3] = [&on, &time_to_text(at), &id];
@@ -205,7 +206,11 @@ impl Store {
                 &args,
                 id,
             )?;
-            restart_if(tx, id, restart_push)
+            if restart {
+                crate::remote_state::forget_cursor_in(tx, id)?;
+                crate::remote_private::clear_private_skipped_in(tx, id)?;
+            }
+            restart_if(tx, id, restart)
         })
     }
 

@@ -1,13 +1,12 @@
-//! `set_avatar`, `clear_avatar` and `avatar`, and the own avatar reaching another device.
+//! `set_avatar`, `clear_avatar` and `avatar`.
 
-use lapis_domain::{AvatarFormat, OpKind, VersionVector};
+use lapis_domain::{AvatarFormat, OpKind};
 use lapis_fs::BlobStore;
 use serde_json::json;
 
 use super::fixtures_build::read;
-use crate::test_support::until;
-use crate::user_identity::test_support::{Dev, pair, unhex};
-use crate::{EngineEvent, IdentityStateKind, ProfileInput};
+use crate::ProfileInput;
+use crate::user_identity::test_support::{Dev, unhex};
 
 fn fixture(file: &str, name: &str) -> Vec<u8> {
     unhex(read(file)[name]["hex"].as_str().unwrap())
@@ -142,56 +141,4 @@ async fn clearing_removes_the_member_in_the_next_version() {
     let held = profile_ops(&dev);
     dev.engine.clear_avatar().await.unwrap();
     assert_eq!(profile_ops(&dev), held);
-}
-
-#[tokio::test]
-async fn avatar_syncs_to_own_devices() {
-    let (a, b) = pair().await;
-    let mut events = b.engine.subscribe();
-    a.engine.set_profile(input("Ada")).await.unwrap();
-    let dto = a.engine.set_avatar(png()).await.unwrap();
-    // The ops travel as in a sync pass.
-    let batch = a
-        .engine
-        .export_changes(VersionVector::new(), None)
-        .await
-        .unwrap();
-    b.engine.apply_changes(batch).await.unwrap();
-
-    let seen = until(&mut events, |e| {
-        *e == EngineEvent::IdentityChanged {
-            state: IdentityStateKind::Ready,
-        }
-    })
-    .await;
-    assert!(!seen.is_empty(), "the profile landing was not announced");
-    let profile = b.engine.my_documents().await.unwrap().profile.unwrap();
-    assert_eq!(profile.display_name, "Ada");
-    // The bytes are a blob, which has not arrived.
-    assert_eq!(
-        b.engine.avatar(&dto.hash).await.unwrap_err().code,
-        "avatar.unknown"
-    );
-
-    // The blob arrives as the sync pass puts it in the store, and the hook runs.
-    let inner = b.engine.shared();
-    BlobStore::in_data_dir(&inner.data_dir)
-        .put_bytes(&png())
-        .unwrap();
-    super::avatar_arrived(&inner).await;
-    until(&mut events, |e| {
-        *e == EngineEvent::IdentityChanged {
-            state: IdentityStateKind::Ready,
-        }
-    })
-    .await;
-    assert_eq!(b.engine.avatar(&dto.hash).await.unwrap(), png());
-    // Once is enough.
-    super::avatar_arrived(&inner).await;
-    while let Ok(event) = events.try_recv() {
-        assert!(
-            !matches!(event, EngineEvent::IdentityChanged { .. }),
-            "{event:?}"
-        );
-    }
 }

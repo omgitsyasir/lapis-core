@@ -1,0 +1,47 @@
+{
+  "description": "The pairing of an invite: pairStart on the inviter, pairAccept on the other side.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "friend.pairStart",
+        "params": {
+          "ttlSeconds": 3600
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "pairing": "opaque-pairing-string"
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "friend.pairAccept",
+        "params": {
+          "pairing": "opaque-pairing-string"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "transport": {
+            "kind": "p2p",
+            "id": "peer-a"
+          }
+        }
+      }
+    }
+  ]
+}

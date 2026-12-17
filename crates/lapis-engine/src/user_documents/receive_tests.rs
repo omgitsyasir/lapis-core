@@ -86,11 +86,6 @@ async fn round_trip() {
     let fresh = Dev::new().await;
     let none = fresh.engine.friend_documents(x_id.as_str()).await;
     assert_eq!(none.unwrap_err().code, "identity.none");
-    let accept = fresh
-        .engine
-        .accept_rotation(x_id.as_str(), x_id.as_str())
-        .await;
-    assert_eq!(accept.unwrap_err().code, "identity.none");
     let received = receive(&fresh.engine.shared(), Peer::default(), b"{}").await;
     assert_eq!(code(received).0, "identity.none");
 }
@@ -203,7 +198,7 @@ async fn refusals() {
 }
 
 #[tokio::test]
-async fn only_an_own_device_may_ask_for_a_forward_and_other_kinds_are_left_alone() {
+async fn a_forward_wrapper_and_an_unknown_kind_are_left_alone() {
     let (dev, clock) = reader().await;
     let friend = Friend::known(&dev, &clock);
     let own = dev.engine.shared();
@@ -211,19 +206,14 @@ async fn only_an_own_device_may_ask_for_a_forward_and_other_kinds_are_left_alone
         .unwrap()
         .user_id;
     let wire = encode_forward(&friend.id, b"inner").unwrap();
+    let left = |kind: &str| Received::Unhandled {
+        kind: kind.to_owned(),
+    };
 
     let by_friend = friend.send(&dev, &wire).await.unwrap();
-    assert!(matches!(by_friend, Received::Unhandled { .. }));
+    assert_eq!(by_friend, left("forward"));
     let by_own = deliver(&dev, &own_id, &wire).await.unwrap();
-    let expected = Received::Forwarded {
-        to: friend.id.clone(),
-        message: b"inner".to_vec(),
-    };
-    assert_eq!(by_own, expected);
+    assert_eq!(by_own, left("forward"));
     let hello = friend.wire("hello", b"{}");
-    let hello = friend.send(&dev, &hello).await.unwrap();
-    let left = Received::Unhandled {
-        kind: "hello".into(),
-    };
-    assert_eq!(hello, left);
+    assert_eq!(friend.send(&dev, &hello).await.unwrap(), left("hello"));
 }

@@ -9,6 +9,7 @@ use rusqlite::Transaction;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::friends_ops::apply_friends;
 use crate::identity_ops::apply_identity;
 use crate::merge_alias::{detect_in, materialize_aliases_in};
 use crate::merge_classify::{Class, classify, game_of};
@@ -66,6 +67,7 @@ pub(crate) fn apply_in(tx: &Transaction<'_>) -> Result<MergeReport> {
     apply_saves(tx, &work, &mut report)?;
     apply_settings(tx, &work, &mut report)?;
     apply_identity(tx, &work, &mut report)?;
+    apply_friends(tx, &work, &mut report)?;
     Ok(report)
 }
 

@@ -7,11 +7,10 @@ use lapis_domain::{
 
 use super::keys::UserKey;
 use super::view::IdentityView;
-use crate::IdentityState;
 use crate::engine::Inner;
 use crate::user_identity::api::set_op;
 use crate::user_identity::keys::{load_user_key, new_serial};
-use crate::user_identity::test_support::{Dev, carry, exchange, pair};
+use crate::user_identity::test_support::Dev;
 
 struct Rig {
     dev: Dev,
@@ -24,12 +23,12 @@ impl Rig {
         let dev = Dev::new().await;
         dev.engine.create_identity().await.unwrap();
         let inner = dev.engine.shared();
-        let key = load_user_key(&*dev.secrets).unwrap().unwrap();
+        let key = load_user_key(&*inner.identity.secrets).unwrap().unwrap();
         Self { dev, inner, key }
     }
 
     fn view(&self) -> IdentityView {
-        IdentityView::load(&self.inner.store, &*self.dev.secrets)
+        IdentityView::load(&self.inner.store, &*self.inner.identity.secrets)
             .unwrap()
             .unwrap()
     }
@@ -132,23 +131,6 @@ async fn a_certificate_filed_under_another_entity_is_skipped() {
 }
 
 #[tokio::test]
-async fn ops_without_the_key_are_not_ready() {
-    let a = Dev::new().await;
-    a.engine.create_identity().await.unwrap();
-    let b = Dev::new().await;
-    carry(&a.engine, &b.engine).await;
-    assert_eq!(b.engine.identity().await.unwrap(), IdentityState::None);
-    let inner = b.engine.shared();
-    let view = IdentityView::load(&inner.store, &*b.secrets)
-        .unwrap()
-        .unwrap();
-    assert!(view.key.is_none());
-    assert!(view.live_certificate(&a.id).is_some());
-    // The ops only: nothing in the keychain.
-    assert!(!b.has_key());
-}
-
-#[tokio::test]
 async fn the_signed_device_list_verifies_and_lists_the_live_devices() {
     let rig = Rig::new().await;
     let serial = new_serial().unwrap();
@@ -164,66 +146,4 @@ async fn the_signed_device_list_verifies_and_lists_the_live_devices() {
     assert_eq!(list.certificates.len(), 1);
     assert_eq!(list.revoked, vec![serial]);
     assert_eq!(list.version, version.to_string());
-}
-
-#[tokio::test]
-async fn restoring_on_b_while_a_revokes_c_leaves_a_and_b_live_and_c_revoked_everywhere() {
-    let (a, b) = pair().await;
-    let c = Dev::new().await;
-    let kit = a
-        .engine
-        .export_recovery_kit("correct horse battery staple".into())
-        .await
-        .unwrap();
-    c.engine
-        .restore_identity(kit.text, "correct horse battery staple".into())
-        .await
-        .unwrap();
-    exchange(&a.engine, &c.engine).await;
-    exchange(&a.engine, &b.engine).await;
-
-    // A revokes C while D restores on yet another device; both reach everyone.
-    let d = Dev::new().await;
-    a.engine.revoke_device(&c.id).await.unwrap();
-    let kit = b
-        .engine
-        .export_recovery_kit("correct horse battery staple".into())
-        .await
-        .unwrap();
-    d.engine
-        .restore_identity(kit.text, "correct horse battery staple".into())
-        .await
-        .unwrap();
-    for _ in 0..2 {
-        for (from, to) in [
-            (&a, &b),
-            (&b, &c),
-            (&c, &d),
-            (&d, &a),
-            (&a, &d),
-            (&b, &a),
-            (&c, &a),
-            (&d, &b),
-        ] {
-            carry(&from.engine, &to.engine).await;
-        }
-    }
-
-    for dev in [&a, &b, &d] {
-        let inner = dev.engine.shared();
-        let view = IdentityView::load(&inner.store, &*dev.secrets)
-            .unwrap()
-            .unwrap();
-        let live = view.live_devices();
-        assert!(live.contains(&a.id) && live.contains(&b.id) && live.contains(&d.id));
-        assert!(!live.contains(&c.id));
-        assert!(view.is_revoked(&c.id));
-        assert!(matches!(
-            dev.engine.identity().await.unwrap(),
-            IdentityState::Ready { .. }
-        ));
-    }
-    // The revoked device is out, with its key gone.
-    assert_eq!(c.engine.identity().await.unwrap(), IdentityState::None);
-    assert!(!c.has_key());
 }

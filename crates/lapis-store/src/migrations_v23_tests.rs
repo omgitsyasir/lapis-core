@@ -19,6 +19,6 @@ fn a_v22_database_migrates_and_gets_an_empty_presence_cache() {
 
     let store = Store::open(&path).unwrap();
 
-    assert_eq!(count(&store, "PRAGMA user_version"), 25);
+    assert_eq!(count(&store, "PRAGMA user_version"), 29);
     assert_eq!(count(&store, "SELECT count(*) FROM presence_text_cache"), 0);
 }

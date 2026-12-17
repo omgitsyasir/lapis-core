@@ -2,12 +2,20 @@
 
 Since 0.1.0-beta.11. The formats of a standalone user identity: the UserID, signed documents,
 device certificates and the device list, the join mailbox, the recovery kit, and the public
-documents a user publishes to friends (profile, presence, stats, avatars, key rotation). They are
+documents a user publishes to friends (profile, presence, stats, avatars, key rotation), and the
+friend records, invites and messages. They are
 normative for every implementation that reads or writes them; the engine API that uses them is
 in [../../docs/reference/engine/identity.md](../../docs/reference/engine/identity.md), and how the
 ops travel is in [lapis-sync.md](lapis-sync.md) §3.9 and §6.8. Test vectors are in
 [fixtures/identity/](fixtures/identity/): every vector below is a file there, and the domain tests
 load those files, so this text and the code cannot drift apart.
+
+**0.1.0-beta.12: one install is one identity.** The engine offers one identity per data
+directory and friends that are local to it. The `identity`, `friends` and `joinMailbox` datasets
+are not synced (`lapis-sync.md` §6.8). The join mailbox (§6), the recovery kit (§7),
+`ownPresence` (§10.2), relay (§13.3), key rotation (§14 and §16.6), device revocation, device
+lists and certificates for more than one device are deferred to 0.6.0: their formats and
+fixtures stay here, and no engine call writes, sends or takes them.
 
 A user identity is one Ed25519 key pair. The secret key lives only in the OS keychain of the
 devices that hold it (and in a recovery kit the user keeps); it is never in `records.db`, the op
@@ -71,7 +79,9 @@ Every identity document that travels is a `SignedEnvelope`:
   JSON is needed.
 - A reader checks that `userId` is the SHA-256 form of the public key it verifies with, verifies
   the signature strictly (no malleable encodings), and only then reads the payload.
-- The serialized envelope is at most **34 KiB** (34816 bytes); a larger one is refused.
+- The serialized envelope is at most **34 KiB** (34816 bytes); a larger one is refused. Around
+  an empty payload, an envelope with a 32-character `kind` takes 215 bytes, so a payload of at
+  most **25,950 bytes** ((34816 - 215) / 4 * 3) fits whatever its kind.
 
 Vector (`fixtures/identity/envelope.json`): a `deviceCertificate` envelope signed with the RFC 8032
 §7.1 TEST 2 secret key (a published test key: never use it for anything else). The file lists the
@@ -89,8 +99,21 @@ its own check):
 {"userId": "<UserID>", "publicKey": "<base64url of 32 bytes>", "createdAtMs": 1700000000000}
 ```
 
-`userId` must be the SHA-256 form of `publicKey`. If several `userKey` ops disagree, the earliest
-`createdAtMs` is the key.
+`userId` must be the SHA-256 form of `publicKey`. If several `userKey` ops that count disagree,
+the earliest `createdAtMs` is the key; a key the device holds comes first.
+
+**Which `userKey` records count** (since 0.1.0-beta.12). Nothing signs the record, and
+0.1.0-beta.11 stored one pulled from an instance that carried no private datasets. A record that
+came through such an instance is kept *unvetted*: it counts only while the device's keychain holds
+its key and there is no other record of that UserID that is vetted. An unvetted record is never
+pushed or exported, and a joining device that holds only unvetted copies writes its own.
+
+Upgrading marks every `userKey` record pulled from an instance that was not opted in with
+`syncPrivateDatasets`. Whether an instance encrypts was not stored, so end-to-end encrypted and
+removed instances are included. The pull cursor of each instance that delivered a marked record is
+forgotten, and a pull from an instance that carries `identity` vets the record again. Such an
+instance is trusted for these records: a copy it already holds, whoever wrote it there
+(0.1.0-beta.11 pushed on what it had pulled elsewhere), is not told apart from the user's own.
 
 **Device certificate** (payload of a `deviceCertificate` envelope; the op's entity is
 `<userId>/<deviceId>`):
@@ -106,6 +129,14 @@ certificate (same serial, newer `issuedAtMs`) when its transport ids change.
 **Transport ids.** At most 8 per certificate. `kind` matches `^[a-z][a-z0-9.-]{0,31}$`; `id` is 1
 to 128 UTF-8 bytes. Duplicates are removed and the list is sorted by `(kind, id)` (bytewise on the
 kind, then the id). More than 8, a bad kind or an id of another length is refused.
+
+**Certificate size.** A certificate payload is signed only when it serializes to at most **448
+bytes**, JSON escapes included; ids that would put it over are refused like any other bad set
+(`identity.invalidTransportIds`) and change nothing. So the certificates of 32 devices always fit
+one `deviceList` envelope (34,505 bytes at the cap, with 12 revoked serials). In practice that is
+one transport id of up to 128 bytes, or two of about 100 bytes with short kinds. Only the writer
+checks it: a reader and the set-merge take a larger certificate. Data written by 0.1.0-beta.11 is
+unaffected, since that release never sets transport ids.
 
 **Device revocation** (payload of a `deviceRevocation` envelope; entity `<userId>/<serial>`):
 
@@ -351,7 +382,15 @@ One document per user, never one per device:
 - **Rate:** at most one presence per 5 seconds (the first at once, then one trailing), at most one
   `stats` per 60 seconds, and both every 15 minutes while online. A `presence` that differs from
   the last one published only in `version`, `issuedAtMs` and `lastSeenMs` is not sent, except by
-  the 15-minute timer and in a hello. Nothing is published before the identity is ready.
+  the 15-minute timer and in a hello; so is a `stats` that differs from the last one only in
+  `version` and `issuedAtMs` (since 0.1.0-beta.12). Nothing is published before the identity is
+  ready.
+- **One sender** (since 0.1.0-beta.12): a friend takes few documents a minute from all of a
+  user's devices together, so `presence` is sent to friends only by the device with the lowest
+  device id among itself and the own devices whose `ownPresence` it received in the last 5
+  minutes. Another device keeps the document (a hello carries it) and, if what changed has not
+  reached the friends and it has heard nothing from a lower device since, sends it once those 5
+  minutes have passed.
 
 ### 10.2 `ownPresence`
 
@@ -427,10 +466,11 @@ chunk envelope of about 33.1 KB. `fixtures/identity/documents/avatar-chunk.json`
 - When all chunks are there: the total is at most 256 KiB, its BLAKE3 equals the hash, the header
   check of §12 passes, **and** the user's newest cached profile names exactly that hash. The check
   repeats when a profile is stored, so chunks that arrived first complete once their profile does.
-- The sender pushes the chunks right after each profile publication that names an avatar and with
-  the publication it gives a new friend; there is no request message, so a friend who missed them
-  gets the avatar with the next publication. A changed profile is published with its chunks only:
-  the other documents would use up the receiver's limit (§13.4).
+- The sender pushes the chunks right after a profile publication that names another avatar than
+  the profile before it (since 0.1.0-beta.12; before, after each that names one) and with the
+  publication it gives a new friend; there is no request message, so a friend who missed them
+  gets the avatar with the next such publication. A changed profile is published alone or with
+  its chunks only: the other documents would use up the receiver's limit (§13.4).
 
 A receiver keeps at most one buffer for each user and 64 in all (the oldest makes room); a chunk
 of another hash replaces the buffer unless its `version` is older.
@@ -465,7 +505,11 @@ prove it. An `ownPresence` counts only from the certified own device it names.
 A `friendToken` envelope is signed by its issuer: `{"issuer": "<UserID>", "holder": "<UserID>",
 "tokenId": "<32 lower-case hex digits>", "issuedAtMs": ...}`. The token id is 128 random bits.
 `revokedTokens` (`{"version", "issuedAtMs", "ids": [...]}`) lists at most 500 distinct token ids
-the issuer no longer honours; the newest version counts.
+the issuer no longer honours; the newest version counts. A revocation adds to the ids of every
+earlier list and drops those of tokens over a year old. When a merge brings signed friend data
+(`friendToken`, `invite`, `revokedTokens`) from another own device and the newest list lacks a
+revoked id, a new list with all of them is written; a list lacking none is not rewritten. The
+newest list is then sent to the friends, once per version.
 
 ### 13.3 Relay
 
@@ -565,3 +609,174 @@ is the new one.
 The signed documents use the RFC 8032 §7.1 TEST 2 key of `envelope.json` (the rotation's new key is
 TEST 1). They are generated by the engine's `regenerate_fixtures` test, and the domain tests and
 the engine's fixture tests check them, so this text and the code cannot drift apart.
+
+## 16. Friends
+
+Since 0.1.0-beta.12. The formats of the friend records, invites and messages. The ops that
+carry them between a user's own devices are in [lapis-sync.md](lapis-sync.md) §3.10.
+
+### 16.1 The record
+
+A record is what a user keeps about another UserID. Each field is its own (`friend`
+op, never synced, entity `<userId>/<field>`):
+
+| Field | Value |
+| :--- | :--- |
+| `state` | `"outgoing"`, `"incoming"` or `"friend"` |
+| `nickname` | a string; absent when none |
+| `addedAtMs` | 0 or more: when the record was made, last moved to `outgoing` or `friend`, or last renewed by an invite |
+| `deviceList` | the newest `deviceList` envelope accepted from them (§16.3) |
+| `certificate` | the `deviceCertificate` envelope of the device that sent their newest accepted `hello` |
+| `tokenForThem` | `{"tokenId": "<32 lower-case hex digits>"}`: the token issued to them |
+| `tokenFromThem` | the `friendToken` envelope they issued (§13.2) |
+| `publicKey` | base64url of their 32-byte user key, which hashes to the record's UserID |
+| `pairTransport` | `{"kind", "id"}`: the transport pairing gave, for a request of ours |
+| `blocked` | `true`: written only by a block, cleared only by an unblock |
+| `deferredUntilMs` | 0 or more: until when the removal of their p2p peer is put off (§16.5) |
+| `deferredTransports` | the transports of that removal, at most 256, so that a block can still name them |
+| `helloAtMs` | 0 or more: `issuedAtMs` of the newest `hello` accepted from them; after a removal, not before it |
+| `rotatedAtMs` | 0 or more: when their rotation from this UserID was accepted; at most 64 records carry it |
+
+A record **stands** at `blocked` while `blocked` is set, whatever `state` says, else at its
+`state`; with neither there is no record. `blocked` is what `friends()` reports. Removing a
+record tombstones every field except `blocked`, `deferredUntilMs`, `deferredTransports`,
+`helloAtMs` and `rotatedAtMs`, so a device that had not
+heard of a block can neither end it by writing a later `state` nor by removing the record. A
+`friend` op whose field this build does not know is held back like an unknown kind
+(`lapis-sync.md` §9).
+
+A write nobody chose on the device (a received `hello`) and the write of an accepted invite or
+request are compare-and-set: in one transaction, only while the record still stands where it was
+read. A `hello` that finds it moved is dropped with nothing written; the invite it used is marked
+`used` in that same transaction.
+
+A `publicKey` that does not hash to the UserID of its entity is invalid. A device takes their messages with that key, unless the record is blocked. The devices of a
+friend are the live certificates of `deviceList`, or `certificate` alone until a list is held;
+when neither names a transport, `pairTransport` is used. A rotation moves the record to the new
+UserID and key, without what the old key signed. A block on the new UserID stays; that record
+takes neither token, and the old record's token is revoked.
+
+### 16.2 Invites
+
+The payload of an invite is the JSON `{"v": 1, "userId", "secret", "expiresAtMs", "pairing"}`:
+`secret` is base64url of 32 random bytes and `pairing` an opaque string of the transport, at
+most 2,048 bytes. Its text form is `lapis://friend?v=1&i=<base64url(payload)>`, at most 4,096
+bytes. A reader takes the text form or the payload itself. An invite lives 60 to 604,800
+seconds.
+
+The synced record of an invite is a signed envelope of kind `invite` with `{"version",
+"inviteId", "secretHash", "createdAtMs", "expiresAtMs", "state"}`: `inviteId` is 32 lower-case
+hex digits, `secretHash` the SHA-256 of the secret's 32 bytes as 64 hex digits, and `state` is
+`open`, `used` or `cancelled`. The secret itself is never stored. `used` and `cancelled` are
+final.
+
+### 16.3 Messages
+
+A message handed to a friend transport is the wire bytes of §13.1 in standard base64 (RFC 4648
+§4). The sender pads it; a receiver takes it padded or not, and refuses a decoded length over
+47,104 bytes.
+
+`hello` is a signed envelope whose payload is `{"issuedAtMs", "to", "publicKey",
+"certificate", "token", "inviteSecret"?, "wantsReply"}`: `publicKey` is base64url of the
+sender's 32-byte key, `certificate` the `deviceCertificate` envelope of the sending device,
+`token` a `friendToken` envelope issued by the sender to `to`, and `inviteSecret` the secret of
+the invite being accepted. It carries no profile. A receiver refuses one whose `publicKey` does
+not hash to the envelope's `userId`, whose certificate is of another user, or dated over 10
+minutes ahead or over 7 days and 10 minutes old; a `hello` that came directly must have come
+over a transport of its certificate, and the certificate's payload is at most 448 bytes (§5).
+
+**Replays.** A receiver drops a `hello` whose `issuedAtMs` is not later than that of the newest
+it accepted from that user (`helloAtMs`, and what it remembers since), unless it carries the
+secret of an open invite of the receiver. A sender never dates two `hello`s alike. Each `hello`
+accepted is answered at most once.
+
+**Size.** Its payload is at most 25,950 bytes, what always fits an envelope (§4); with a
+certificate at its cap (§5) a `hello` is about 2.3 KB.
+
+Since 0.1.0-beta.12 an engine neither sends nor takes a `deviceList`, a `friendRemove` or a
+`forward`.
+
+### 16.4 Becoming friends
+
+The inviter asks its transport for a pairing string, writes the invite and hands over the
+payload. The other user's engine refuses a payload that is expired, its own, or of a user it has
+blocked; then it pairs, records `outgoing` with `pairTransport` and sends a `hello` with the
+`inviteSecret` and `wantsReply: true`, alone: the transport pairing gave is not proven yet. Its
+publication (profile, avatar chunks, presence, stats) follows only once the inviter's answering
+`hello` has verified. A record that is `friend` already stays one.
+
+The inviter takes a `hello` only when the envelope verifies with the key in it, that key hashes
+to the signer, the certificate and the token verify with it, the token is from the signer to
+`to`, and `to` is this user (§16.3). A `hello` from a `blocked` user is dropped.
+
+| The `hello` | Record before | Record after | Answer |
+| :--- | :--- | :--- | :--- |
+| secret of an open, unexpired invite | any but `blocked` | `friend`, invite `used` | `hello`, publication |
+| any other | `outgoing` or `friend` | `friend` | `hello`, publication if `wantsReply`; else the publication if the record was `outgoing` |
+| any other | none or `incoming` | `incoming` | nothing |
+
+A secret that is used, cancelled, expired or unknown counts as none. An answering `hello` has
+`wantsReply: false`. At most 50 records are `incoming`; a further request is dropped with the
+diagnostic `friends.tooManyRequests`. An `incoming` record keeps what its first `hello` brought:
+a later one changes nothing. A `hello` changes a `friend` record at most once in 10 minutes,
+unless the record lacks a certificate or a token; a move to `friend` and an open invite's secret
+are not held back. Accepting an `incoming` request sends a `hello` (`wantsReply: false`) and the
+publication.
+
+A `hello` counts as a message against the rate limit (§13.4), not as a document.
+
+### 16.5 Removal and blocking
+
+Both are local and at once. Removing a friend or an `outgoing` request revokes the token issued
+to them (`revokedTokens` goes to the other friends) and deletes the record and what it cached;
+the other user is not told. Declining an `incoming` request sends nothing. Blocking sets
+`blocked`, tombstones `state` and both tokens, and drops every message the user signs or carries
+before the signature check. Unblocking tombstones every field.
+
+The transport is then asked, once, to forget the user's peers: never for an `incoming` record
+(its transports are only its claim) and never a transport of this device. A transport that
+another `friend` or `outgoing` record names (`certificate` or `pairTransport`) is left too; what
+an `incoming` or `blocked` record names protects nothing. The removed record's own
+`pairTransport`, which pairing gave, is forgotten whoever claims it, unless it is this device's.
+The request names no `cause`. A call that fails, or finds no transport, is not made again.
+
+### 16.6 Key rotations
+
+Deferred to 0.6.0 (§14).
+
+### 16.7 Delivery
+
+Since 0.1.0-beta.12. The messages of a device go through its friend transport
+([sidecar protocol](lapis-extension-sidecar.md#friends-service-with-friends)). The engine holds
+at most 256 to be sent and drops one more (`friends.sendDropped`); what is for one user is sent
+in order. At most 256 notifications of the transport wait to be taken in; one more is dropped
+(`extension.notificationDropped`).
+
+A message goes to every `friend` record, or to one user, over the transports of their
+`certificate`, else `pairTransport`, always with `scope: "friend"`. `hello` and `revokedTokens`
+are held 7 days; nothing else is held. What reaches nobody is not sent another way.
+
+**Receiving.** The transport names who is sending by the certificates of the friends' records;
+where two users claim one transport, the signer of the message is taken. An unknown transport is
+nobody, and from it only a `hello` is of use, proven by its own key.
+
+### 16.8 Online and reach
+
+Since 0.1.0-beta.12. Kept in memory, never synced.
+
+A friend is **online** while the transport reports one of their transports connected
+(`friend.peerSeen`). A message, `lastSeenAtMs` and a document's `issuedAtMs` make nobody online.
+Only a `friend` record is online, checked when read. Removal, block and unblock drop at once what
+was known of the user, and nothing is recorded for a blocked or removed user. When the transport
+stops, nothing is connected.
+
+`inGame` is the game of the presence the friend published directly, while they are online and
+that presence arrived within the last 20 minutes.
+
+A transport is **reached** once `friend.peerSeen` reported it connected, a message came over it
+(`friend.received`) or a send to it was `delivered`, since the engine started. A device of a
+friend is `direct` when one of its transports was reached.
+
+The host is told with `friendPresenceChanged` of every change of `online` or `inGame`, going
+offline included. What running games are told of it, and how often, is in
+[lapis-ipc.md](lapis-ipc.md).

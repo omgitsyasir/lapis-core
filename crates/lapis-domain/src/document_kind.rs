@@ -27,6 +27,12 @@ pub const KIND_RELAY_REQUEST: &str = "relayRequest";
 pub const KIND_OWN_PRESENCE: &str = "ownPresence";
 /// The envelope kind of the identity settings.
 pub const KIND_IDENTITY_SETTINGS: &str = "identitySettings";
+/// The envelope kind of the synced record of a friend invite.
+pub const KIND_INVITE: &str = "invite";
+/// The envelope kind of the message that opens or answers a friendship.
+pub const KIND_HELLO: &str = "hello";
+/// The envelope kind of the message that ends a friendship.
+pub const KIND_FRIEND_REMOVE: &str = "friendRemove";
 
 /// The largest message handed to a transport, a `forward` wrapper included: 46 KiB.
 pub const MAX_WIRE_BYTES: usize = 46 * 1024;

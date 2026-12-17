@@ -21,6 +21,9 @@ pub enum RemoteEncryption {
     None,
     /// Every instance encrypts end to end, so private datasets may be pushed to it.
     EndToEnd,
+    /// Each instance says in its `status` whether it encrypts; until its latest one says
+    /// `endToEnd` it counts as `none`, and the opt-in for private datasets does not apply.
+    PerInstance,
 }
 
 /// What a `Remote` extension carries and how its instances are configured.
@@ -41,7 +44,8 @@ pub struct RemoteManifest {
     /// The largest blob it takes; absent for [`MAX_REMOTE_BLOB_BYTES`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_blob_bytes: Option<u64>,
-    /// Whether instances encrypt before anything leaves the device; absent for `none`.
+    /// Whether instances encrypt before anything leaves the device; absent for `none`,
+    /// `perInstance` when each instance reports it.
     #[serde(default)]
     pub encryption: RemoteEncryption,
 }

@@ -20,6 +20,7 @@ pub(crate) fn done(store: &Store) -> Result<BTreeMap<Dataset, bool>> {
     let held = store.setting(&key())?.unwrap_or_default();
     Ok(Dataset::ALL
         .into_iter()
+        .filter(|d| d.is_synced())
         .map(|d| (d, held.iter().any(|name| name == d.as_str())))
         .collect())
 }

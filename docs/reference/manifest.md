@@ -40,13 +40,13 @@ Normative sources:
 
 ### permissions
 
-- **Since:** 0.1.0-beta.5 or earlier (`library` since 0.1.0-beta.10)
-- **Params:** optional array of `network`, `server`, `gameFiles` and `library`, without repeats
+- **Since:** 0.1.0-beta.5 or earlier (`library` since 0.1.0-beta.10, `friends` since 0.1.0-beta.12)
+- **Params:** optional array of `network`, `server`, `gameFiles`, `library` and `friends`, without repeats
 - **Result:** what the engine offers the extension; not a sandbox. `ExtensionManifest.permissions` holds it as `Permission`
 - **Errors:** `extension.invalidManifest` for an unknown name or a repeat
 - **Events:** -
 - **Example:** `"permissions": ["library"]`
-- **Notes:** `library` reads the library (titles, tags, playtime, artwork links, what is being played). Any kind may declare it, but only a `Service` uses it: without it a `Service` gets no `service.events` and its [`getGame`](sidecar.md#getgame) and [`getPresenceText`](sidecar.md#getpresencetext) requests are answered `-32601`. Hosts show it at install like the others. `DaemonInfo.library` tells whether a manifest lists it.
+- **Notes:** `library` reads the library (titles, tags, playtime, artwork links, what is being played). Any kind may declare it, but only a `Service` uses it: without it a `Service` gets no `service.events` and its [`getGame`](sidecar.md#getgame) and [`getPresenceText`](sidecar.md#getpresencetext) requests are answered `-32601`. Hosts show it at install like the others. `DaemonInfo.library` tells whether a manifest lists it. `friends` makes a `Service` (with `network`, providing `service:friends`) the friend transport; `DaemonInfo.friends` tells whether a manifest lists it.
 
 ### configSchema
 
@@ -81,7 +81,7 @@ Normative sources:
 ### remote
 
 - **Since:** 0.1.0-beta.9 (schema version 2 only)
-- **Params:** `protocol` (`1`), `instanceSchema` (a JSON Schema object in the `configSchema` subset; `format: "secret"` fields go to the OS keychain per instance), `datasets` (optional, non-empty, unique; `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`; all six when absent), `maxInstances` (optional, at least 1), `maxBlobBytes` (optional, 1 to 268435456, default 268435456), since 0.1.0-beta.11 `encryption` (optional, `none` or `endToEnd`, default `none`: `endToEnd` only when every instance encrypts before anything leaves the device, so private datasets may be pushed to it; `identity` and `joinMailbox` can't be listed in `datasets`)
+- **Params:** `protocol` (`1`), `instanceSchema` (a JSON Schema object in the `configSchema` subset; `format: "secret"` fields go to the OS keychain per instance), `datasets` (optional, non-empty, unique; `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`; all six when absent), `maxInstances` (optional, at least 1), `maxBlobBytes` (optional, 1 to 268435456, default 268435456), since 0.1.0-beta.11 `encryption` (optional, `none`, `endToEnd` or since 0.1.0-beta.12 `perInstance`, default `none`: `endToEnd` only when every instance encrypts before anything leaves the device, so private datasets may be pushed to it; `perInstance` when each instance reports it in its `status`; `identity` and `joinMailbox` can't be listed in `datasets`)
 - **Result:** the extension is run as a long-lived sidecar ([sidecar.md](sidecar.md#long-lived-sidecars)); `ExtensionManager::remote_info` returns the section
 - **Errors:** `extension.invalidManifest` when the kind is `Remote` and the section or an entry point is missing, when another kind has the section, when the schema version is 1, or when a member breaks a rule above (an `instanceSchema` error names `remote/instanceSchema/...`)
 - **Events:** -

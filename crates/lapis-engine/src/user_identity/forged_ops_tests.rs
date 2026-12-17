@@ -13,13 +13,15 @@ use crate::user_identity::api::set_op;
 async fn rig() -> (Dev, super::keys::UserKey) {
     let dev = Dev::new().await;
     dev.engine.create_identity().await.unwrap();
-    let key = load_user_key(&*dev.secrets).unwrap().unwrap();
+    let key = load_user_key(&*dev.engine.shared().identity.secrets)
+        .unwrap()
+        .unwrap();
     (dev, key)
 }
 
 fn view(dev: &Dev) -> IdentityView {
     let inner = dev.engine.shared();
-    IdentityView::load(&inner.store, &*dev.secrets)
+    IdentityView::load(&inner.store, &*dev.engine.shared().identity.secrets)
         .unwrap()
         .unwrap()
 }

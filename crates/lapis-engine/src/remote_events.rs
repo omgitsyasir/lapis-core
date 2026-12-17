@@ -15,7 +15,7 @@ use crate::diagnostics::entry;
 use crate::engine::Inner;
 use crate::remote_call::{Caller, refresh_status, store_status};
 use crate::remote_codes::NOTIFICATION_DROPPED;
-use crate::remote_registry::{key, locked};
+use crate::remote_registry::{RemoteInstance, key, locked};
 use crate::remote_scrub::Scrubber;
 use crate::sync_dto::{SyncEventError, SyncEventState};
 
@@ -82,11 +82,7 @@ impl NoteLimits {
 }
 
 /// The instance `remote_id` when it belongs to the extension.
-fn own(
-    inner: &Inner,
-    extension_id: &str,
-    remote_id: &str,
-) -> Option<Arc<crate::remote_registry::RemoteInstance>> {
+fn own(inner: &Inner, extension_id: &str, remote_id: &str) -> Option<Arc<RemoteInstance>> {
     let instance = inner.remotes.instance(remote_id)?;
     (key(&instance.extension()) == key(extension_id)).then_some(instance)
 }
@@ -137,14 +133,24 @@ async fn handle(inner: Arc<Inner>, ext: String, note: Note, params: Value) {
             let Some(instance) = own(&inner, &ext, &remote_id) else {
                 return;
             };
+            let encrypted = instance.encrypted();
             store_status(&inner, &instance, status).await;
             inner
                 .sync
                 .status_changed(&remote_id, usable(&instance.status()));
+            wake_if_newly_encrypted(&inner, &instance, encrypted);
             announce_status(&inner, &remote_id, &instance.status());
             inner.publish(EngineEvent::RemotesChanged);
         }
         Note::Progress(_) | Note::Log { .. } | Note::Other { .. } => {}
+    }
+}
+
+/// A pass is due at once when a status is the first to say the instance encrypts
+/// (`protocol/v1/lapis-sync.md` §6.8). `before` is what it was.
+pub(crate) fn wake_if_newly_encrypted(inner: &Inner, instance: &RemoteInstance, before: bool) {
+    if !before && instance.encrypted() {
+        inner.sync.wake(&instance.remote_id());
     }
 }
 

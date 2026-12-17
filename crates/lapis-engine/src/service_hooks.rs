@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::daemon_notify::state_changed;
 use crate::engine::Inner;
+use crate::friends::{inbox, transport};
 use crate::remote_events::{forward, log_line};
 
 #[derive(Debug)]
@@ -18,13 +19,16 @@ pub(crate) struct ServiceHooks {
     inner: Weak<Inner>,
     /// The extension's id as recorded.
     extension: String,
+    /// Whether it holds the `friends` permission.
+    friends: bool,
 }
 
 impl ServiceHooks {
-    pub(crate) fn new(inner: &Arc<Inner>, extension: &str) -> Self {
+    pub(crate) fn new(inner: &Arc<Inner>, extension: &str, friends: bool) -> Self {
         Self {
             inner: Arc::downgrade(inner),
             extension: extension.to_owned(),
+            friends,
         }
     }
 }
@@ -47,6 +51,9 @@ impl DaemonHooks for ServiceHooks {
     fn on_ready(&self, handle: DaemonHandle) -> BoxFuture<'_, Result<(), CallError>> {
         if let Some(inner) = self.inner.upgrade() {
             inner.services.feed.open(&self.extension, handle);
+            if self.friends {
+                transport::up(&inner, &self.extension);
+            }
         }
         Box::pin(async { Ok(()) })
     }
@@ -57,6 +64,9 @@ impl DaemonHooks for ServiceHooks {
         };
         if !matches!(state, DaemonState::Starting | DaemonState::Running) {
             inner.services.feed.close(&self.extension);
+            if self.friends {
+                transport::down(&inner, &self.extension);
+            }
         }
         let failed = state_changed(&inner, &self.extension, state, restarts, reason);
         inner.services.set_failure(&self.extension, failed);
@@ -72,6 +82,10 @@ impl DaemonHooks for ServiceHooks {
                 if let Ok(Note::Log { line }) = read_note(&method, &params) {
                     log_line(&inner, &self.extension, &line);
                 }
+            }
+            // Core's alone: never a host event, never counted against the limit.
+            name if name.starts_with("friend.") => {
+                inbox::intercept(&inner, &self.extension, self.friends, name, params);
             }
             _ => forward(&inner, &self.extension, method, params),
         }

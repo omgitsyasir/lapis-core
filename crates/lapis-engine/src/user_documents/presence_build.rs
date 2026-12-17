@@ -1,7 +1,6 @@
 //! The presence document as this device builds it (`protocol/v1/lapis-identity.md` §10.1):
-//! this device's own state from its live runs, merged with what the other own devices said, then
-//! signed and sent to the friends. A private run counts as online with no game. Since
-//! 0.1.0-beta.11.
+//! this device's own state from its live runs, then signed and sent to the friends. A private run
+//! counts as online with no game. Since 0.1.0-beta.11.
 
 use std::collections::HashSet;
 
@@ -13,7 +12,6 @@ use uuid::Uuid;
 
 use super::Documents;
 use super::codes::DocumentError;
-use super::own_presence::send_own_presence;
 use super::own_profile::load_settings;
 use super::publisher::Sent;
 use super::sink::{Audience, Outbound};
@@ -121,21 +119,8 @@ fn this_device(inner: &Inner) -> Result<(String, String), DocumentError> {
     Ok(own.map_or_else(|| (own_os().to_owned(), String::new()), |d| (d.os, d.name)))
 }
 
-/// The other devices' told states, with the names of their device records.
-fn other_states(inner: &Inner) -> Vec<OwnDeviceState> {
-    let records = device_dtos(&inner.store).unwrap_or_default();
-    let mut states = inner.documents.other_devices();
-    for state in &mut states {
-        if let Some(record) = records.iter().find(|d| d.device_id == state.device_id) {
-            state.os.clone_from(&record.os);
-            state.name.clone_from(&record.name);
-        }
-    }
-    states
-}
-
-/// Builds, signs, keeps and sends the merged presence of this user. Unless `always`, nothing
-/// is signed or sent when it says what the last one said: friends take only a few documents a
+/// Builds, signs, keeps and sends the presence of this user. Unless `always`, nothing is
+/// signed or sent when it says what the last one said: friends take only a few documents a
 /// minute, and a run can change far more often than its presence does.
 fn build_presence(
     inner: &Inner,
@@ -148,7 +133,7 @@ fn build_presence(
         .ok_or(IdentityError::None)?;
     let now = inner.documents.now_ms();
     let visibility = load_settings(&inner.store, view, now)?.device_visibility;
-    let merged = merge_presence(own, &other_states(inner), visibility, now);
+    let merged = merge_presence(own, &[], visibility, now);
     let payload = merged.into_payload(inner.store.next_version()?, now);
     if !always && inner.documents.says_the_same(&view.user_id, &payload) {
         return Ok(Sent::Unchanged);
@@ -163,17 +148,15 @@ fn build_presence(
     Ok(Sent::Out)
 }
 
-/// Publishes the presence and tells the other own devices how this one is. The friends are
-/// sent it when it changed, or `always`. Nothing happens on a device that is not ready; no
-/// offline document exists.
+/// Publishes the presence. The friends are sent it when it changed, or `always`. Nothing
+/// happens on a device that is not ready; no offline document exists.
 pub(crate) fn publish_presence(inner: &Inner, always: bool) -> Result<Sent, DocumentError> {
     let view = match require_ready(inner) {
         Ok(view) => view,
-        Err(IdentityError::None | IdentityError::Revoked) => return Ok(Sent::NotReady),
+        Err(IdentityError::None) => return Ok(Sent::NotReady),
         Err(other) => return Err(other.into()),
     };
     let own = own_state(inner)?;
-    send_own_presence(inner, &view, &own);
     build_presence(inner, &view, &own, always)
 }
 

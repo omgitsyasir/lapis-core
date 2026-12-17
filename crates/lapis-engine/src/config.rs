@@ -4,7 +4,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use lapis_domain::KdfParams;
 use lapis_extensions::{
     GitHubReleases, KeyringSecretStore, OsRunner, ReleaseSource, SecretStore, SidecarConfig,
     SidecarRunner,
@@ -61,10 +60,6 @@ pub struct EngineConfig {
     /// Where extension secrets (`format: "secret"` config values) are kept: the OS keychain
     /// by default. Hosts and tests may replace it; nothing falls back to plaintext.
     pub secret_store: Arc<dyn SecretStore>,
-    /// The Argon2id cost of the recovery kits this engine exports. The kit records the cost
-    /// it was made with, so a kit made with any cost restores everywhere. Defaults to the
-    /// contract's 64 MiB, 3 passes, 1 lane; a host has no reason to lower it, tests do.
-    pub kit_kdf: KdfParams,
 }
 
 impl EngineConfig {
@@ -93,7 +88,6 @@ impl EngineConfig {
             clock: Arc::new(SystemClock),
             // Touches no keychain until a secret is read or written.
             secret_store: Arc::new(KeyringSecretStore),
-            kit_kdf: KdfParams::CONTRACT,
         }
     }
 }

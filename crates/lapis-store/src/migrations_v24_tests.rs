@@ -29,7 +29,7 @@ fn a_v23_database_opens_at_v24_with_private_datasets_off() {
 
     let store = Store::open(&path).unwrap();
 
-    assert_eq!(count(&store, "PRAGMA user_version"), 25);
+    assert_eq!(count(&store, "PRAGMA user_version"), 29);
     assert_eq!(count(&store, "SELECT sync_private FROM sync_remotes"), 0);
     store.advance_pushed("r", 3, 0).unwrap();
     assert_eq!(store.remote_state("r").unwrap().push_generation, 0);

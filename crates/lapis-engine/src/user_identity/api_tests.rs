@@ -1,7 +1,7 @@
 use lapis_domain::{OpKind, VersionVector};
 
 use crate::test_support::until;
-use crate::user_identity::test_support::{Dev, PASSPHRASE, exchange, pair};
+use crate::user_identity::test_support::Dev;
 use crate::{EngineEvent, IdentityState};
 
 const IDENTITY_KINDS: [OpKind; 5] = [
@@ -41,15 +41,6 @@ async fn open_creates_nothing() {
     assert!(dev.entries().is_empty());
     assert_eq!(identity_ops(&dev), 0);
 
-    for error in [
-        dev.engine.revoke_device("some-device").await.unwrap_err(),
-        dev.engine
-            .export_recovery_kit(PASSPHRASE.into())
-            .await
-            .unwrap_err(),
-    ] {
-        assert_eq!(error.code, "identity.none");
-    }
     assert_eq!(identity_ops(&dev), 0);
     assert!(
         !setting_keys(&dev)
@@ -85,7 +76,6 @@ async fn create_identity_ready() {
         user_id,
         fingerprint,
         device_id,
-        devices,
         ..
     } = &state
     else {
@@ -94,10 +84,8 @@ async fn create_identity_ready() {
     assert_eq!(user_id.as_str().len(), 52);
     assert_eq!(fingerprint, &user_id.as_str()[..4].to_ascii_uppercase());
     assert_eq!(device_id, &dev.id);
-    assert_eq!(devices.len(), 1);
-    assert!(devices[0].is_this_device && devices[0].device_id == dev.id);
     assert_eq!(dev.engine.identity().await.unwrap(), state);
-    assert_eq!(dev.entries(), vec!["user-key".to_owned()]);
+    assert_eq!(dev.entries(), vec![format!("user-key/{}", dev.id)]);
 
     let seen = until(&mut events, |e| matches!(e, EngineEvent::DevicesChanged)).await;
     assert!(seen.contains(&EngineEvent::IdentityChanged {
@@ -116,7 +104,8 @@ async fn the_state_serializes_tagged_by_state() {
     assert_eq!(none, serde_json::json!({"state": "none"}));
     let ready = serde_json::to_value(dev.engine.create_identity().await.unwrap()).unwrap();
     assert_eq!(ready["state"], "ready");
-    for member in ["userId", "fingerprint", "createdAt", "deviceId", "devices"] {
+    assert!(ready.get("devices").is_none());
+    for member in ["userId", "fingerprint", "createdAt", "deviceId"] {
         assert!(ready.get(member).is_some(), "{member}");
     }
 }
@@ -149,126 +138,4 @@ async fn a_keychain_that_goes_away_is_an_error_not_a_lost_identity() {
         dev.engine.identity().await.unwrap(),
         IdentityState::Ready { .. }
     ));
-}
-
-#[tokio::test]
-async fn revoke_device() {
-    let (a, b) = pair().await;
-    let mut a_events = a.engine.subscribe();
-    let mut b_events = b.engine.subscribe();
-    let IdentityState::Ready { devices, .. } = a.engine.identity().await.unwrap() else {
-        panic!("not ready");
-    };
-    assert_eq!(devices.len(), 2);
-
-    a.engine.revoke_device(&b.id).await.unwrap();
-    let seen = until(&mut a_events, |e| {
-        matches!(e, EngineEvent::DeviceRevoked { .. })
-    })
-    .await;
-    assert!(seen.contains(&EngineEvent::DeviceRevoked {
-        device_id: b.id.clone()
-    }));
-    let IdentityState::Ready { devices, .. } = a.engine.identity().await.unwrap() else {
-        panic!("not ready");
-    };
-    assert_eq!(devices.len(), 1);
-    assert_eq!(devices[0].device_id, a.id);
-
-    // B learns of it by sync: it is out, and its key is gone.
-    exchange(&a.engine, &b.engine).await;
-    let seen = until(&mut b_events, |e| {
-        matches!(e, EngineEvent::DeviceRevoked { .. })
-    })
-    .await;
-    assert!(seen.contains(&EngineEvent::IdentityChanged {
-        state: crate::IdentityStateKind::None
-    }));
-    assert!(seen.contains(&EngineEvent::DeviceRevoked {
-        device_id: b.id.clone()
-    }));
-    assert_eq!(b.engine.identity().await.unwrap(), IdentityState::None);
-    assert!(!b.has_key());
-    for error in [
-        b.engine
-            .export_recovery_kit(PASSPHRASE.into())
-            .await
-            .unwrap_err(),
-        b.engine.revoke_device(&a.id).await.unwrap_err(),
-    ] {
-        assert_eq!(error.code, "identity.revoked");
-    }
-    // A still lists only itself, and is unchanged by the exchange.
-    let IdentityState::Ready { devices, .. } = a.engine.identity().await.unwrap() else {
-        panic!("not ready");
-    };
-    assert_eq!(devices.len(), 1);
-}
-
-#[tokio::test]
-async fn revoking_this_device_or_an_unknown_one() {
-    let (a, _b) = pair().await;
-    let this = a.engine.revoke_device(&a.id).await.unwrap_err();
-    assert_eq!(this.code, "sync.thisDevice");
-    let before = identity_ops(&a);
-    let mut events = a.engine.subscribe();
-    a.engine.revoke_device("no-such-device").await.unwrap();
-    assert_eq!(identity_ops(&a), before);
-    while let Ok(event) = events.try_recv() {
-        assert!(
-            !matches!(event, EngineEvent::DeviceRevoked { .. }),
-            "{event:?}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn restoring_on_a_revoked_device_clears_the_marker_and_makes_it_ready_again() {
-    let (a, b) = pair().await;
-    a.engine.revoke_device(&b.id).await.unwrap();
-    exchange(&a.engine, &b.engine).await;
-    assert_eq!(b.engine.identity().await.unwrap(), IdentityState::None);
-
-    let kit = a
-        .engine
-        .export_recovery_kit(PASSPHRASE.into())
-        .await
-        .unwrap();
-    let state = b
-        .engine
-        .restore_identity(kit.text, PASSPHRASE.into())
-        .await
-        .unwrap();
-    assert!(matches!(state, IdentityState::Ready { .. }));
-    assert!(b.has_key());
-    exchange(&a.engine, &b.engine).await;
-    for dev in [&a, &b] {
-        let IdentityState::Ready { devices, .. } = dev.engine.identity().await.unwrap() else {
-            panic!("not ready");
-        };
-        assert_eq!(devices.len(), 2);
-    }
-}
-
-#[tokio::test]
-async fn a_second_device_in_the_group_announces_itself_to_the_first() {
-    let a = Dev::new().await;
-    a.engine.create_identity().await.unwrap();
-    let mut events = a.engine.subscribe();
-    let b = Dev::new().await;
-    let kit = a
-        .engine
-        .export_recovery_kit(PASSPHRASE.into())
-        .await
-        .unwrap();
-    b.engine
-        .restore_identity(kit.text, PASSPHRASE.into())
-        .await
-        .unwrap();
-    crate::user_identity::test_support::carry(&b.engine, &a.engine).await;
-    let seen = until(&mut events, |e| {
-        matches!(e, EngineEvent::IdentityChanged { .. })
-    })
-    .await;
-    assert!(seen.contains(&EngineEvent::DevicesChanged));
 }

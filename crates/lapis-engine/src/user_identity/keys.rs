@@ -90,10 +90,12 @@ impl UserKey {
             serial: serial.to_owned(),
         };
         certificate.check()?;
+        check_issue_size(&certificate)?;
         self.sign_envelope(KIND_DEVICE_CERTIFICATE, &certificate.to_payload()?)
     }
 
     /// A revocation of the certificate `serial` of `device_id`, signed.
+    #[allow(dead_code)] // deferred 0.6.0
     pub(crate) fn revoke(
         &self,
         device_id: &str,
@@ -108,6 +110,13 @@ impl UserKey {
         };
         self.sign_envelope(KIND_DEVICE_REVOCATION, &revocation.to_payload()?)
     }
+}
+
+/// A certificate over the size a `deviceList` of 32 devices allows is not signed.
+pub(crate) fn check_issue_size(certificate: &DeviceCertificate) -> Result<(), IdentityError> {
+    certificate
+        .check_issue_size()
+        .map_err(|error| IdentityError::InvalidTransportIds(error.to_string()))
 }
 
 /// A fresh certificate serial: 16 lower-case hex digits from 64 random bits.
@@ -135,6 +144,15 @@ pub(crate) fn verify_envelope(
     envelope.payload_bytes().map_err(bad)
 }
 
+/// The key in the text of a keychain entry; `None` when it is damaged.
+pub(crate) fn key_from_text(text: &str) -> Option<UserKey> {
+    let secret = base64url_decode(text)
+        .ok()
+        .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
+        .map(Zeroizing::new);
+    secret.map(|secret| UserKey::from_secret(&secret))
+}
+
 fn read_account(
     secrets: &dyn SecretStore,
     account: &str,
@@ -143,11 +161,7 @@ fn read_account(
         return Ok(None);
     };
     let text = Zeroizing::new(text);
-    let secret = base64url_decode(&text)
-        .ok()
-        .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
-        .map(Zeroizing::new);
-    Ok(secret.map(|secret| UserKey::from_secret(&secret)))
+    Ok(key_from_text(&text))
 }
 
 fn write_account(
@@ -180,6 +194,7 @@ pub(crate) fn load_next_key(secrets: &dyn SecretStore) -> Result<Option<UserKey>
     read_account(secrets, USER_KEY_NEXT_ACCOUNT)
 }
 
+#[allow(dead_code)] // deferred 0.6.0
 pub(crate) fn store_next_key(
     secrets: &dyn SecretStore,
     key: &UserKey,
@@ -189,40 +204,4 @@ pub(crate) fn store_next_key(
 
 pub(crate) fn delete_next_key(secrets: &dyn SecretStore) -> Result<(), IdentityError> {
     Ok(secrets.delete(SERVICE, USER_KEY_NEXT_ACCOUNT)?)
-}
-
-fn join_account(request_id: &str) -> String {
-    format!("join/{request_id}")
-}
-
-/// The one-time X25519 secret of a join request, kept until the join ends.
-pub(crate) fn store_join_secret(
-    secrets: &dyn SecretStore,
-    request_id: &str,
-    secret: &[u8; 32],
-) -> Result<(), IdentityError> {
-    let text = Zeroizing::new(base64url_encode(secret));
-    Ok(secrets.set(SERVICE, &join_account(request_id), &text)?)
-}
-
-/// The one-time secret of `request_id`. A missing or damaged entry is `None`.
-pub(crate) fn load_join_secret(
-    secrets: &dyn SecretStore,
-    request_id: &str,
-) -> Result<Option<Zeroizing<[u8; 32]>>, IdentityError> {
-    let Some(text) = secrets.get(SERVICE, &join_account(request_id))? else {
-        return Ok(None);
-    };
-    let text = Zeroizing::new(text);
-    Ok(base64url_decode(&text)
-        .ok()
-        .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
-        .map(Zeroizing::new))
-}
-
-pub(crate) fn delete_join_secret(
-    secrets: &dyn SecretStore,
-    request_id: &str,
-) -> Result<(), IdentityError> {
-    Ok(secrets.delete(SERVICE, &join_account(request_id))?)
 }

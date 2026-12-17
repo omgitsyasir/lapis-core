@@ -2,13 +2,14 @@
 //! come after it and what the reader says.
 
 use lapis_domain::{
-    KIND_DEVICE_CERTIFICATE, KIND_DEVICE_REVOCATION, KIND_IDENTITY_SETTINGS, KIND_KEY_ROTATION,
-    KIND_KEY_ROTATION_ACCEPT, KIND_PROFILE, KeyRotationPayload, OpChange, OpKind, RotationAccept,
-    SignedEnvelope, UserKeyRecord, base64url_encode, certificate_entity, revocation_entity,
+    KIND_DEVICE_CERTIFICATE, KIND_DEVICE_REVOCATION, KIND_IDENTITY_SETTINGS, KIND_PROFILE,
+    OpChange, OpKind, SignedEnvelope, UserKeyRecord, base64url_encode, certificate_entity,
+    revocation_entity,
 };
 use serde_json::{Value, json};
 
 use super::own_profile::{load_own, load_settings_doc};
+use super::signed_kinds_friend_cases_tests::{invite_case, revoked_case, token_case};
 use crate::user_identity::keys::UserKey;
 use crate::user_identity::test_support::Dev;
 use crate::user_identity::view::IdentityView;
@@ -28,7 +29,7 @@ pub(super) struct Case {
 
 pub(super) fn view(dev: &Dev) -> IdentityView {
     let inner = dev.engine.shared();
-    IdentityView::load(&inner.store, &*dev.secrets)
+    IdentityView::load(&inner.store, &*dev.engine.shared().identity.secrets)
         .unwrap()
         .unwrap()
 }
@@ -45,13 +46,13 @@ fn envelope_of(dev: &Dev, kind: OpKind, entity: &str) -> SignedEnvelope {
 }
 
 /// The envelope with its payload replaced and its signature left as it was.
-fn tampered(envelope: &SignedEnvelope) -> Value {
+pub(super) fn tampered(envelope: &SignedEnvelope) -> Value {
     let mut other = envelope.clone();
     other.payload = base64url_encode(br#"{"tampered":true}"#);
     serde_json::to_value(other).unwrap()
 }
 
-fn signed_by_another(kind: &str, payload: &[u8]) -> Value {
+pub(super) fn signed_by_another(kind: &str, payload: &[u8]) -> Value {
     let stranger = UserKey::generate().unwrap();
     serde_json::to_value(stranger.sign_envelope(kind, payload).unwrap()).unwrap()
 }
@@ -63,7 +64,7 @@ pub(super) fn write(dev: &Dev, kind: OpKind, entity: &str, value: Value) {
         .unwrap();
 }
 
-fn payload_of(envelope: &SignedEnvelope) -> Vec<u8> {
+pub(super) fn payload_of(envelope: &SignedEnvelope) -> Vec<u8> {
     envelope.payload_bytes().unwrap()
 }
 
@@ -233,63 +234,6 @@ async fn settings_case(dev: &Dev, key: &UserKey) -> Case {
     }
 }
 
-/// A rotation of `key` to `new`, accepted by `accepter`, at the signed version `version`.
-pub(super) fn statement(
-    key: &UserKey,
-    new: &UserKey,
-    accepter: &UserKey,
-    version: u8,
-) -> SignedEnvelope {
-    let record = RotationAccept {
-        old_user_id: key.user_id(),
-        new_user_id: new.user_id(),
-        at_ms: 1,
-    };
-    let bytes = serde_json::to_vec(&record).unwrap();
-    let rotation = KeyRotationPayload {
-        version: format!("000000000000000{version}-000000"),
-        issued_at_ms: 1,
-        old_user_id: key.user_id(),
-        new_user_id: new.user_id(),
-        new_public_key: base64url_encode(&new.public()),
-        at_ms: 1,
-        accept: accepter
-            .sign_envelope(KIND_KEY_ROTATION_ACCEPT, &bytes)
-            .unwrap(),
-    };
-    key.sign_envelope(KIND_KEY_ROTATION, &rotation.to_payload().unwrap())
-        .unwrap()
-}
-
-/// A rotation of this key to another, written by hand: the device then holds a replaced key.
-async fn rotation_case(dev: &Dev, key: &UserKey) -> Case {
-    let (new, other) = (UserKey::generate().unwrap(), UserKey::generate().unwrap());
-    let real = statement(key, &new, &new, 9);
-    let entity = key.user_id().to_string();
-    let value = serde_json::to_value(&real).unwrap();
-    write(dev, OpKind::KeyRotation, &entity, value.clone());
-    // Either would add `other` to the identities the rotations speak of if it verified: one
-    // is not signed by the old key, one is not accepted by the key it names.
-    let earlier = statement(key, &other, &other, 1);
-    let forged = signed_by_another(KIND_KEY_ROTATION, &payload_of(&earlier));
-    let unaccepted = serde_json::to_value(statement(key, &other, &new, 1)).unwrap();
-    Case {
-        entity,
-        expected: new.user_id().to_string(),
-        read: |dev| {
-            let view = view(dev);
-            let named: Vec<String> = view.superseded.into_iter().collect();
-            if view.replaced {
-                named.join(",")
-            } else {
-                String::new()
-            }
-        },
-        garbled: vec![json!({"junk": 1}), tampered(&real), forged, unaccepted],
-        elsewhere: Some(("someone-else".to_owned(), value)),
-    }
-}
-
 pub(super) async fn case_for(kind: OpKind, dev: &Dev, key: &UserKey) -> Case {
     match kind {
         OpKind::UserKey => user_key_case(key).await,
@@ -297,7 +241,9 @@ pub(super) async fn case_for(kind: OpKind, dev: &Dev, key: &UserKey) -> Case {
         OpKind::DeviceRevocation => revocation_case(dev, key).await,
         OpKind::Profile => profile_case(dev, key).await,
         OpKind::IdentitySettings => settings_case(dev, key).await,
-        OpKind::KeyRotation => rotation_case(dev, key).await,
+        OpKind::FriendToken => token_case(dev, key),
+        OpKind::Invite => invite_case(dev, key),
+        OpKind::RevokedTokens => revoked_case(dev, key),
         other => panic!("{} is not a signed kind", other.as_str()),
     }
 }

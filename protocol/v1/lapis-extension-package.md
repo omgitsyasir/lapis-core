@@ -168,6 +168,9 @@ error and never starts:
 A `Service` that provides no `service:<key>` capability is not listed in the registry and so is
 not started.
 
+A `Service` with the permissions `network` and `friends` that provides `service:friends` is the
+friend transport (since 0.1.0-beta.12; [sidecar protocol](lapis-extension-sidecar.md#friends-service-with-friends)).
+
 ## Permissions are not a sandbox
 
 `permissions` tells the player what an extension means to do and lets the engine decide what to

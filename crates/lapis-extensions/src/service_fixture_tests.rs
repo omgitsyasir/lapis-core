@@ -16,7 +16,8 @@ use crate::remote_wire::initialize_params_for;
 /// The `initialize` fixture of a `Service`, which the `Remote` readers leave alone.
 pub(crate) const INITIALIZE: &str = "initialize/service.json";
 const INITIALIZE_LANGUAGE: &str = "initialize/service-language.json";
-const FOLDERS: [&str; 4] = [
+const FOLDERS: [&str; 5] = [
+    "friends",
     "service-call",
     "service-notifications",
     "service-events",

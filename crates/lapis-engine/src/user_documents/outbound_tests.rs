@@ -1,15 +1,14 @@
 //! The size caps on what is sent, and what a friend is sent of the profile.
 
 use lapis_domain::{
-    ChunkHeader, MAX_ENVELOPE_BYTES, MAX_WIRE_BYTES, SignedEnvelope, UserId, Wire,
-    decode_chunk_payload, parse_wire,
+    ChunkHeader, MAX_ENVELOPE_BYTES, MAX_WIRE_BYTES, SignedEnvelope, UserId, decode_chunk_payload,
 };
 
 use super::publication;
 use crate::user_documents::codes::DocumentError;
 use crate::user_documents::fixtures_build::read;
 use crate::user_documents::link_tests::{
-    FakeLink, Recorder, envelope_of, first_publication, kind_of_message,
+    Recorder, envelope_of, first_publication, kind_of_message,
 };
 use crate::user_documents::sink::{Audience, Outbound};
 use crate::user_identity::api::require_ready;
@@ -89,34 +88,6 @@ async fn an_envelope_over_34_kib_is_too_large_and_the_sink_is_never_called() {
     assert!(Outbound::from_wire(Audience::Friends, vec![b'x'; MAX_WIRE_BYTES], None).is_ok());
     let largest = largest_envelope(&user);
     assert!(Outbound::from_envelope(Audience::Friends, &largest, None).is_ok());
-}
-
-#[tokio::test]
-async fn a_forwarded_maximum_envelope_passes_and_arrives_intact() {
-    let (a1, a2) = crate::user_identity::test_support::pair().await;
-    let link = FakeLink::new();
-    let one = link.attach(&a1.engine).await;
-    let two = link.attach(&a2.engine).await;
-    let user = user_of(a1.engine.identity().await.unwrap());
-    let other = Dev::new().await;
-    let friend = user_of(other.engine.create_identity().await.unwrap());
-    let inner = serde_json::to_vec(&largest_envelope(&user)).unwrap();
-    assert!(inner.len() <= MAX_ENVELOPE_BYTES);
-
-    let out = Outbound::forward(&friend, &inner, None).unwrap();
-    assert!(out.message.len() <= MAX_WIRE_BYTES, "{}", out.message.len());
-    a1.engine.shared().documents.send(out);
-    assert!(link.pump().await);
-    let got = link.received(two);
-    assert_eq!(got.len(), 1);
-    assert!(link.received(one).is_empty());
-    match parse_wire(&got[0]).unwrap() {
-        Wire::Forward { to, message } => {
-            assert_eq!(to, friend);
-            assert_eq!(message, inner);
-        }
-        other => panic!("{other:?}"),
-    }
 }
 
 fn big_png(size: usize) -> Vec<u8> {

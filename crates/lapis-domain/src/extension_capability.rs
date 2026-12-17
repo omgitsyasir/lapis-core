@@ -15,6 +15,9 @@ pub enum Permission {
     /// gates both `service.events` delivery and the service-to-engine calls. Any kind may
     /// declare it; only a `Service` uses it. Since 0.1.0-beta.10.
     Library,
+    /// Carries friend messages: a `Service` with it (and `network`) is the friend transport.
+    /// Since 0.1.0-beta.12.
+    Friends,
 }
 
 impl Permission {
@@ -25,6 +28,7 @@ impl Permission {
             Self::Server => "server",
             Self::GameFiles => "gameFiles",
             Self::Library => "library",
+            Self::Friends => "friends",
         }
     }
 }

@@ -2,8 +2,8 @@
 //! as a new signed version (`protocol/v1/lapis-identity.md` §9.1, §10). Since 0.1.0-beta.11.
 
 use lapis_domain::{
-    FUTURE_SKEW_MS, IdentitySettings, IdentitySettingsPayload, KIND_IDENTITY_SETTINGS,
-    KIND_PROFILE, OpKind, ProfilePayload, SignedEnvelope, check_payload_size,
+    IdentitySettings, IdentitySettingsPayload, KIND_IDENTITY_SETTINGS, KIND_PROFILE, OpKind,
+    ProfilePayload, SignedEnvelope, check_payload_size,
 };
 use lapis_store::{Store, StoreError};
 
@@ -96,66 +96,6 @@ pub(crate) fn publish_profile(
     inner
         .store
         .write_identity_op(OpKind::Profile, view.user_id.as_str(), change)?;
-    inner.documents.note_profile(&payload.version);
     super::outbound::send_profile(inner, view);
     Ok(payload)
-}
-
-/// Whether publishing the profile again would settle its relay settings for good, so that two
-/// devices never take turns and one device never writes at every merge. It does when the
-/// newest settings the user key signed are readable here (else another device may know newer
-/// ones), and a new op would be both newer than the profile it replaces (a clock far ahead
-/// would stay on top) and within the 10 minutes this device itself accepts; and never over a
-/// newer profile the user key signed that this build cannot read (a newer client's).
-fn repair_holds(inner: &Inner, view: &IdentityView, now_ms: i64) -> Result<bool, StoreError> {
-    let entity = view.user_id.as_str();
-    let store = &inner.store;
-    let signed = newest_verifying(store, OpKind::IdentitySettings, entity, |envelope| {
-        let bytes = verify_envelope(envelope, &view.public_key).ok()?;
-        (envelope.kind == KIND_IDENTITY_SETTINGS).then_some(bytes)
-    })?;
-    let readable = signed.is_some_and(|(bytes, _)| {
-        IdentitySettingsPayload::from_payload(&bytes)
-            .is_ok_and(|payload| payload.meta().check(now_ms).is_ok())
-    });
-    let held = newest_verifying(store, OpKind::Profile, entity, |envelope| {
-        let bytes = verify_envelope(envelope, &view.public_key).ok()?;
-        let payload = ProfilePayload::from_payload(&bytes);
-        match payload {
-            // Signed and newer than anything readable: it is not to be written over.
-            Err(_) => Some(false),
-            Ok(payload) => payload.meta().check(now_ms).ok().map(|_| true),
-        }
-    })?;
-    let Some((true, row)) = held else {
-        return Ok(false);
-    };
-    let next = store.next_version()?;
-    let limit = now_ms.saturating_add(FUTURE_SKEW_MS);
-    let accepted = i64::try_from(next.wall).is_ok_and(|wall| wall <= limit);
-    Ok(readable && accepted && next > row.hlc)
-}
-
-/// Whether a merge brought an own profile or identity settings newer than the host was last
-/// told about (a device that joins gets them with its first pull). A profile that says
-/// something else about the relay than the newest settings (it was published by a device that
-/// had not seen the change) is published again with the settings' value; every device does
-/// the same, so they converge on one.
-pub(crate) fn own_landed(inner: &Inner, view: &IdentityView) -> Result<bool, StoreError> {
-    let now = inner.documents.now_ms();
-    let held = load_own(&inner.store, view, now)?;
-    let settings = load_settings_doc(&inner.store, view, now)?;
-    let profile_version = held.as_ref().map(|(payload, _)| payload.version.clone());
-    let settings_version = settings.as_ref().map(|payload| payload.version.clone());
-    let news = inner
-        .documents
-        .landed(profile_version.as_deref(), settings_version.as_deref());
-    let stale_relay = held
-        .zip(settings)
-        .is_some_and(|((profile, _), settings)| profile.relay != settings.relay);
-    if stale_relay && repair_holds(inner, view, now)? {
-        // A failure is left for the next merge.
-        let _ = publish_profile(inner, view, |_| {});
-    }
-    Ok(news)
 }

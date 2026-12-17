@@ -3,7 +3,7 @@
 use lapis_domain::{AchievementDefinition, AchievementProgress, CanonicalId, GameEntity};
 
 use super::{current_stats, publish_stats};
-use crate::user_documents::link_tests::{at, seed_game};
+use crate::user_documents::link_tests::{at, first_publication, seed_game};
 use crate::user_identity::test_support::Dev;
 
 #[tokio::test]
@@ -149,9 +149,12 @@ async fn nothing_is_published_without_an_identity() {
 async fn stats_are_published_signed_and_kept_once_the_identity_is_ready() {
     let dev = Dev::new().await;
     dev.engine.create_identity().await.unwrap();
+    // The publisher's own first pass, so that it cannot run between the calls below.
+    first_publication(&dev.engine).await;
     let inner = dev.engine.shared();
+    seed_game(&dev.bed, 300, "providera:300", "Another Game", 60, 3);
     assert!(publish_stats(&inner).unwrap());
     let (_, stats) = inner.documents.published();
-    assert_eq!(stats.unwrap().total_seconds, 0);
+    assert!(stats.unwrap().total_seconds > 0);
     assert!(!inner.documents.published_envelopes().is_empty());
 }

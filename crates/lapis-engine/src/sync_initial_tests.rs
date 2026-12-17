@@ -14,11 +14,12 @@ fn count(events: &[EngineEvent], dataset: Dataset) -> usize {
 async fn nothing_is_pulled_before_a_pass_and_each_dataset_is_told_once_after() {
     let pair = Pair::new(true).await;
     let before = pair.a.sync_status().await.unwrap();
-    assert_eq!(before.initial_pull_done.len(), 8);
+    let synced = Dataset::ALL.iter().filter(|d| d.is_synced()).count();
+    assert_eq!(before.initial_pull_done.len(), synced);
     assert!(before.initial_pull_done.values().all(|done| !done));
     let json = serde_json::to_value(&before).unwrap();
     assert_eq!(json["initialPullDone"]["library"], false);
-    assert_eq!(json["initialPullDone"]["joinMailbox"], false);
+    assert!(json["initialPullDone"].get("joinMailbox").is_none());
 
     let mut events = pair.a.subscribe();
     let report = pair.a.sync_now(None).await.unwrap().remotes.remove(0);
@@ -35,7 +36,7 @@ async fn nothing_is_pulled_before_a_pass_and_each_dataset_is_told_once_after() {
     .await;
     let after = pair.a.sync_status().await.unwrap();
     // The test remote carries the six chosen datasets.
-    for dataset in Dataset::ALL {
+    for dataset in Dataset::ALL.into_iter().filter(|d| d.is_synced()) {
         let carried = Dataset::SELECTABLE.contains(&dataset);
         assert_eq!(after.initial_pull_done[&dataset], carried, "{dataset:?}");
         assert_eq!(count(&seen, dataset), usize::from(carried), "{dataset:?}");

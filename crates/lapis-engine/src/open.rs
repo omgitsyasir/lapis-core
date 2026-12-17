@@ -187,7 +187,7 @@ pub(crate) async fn open(
     })
     .await;
     let parts = Parts {
-        identity: UserIdentity::new(&config.secret_store, &config.clock, config.kit_kdf),
+        identity: UserIdentity::new(&config.secret_store, &config.clock, &store, &device_id),
         documents: Documents::new(&config.clock),
         store,
         manager,

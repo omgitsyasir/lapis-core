@@ -132,6 +132,10 @@ vector then returns the surviving (latest) ops, which merge to the same state.
 | `profile` | user id | `""` | `identity` | newest version that verifies (§3.9) |
 | `identitySettings` | user id | `""` | `identity` | newest version that verifies (§3.9) |
 | `keyRotation` | old user id | `""` | `identity` | newest version that verifies (§3.9) |
+| `friend` | `<userId>/<field>` | `""` | `friends` | LWW per field (§3.10) |
+| `friendToken` | token id | `""` | `friends` | newest version that verifies (§3.10) |
+| `invite` | invite id | `""` | `friends` | a used or cancelled version wins (§3.10) |
+| `revokedTokens` | user id | `""` | `friends` | newest version that verifies (§3.10) |
 | `joinRequest` | request id (lower-case UUID) | `""` | `joinMailbox` | written once, then a tombstone (§3.9) |
 | `joinGrant` | request id | `""` | `joinMailbox` | written once, then a tombstone (§3.9) |
 
@@ -314,7 +318,7 @@ store keeps them like any op and applies them by marking them applied; what they
 the op log by the engine, which checks every signature and skips an op that does not verify.
 
 - `userKey` (entity: the UserID) holds the public key and `createdAtMs`. If several differ, the
-  earliest `createdAtMs` is the key.
+  earliest `createdAtMs` among those that count is the key (`lapis-identity.md` §5).
 - `deviceCertificate` (entity `<userId>/<deviceId>`) holds a signed envelope. Per device the
   newest certificate (greatest `issuedAtMs`, then the larger serial) is live, unless its serial is
   revoked.
@@ -332,10 +336,32 @@ the op log by the engine, which checks every signature and skips an op that does
   version that verifies. A `profile` op that names an avatar refers to a blob (§4).
 - All eight take `field: ""`; any other field makes the op invalid. A tombstone is the delete of a
   mailbox record.
-- Datasets: `identity` is private and only goes to end-to-end encrypted instances (§6.8);
-  `joinMailbox` goes to every instance. Neither is ever in a list a user or a manifest chooses.
+- Datasets: `identity` and `joinMailbox`. Since 0.1.0-beta.12 neither is synced (§6.8), and
+  neither is ever in a list a user or a manifest chooses.
 - A pre-0.1.0-beta.11 peer keeps these kinds as unknown ones: it stores them, doesn't apply them
   and forwards them (§9).
+
+### 3.10 Friends
+
+Since 0.1.0-beta.12 the `friends` dataset is not synced (§6.8): these ops stay on their device.
+
+Since 0.1.0-beta.12. The `friends` dataset holds who the user's friends are. It is private (§6.8).
+
+- `friend` is unsigned. Its entity is `<userId>/<field>`, where `field` is `state`, `nickname`,
+  `addedAtMs`, `deviceList`, `certificate`, `tokenForThem`, `tokenFromThem`, `publicKey`,
+  `pairTransport`, `blocked`, `deferredUntilMs`, `deferredTransports`, `helloAtMs` or
+  `rotatedAtMs` (`lapis-identity.md` §16.1), and each entity is last-writer-wins on its own, so
+  two devices that change different fields both keep their change. A tombstone clears the field;
+  a user with neither `state` nor `blocked` has no record. Removing a record writes a tombstone
+  for every field but the ones §16.1 keeps. A value without the field's shape, or an entity of
+  another form, makes the op invalid; a field this build does not know is held back like an
+  unknown kind (§9).
+- `friendToken` (entity: the token id), `invite` (entity: the invite id) and `revokedTokens`
+  (entity: the issuer's UserID) hold signed envelopes. They are signed kinds like those of §3.9:
+  a tombstone is refused, and a reader takes, per entity, the newest version that verifies. For
+  `invite` a verified `used` or `cancelled` version wins over every `open` one, whatever their
+  versions.
+- A peer older than 0.1.0-beta.12 keeps these kinds as unknown ones (§9).
 
 ## 4. Blob store (P4-core-04)
 
@@ -432,7 +458,7 @@ was refused at the status call, or failed while pulling, sets nothing.
 // SyncStatusDto
 {"state":"idle","deviceId":"6f1c...","clock":"0001797328800000-000003","pendingOps":0,
  "lastSyncAt":"2026-12-15T10:00:09Z","conflicts":0,"missingBlobs":0,
- "initialPullDone":{"library":true,"playtime":true,"achievements":true,"history":true,"configProfiles":true,"saves":true,"identity":false,"joinMailbox":true},
+ "initialPullDone":{"library":true,"playtime":true,"achievements":true,"history":true,"configProfiles":true,"saves":true},
  "remotes":[ /* RemoteDto */ ]}
 // ConflictDto
 {"id":"sc_0f3a...","dataset":"saves","gameId":"0b7d...","detectedAt":"2026-12-15T10:00:09Z",
@@ -554,8 +580,6 @@ was refused at the status call, or failed while pulling, sets nothing.
 | `conflictResolved` | `{conflictId, gameId, saveId, byDeviceId}` |
 | `initialSyncComplete` | `{dataset}` (since 0.1.0-beta.11: the first full pull of that dataset finished on this device; once ever per dataset; `sync_status().initialPullDone`) |
 | `identityChanged` | `{state: none\|ready}` (since 0.1.0-beta.11, `lapis-identity.md`) |
-| `joinRequested` | `{requestId, deviceId, name, os}` (since 0.1.0-beta.11: another device asked to join; never carries the code) |
-| `deviceRevoked` | `{deviceId}` (since 0.1.0-beta.11: a certificate was revoked; this device's own id means another device revoked it) |
 | `remotesChanged`, `devicesChanged` | `{}` (an instance or device was added, changed, removed) |
 | `saveFetchProgress` | `{gameId, saveId, bytesDone, bytesTotal}` |
 | `extensionNotification` | `{id, method, params}` (§7) |
@@ -665,6 +689,15 @@ datasets may be pushed to its instances (§6.8). `remote.datasets` may not list 
 `joinMailbox`: they are implicit, and a manifest that lists one is refused (`remote.datasets can't
 list 'identity'`). When absent, `remote.datasets` means the six selectable datasets.
 
+Since 0.1.0-beta.12: `remote.encryption` may be `"perInstance"`, for a remote whose instances
+differ (a store whose own format file decides whether it is encrypted). Each instance then says in
+its `status` (§6.4) what it is: `encryption: "endToEnd"` once it has verified that its format
+encrypts, else `"none"` or nothing. Core counts it as `none` until its **latest** status says
+`endToEnd`, so the sidecar puts `encryption` into every `status` result and `statusChanged` once it
+knows it, and should not report `ok` before. For such a remote the per-instance opt-in
+`syncPrivateDatasets` has no effect (§6.8). For a manifest of `none` or `endToEnd` the member is
+ignored.
+
 ### 6.2 Process model: long-lived
 
 One process per enabled `Remote` extension, serving all its instances; every instance call names
@@ -750,19 +783,26 @@ the extension does not implement the method.
   asks for the passphrase twice) and fails with `remote.already-initialized` if it is set up;
   `create: false` fails with `remote.not-initialized` on an empty one. `lock` forgets the key and
   keeps the instance.
-- `Status` is `{state, code?, action?, message?, usedBytes?, quotaBytes?, detail?}`:
+- `Status` is `{state, code?, action?, message?, usedBytes?, quotaBytes?, detail?, encryption?}`:
   - `state`: `ok`; `degraded` (the pass runs, part of the remote is down, e.g. some peers
     offline); `offline` (unreachable now); `authRequired`; `locked`; `error`;
   - `code`: a stable code (§6.3 pattern); `action`: what the user should do: `authorize`,
     `editConfig`, `unlock` or `create`;
   - `usedBytes`/`quotaBytes`: usage, whenever the remote can tell; shown per instance;
-  - `detail`: an opaque object ≤ 16 KiB, forwarded to hosts unchanged (per-peer views, ...).
+  - `detail`: an opaque object ≤ 16 KiB, forwarded to hosts unchanged (per-peer views, ...);
+  - `encryption`: `none` or `endToEnd`, what an instance of a `perInstance` remote is (§6.1,
+    since 0.1.0-beta.12; fixtures `status/ok-endToEnd.json`, `status/ok-none.json`). Any other
+    value is dropped.
   The same shape is used by `statusChanged` and `RemoteDto.status`. A sidecar that cannot reach
   the OS keychain reports `error` with `remote.secret-store-unavailable`, not `locked`.
 - `pushOps` is **idempotent by `batchId`** (a lowercase UUID). The engine re-sends a `batchId`
   only with exactly the same ops; a re-batch gets a new id (duplicates are removed by `opId`). A
   remote stores each op's JSON text as received, or an equal JSON value if it must re-encode; it
   may read `opId`, `deviceId`, `hlc` and `kind` for its own indexing.
+- Since 0.1.0-beta.12 an op of a private dataset (§6.8) is pushed with the extra member
+  `private: true`. An instance of a `perInstance` remote that is not encrypted end to end refuses
+  such a `pushOps` with `remote.not-encrypted` (`pushOps/private.json`); core passes the code on
+  like any other failed pass. The member is part of the op JSON and may come back in `pullOps`.
 - `pullOps` returns ops written since `cursor` (`null`: from the beginning), in any order, and a
   new **opaque** cursor: printable ASCII, 1 byte to 64 KiB (`""` is invalid), stored and passed
   back unchanged. A page holds at most `limit` ops (the engine sends 2000) and 6 MiB of op JSON,
@@ -805,7 +845,8 @@ sidecar; the engine may hard-link into it) and `.../down/` (fetched blobs), empt
 pass and at open. **A pass** for one instance (one at a time per instance; instances run in parallel):
 
 1. `status`; unless `ok` or `degraded`, stop and report it (`syncStateChanged` with that state).
-2. `pullOps` from the stored cursor until `more: false`; apply each page, then store its cursor.
+2. `pullOps` from the stored cursor until `more: false`; apply each page (without the private
+   datasets the instance does not carry, §6.8), then store its cursor.
 3. `getBlob` for missing blobs the device needs (§4), installed games' save heads first.
 4. For ops pending for this instance (`seq > pushed_seq`, of its datasets, not pulled from this
    same instance): `hasBlobs` for the blobs they reference, `putBlob` the absent ones, **then**
@@ -835,23 +876,23 @@ follow §6.3.
 
 ### 6.8 Private datasets
 
-Since 0.1.0-beta.11. A dataset is *private* when it holds material that must not be readable by
-whoever stores it. `identity` is private (so will be the friends dataset later); `joinMailbox` is
-not, because its secret part is sealed.
+A dataset is *private* when it holds material that must not be readable by whoever stores it:
+`identity` and `friends`. `joinMailbox` is not, because its secret part is sealed.
 
-- An instance carries its selected datasets, plus `joinMailbox`, plus `identity` when the
-  manifest's `remote.encryption` is `endToEnd` or the instance was opted in with
-  `syncPrivateDatasets: true` (default `false`, stored per instance).
-- `identity` and `joinMailbox` are never in an instance's dataset list or a manifest's; setting a
-  list that names them is `sync.invalidRemoteConfig` (`/datasets`).
-- Only pushing is gated. Pulled ops are applied whatever their source, since each identity op is
-  verified by its signature before it is used. Ops handed over by the host (`export_changes`,
-  `apply_changes`) carry every dataset.
-- When an instance newly carries a dataset (`set_remote_datasets` adds one, or
-  `set_remote_private_datasets(true)` makes it carry `identity`), its `pushed_seq` is set back to 0
-  in the same write as the change and the instance is woken, so the history of that dataset is
-  pushed. Re-pushing is safe: ops are de-duplicated by `opId` and a blob already stored is success
-  (§6.6). Narrowing the list, or switching the opt-in off, moves nothing.
+**Since 0.1.0-beta.12 `identity`, `friends` and `joinMailbox` are not synced.** One install is
+one identity and its friends are local to it. An op of one of these datasets is never pushed,
+exported, pulled or applied: not from an instance, not from `apply_changes`, whatever the
+manifest's `remote.encryption`, the status or `syncPrivateDatasets` say. Such a received op is
+not stored either, so no row from a remote can become a friend, a block, a friend token or an
+identity record. Upgrading deletes the rows of those kinds that 0.1.0-beta.11 stored from a
+remote. They are never in an instance's dataset list or a manifest's; a list that names them is
+`sync.invalidRemoteConfig` (`/datasets`). The members `syncPrivateDatasets`, `private` (on a
+pushed op) and `perInstance` stay readable and have no effect on what moves.
+
+When an instance newly carries a dataset (`set_remote_datasets` adds one), its `pushed_seq` is
+set back to 0 in the same write as the change and the instance is woken, so the history of that
+dataset is pushed. Re-pushing is safe: ops are de-duplicated by `opId` and a blob already stored
+is success (§6.6). Narrowing the list moves nothing.
 
 ## 7. `Service` kind (P4-core-07)
 

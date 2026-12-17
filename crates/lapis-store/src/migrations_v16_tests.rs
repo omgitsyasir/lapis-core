@@ -37,5 +37,5 @@ fn upgrading_from_version_15_adds_secret_pointers_and_keeps_rows() {
         [],
     );
     assert!(dup.is_err(), "the id is case-insensitive");
-    assert_eq!(count("PRAGMA user_version"), 25);
+    assert_eq!(count("PRAGMA user_version"), 29);
 }

@@ -1,6 +1,7 @@
-//! Which instances carry the private datasets (`protocol/v1/lapis-sync.md` §6.8).
+//! `identity`, `friends` and `joinMailbox` are not registered: no instance carries them,
+//! whatever it was opted in to (`protocol/v1/lapis-sync.md` §6.8).
 
-use lapis_domain::{Dataset, OpChange, OpKind, RemoteEncryption};
+use lapis_domain::{Dataset, FriendField, Hlc, OpChange, OpKind, RemoteEncryption, SyncOp, UserId};
 use serde_json::{Value, json};
 
 use crate::test_remote::Rig;
@@ -16,118 +17,101 @@ fn pushed_kinds(rig: &Rig, remote_id: &str) -> Vec<String> {
         .collect()
 }
 
-fn end_to_end(manifest: &mut Value) {
-    manifest["remote"]["encryption"] = json!("endToEnd");
-}
+const LOCAL: [&str; 6] = [
+    "userKey",
+    "deviceCertificate",
+    "friend",
+    "invite",
+    "joinRequest",
+    "friendToken",
+];
 
-/// An identity op and a join mailbox op, so there is something of each to push.
-async fn write_identity_ops(rig: &Rig) {
+/// Something of each of the three datasets, and nothing else to tell them by.
+async fn write_local_ops(rig: &Rig) {
     rig.engine.create_identity().await.unwrap();
     let store = &rig.engine.shared().store;
-    let request = json!({"requestId": REQUEST});
+    let user = UserId::from_public_key(&[1; 32]);
     store
-        .write_identity_op(OpKind::JoinRequest, REQUEST, OpChange::Set(request))
+        .write_friend_fields(&user, &[(FriendField::State, Some(json!("friend")))])
         .unwrap();
+    for (kind, entity) in [
+        (OpKind::Invite, "i"),
+        (OpKind::FriendToken, "t"),
+        (OpKind::JoinRequest, REQUEST),
+    ] {
+        let change = OpChange::Set(json!({}));
+        store.write_identity_op(kind, entity, change).unwrap();
+    }
 }
 
 #[tokio::test]
-async fn an_instance_without_encryption_pushes_join_mailbox_but_not_identity() {
+async fn an_opted_in_instance_is_pushed_none_of_them() {
     let rig = Rig::new().await;
     let remote = rig.add("shared").await;
     assert_eq!(remote.encryption, RemoteEncryption::None);
-    assert!(!remote.sync_private_datasets);
-    write_identity_ops(&rig).await;
-    rig.engine.sync_now(Some(&remote.remote_id)).await.unwrap();
-    let kinds = pushed_kinds(&rig, &remote.remote_id);
-    assert!(kinds.iter().any(|k| k == "joinRequest"), "{kinds:?}");
-    for private in ["userKey", "deviceCertificate", "deviceRevocation"] {
-        assert!(
-            !kinds.iter().any(|k| k == private),
-            "{private} in {kinds:?}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn opting_in_carries_identity() {
-    let rig = Rig::new().await;
-    let remote = rig.add("shared").await;
-    let dto = rig
-        .engine
-        .set_remote_private_datasets(&remote.remote_id, true)
-        .await
-        .unwrap();
-    assert!(dto.sync_private_datasets);
-    let json = serde_json::to_value(&dto).unwrap();
-    assert_eq!(json["syncPrivateDatasets"], true);
-    assert_eq!(json["encryption"], "none");
-    // What the row lists is unchanged: the engine adds identity and joinMailbox itself.
-    assert!(!dto.datasets.contains(&Dataset::Identity));
-    write_identity_ops(&rig).await;
-    rig.engine.sync_now(Some(&remote.remote_id)).await.unwrap();
-    let kinds = pushed_kinds(&rig, &remote.remote_id);
-    for private in ["userKey", "deviceCertificate", "joinRequest"] {
-        assert!(
-            kinds.iter().any(|k| k == private),
-            "{private} missing in {kinds:?}"
-        );
-    }
-
-    let off = rig
-        .engine
-        .set_remote_private_datasets(&remote.remote_id, false)
-        .await
-        .unwrap();
-    assert!(!off.sync_private_datasets);
-}
-
-#[tokio::test]
-async fn turning_private_datasets_on_later_pushes_the_identity_history() {
-    let rig = Rig::new().await;
-    let remote = rig.add("shared").await;
-    write_identity_ops(&rig).await;
-    rig.engine.sync_now(Some(&remote.remote_id)).await.unwrap();
-    // The pass moved past the identity ops without sending them.
-    let before = pushed_kinds(&rig, &remote.remote_id);
-    assert!(!before.iter().any(|k| k == "userKey"), "{before:?}");
-
     rig.engine
         .set_remote_private_datasets(&remote.remote_id, true)
         .await
         .unwrap();
+    write_local_ops(&rig).await;
     rig.engine.sync_now(Some(&remote.remote_id)).await.unwrap();
-    let after = pushed_kinds(&rig, &remote.remote_id);
-    for private in ["userKey", "deviceCertificate"] {
-        assert!(after.iter().any(|k| k == private), "{private} in {after:?}");
+    let kinds = pushed_kinds(&rig, &remote.remote_id);
+    for local in LOCAL {
+        assert!(!kinds.iter().any(|k| k == local), "{local} in {kinds:?}");
     }
-    let held = rig.sidecar.store.state().ops.len();
+}
 
-    // Off and on again changes nothing that was sent: the remote keeps each op once.
-    for on in [false, true] {
-        rig.engine
-            .set_remote_private_datasets(&remote.remote_id, on)
-            .await
-            .unwrap();
+/// What anyone with write access to the instance can put there: a friend record of their own
+/// making, with their key and transport, and a `userKey` record, which nothing signs.
+fn inject(rig: &Rig) -> UserId {
+    let key = [7u8; 32];
+    let user = UserId::from_public_key(&key);
+    let public_key = lapis_domain::base64url_encode(&key);
+    let friend = |field: FriendField, value: Value| (OpKind::Friend, field.entity(&user), value);
+    let record = json!({"userId": user, "publicKey": public_key, "createdAtMs": 0});
+    let ops = [
+        friend(FriendField::PublicKey, json!(public_key)),
+        friend(
+            FriendField::PairTransport,
+            json!({"kind": "p2p", "id": "theirs"}),
+        ),
+        friend(FriendField::State, json!("friend")),
+        (OpKind::UserKey, user.to_string(), record),
+        (
+            OpKind::JoinRequest,
+            REQUEST.to_owned(),
+            json!({"requestId": REQUEST}),
+        ),
+    ];
+    for (wall, (kind, entity, value)) in (1..).zip(ops) {
+        let change = OpChange::Set(value);
+        let op = SyncOp::local("intruder", Hlc::new(wall, 0), kind, &entity, "", change);
+        let mut remote = rig.sidecar.store.state();
+        remote.ops.push(serde_json::to_value(op).unwrap());
     }
-    rig.engine.sync_now(Some(&remote.remote_id)).await.unwrap();
-    assert_eq!(rig.sidecar.store.state().ops.len(), held);
+    user
+}
+
+fn held(rig: &Rig) -> (usize, usize, usize) {
+    let store = &rig.engine.shared().store;
+    (
+        store.friend_records().unwrap().len(),
+        store.identity_ops(OpKind::UserKey).unwrap().len(),
+        store.identity_ops(OpKind::JoinRequest).unwrap().len(),
+    )
 }
 
 #[tokio::test]
-async fn an_end_to_end_remote_carries_identity_without_an_opt_in() {
-    let rig = Rig::with(end_to_end).await;
+async fn an_opted_in_instance_is_pulled_none_of_them() {
+    let rig = Rig::new().await;
     let remote = rig.add("shared").await;
-    assert_eq!(remote.encryption, RemoteEncryption::EndToEnd);
-    assert_eq!(
-        serde_json::to_value(&remote).unwrap()["encryption"],
-        "endToEnd"
-    );
-    assert!(!remote.sync_private_datasets);
-    write_identity_ops(&rig).await;
+    rig.engine
+        .set_remote_private_datasets(&remote.remote_id, true)
+        .await
+        .unwrap();
+    inject(&rig);
     rig.engine.sync_now(Some(&remote.remote_id)).await.unwrap();
-    let kinds = pushed_kinds(&rig, &remote.remote_id);
-    assert!(kinds.iter().any(|k| k == "userKey"), "{kinds:?}");
-    assert!(kinds.iter().any(|k| k == "joinRequest"), "{kinds:?}");
+    assert_eq!(held(&rig), (0, 0, 0));
 }
 
 #[tokio::test]

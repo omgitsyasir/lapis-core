@@ -2,8 +2,6 @@
 //! bytes are a blob named by their BLAKE3 hash, which the profile names; they sync as a blob
 //! and never travel inside a document. Since 0.1.0-beta.11.
 
-use std::sync::Arc;
-
 use lapis_domain::{AvatarRef, inspect_avatar};
 use lapis_fs::BlobStore;
 
@@ -12,10 +10,8 @@ use super::dto::AvatarDto;
 use super::own_profile::{load_own, publish_profile};
 use crate::engine::Inner;
 use crate::sync_effects::blocking;
-use crate::user_identity::IdentityStateKind;
 use crate::user_identity::api::require_ready;
-use crate::user_identity::view::IdentityView;
-use crate::{EngineEvent, LapisEngine, Result};
+use crate::{LapisEngine, Result};
 
 fn is_hash(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
@@ -39,7 +35,6 @@ fn set_avatar(inner: &Inner, bytes: Vec<u8>) -> Result<AvatarDto, DocumentError>
         size: info.size,
     };
     publish_profile(inner, &view, |profile| profile.avatar = Some(named))?;
-    inner.documents.note_avatar(&hash);
     Ok(AvatarDto {
         hash,
         format: info.format,
@@ -73,33 +68,6 @@ fn avatar(inner: &Inner, hash: &str) -> Result<Vec<u8>, DocumentError> {
     let bytes = blobs.read_verified(hash)?;
     inspect_avatar(&bytes)?;
     Ok(bytes)
-}
-
-/// The own avatar named by the newest profile, when its bytes are held and the host was not
-/// told so yet.
-fn arrived(inner: &Inner, view: &IdentityView) -> Result<bool, DocumentError> {
-    let now = inner.documents.now_ms();
-    let named = load_own(&inner.store, view, now)?.and_then(|(profile, _)| profile.avatar);
-    let Some(named) = named else { return Ok(false) };
-    let blobs = BlobStore::in_data_dir(&inner.data_dir);
-    Ok(blobs.contains(&named.hash) && inner.documents.note_avatar(&named.hash))
-}
-
-/// A blob arrived: tells the host when it is the avatar the own profile names, because
-/// `avatar(hash)` fails with `avatar.unknown` until then.
-pub(crate) async fn avatar_arrived(inner: &Arc<Inner>) {
-    let news = blocking(inner, |inner| {
-        let Ok(view) = require_ready(inner) else {
-            return Ok(false);
-        };
-        Ok(arrived(inner, &view).unwrap_or(false))
-    })
-    .await;
-    if news.unwrap_or(false) {
-        inner.publish(EngineEvent::IdentityChanged {
-            state: IdentityStateKind::Ready,
-        });
-    }
 }
 
 impl LapisEngine {

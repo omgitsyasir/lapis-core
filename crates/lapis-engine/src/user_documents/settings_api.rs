@@ -34,7 +34,6 @@ pub(super) fn write_settings(
     inner
         .store
         .write_identity_op(OpKind::IdentitySettings, entity, change)?;
-    inner.documents.note_settings(&payload.version);
     Ok(payload)
 }
 

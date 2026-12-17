@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use lapis_domain::{
     DiagnosticLevel, DiagnosticSource, DocMeta, DocumentKind, KIND_AVATAR_CHUNK, KIND_KEY_ROTATION,
-    KIND_OWN_PRESENCE, KIND_PROFILE, KIND_RELAY_REQUEST, KIND_STATS, MAX_ENVELOPE_BYTES,
-    MAX_WIRE_BYTES, OpKind, SignedEnvelope, UserId, Wire, decode_chunk_payload, parse_wire,
+    KIND_PRESENCE, KIND_PROFILE, KIND_RELAY_REQUEST, KIND_STATS, MAX_ENVELOPE_BYTES,
+    MAX_WIRE_BYTES, SignedEnvelope, UserId, Wire, decode_chunk_payload, parse_wire,
 };
 use lapis_store::{DocRow, PutOutcome, StoreError};
 
@@ -16,24 +16,23 @@ use super::codes::{DocumentError, RATE_LIMITED};
 use super::peers::Peer;
 use super::rate_limit::Sender;
 use super::receive_checks::{Checked, check};
-use super::{avatar_assembly, relay, rotation_seen};
+use super::{avatar_assembly, relay};
 use crate::EngineEvent;
 use crate::engine::Inner;
+use crate::friends::gate;
 use crate::sync_effects::blocking;
 use crate::user_identity::IdentityError;
 use crate::user_identity::api::require_ready;
+use crate::user_identity::key_trust::names_user;
 use crate::user_identity::keys::verify_envelope;
-use crate::user_identity::view::IdentityView;
 
 /// What became of a message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Received {
     /// Taken in; `kinds` name what changed in the cache (none for an avatar chunk that
-    /// completed nothing, and for `ownPresence`).
+    /// completed nothing).
     Stored { kinds: Vec<String> },
-    /// An own device asks this one to deliver `message` to `to`'s devices (P9-core-03).
-    Forwarded { to: UserId, message: Vec<u8> },
-    /// Not the documents' business: a kind P9-core-03 owns, or an unknown signer.
+    /// Not the documents' business: a kind the friends own, or an unknown signer.
     Unhandled { kind: String },
     /// A relay request was answered with `sent` messages; none when it was refused.
     Answered { sent: usize },
@@ -42,7 +41,7 @@ pub(crate) enum Received {
 }
 
 impl Received {
-    pub(super) fn stored(kind: &str) -> Self {
+    pub(crate) fn stored(kind: &str) -> Self {
         Self::Stored {
             kinds: vec![kind.to_owned()],
         }
@@ -60,7 +59,6 @@ impl Received {
 }
 
 /// Takes in one message from `from`. Needs a ready identity.
-#[allow(dead_code)] // P9-core-03 calls it with what the transport carries; the tests do now.
 pub(crate) async fn receive(
     inner: &Arc<Inner>,
     from: Peer,
@@ -83,10 +81,7 @@ fn bucket(inner: &Inner, from: &Peer) -> Result<Sender, DocumentError> {
         return Ok(None);
     };
     let known = inner.store.peer_key(user)?.is_some()
-        || !inner
-            .store
-            .identity_op_versions(OpKind::UserKey, user.as_str())?
-            .is_empty();
+        || names_user(&inner.store, &*inner.identity.secrets, user)?;
     Ok(known.then(|| user.clone()))
 }
 
@@ -108,19 +103,33 @@ fn pipeline(inner: &Inner, from: &Peer, bytes: Option<&[u8]>) -> Result<Received
     if !admitted {
         return Ok(dropped(inner, &sender, now));
     }
-    let view = require_ready(inner)?;
+    require_ready(inner)?;
     let bytes = bytes.ok_or(DocumentError::TooLarge)?;
-    match parse_wire(bytes)? {
-        // Only the own-device group may ask this device to deliver something.
-        Wire::Forward { to, message } if from.user_id.as_ref() == Some(&view.user_id) => {
-            Ok(Received::Forwarded { to, message })
-        }
+    let wire = parse_wire(bytes)?;
+    // A blocked user, as signer or as carrier, is not answered or even verified.
+    if let Some(user) = &from.user_id
+        && gate::blocked(&inner.store, user)?
+    {
+        return Ok(Received::Dropped);
+    }
+    match wire {
+        // Delivering for another own device is deferred 0.6.0.
         Wire::Forward { .. } => Ok(Received::unhandled("forward")),
+        Wire::LastSeen(hint) if !gate::admits(&inner.store, &hint.about, KIND_PRESENCE)? => {
+            Ok(Received::Dropped)
+        }
         Wire::LastSeen(hint) => relay::take_last_seen(inner, from, &hint),
         Wire::Envelope(envelope) => {
             let kind = envelope.kind.as_str();
+            if !gate::admits(&inner.store, &envelope.user_id, kind)? {
+                return Ok(Received::Dropped);
+            }
+            // Friends accepting a key rotation is deferred 0.6.0.
+            if kind == KIND_KEY_ROTATION {
+                return Ok(Received::Dropped);
+            }
             let document = DocumentKind::is_document(kind);
-            let others = [KIND_AVATAR_CHUNK, KIND_OWN_PRESENCE, KIND_RELAY_REQUEST];
+            let others = [KIND_AVATAR_CHUNK, KIND_RELAY_REQUEST];
             if !document && !others.contains(&kind) {
                 return Ok(Received::unhandled(kind));
             }
@@ -131,26 +140,9 @@ fn pipeline(inner: &Inner, from: &Peer, bytes: Option<&[u8]>) -> Result<Received
             if over {
                 return Ok(dropped(inner, &sender, now));
             }
-            if kind == KIND_OWN_PRESENCE {
-                return own_presence(inner, &view, from, &envelope);
-            }
             signed(inner, from, &envelope, now)
         }
     }
-}
-
-fn own_presence(
-    inner: &Inner,
-    view: &IdentityView,
-    from: &Peer,
-    envelope: &SignedEnvelope,
-) -> Result<Received, DocumentError> {
-    let own_user = from.user_id.as_ref() == Some(&view.user_id);
-    let Some(device) = from.device_id.as_deref().filter(|_| own_user) else {
-        return Ok(Received::Dropped);
-    };
-    super::own_presence::accept_own_presence(inner, view, device, envelope)?;
-    Ok(Received::nothing_new())
 }
 
 /// An envelope that must be signed by a known friend.
@@ -163,18 +155,9 @@ fn signed(
     let kind = envelope.kind.as_str();
     let user = &envelope.user_id;
     let Some(key) = inner.store.peer_key(user)? else {
-        // An accepted rotation is repeated under the key that is not known any more; the
-        // kind is the documents' own, so it is not handed on.
-        return Ok(match kind {
-            KIND_KEY_ROTATION => Received::Dropped,
-            _ => Received::unhandled(kind),
-        });
+        return Ok(Received::unhandled(kind));
     };
     let payload = verify_envelope(envelope, &key).map_err(|_| DocumentError::BadSignature)?;
-    if kind == KIND_KEY_ROTATION {
-        // Both signatures prove it, whoever carries it.
-        return rotation_seen::take(inner, envelope, &payload);
-    }
     let relayed = from.user_id.as_ref() != Some(user);
     match kind {
         KIND_AVATAR_CHUNK | KIND_RELAY_REQUEST if relayed => Ok(Received::Dropped),

@@ -54,3 +54,30 @@ fn no_instance_leaves_the_origin_empty_and_matches_receive_batch() {
     assert_eq!((ra, ma), (rb, mb));
     assert_eq!(origin(&a, all_ops(&a)[0].seq), None);
 }
+
+#[test]
+fn an_op_of_a_dataset_that_is_not_synced_is_never_stored() {
+    let user = lapis_domain::UserId::from_public_key(&[1; 32]);
+    let set = |wall: u64, kind: &str, entity: &str, value: serde_json::Value| {
+        let at = Hlc::new(wall, 0);
+        remote_op("x", at, kind, entity, "", OpChange::Set(value))
+    };
+    let state = format!("{user}/state");
+    let ops = [
+        set(1, "friend", &state, json!("friend")),
+        set(2, "userKey", user.as_str(), json!({})),
+        set(3, "friendToken", "t", json!({})),
+        set(4, "joinRequest", "r", json!({})),
+        created(Uuid::new_v4()),
+    ];
+    let store = Store::open_in_memory().unwrap();
+    let (pulled, _) = store.receive_pulled("r", &ops).unwrap();
+    assert_eq!(pulled.stored.len(), 1);
+    let (handed, _) = store.receive_batch(&ops).unwrap();
+    assert_eq!((handed.stored.len(), handed.duplicates), (0, 1));
+    assert!(store.append_received(&ops).unwrap().stored.is_empty());
+    assert!(store.friend_records().unwrap().is_empty());
+    // Refused, not held back: nothing is applied later either.
+    assert_eq!(store.apply_pending().unwrap().applied, 0);
+    assert_eq!(all_ops(&store).len(), 1);
+}

@@ -46,7 +46,7 @@ fn a_v20_database_accepts_every_action_it_had() {
 
     let store = Store::open(&path).unwrap();
 
-    assert_eq!(count(&store, "PRAGMA user_version"), 25);
+    assert_eq!(count(&store, "PRAGMA user_version"), 29);
     let marks = format!(
         "SELECT count(*) FROM action_marks WHERE game_id = '{WITH_INSTALL}' AND mark = 'accepted'"
     );

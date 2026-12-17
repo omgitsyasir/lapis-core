@@ -171,10 +171,15 @@ fn a_restart_moves_the_push_position_back_in_the_same_write() {
     assert_eq!(store.remote_state("a").unwrap().push_generation, 1);
     store.advance_pushed("a", 7, 1).unwrap();
     assert_eq!(store.remote_state("a").unwrap().pushed_seq, 7);
+    assert!(store.advance_cursor("a", "5", 1).unwrap());
     store
         .set_remote_private_datasets("a", false, at(5), true)
         .unwrap();
     assert_eq!(store.remote_state("a").unwrap().pushed_seq, 0);
+    // The private datasets pull from the start too, and a running pass can't undo that.
+    assert_eq!(store.remote_state("a").unwrap().cursor, None);
+    assert!(!store.advance_cursor("a", "9", 1).unwrap());
+    assert_eq!(store.remote_state("a").unwrap().cursor, None);
 
     // A pass that read generation 1 before that restart can no longer move the position.
     store.advance_pushed("a", 9, 1).unwrap();

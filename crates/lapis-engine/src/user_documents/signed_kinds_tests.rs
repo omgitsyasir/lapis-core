@@ -16,7 +16,10 @@ fn is_read_as_signed(kind: OpKind) -> bool {
         | OpKind::DeviceRevocation
         | OpKind::Profile
         | OpKind::IdentitySettings
-        | OpKind::KeyRotation => true,
+        | OpKind::KeyRotation
+        | OpKind::FriendToken
+        | OpKind::Invite
+        | OpKind::RevokedTokens => true,
         OpKind::Game
         | OpKind::Alias
         | OpKind::Playtime
@@ -32,7 +35,8 @@ fn is_read_as_signed(kind: OpKind) -> bool {
         | OpKind::ExtensionConfig
         | OpKind::HostSettings
         | OpKind::JoinRequest
-        | OpKind::JoinGrant => false,
+        | OpKind::JoinGrant
+        | OpKind::Friend => false,
     }
 }
 
@@ -46,15 +50,19 @@ fn the_classification_matches_the_store_s_list() {
             kind.as_str()
         );
     }
-    assert_eq!(OpKind::SIGNED_KINDS.len(), 6);
+    assert_eq!(OpKind::SIGNED_KINDS.len(), 9);
 }
 
 #[tokio::test]
 async fn every_signed_kind_reads_the_newest_that_verifies() {
-    for kind in OpKind::SIGNED_KINDS {
+    // Nothing reads a rotation while rotation is deferred.
+    let read = OpKind::SIGNED_KINDS.into_iter();
+    for kind in read.filter(|kind| *kind != OpKind::KeyRotation) {
         let dev = Dev::new().await;
         dev.engine.create_identity().await.unwrap();
-        let key = load_user_key(&*dev.secrets).unwrap().unwrap();
+        let key = load_user_key(&*dev.engine.shared().identity.secrets)
+            .unwrap()
+            .unwrap();
         let case = case_for(kind, &dev, &key).await;
         let name = kind.as_str();
         assert_eq!((case.read)(&dev), case.expected, "{name}: the real op");

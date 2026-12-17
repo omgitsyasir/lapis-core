@@ -16,12 +16,13 @@ pub enum Dataset {
     ConfigProfiles,
     Saves,
     Identity,
+    Friends,
     JoinMailbox,
 }
 
 impl Dataset {
     /// Every dataset, in the order the protocol lists them.
-    pub const ALL: [Dataset; 8] = [
+    pub const ALL: [Dataset; 9] = [
         Self::Library,
         Self::Playtime,
         Self::Achievements,
@@ -29,11 +30,12 @@ impl Dataset {
         Self::ConfigProfiles,
         Self::Saves,
         Self::Identity,
+        Self::Friends,
         Self::JoinMailbox,
     ];
 
-    /// The datasets a user or a manifest may choose. `identity` and `joinMailbox` are implicit:
-    /// a remote carries them by the rules of `lapis-sync.md` §6.8, never by a list.
+    /// The datasets a user or a manifest may choose. `identity`, `friends` and `joinMailbox` are
+    /// implicit: a remote carries them by the rules of `lapis-sync.md` §6.8, never by a list.
     pub const SELECTABLE: [Dataset; 6] = [
         Self::Library,
         Self::Playtime,
@@ -52,6 +54,7 @@ impl Dataset {
             Self::ConfigProfiles => "configProfiles",
             Self::Saves => "saves",
             Self::Identity => "identity",
+            Self::Friends => "friends",
             Self::JoinMailbox => "joinMailbox",
         }
     }
@@ -59,7 +62,14 @@ impl Dataset {
     /// Whether the dataset only goes to end-to-end encrypted remotes, or to a remote that was
     /// opted in (`lapis-sync.md` §6.8).
     pub fn is_private(self) -> bool {
-        matches!(self, Self::Identity)
+        matches!(self, Self::Identity | Self::Friends)
+    }
+
+    /// Whether an instance can carry the dataset at all. `identity`, `friends` and
+    /// `joinMailbox` are not registered: their ops are never pushed, exported, pulled or
+    /// applied. Syncing them between a user's devices is deferred 0.6.0.
+    pub fn is_synced(self) -> bool {
+        !matches!(self, Self::Identity | Self::Friends | Self::JoinMailbox)
     }
 
     /// The inverse of [`as_str`](Self::as_str).
@@ -91,6 +101,12 @@ impl Dataset {
                 OpKind::IdentitySettings,
                 OpKind::KeyRotation,
             ],
+            Self::Friends => &[
+                OpKind::Friend,
+                OpKind::FriendToken,
+                OpKind::Invite,
+                OpKind::RevokedTokens,
+            ],
             Self::JoinMailbox => &[OpKind::JoinRequest, OpKind::JoinGrant],
         }
     }
@@ -117,6 +133,9 @@ impl OpKind {
             | Self::Profile
             | Self::IdentitySettings
             | Self::KeyRotation => Dataset::Identity,
+            Self::Friend | Self::FriendToken | Self::Invite | Self::RevokedTokens => {
+                Dataset::Friends
+            }
             Self::JoinRequest | Self::JoinGrant => Dataset::JoinMailbox,
         }
     }

@@ -12,7 +12,7 @@ use crate::call_codes::call_error;
 use crate::call_rules::CALL_TIME_LIMIT;
 use crate::engine::Inner;
 use crate::remote_call::store_status;
-use crate::remote_events::{announce_status, usable};
+use crate::remote_events::{announce_status, usable, wake_if_newly_encrypted};
 use crate::remote_open::ensure_running;
 use crate::remote_registry::{RemoteInstance, key};
 use crate::{EngineError, EngineEvent, Result};
@@ -113,11 +113,13 @@ async fn keep_status(
     instance: &RemoteInstance,
     status: lapis_domain::RemoteStatus,
 ) {
+    let encrypted = instance.encrypted();
     if store_status(inner, instance, status).await {
         let current = instance.status();
         inner
             .sync
             .status_changed(&instance.remote_id(), usable(&current));
+        wake_if_newly_encrypted(inner, instance, encrypted);
         announce_status(inner, &instance.remote_id(), &current);
         inner.publish(EngineEvent::RemotesChanged);
     }

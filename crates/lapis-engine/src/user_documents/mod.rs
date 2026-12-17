@@ -1,7 +1,6 @@
 //! The user's signed public documents (`protocol/v1/lapis-identity.md` §9 to §14; Since
-//! 0.1.0-beta.11): the own profile, avatar and identity settings, which sync between the
-//! user's devices as ops of the identity dataset, the key rotation, and what the engine
-//! publishes. A document is read as the newest version that verifies and is never trusted
+//! 0.1.0-beta.11): the own profile, avatar and identity settings, kept on this device as ops
+//! of the identity dataset, and what the engine publishes. A document is read as the newest version that verifies and is never trusted
 //! for being the newest op.
 //!
 //! Opening the engine creates nothing here and reads nothing.
@@ -15,11 +14,9 @@ use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use self::avatar_assembly::Assembly;
-use self::own_presence::OwnDevices;
 use self::publisher::Marks;
 use self::rate_limit::RateLimits;
 use self::relay::Requests;
-use self::reported::Reported;
 use self::sink::{DocumentSink, NoSink};
 use crate::probe::Clock;
 
@@ -33,7 +30,6 @@ mod friend_api;
 mod friend_dto;
 mod my_documents;
 pub(crate) mod outbound;
-mod own_presence;
 mod own_profile;
 pub(crate) mod peers;
 mod presence_build;
@@ -43,19 +39,16 @@ mod rate_limit;
 pub(crate) mod receive;
 mod receive_checks;
 mod relay;
-mod reported;
 mod rotation_own;
-mod rotation_seen;
 mod settings_api;
 pub(crate) mod signed_read;
 pub(crate) mod sink;
 mod stats_build;
 
-pub(crate) use avatar_api::avatar_arrived;
 pub use dto::{AvatarDto, MyDocuments, ProfileDto, ProfileInput};
+pub(crate) use friend_api::cached_profile;
 pub use friend_dto::{FriendDocuments, FriendPresence, FriendProfile, FriendStats};
-pub(crate) use own_profile::own_landed;
-pub(crate) use rotation_own::{finish_rotation, finish_rotation_at_open};
+pub(crate) use rotation_own::finish_rotation_at_open;
 
 #[cfg(test)]
 #[path = "avatar_api_tests.rs"]
@@ -76,23 +69,11 @@ mod my_documents_stats_tests;
 #[path = "my_documents_tests.rs"]
 mod my_documents_tests;
 #[cfg(test)]
-#[path = "own_skew_tests.rs"]
-mod own_skew_tests;
-#[cfg(test)]
 #[path = "profile_api_tests.rs"]
 mod profile_api_tests;
 #[cfg(test)]
-#[path = "publish_rate_tests.rs"]
-mod publish_rate_tests;
-#[cfg(test)]
 #[path = "publisher_tests.rs"]
 mod publisher_tests;
-#[cfg(test)]
-#[path = "rotation_fork_tests.rs"]
-mod rotation_fork_tests;
-#[cfg(test)]
-#[path = "rotation_own_tests.rs"]
-mod rotation_own_tests;
 #[cfg(test)]
 #[path = "routing_tests.rs"]
 mod routing_tests;
@@ -102,6 +83,9 @@ mod settings_api_tests;
 #[cfg(test)]
 #[path = "signed_kinds_cases_tests.rs"]
 mod signed_kinds_cases_tests;
+#[cfg(test)]
+#[path = "signed_kinds_friend_cases_tests.rs"]
+mod signed_kinds_friend_cases_tests;
 #[cfg(test)]
 #[path = "signed_kinds_tests.rs"]
 mod signed_kinds_tests;
@@ -116,9 +100,6 @@ mod avatar_assembly_tests;
 #[path = "friend_helpers_tests.rs"]
 mod friend_helpers_tests;
 #[cfg(test)]
-#[path = "own_landed_tests.rs"]
-mod own_landed_tests;
-#[cfg(test)]
 #[path = "rate_limit_tests.rs"]
 mod rate_limit_tests;
 #[cfg(test)]
@@ -127,9 +108,6 @@ mod receive_tests;
 #[cfg(test)]
 #[path = "relay_tests.rs"]
 mod relay_tests;
-#[cfg(test)]
-#[path = "rotation_seen_tests.rs"]
-mod rotation_seen_tests;
 #[cfg(test)]
 #[path = "sentinel_tests.rs"]
 mod sentinel_tests;
@@ -146,11 +124,8 @@ struct Published {
 pub(crate) struct Documents {
     clock: Arc<dyn Clock>,
     published: Mutex<Published>,
-    reported: Mutex<Reported>,
     /// Where messages go; nowhere until a transport is attached.
     sink: RwLock<Arc<dyn DocumentSink>>,
-    /// What the other own devices last said of themselves.
-    own_devices: Mutex<OwnDevices>,
     /// When each live run was first seen, by game id, for `runStartedAtMs`.
     run_starts: Mutex<HashMap<Uuid, i64>>,
     /// What wakes the publisher.
@@ -176,9 +151,7 @@ impl Documents {
         Self {
             clock: Arc::clone(clock),
             published: Mutex::new(Published::default()),
-            reported: Mutex::new(Reported::default()),
             sink: RwLock::new(Arc::new(NoSink)),
-            own_devices: Mutex::new(OwnDevices::default()),
             run_starts: Mutex::new(HashMap::new()),
             marks: Marks::default(),
             limits: Mutex::new(RateLimits::default()),
@@ -188,8 +161,7 @@ impl Documents {
         }
     }
 
-    /// Installs the transport; P9-core-03 does it once the sidecar is up.
-    #[allow(dead_code)] // P9-core-03 attaches the transport; the tests do now.
+    /// Installs where messages go: the friends outbox while a sidecar carries.
     pub(crate) fn attach_sink(&self, sink: Arc<dyn DocumentSink>) {
         *self.sink.write().unwrap_or_else(PoisonError::into_inner) = sink;
     }

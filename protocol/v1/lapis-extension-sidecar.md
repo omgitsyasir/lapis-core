@@ -230,6 +230,71 @@ answer is served from it at once, even an expired one, which is refreshed in the
 the first fetch of a key waits, at most 10 s, and then answers `null` and lets the fetch finish
 into the cache.
 
+#### Friends (`Service` with `friends`)
+
+Since 0.1.0-beta.12. The friend transport is the enabled, running `Service` whose manifest holds
+the permission `friends` (with `network`, `service.start: open`, `provides: ["service:friends"]`).
+With several, the lowest extension id carries, the others are not heard and the diagnostic
+`friends.transportConflict` is logged once. The engine is the only sender: `extension_call`
+refuses every method starting `friend.` with `extension.callNotAllowed`. A transport id is
+`{kind, id}` ([protocol §5](lapis-identity.md)). `message` is at most 47,104 bytes of a
+core-signed message in standard base64, which the sidecar never reads; the engine pads it and
+takes it padded or not. Fixtures: [`sidecar/friends/`](fixtures/sidecar/friends).
+
+| Method (engine to sidecar) | Params | Result |
+| :--- | :--- | :--- |
+| `friend.pairStart` | `ttlSeconds` | `{pairing}`, a string the engine puts in the invite and does not read |
+| `friend.pairAccept` | `pairing` | `{transport}`: paired, with the inviter's transport |
+| `friend.send` | `userId`, `transportIds`, `message`, `ttlSeconds?`, `scope` | `{results: [{transport, state}]}`, one for each transport, `state` `delivered`, `queued` or `unreachable` |
+| `friend.forgetPeer` | `transport` | `{removed}` |
+
+- `friend.send` means all of the transports. The sidecar holds a message for a device that is not
+  there only when `ttlSeconds` is given (at most 604800). `scope` is always sent: `friend`.
+  `own` is for the user's own devices and is not sent since 0.1.0-beta.12; the sidecar never
+  sends `own` to a peer that is not `full` or `admin` and reports it `unreachable`. It bounds the whole call to 45 s; the engine gives it up
+  after 60 s. The engine has one call in flight for each `userId` and at most 8 at once.
+- `friend.forgetPeer` removes the peer only when its role is `restricted`; any other peer gives
+  `removed: false`. The engine asks at once after a removal or a block, never for a transport of
+  this device, nor, unless pairing gave it, for one that another friend or request of this user
+  names, and never for a request the user declined or blocked unless pairing gave the transport.
+- The engine sends no `cause` since 0.1.0-beta.12; the sidecar drops what is queued and removes
+  the peer at once. A `deferred` member of an answer is not read. A call with no answer, or an
+  error, is not made again. A sidecar answers a call for a peer it does not know with
+  `removed: false`.
+
+| Notification (sidecar to engine) | Params |
+| :--- | :--- |
+| `friend.received` | `transport`, `message` |
+| `friend.peerSeen` | `transport`, `online`, `lastSeenAtMs?` |
+| `friend.transportIds` | `ids`: every transport id of this device, after `initialize` and on each change |
+
+They are never forwarded as `extensionNotification` and do not count against its limit. The
+engine takes them in order, at most 256 waiting; more are dropped. What the sidecar wrote before
+the answer to a call is taken in before the engine uses the answer, so `friend.transportIds`
+sent before a `friend.pairStart` or `friend.pairAccept` answer is in this device's certificate.
+The set must keep the certificate payload within 448 bytes; a larger one is refused and the
+device keeps its certificate.
+
+`friend.peerSeen` says whether a peer is connected now: send it on each change, and after a
+start for the peers already connected, since the engine drops what it knew when the sidecar
+stops. `lastSeenAtMs` is not read. A `delivered` result of `friend.send` and a `friend.received`
+tell the engine that the transport can be reached.
+
+An error is `{code, message, data: {code, retryable}}`:
+
+| `data.code` | JSON-RPC code | The engine |
+| :--- | :--- | :--- |
+| `friends.bad-request` | -32602 | `friends.transportFailed` |
+| `friends.too-large` | -32000 | `friends.transportFailed` |
+| `friends.pair-failed` | -32000 | `friends.transportFailed` |
+| `friends.pair-rejected` | -32000 | `invite.invalid` on `accept_invite` |
+| `friends.unavailable` | -32000 | `friends.transportFailed` |
+| `friends.busy` | -32000 | `friend.send` is tried once more after 1 s |
+
+`friends.transportFailed` carries `data` `{code, retryable}`. A failed `friend.send` answers no
+call of the host; it is written to the engine's log as `friends.transportFailed`, at most once a
+minute, with the code and never with the message or whom it was for.
+
 ## `acquire` (host to sidecar)
 
 The first line on stdin, always with id `1`.

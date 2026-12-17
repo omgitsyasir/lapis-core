@@ -1,0 +1,41 @@
+{
+  "description": "friend.send to the user's own devices, never held without ttlSeconds: the sidecar reports unreachable for a peer that is not full or admin.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "friend.send",
+        "params": {
+          "userId": "hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq",
+          "transportIds": [
+            {
+              "kind": "p2p",
+              "id": "peer-a"
+            }
+          ],
+          "message": "eyJraW5kIjoiaGVsbG8ifQ==",
+          "scope": "own"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "results": [
+            {
+              "transport": {
+                "kind": "p2p",
+                "id": "peer-a"
+              },
+              "state": "unreachable"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

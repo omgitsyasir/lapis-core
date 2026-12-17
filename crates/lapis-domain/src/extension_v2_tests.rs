@@ -110,3 +110,23 @@ fn a_bad_emulates_or_role_is_refused() {
         "displayName": "A", "overlay": overlay});
     assert!(serde_json::from_value::<ExtensionManifest>(json).is_err());
 }
+
+#[test]
+fn a_service_with_the_friends_permission_is_accepted() {
+    let manifest: ExtensionManifest = serde_json::from_value(json!({
+        "schemaVersion": 2,
+        "id": "test.friends",
+        "version": "1.0.0",
+        "kind": "Service",
+        "displayName": "Friends",
+        "files": [{"path": "bin/sidecar", "size": 1, "blake3": "a".repeat(64)}],
+        "entryPoints": ["bin/sidecar"],
+        "provides": ["service:friends"],
+        "permissions": ["network", "friends"],
+        "service": {"start": "open"}
+    }))
+    .unwrap();
+    manifest.validate().unwrap();
+    assert!(manifest.permissions.contains(&crate::Permission::Friends));
+    assert_eq!(crate::Permission::Friends.name(), "friends");
+}

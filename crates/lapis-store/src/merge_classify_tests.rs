@@ -7,7 +7,7 @@ use crate::test_support::remote_op;
 
 const G: &str = "8a1c3f4e-0000-4000-8000-000000000001";
 
-fn op(device: &str, kind: &str, entity: &str, field: &str, value: Value) -> SyncOp {
+pub(super) fn op(device: &str, kind: &str, entity: &str, field: &str, value: Value) -> SyncOp {
     let json = remote_op(
         device,
         Hlc::new(5, 0),
@@ -19,11 +19,11 @@ fn op(device: &str, kind: &str, entity: &str, field: &str, value: Value) -> Sync
     serde_json::from_value(json).unwrap()
 }
 
-fn class(device: &str, kind: &str, entity: &str, field: &str, value: Value) -> Class {
+pub(super) fn class(device: &str, kind: &str, entity: &str, field: &str, value: Value) -> Class {
     classify(&op(device, kind, entity, field, value))
 }
 
-fn invalid(class: Class) -> bool {
+pub(super) fn invalid(class: Class) -> bool {
     matches!(class, Class::Invalid(_))
 }
 
@@ -231,69 +231,4 @@ fn settings_ops_classified() {
     tombstone.value = None;
     tombstone.tombstone = Some(true);
     assert_eq!(classify(&tombstone), Class::Apply(OpKind::HostSettings));
-}
-
-#[test]
-fn every_signed_kind_refuses_tombstones() {
-    let signed: Vec<OpKind> = OpKind::ALL.into_iter().filter(|k| k.is_signed()).collect();
-    assert_eq!(
-        signed,
-        vec![
-            OpKind::UserKey,
-            OpKind::DeviceCertificate,
-            OpKind::DeviceRevocation,
-            OpKind::Profile,
-            OpKind::IdentitySettings,
-            OpKind::KeyRotation
-        ]
-    );
-    for kind in signed {
-        let mut tombstone = op("b", kind.as_str(), "e", "", json!(1));
-        tombstone.value = None;
-        tombstone.tombstone = Some(true);
-        assert!(invalid(classify(&tombstone)), "{}", kind.as_str());
-        // The same op as a set is fine.
-        assert_eq!(
-            class("b", kind.as_str(), "e", "", json!(1)),
-            Class::Apply(kind)
-        );
-        // And a local write of a tombstone is refused.
-        let store = Store::open_in_memory().unwrap();
-        assert!(
-            store
-                .write_identity_op(kind, "e", OpChange::Tombstone)
-                .is_err()
-        );
-    }
-    // The mailbox kinds are tombstoned when a request ends.
-    let mut gone = op("b", "joinGrant", "e", "", json!(1));
-    gone.value = None;
-    gone.tombstone = Some(true);
-    assert_eq!(classify(&gone), Class::Apply(OpKind::JoinGrant));
-}
-
-#[test]
-fn a_tombstone_for_a_revocation_is_refused_by_merge() {
-    let store = Store::open_in_memory().unwrap();
-    let good = remote_op(
-        "b",
-        Hlc::new(5, 0),
-        "deviceRevocation",
-        "rev/1",
-        "",
-        OpChange::Set(json!({"sig": "x"})),
-    );
-    let later = remote_op(
-        "b",
-        Hlc::new(9, 0),
-        "deviceRevocation",
-        "rev/1",
-        "",
-        OpChange::Tombstone,
-    );
-    let (_, report) = store.receive_batch(&[good, later]).unwrap();
-    assert_eq!((report.applied, report.invalid.len()), (1, 1));
-    let rows = store.identity_ops(OpKind::DeviceRevocation).unwrap();
-    assert_eq!(rows.len(), 1);
-    assert!(rows[0].value.is_some());
 }

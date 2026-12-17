@@ -10,6 +10,18 @@ use uuid::Uuid;
 use crate::Token;
 use crate::limit::Bucket;
 
+/// One connection that has said hello, as [`IpcServer::notify_each`](crate::IpcServer) shows
+/// it.
+#[derive(Debug, Clone, Copy)]
+pub struct Connected<'a> {
+    /// Told apart from every other connection of this server, the closed ones too.
+    pub id: u64,
+    /// The token of the run it speaks for.
+    pub token: &'a Token,
+    /// When it said hello.
+    pub since: Instant,
+}
+
 /// Lines that may wait to be written to one connection.
 pub(crate) const QUEUE: usize = 64;
 pub(crate) const MAX_CONNECTIONS: usize = 32;
@@ -41,6 +53,8 @@ pub(crate) type Told = (Vec<u8>, Option<String>);
 struct Connection {
     run: Option<(Uuid, Token)>,
     queue: Queue,
+    /// When it said hello; meaningful once `run` is set.
+    since: Instant,
     /// While the connection is being opened (bound, but its arrival snapshot not taken yet):
     /// what was sent to the run meanwhile, in order, to go after the snapshot.
     pending: Option<Vec<Told>>,
@@ -69,6 +83,7 @@ impl Hub {
         let connection = Connection {
             run: None,
             queue,
+            since: Instant::now(),
             pending: None,
             last: HashMap::new(),
             _open: open,
@@ -97,6 +112,7 @@ impl Hub {
         match state.connections.get_mut(&id) {
             Some(connection) => {
                 connection.run = Some((game_id, token.clone()));
+                connection.since = Instant::now();
                 // A queue that was just made has room.
                 first().into_iter().for_each(|line| {
                     let _ = connection.queue.try_send(line);
@@ -147,12 +163,21 @@ impl Hub {
         let mut state = self.state();
         for connection in state.connections.values_mut() {
             if connection.run.as_ref().is_some_and(|(_, t)| t == token) {
-                let key = key.map(str::to_owned);
-                match connection.pending.as_mut() {
-                    Some(held) if held.len() < QUEUE => held.push((line.to_vec(), key)),
-                    Some(_) => {}
-                    None => connection.deliver(line.to_vec(), key),
-                }
+                connection.tell(line.to_vec(), key.map(str::to_owned));
+            }
+        }
+    }
+
+    /// Queues for each connection that has said hello the line `told` makes for it, if any.
+    /// `told` runs under the hub's lock: it must be quick and must not call the server.
+    pub(crate) fn notify_each(&self, mut told: impl FnMut(Connected<'_>) -> Option<Told>) {
+        let mut state = self.state();
+        for (&id, connection) in &mut state.connections {
+            let since = connection.since;
+            let listener = connection.run.as_ref();
+            let listener = listener.map(|(_, token)| Connected { id, token, since });
+            if let Some((line, key)) = listener.and_then(&mut told) {
+                connection.tell(line, key);
             }
         }
     }
@@ -169,6 +194,15 @@ impl Hub {
 }
 
 impl Connection {
+    /// Delivers the line, or holds it back while the connection is being opened.
+    fn tell(&mut self, line: Vec<u8>, key: Option<String>) {
+        match self.pending.as_mut() {
+            Some(held) if held.len() < QUEUE => held.push((line, key)),
+            Some(_) => {}
+            None => self.deliver(line, key),
+        }
+    }
+
     /// Queues the line unless it repeats the last one sent for its key.
     fn deliver(&mut self, line: Vec<u8>, key: Option<String>) {
         if let Some(key) = key {

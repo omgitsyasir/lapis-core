@@ -48,7 +48,7 @@ Every file has the same shape:
 - The run's token is `fixture-token`, its game `00000000-0000-4000-8000-000000000001` and its
   platform `steam`. A token that is not `fixture-token` belongs to no run.
 - Every fixture that is not about the handshake starts with the `hello` send/expect pair. Since
-  IPC 1.3 (0.1.0-beta.10) the `hello` result of every fixture carries `"protocolMinor": 3`, and the
+  IPC 1.4 (0.1.0-beta.12) the `hello` result of every fixture carries `"protocolMinor": 4`, and the
   `sessionInfo` result carries `attributes`.
 - The run attributes fixtures (since 0.1.0-beta.10, IPC 1.3) are `set-run-attribute.json` (a game
   sets `private` to `"true"`, reads it back with `sessionInfo`, and removes it with `value: null`,
@@ -57,6 +57,8 @@ Every file has the same shape:
   `data.paths` `["/key"]`) and `notify-run-attributes-changed.json` (the notification alone, as
   after a host's change). The answer and the notification of one change may arrive in either order;
   the fixtures show the answer first.
+- `notify-friend-presence-changed.json` and `notify-friend-request-received.json` (since
+  0.1.0-beta.12, IPC 1.4): the two friend notices, the second also without a name.
 - `notify-sync-state-on-arrival.json` (since 0.1.0-beta.10, IPC 1.3): a connection arrives while
   `playtime` is `offline` and `saves` is in `error`; both are told right after the `hello` answer,
   in dataset-name order, and the answer to its `sessionInfo` marks the end of the arrival notices.
@@ -115,6 +117,14 @@ checkout of `protocol/v1/fixtures` at the tag works for any language.
   or an error response with `error.data.code`. `shutdown/ok.json` ends with `expectClosed`: the
   sidecar exits. `configure/host-params.json` and `initialize/host-params.json` show host params
   with two neutral providers, `providerA` and `providerB`; their values are made up.
+- Since 0.1.0-beta.12 `status/ok-endToEnd.json` and `status/ok-none.json` show what an instance of
+  a `perInstance` remote reports ([lapis-sync.md](../lapis-sync.md) §6.1), and `pushOps/private.json`
+  an op of a private dataset marked `private: true` and the refusal `remote.not-encrypted` (§6.4).
+- Since 0.1.0-beta.12 `sidecar/friends/` shows the `friend.*` methods of a `Service` that holds
+  `friends` ([lapis-extension-sidecar.md](../lapis-extension-sidecar.md#friends-service-with-friends)):
+  `pair.json`, `send.json` (to a friend, held 7 days), `send-own.json` (to own devices),
+  `forget-peer.json` (with each `cause`), `notifications.json` (`friend.received`,
+  `friend.peerSeen`, `friend.transportIds`) and `errors.json`.
 - Since 0.1.0-beta.9 `initialize/service.json` and the folders `service-call` and
   `service-notifications` show the long-lived `Service` sidecar
   ([lapis-extension-sidecar.md "Service"](../lapis-extension-sidecar.md#long-lived-sidecars-service)).

@@ -462,7 +462,7 @@ compares this section with the code.
 - **Fields:** `remoteId` `String`; `extensionId` `String`; `name` `String`; `datasets` `Vec<Dataset>`: what a person chose, never `identity` or `joinMailbox`; `encryption` [`RemoteEncryption`](#remoteencryption) (since 0.1.0-beta.11); `syncPrivateDatasets` `bool`: the instance carries `identity` although its extension is not `endToEnd` (since 0.1.0-beta.11); `config` `Value`: without secrets; `secretsSet` `Vec<String>`: JSON pointers, never values; `secretStoreAvailable` `bool`; `status` `RemoteStatus`; `lastSyncAt` `Option<DateTime>`
 - **Used by:** `add_remote`, `update_remote`, `rename_remote`, `set_remote_datasets`, `set_remote_private_datasets`, `remotes`, `SyncStatusDto.remotes`
 - **Example:** TODO
-- **Notes:** `status` is `{state, code?, action?, message?, usedBytes?, quotaBytes?, detail?}` as the sidecar reports it. Source: `remote_dto.rs`.
+- **Notes:** `status` is `{state, code?, action?, message?, usedBytes?, quotaBytes?, detail?, encryption?}` as the sidecar reports it (`encryption` since 0.1.0-beta.12). Source: `remote_dto.rs`.
 
 ### ExtensionProcessDto
 
@@ -545,18 +545,18 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 ### Dataset
 
 - **Since:** 0.1.0-beta.9
-- **Fields:** `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`; since 0.1.0-beta.11 also `identity` and `joinMailbox`
+- **Fields:** `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`; since 0.1.0-beta.11 also `identity` and `joinMailbox`, since 0.1.0-beta.12 `friends`
 - **Used by:** `SyncConflictDto.dataset`, the `syncStateChanged` and `conflictDetected` events, IPC notifications
 - **Example:** `"saves"`
-- **Notes:** What a sync instance may carry; each op kind belongs to one. `Dataset::ALL` lists all eight in this order; `Dataset::SELECTABLE` is the first six, the ones a user or a manifest may choose. `identity` and `joinMailbox` are implicit (`lapis-sync.md` §6.8); `Dataset::is_private()` is true for `identity`. Defined in `lapis-domain` (`sync_dataset.rs`).
+- **Notes:** What a sync instance may carry; each op kind belongs to one. `Dataset::ALL` lists all nine (`identity`, `friends`, `joinMailbox` last); `Dataset::SELECTABLE` is the first six, the ones a user or a manifest may choose. `identity`, `friends` and `joinMailbox` are not synced since 0.1.0-beta.12 (`lapis-sync.md` §6.8; `Dataset::is_synced()` is false) and have no entry in `initialPullDone`; `Dataset::is_private()` is true for `identity` and `friends`. Defined in `lapis-domain` (`sync_dataset.rs`).
 
 ### RemoteEncryption
 
 - **Since:** 0.1.0-beta.11
-- **Fields:** `none` (default), `endToEnd`
-- **Used by:** the `remote.encryption` member of a `Remote` manifest (`RemoteManifest.encryption`); `RemoteDto.encryption` from the engine runtime
+- **Fields:** `none` (default), `endToEnd`, since 0.1.0-beta.12 `perInstance`
+- **Used by:** the `remote.encryption` member of a `Remote` manifest (`RemoteManifest.encryption`); `RemoteDto.encryption` from the engine runtime; since 0.1.0-beta.12 `RemoteStatus.encryption` (`none` or `endToEnd`)
 - **Example:** `"endToEnd"`
-- **Notes:** Whether every instance of a remote encrypts before anything leaves the device. Only `endToEnd` lets the private datasets be pushed without an opt-in (`lapis-sync.md` §6.8). Defined in `lapis-domain` (`extension_remote.rs`).
+- **Notes:** Whether every instance of a remote encrypts before anything leaves the device. With `perInstance` each instance reports it in its status, and counts as `none` until it says `endToEnd`. Since 0.1.0-beta.12 it changes nothing about what is synced (`lapis-sync.md` §6.8). Defined in `lapis-domain` (`extension_remote.rs`).
 
 ### TransportId
 
@@ -564,15 +564,15 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Fields:** `kind` (`^[a-z][a-z0-9.-]{0,31}$`), `id` (1 to 128 UTF-8 bytes)
 - **Used by:** `DeviceCertificate.transportIds`; the `identity.transportIds` setting
 - **Example:** `{"kind": "providera", "id": "abc"}`
-- **Notes:** How a device can be reached through one kind of transport. A certificate names at most 8; `check_transport_ids` removes duplicates and sorts by `(kind, id)`. Defined in `lapis-domain` (`identity_certificate.rs`); the formats are in `protocol/v1/lapis-identity.md`.
+- **Notes:** How a device can be reached through one kind of transport. A certificate names at most 8 and is signed only when its payload is at most 448 bytes; `check_transport_ids` removes duplicates and sorts by `(kind, id)`. Defined in `lapis-domain` (`identity_certificate.rs`); the formats are in `protocol/v1/lapis-identity.md`.
 
 ### IdentityState
 
 - **Since:** 0.1.0-beta.11
-- **Fields:** tagged by `state`: `{"state":"none"}`, or `{"state":"ready", userId, fingerprint, createdAt, deviceId, devices}` where `userId` is the 52-character UserID, `fingerprint` its first 4 characters in upper case, `createdAt` an RFC 3339 time, `deviceId` this device and `devices` the [`DeviceDto`](#devicedto)s of the devices that hold a live certificate, this one first
-- **Used by:** `identity`, `create_identity`, `restore_identity`
-- **Example:** `{"state":"ready","userId":"hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq","fingerprint":"HH3R","createdAt":"2026-12-16T09:00:00Z","deviceId":"6f1c...","devices":[ ... ]}`
-- **Notes:** `none` also when another device revoked this one. A device whose certificate arrived before its `device` record is left out of `devices` until the record arrives. Defined in `lapis-engine` (`user_identity/dto.rs`).
+- **Fields:** tagged by `state`: `{"state":"none"}`, or `{"state":"ready", userId, fingerprint, createdAt, deviceId}` where `userId` is the 52-character UserID, `fingerprint` its first 4 characters in upper case, `createdAt` an RFC 3339 time, `deviceId` this device
+- **Used by:** `identity`, `create_identity`
+- **Example:** `{"state":"ready","userId":"hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq","fingerprint":"HH3R","createdAt":"2026-12-16T09:00:00Z","deviceId":"6f1c..."}`
+- **Notes:** `none` also when the keychain does not hold the key the records name. Defined in `lapis-engine` (`user_identity/dto.rs`).
 
 ### IdentityStateKind
 
@@ -581,30 +581,6 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Used by:** the `identityChanged` event
 - **Example:** `"ready"`
 - **Notes:** The `state` tag of [`IdentityState`](#identitystate) without its detail.
-
-### RecoveryKitDto
-
-- **Since:** 0.1.0-beta.11
-- **Fields:** `bytes` a base64url string of the 115 bytes of the kit; `text` `String`: the same kit as Base32 in groups of four, with a checksum
-- **Used by:** `export_recovery_kit`
-- **Example:** `{"bytes":"bGFwaXMta2l0LXYx...","text":"NRQX-A2LT-FVVW-..."}`
-- **Notes:** The kit holds the user key sealed with the passphrase (Argon2id, then XChaCha20-Poly1305); it is useless without it. The engine keeps and logs nothing of it. Layout: `protocol/v1/lapis-identity.md` §8. Defined in `lapis-engine` (`user_identity/dto.rs`).
-
-### JoinRequestDto
-
-- **Since:** 0.1.0-beta.11
-- **Fields:** `requestId` `String` (lower-case UUID); `deviceId` `String`; `joinKey` `String` (base64url of the one-time X25519 public key); `code` `String` (`XXXXX-XXXXX`); `name` `String`; `os` `String`; `createdAtMs` `i64`; `expiresAtMs` `i64` (Unix epoch milliseconds, 15 minutes later)
-- **Used by:** `begin_join`
-- **Example:** `{"requestId":"00000000-0000-4000-8000-000000000001","deviceId":"6f1c...","joinKey":"AQIDBAUG...","code":"FNAUJ-5HXTO","name":"Deck","os":"linux","createdAtMs":1797411600000,"expiresAtMs":1797412500000}`
-- **Notes:** The only place a join code is returned; the user reads it off this device and types it on the approving one. Its `Debug` text leaves the code out. Defined in `lapis-engine` (`user_identity/dto.rs`).
-
-### JoinRequestInfo
-
-- **Since:** 0.1.0-beta.11
-- **Fields:** `requestId` `String`; `deviceId` `String`; `name` `String`; `os` `String`; `createdAtMs` `i64`; `expiresAtMs` `i64` (Unix epoch milliseconds)
-- **Used by:** `join_requests`
-- **Example:** `{"requestId":"00000000-0000-4000-8000-000000000001","deviceId":"6f1c...","name":"Deck","os":"linux","createdAtMs":1797411600000,"expiresAtMs":1797412500000}`
-- **Notes:** An open join request as the approving device lists it. `name` and `os` are what the joining device says of itself, not verified. It has no code. Defined in `lapis-engine` (`user_identity/dto.rs`).
 
 ### VersionVector
 
@@ -917,6 +893,30 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Used by:** [`IdentitySettings`](#identitysettings), [`ProfileDto`](#profiledto) (`relay`)
 - **Example:** `{"profile":true,"stats":true}`
 - **Notes:** Whether a friend that holds this user's token may hand the profile or the stats on to the friend's own friends. Presence is never relayed, only the time of the last contact.
+
+### FriendChange
+
+- **Since:** 0.1.0-beta.12
+- **Fields:** `outgoing`, `incoming`, `friend`, `blocked`, `none`
+- **Used by:** [`friendChanged`](events.md#friendchanged) (`state`)
+- **Example:** `"none"`
+- **Notes:** The state of a record, or `none` once it is gone. Defined in `lapis-engine` (`friends/dto.rs`).
+
+### FriendDeviceDto
+
+- **Since:** 0.1.0-beta.12
+- **Fields:** `deviceId` `String`; `transportIds` `Vec<TransportId>`; `direct` `bool`
+- **Used by:** [`FriendDto`](#frienddto) (`devices`)
+- **Example:** `{"deviceId":"pc","transportIds":[{"kind":"p2p","id":"k5a2..."}],"direct":false}`
+- **Notes:** The certified device of a friend. `direct` is true when this device has reached one of its transports since start (connected, a message received over it, or a send delivered to it).
+
+### FriendDto
+
+- **Since:** 0.1.0-beta.12
+- **Fields:** `userId` `String`; `fingerprint` `String`; `state` `FriendState` (`outgoing`, `incoming`, `friend`, `blocked`); `nickname` `Option<String>`; `displayName` `Option<String>`; `avatarHash` `Option<String>`; `online` `bool`; `lastSeenMs` `Option<i64>`; `inGame` `Option<GameRef>`; `addedAtMs` `i64`; `devices` `Vec<`[`FriendDeviceDto`](#frienddevicedto)`>`
+- **Used by:** `friends`
+- **Example:** `{"userId":"hh3r...","fingerprint":"HH3R-...","state":"friend","online":false,"addedAtMs":1797411600000,"devices":[]}`
+- **Notes:** An absent optional member is left out. `avatarHash` is present only when `avatar(hash)` can serve the image. Defined in `lapis-engine` (`friends/dto.rs`).
 
 ### FriendDocuments
 

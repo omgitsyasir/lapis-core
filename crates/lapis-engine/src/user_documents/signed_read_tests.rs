@@ -11,7 +11,9 @@ use crate::user_identity::test_support::Dev;
 async fn the_newest_accepted_version_wins_and_the_rest_are_passed_over() {
     let dev = Dev::new().await;
     dev.engine.create_identity().await.unwrap();
-    let key = load_user_key(&*dev.secrets).unwrap().unwrap();
+    let key = load_user_key(&*dev.engine.shared().identity.secrets)
+        .unwrap()
+        .unwrap();
     let entity = key.user_id().to_string();
     let store = &dev.engine.shared().store;
     let write = |value| {

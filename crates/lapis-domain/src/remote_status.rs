@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::RemoteEncryption;
+
 /// The longest `message`, in bytes.
 const MAX_MESSAGE_BYTES: usize = 8 * 1024;
 /// The largest `detail`, as JSON.
@@ -44,7 +46,7 @@ impl RemoteAction {
     }
 }
 
-/// `{state, code?, action?, message?, usedBytes?, quotaBytes?, detail?}`.
+/// `{state, code?, action?, message?, usedBytes?, quotaBytes?, detail?, encryption?}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteStatus {
@@ -63,6 +65,10 @@ pub struct RemoteStatus {
     /// Opaque to core; an object of at most 16 KiB.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<Value>,
+    /// What an instance of a `perInstance` remote says of itself once it has verified its
+    /// format: `none` or `endToEnd`. Core reads it for no other remote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encryption: Option<RemoteEncryption>,
 }
 
 impl RemoteStatus {
@@ -76,12 +82,13 @@ impl RemoteStatus {
             used_bytes: None,
             quota_bytes: None,
             detail: None,
+            encryption: None,
         }
     }
 
     /// Reads what a sidecar sent. Unknown fields are ignored; a code of the wrong shape, an
-    /// unknown action, a bad number and a `detail` that is not a small object are dropped; a
-    /// message is cut to 8 KiB. An unknown or missing state is an error.
+    /// unknown action or `encryption`, a bad number and a `detail` that is not a small object
+    /// are dropped; a message is cut to 8 KiB. An unknown or missing state is an error.
     pub fn from_wire(wire: &Value) -> Result<Self, String> {
         let Some(map) = wire.as_object() else {
             return Err("a status must be an object".into());
@@ -100,7 +107,17 @@ impl RemoteStatus {
             used_bytes: map.get("usedBytes").and_then(Value::as_u64),
             quota_bytes: map.get("quotaBytes").and_then(Value::as_u64),
             detail: detail(map),
+            encryption: text("encryption").and_then(encryption),
         })
+    }
+}
+
+/// The two values an instance may report.
+fn encryption(text: &str) -> Option<RemoteEncryption> {
+    match text {
+        "none" => Some(RemoteEncryption::None),
+        "endToEnd" => Some(RemoteEncryption::EndToEnd),
+        _ => None,
     }
 }
 

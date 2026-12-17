@@ -42,6 +42,7 @@ mod extension_process_dto;
 mod extension_processes;
 mod extensions;
 mod forward;
+mod friends;
 mod fs_codes;
 mod game_settings;
 mod host_language;
@@ -54,6 +55,7 @@ mod ipc;
 mod ipc_achievement;
 mod ipc_attributes;
 mod ipc_flush;
+mod ipc_friends;
 mod ipc_identity;
 mod ipc_pump;
 mod ipc_query;
@@ -129,6 +131,7 @@ mod store_identity;
 mod sync_actions;
 mod sync_api;
 mod sync_backoff;
+mod sync_batch;
 mod sync_blobs;
 mod sync_change_watch;
 mod sync_codes;
@@ -141,6 +144,8 @@ mod sync_effects_settings;
 mod sync_fast_forward;
 mod sync_initial;
 mod sync_pass;
+mod sync_private;
+mod sync_pull;
 mod sync_push;
 mod sync_save_dto;
 mod sync_saves;
@@ -232,6 +237,10 @@ pub use engine::LapisEngine;
 pub use error::{EngineError, Result};
 pub use events::{ConflictReason, EngineEvent};
 pub use extension_process_dto::ExtensionProcessDto;
+pub use friends::{
+    FriendChange, FriendDeviceDto, FriendDto, FriendSettings, FriendSettingsInput, InviteDto,
+    OpenInviteDto,
+};
 pub use installs::{ExtensionUpdate, InstallOptions, UpdateOptions};
 pub use library_dto::{
     AchievementInput, AchievementReport, ArtworkInput, ArtworkRequest, DlcInput, LocalGameDto,
@@ -267,9 +276,7 @@ pub use user_documents::{
     ProfileDto, ProfileInput,
 };
 pub use user_dto::{MediaOverrideInput, ScreenshotInput, TrailerInput, UserDetailsInput};
-pub use user_identity::{
-    IdentityState, IdentityStateKind, JoinRequestDto, JoinRequestInfo, RecoveryKitDto,
-};
+pub use user_identity::{IdentityState, IdentityStateKind};
 pub use version_dto::{InstalledVersionInput, PreUpdateSnapshot};
 
 pub use reexports::*;

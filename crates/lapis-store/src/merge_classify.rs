@@ -2,8 +2,8 @@
 //! op is applied, held back until this build understands it, or can never be applied.
 
 use lapis_domain::{
-    AchievementDefinition, AchievementProgress, DevicePlaytime, MAX_ENTITY_BYTES, OP_SCHEMA,
-    OpKind, SaveNodeValue, SyncOp, check_settings_entity, is_blob_hex, op_field_allowed,
+    AchievementDefinition, AchievementProgress, DevicePlaytime, FriendField, MAX_ENTITY_BYTES,
+    OP_SCHEMA, OpKind, SaveNodeValue, SyncOp, check_settings_entity, is_blob_hex, op_field_allowed,
     save_node_id, setting_key,
 };
 use serde::Deserialize;
@@ -30,6 +30,9 @@ pub(crate) fn classify(op: &SyncOp) -> Class {
     let Some(kind) = OpKind::parse(&op.kind) else {
         return Class::Deferred("unknownKind");
     };
+    if kind == OpKind::Friend && FriendField::names_unknown_field(&op.entity) {
+        return Class::Deferred("unknownField");
+    }
     if !op_field_allowed(kind, &op.field) {
         return Class::Invalid(format!(
             "field '{}' is not allowed for {}",
@@ -69,7 +72,11 @@ pub(crate) fn game_of(op: &SyncOp) -> Option<Uuid> {
         | OpKind::JoinGrant
         | OpKind::Profile
         | OpKind::IdentitySettings
-        | OpKind::KeyRotation => None,
+        | OpKind::KeyRotation
+        | OpKind::Friend
+        | OpKind::FriendToken
+        | OpKind::Invite
+        | OpKind::RevokedTokens => None,
     }
 }
 
@@ -213,7 +220,10 @@ fn check(kind: OpKind, op: &SyncOp) -> Result<(), String> {
         | OpKind::JoinGrant
         | OpKind::Profile
         | OpKind::IdentitySettings
-        | OpKind::KeyRotation => {
+        | OpKind::KeyRotation
+        | OpKind::FriendToken
+        | OpKind::Invite
+        | OpKind::RevokedTokens => {
             // The identity kinds are never removed: a tombstone would hide signed state.
             // Only the mailbox kinds are tombstoned, when a request ends.
             if kind.is_signed() {
@@ -229,6 +239,16 @@ fn check(kind: OpKind, op: &SyncOp) -> Result<(), String> {
             }
             Ok(())
         }
+        OpKind::Friend => {
+            let (user, field) =
+                FriendField::parse_entity(&op.entity).ok_or("entity is not '<userId>/<field>'")?;
+            match &op.value {
+                Some(value) => field
+                    .check_for(&user, value)
+                    .map_err(|error| error.to_string()),
+                None => Ok(()),
+            }
+        }
         OpKind::Device => match &op.value {
             Some(_) if op.entity != op.device_id => {
                 Err("only the device itself writes its entry".to_owned())
@@ -239,6 +259,9 @@ fn check(kind: OpKind, op: &SyncOp) -> Result<(), String> {
     }
 }
 
+#[cfg(test)]
+#[path = "merge_signed_tests.rs"]
+mod signed_tests;
 #[cfg(test)]
 #[path = "merge_classify_tests.rs"]
 mod tests;

@@ -17,8 +17,9 @@ Common to all calls that return `Result`: `engine.shuttingDown` once `shutdown` 
 | Saves, store identity, emulator saves | [engine/saves.md](engine/saves.md) |
 | Sync, devices, save conflicts, save nodes of every device | [engine/sync.md](engine/sync.md) |
 | Sync instances (`Remote` extensions): add, update, rename, remove | [engine/remotes.md](engine/remotes.md) |
-| User identity: create, restore, join, recovery kit, devices, revoke | [engine/identity.md](engine/identity.md) |
-| Signed documents: profile, avatar, identity settings, my documents, key rotation, friends' documents | [engine/documents.md](engine/documents.md) |
+| User identity: read and create | [engine/identity.md](engine/identity.md) |
+| Signed documents: profile, avatar, identity settings, my documents, friends' documents | [engine/documents.md](engine/documents.md) |
+| Friends: the list, nicknames, accepting, removing, blocking | [engine/friends.md](engine/friends.md) |
 | Extensions, installs, `extension_call`, `extension_processes` | [engine/extensions.md](engine/extensions.md) |
 | Data and storage: usage by category, clearing media, pruning snapshots, removing finished transfers | [engine/storage.md](engine/storage.md) |
 

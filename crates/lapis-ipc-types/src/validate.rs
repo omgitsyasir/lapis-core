@@ -3,8 +3,13 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::limits::{MAX_SYNC_NAME, SYNC_DATASETS, SYNC_STATES, is_stable_code};
-use crate::notifications::{ConflictDetectedNotice, SyncStateChangedNotice};
+use crate::limits::{
+    MAX_FRIEND_NAME, MAX_FRIEND_USER_ID, MAX_SYNC_NAME, SYNC_DATASETS, SYNC_STATES, is_stable_code,
+};
+use crate::notifications::{
+    ConflictDetectedNotice, FriendPresenceChangedNotice, FriendRequestReceivedNotice,
+    SyncStateChangedNotice,
+};
 
 /// Why params are refused; the engine answers it as `-32602`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,6 +79,44 @@ impl Validate for ConflictDetectedNotice {
         match (1..=MAX_SYNC_NAME).contains(&self.conflict_id.len()) {
             true => Ok(()),
             false => Err(Invalid::new("conflictId", "is empty or too long")),
+        }
+    }
+}
+
+/// A name of 1 to 64 bytes without control or bidirectional characters.
+fn friend_name(member: &'static str, name: &str) -> Result<(), Invalid> {
+    let bidi = |c| {
+        matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+            | '\u{200E}' | '\u{200F}' | '\u{061C}')
+    };
+    let clean = !name.chars().any(|c: char| c.is_control() || bidi(c));
+    match clean && (1..=MAX_FRIEND_NAME).contains(&name.len()) {
+        true => Ok(()),
+        false => Err(Invalid::new(
+            member,
+            "is empty, too long or holds a control or bidirectional character",
+        )),
+    }
+}
+
+impl Validate for FriendPresenceChangedNotice {
+    fn validate(&mut self) -> Result<(), Invalid> {
+        if !(1..=MAX_FRIEND_USER_ID).contains(&self.user_id.len()) {
+            return Err(Invalid::new("userId", "is empty or too long"));
+        }
+        friend_name("displayName", &self.display_name)?;
+        match &self.in_game {
+            Some(game) => friend_name("inGame", &game.name),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Validate for FriendRequestReceivedNotice {
+    fn validate(&mut self) -> Result<(), Invalid> {
+        match &self.display_name {
+            Some(name) => friend_name("displayName", name),
+            None => Ok(()),
         }
     }
 }

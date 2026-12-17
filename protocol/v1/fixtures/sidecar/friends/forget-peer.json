@@ -1,0 +1,50 @@
+{
+  "description": "friend.forgetPeer removes a restricted peer; any other peer is left and answers removed false. Since 0.1.0-beta.12 the host sends no cause: a removal and a block are both at once.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "friend.forgetPeer",
+        "params": {
+          "transport": {
+            "kind": "p2p",
+            "id": "peer-a"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "removed": true
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "friend.forgetPeer",
+        "params": {
+          "transport": {
+            "kind": "p2p",
+            "id": "peer-b"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "removed": false
+        }
+      }
+    }
+  ]
+}

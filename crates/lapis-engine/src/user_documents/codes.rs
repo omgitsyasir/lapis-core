@@ -18,7 +18,6 @@ pub(crate) const AVATAR_UNKNOWN: &str = "avatar.unknown";
 pub(crate) const BAD_SIGNATURE: &str = "document.badSignature";
 pub(crate) const STALE: &str = "document.stale";
 pub(crate) const FRIENDS_UNKNOWN: &str = "friends.unknown";
-pub(crate) const FRIENDS_ROTATION_MISMATCH: &str = "friends.rotationMismatch";
 pub(crate) const FRIENDS_TOO_LARGE: &str = "friends.tooLarge";
 /// A diagnostic only: messages of a sender over the rate limit were dropped.
 pub(crate) const RATE_LIMITED: &str = "friends.rateLimited";
@@ -37,8 +36,6 @@ pub(crate) enum DocumentError {
     Stale,
     #[error("that user is not a friend")]
     FriendsUnknown,
-    #[error("the pending key rotation names another new UserID")]
-    RotationMismatch,
     #[error("no avatar with that hash is known")]
     AvatarUnknown,
     #[error("the message is over the size a transport carries")]
@@ -71,7 +68,6 @@ impl DocumentError {
             Self::BadSignature => BAD_SIGNATURE,
             Self::Stale => STALE,
             Self::FriendsUnknown => FRIENDS_UNKNOWN,
-            Self::RotationMismatch => FRIENDS_ROTATION_MISMATCH,
             Self::FriendsTooLarge => FRIENDS_TOO_LARGE,
             Self::Identity(error) => error.code(),
             Self::Store(error) => store_code(error),

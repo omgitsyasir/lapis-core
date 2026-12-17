@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use lapis_domain::UserId;
 use uuid::Uuid;
 
 /// An op that can never be applied here, and why.
@@ -67,6 +68,10 @@ pub struct MergeReport {
     pub identity_changed: bool,
     /// A `joinRequest` or `joinGrant` op was applied.
     pub join_mailbox_changed: bool,
+    /// Users whose friend record a received `friend` op changed.
+    pub friends_changed: BTreeSet<UserId>,
+    /// A `friendToken`, `invite` or `revokedTokens` op was applied.
+    pub friend_signed_changed: bool,
     /// Game and lowercased extension id whose settings changed by a received op that won.
     pub game_settings_changed: BTreeSet<(Uuid, String)>,
     /// Lowercased ids of extensions whose stored config changed.
@@ -95,6 +100,8 @@ impl MergeReport {
         self.devices_changed |= more.devices_changed;
         self.identity_changed |= more.identity_changed;
         self.join_mailbox_changed |= more.join_mailbox_changed;
+        self.friends_changed.extend(more.friends_changed);
+        self.friend_signed_changed |= more.friend_signed_changed;
         self.game_settings_changed
             .extend(more.game_settings_changed);
         self.extension_configs_changed

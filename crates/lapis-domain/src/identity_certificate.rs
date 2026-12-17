@@ -12,6 +12,10 @@ pub const MAX_TRANSPORT_ID_BYTES: usize = 128;
 /// The longest device id in a certificate, in bytes.
 pub const MAX_CERT_DEVICE_ID_BYTES: usize = 128;
 
+/// The largest serialized certificate payload, JSON escapes included, that this core signs, so
+/// that a `deviceList` of 32 devices fits an envelope. Readers do not check it.
+pub const MAX_CERTIFICATE_PAYLOAD_BYTES: usize = 448;
+
 /// How a device can be reached through one kind of transport.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct TransportId {
@@ -91,6 +95,15 @@ impl DeviceCertificate {
             return Err(bad_ids("serial is not 16 hex digits"));
         }
         check_transport_ids(&self.transport_ids).map(|_| ())
+    }
+
+    /// What a certificate about to be signed must also keep: a payload of at most
+    /// [`MAX_CERTIFICATE_PAYLOAD_BYTES`]. Reading one does not check it.
+    pub fn check_issue_size(&self) -> Result<(), IdentityFormatError> {
+        if self.to_payload()?.len() > MAX_CERTIFICATE_PAYLOAD_BYTES {
+            return Err(bad_ids("the certificate would be over 448 bytes"));
+        }
+        Ok(())
     }
 
     /// The JSON bytes that are signed.

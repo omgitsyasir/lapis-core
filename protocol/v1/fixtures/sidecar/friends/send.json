@@ -1,0 +1,53 @@
+{
+  "description": "friend.send to all of a friend's transports, held 7 days: one result for each.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "friend.send",
+        "params": {
+          "userId": "hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq",
+          "transportIds": [
+            {
+              "kind": "p2p",
+              "id": "peer-a"
+            },
+            {
+              "kind": "p2p",
+              "id": "peer-b"
+            }
+          ],
+          "message": "eyJraW5kIjoiaGVsbG8ifQ==",
+          "ttlSeconds": 604800,
+          "scope": "friend"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "results": [
+            {
+              "transport": {
+                "kind": "p2p",
+                "id": "peer-a"
+              },
+              "state": "delivered"
+            },
+            {
+              "transport": {
+                "kind": "p2p",
+                "id": "peer-b"
+              },
+              "state": "unreachable"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

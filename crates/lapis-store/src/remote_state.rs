@@ -97,7 +97,7 @@ fn state_in(tx: &Transaction<'_>, id: &str) -> Result<RemoteState> {
     })
 }
 
-fn touch(tx: &Transaction<'_>, id: &str) -> Result<()> {
+pub(crate) fn touch(tx: &Transaction<'_>, id: &str) -> Result<()> {
     tx.execute(
         "INSERT OR IGNORE INTO sync_remote_state (remote_id) VALUES (?1)",
         [id],
@@ -117,7 +117,20 @@ pub(crate) fn restart_push_in(tx: &Transaction<'_>, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Unpushed ops for `id` as `(seq, op text)`, oldest first.
+/// Forgets how far the pull got, so the next pass pulls from the start what was refused
+/// before. Only with [`restart_push_in`] in the same transaction: its new generation is what
+/// keeps a pass that began earlier from moving the cursor again.
+pub(crate) fn forget_cursor_in(tx: &Transaction<'_>, id: &str) -> Result<()> {
+    touch(tx, id)?;
+    tx.execute(
+        "UPDATE sync_remote_state SET cursor = NULL WHERE remote_id = ?1",
+        [id],
+    )?;
+    Ok(())
+}
+
+/// Unpushed ops for `id` as `(seq, op text)`, oldest first. An unvetted `userKey` record is
+/// never passed on.
 pub(crate) fn pending_rows(
     tx: &Transaction<'_>,
     id: &str,
@@ -127,7 +140,7 @@ pub(crate) fn pending_rows(
     let pushed = state_in(tx, id)?.pushed_seq;
     let sql = format!(
         "SELECT seq, op, from_remote, applied FROM sync_ops
-         WHERE seq > ?1 AND remote_id IS NOT ?2 AND {} ORDER BY seq LIMIT ?3",
+         WHERE seq > ?1 AND remote_id IS NOT ?2 AND unvetted = 0 AND {} ORDER BY seq LIMIT ?3",
         kind_filter(datasets)
     );
     let rows = tx
@@ -154,6 +167,20 @@ impl Store {
                 params![id, cursor],
             )?;
             Ok(())
+        })
+    }
+
+    /// [`set_cursor`](Self::set_cursor) for a running pass: nothing changes, and `false`, once
+    /// a restart came since the pass read `generation`.
+    pub fn advance_cursor(&self, id: &str, cursor: &str, generation: i64) -> Result<bool> {
+        self.write(|tx| {
+            touch(tx, id)?;
+            let moved = tx.execute(
+                "UPDATE sync_remote_state SET cursor = ?2
+                 WHERE remote_id = ?1 AND push_generation = ?3",
+                params![id, cursor, generation],
+            )?;
+            Ok(moved > 0)
         })
     }
 
@@ -207,7 +234,8 @@ impl Store {
     }
 
     /// Up to `limit` ops that `id` has not been sent, oldest first: not ones that came
-    /// through it, only those of `datasets` and of kinds this build doesn't know.
+    /// through it, only those of `datasets` and of kinds this build doesn't know, and no
+    /// unvetted `userKey` record.
     pub fn pending_for_remote(
         &self,
         id: &str,

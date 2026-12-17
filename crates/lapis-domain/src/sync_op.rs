@@ -50,11 +50,15 @@ pub enum OpKind {
     Profile,
     IdentitySettings,
     KeyRotation,
+    Friend,
+    FriendToken,
+    Invite,
+    RevokedTokens,
 }
 
 impl OpKind {
     /// Every kind this build knows.
-    pub const ALL: [OpKind; 22] = [
+    pub const ALL: [OpKind; 26] = [
         Self::Game,
         Self::Alias,
         Self::Playtime,
@@ -77,17 +81,24 @@ impl OpKind {
         Self::Profile,
         Self::IdentitySettings,
         Self::KeyRotation,
+        Self::Friend,
+        Self::FriendToken,
+        Self::Invite,
+        Self::RevokedTokens,
     ];
 
     /// The kinds whose ops carry a signature the engine verifies. They are never tombstoned:
     /// a tombstone would hide signed state.
-    pub const SIGNED_KINDS: [OpKind; 6] = [
+    pub const SIGNED_KINDS: [OpKind; 9] = [
         Self::UserKey,
         Self::DeviceCertificate,
         Self::DeviceRevocation,
         Self::Profile,
         Self::IdentitySettings,
         Self::KeyRotation,
+        Self::FriendToken,
+        Self::Invite,
+        Self::RevokedTokens,
     ];
 
     /// Whether ops of this kind are signed ([`SIGNED_KINDS`](Self::SIGNED_KINDS)).
@@ -124,6 +135,10 @@ impl OpKind {
             Self::Profile => "profile",
             Self::IdentitySettings => "identitySettings",
             Self::KeyRotation => "keyRotation",
+            Self::Friend => "friend",
+            Self::FriendToken => "friendToken",
+            Self::Invite => "invite",
+            Self::RevokedTokens => "revokedTokens",
         }
     }
 }

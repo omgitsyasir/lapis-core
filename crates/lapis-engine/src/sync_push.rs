@@ -6,8 +6,7 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use lapis_domain::{
-    Dataset, MAX_BATCH_BYTES, MAX_BATCH_OPS, OpKind, SnapshotManifest, SyncOp, is_blob_hex,
-    op_blob_refs,
+    Dataset, MAX_BATCH_OPS, OpKind, SnapshotManifest, SyncOp, is_blob_hex, op_blob_refs,
 };
 use lapis_domain::{DiagnosticLevel, DiagnosticSource};
 use lapis_fs::BlobStore;
@@ -17,7 +16,9 @@ use uuid::Uuid;
 use crate::diagnostics::entry;
 use crate::engine::Inner;
 use crate::remote_codes::BLOB_TOO_LARGE;
+use crate::sync_batch::{batches, wire_op};
 use crate::sync_effects::blocking;
+use crate::sync_private::settle_private;
 use crate::sync_transport::{QUOTA_EXCEEDED, SyncTransport, TOO_LARGE};
 use crate::sync_work::{PassFail, PassWork};
 
@@ -51,7 +52,11 @@ pub(crate) fn op_game_id(op: &SyncOp) -> Option<Uuid> {
         | OpKind::JoinGrant
         | OpKind::Profile
         | OpKind::IdentitySettings
-        | OpKind::KeyRotation => None,
+        | OpKind::KeyRotation
+        | OpKind::Friend
+        | OpKind::FriendToken
+        | OpKind::Invite
+        | OpKind::RevokedTokens => None,
     }
 }
 
@@ -79,29 +84,13 @@ pub(crate) fn referenced_blobs(op: &SyncOp, blobs: &BlobStore) -> BTreeSet<Strin
     found
 }
 
-/// `ops` cut into batches within the op and byte limits, each with save nodes before save
-/// heads (the order a receiver can apply them in).
-fn batches(ops: Vec<LoggedOp>) -> Vec<Vec<LoggedOp>> {
-    let mut out: Vec<Vec<LoggedOp>> = Vec::new();
-    let mut bytes = 0;
-    for op in ops {
-        let size = serde_json::to_vec(&op.op).map_or(0, |b| b.len());
-        let full = out
-            .last()
-            .is_none_or(|batch| batch.len() >= MAX_BATCH_OPS || bytes + size > MAX_BATCH_BYTES);
-        if full {
-            out.push(Vec::new());
-            bytes = 0;
-        }
-        bytes += size;
-        if let Some(batch) = out.last_mut() {
-            batch.push(op);
-        }
-    }
-    for batch in &mut out {
-        batch.sort_by_key(|op| u8::from(op.op.kind == OpKind::SaveHead.as_str()));
-    }
-    out
+async fn push_generation(inner: &Arc<Inner>, remote_id: &str) -> Result<i64, PassFail> {
+    let id = remote_id.to_owned();
+    let read = blocking(inner, move |inner| {
+        Ok(inner.store.remote_state(&id)?.push_generation)
+    })
+    .await?;
+    Ok(read)
 }
 
 /// Pushes what `transport` has not been sent. A full pass walks the log by the instance's
@@ -114,16 +103,14 @@ pub(crate) async fn push(
     work: &mut PassWork,
 ) -> Result<(), PassFail> {
     let id = transport.remote_id().to_owned();
-    let all = transport.datasets();
     // Read before anything is pushed: a restart during this pass makes the advances below
-    // change nothing, and the next pass pushes from the start.
-    let generation = {
-        let id = id.clone();
-        blocking(inner, move |inner| {
-            Ok(inner.store.remote_state(&id)?.push_generation)
-        })
-        .await?
-    };
+    // change nothing, and the next pass pushes from the start. Read before what the instance
+    // carries, too, so that a restart that widens it can't go unseen.
+    let mut generation = push_generation(inner, &id).await?;
+    let all = transport.datasets();
+    if settle_private(inner, &id, &all).await? {
+        generation = push_generation(inner, &id).await?;
+    }
     if datasets.len() >= all.len() {
         loop {
             let (target, wanted) = (id.clone(), datasets.to_vec());
@@ -195,7 +182,7 @@ async fn push_batch(
     put_blobs(inner, transport, &blobs, wanted, work).await?;
     let values = batch
         .iter()
-        .map(|op| serde_json::to_value(&op.op))
+        .map(|op| wire_op(&op.op))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| PassFail::internal(&error))?;
     transport.push(Uuid::new_v4(), values).await?;

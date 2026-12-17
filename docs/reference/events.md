@@ -254,28 +254,10 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 
 - **Since:** 0.1.0-beta.11
 - **Payload:** `state` (`none` or `ready`)
-- **Emitted when:** This device got a user identity (`ready`: created, restored, rotated, or another device of the user was seen after a merge), or a merge brought a newer own profile or identity settings, or the avatar the profile names arrived as a blob; or it lost it (`none`: another device revoked this one or rotated the key).
-- **Emitted by:** `create_identity`, `restore_identity`, `rotate_user_key`, a merge of identity ops (sync, `apply_changes`), a sync pass that fetched blobs
+- **Emitted when:** This device got a user identity (`ready`).
+- **Emitted by:** `create_identity`
 - **Example:** `{"type":"identityChanged","state":"ready"}`
-- **Notes:** Read the detail with `identity`. After a merge that brought a device in or took one out, `ready` is sent together with `devicesChanged`. A revoked device gets `none` once, with `deviceRevoked` for itself; a device whose key was rotated elsewhere gets `none` and `devicesChanged`. A profile or settings change made on this device is not announced, only one that arrives from another. The same event is sent once more when the avatar blob named by the own profile has arrived, because `avatar(hash)` is `avatar.unknown` until then.
-
-### joinRequested
-
-- **Since:** 0.1.0-beta.11
-- **Payload:** `requestId` `String`; `deviceId` `String`; `name` `String`; `os` `String`
-- **Emitted when:** Another device asked to join this device's identity: its request arrived through the join mailbox.
-- **Emitted by:** a merge of join mailbox ops
-- **Example:** `{"type":"joinRequested","requestId":"00000000-0000-4000-8000-000000000001","deviceId":"...","name":"Deck","os":"linux"}`
-- **Notes:** Never carries the join code: the person reads it on the joining device. Once per request id for each engine run, and only on a device that can grant (it holds the identity). Requests beyond 3 per device or 10 in all are not announced (the oldest extra ones). List them with [`join_requests`](engine/identity.md#join_requests) and answer with [`approve_join`](engine/identity.md#approve_join) or [`reject_join`](engine/identity.md#reject_join).
-
-### deviceRevoked
-
-- **Since:** 0.1.0-beta.11
-- **Payload:** `deviceId` `String`
-- **Emitted when:** A device's certificate was revoked: by `revoke_device` here, or, with this device's own id, when a merged revocation shows another device revoked this one (its key is deleted from the keychain then).
-- **Emitted by:** `revoke_device`, a merge of identity ops
-- **Example:** `{"type":"deviceRevoked","deviceId":"6f1c..."}`
-- **Notes:** `devicesChanged` follows. A device that learns of a revocation of a third device through sync sees it in `identity().devices`.
+- **Notes:** Read the detail with `identity`.
 
 ### friendDocumentsChanged
 
@@ -286,23 +268,32 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 - **Example:** `{"type":"friendDocumentsChanged","userId":"hh3r...","kinds":["profile"]}`
 - **Notes:** Read `friend_documents` again. One event for each document stored.
 
-### identityRotationSeen
+### friendChanged
 
-- **Since:** 0.1.0-beta.11
-- **Payload:** `oldUserId` `String`; `newUserId` `String`
-- **Emitted when:** A friend published a key rotation: a verified statement that their UserID `oldUserId` is now `newUserId`.
-- **Emitted by:** the receipt of a friend's `keyRotation` document
-- **Example:** `{"type":"identityRotationSeen","oldUserId":"hh3r...","newUserId":"k5a2..."}`
-- **Notes:** Nothing changes until the user accepts it with `accept_rotation`; documents from the new UserID are dropped until then. A second statement naming another new key replaces the first and is announced again; `accept_rotation` takes the `newUserId` shown, so a swap in between is refused. The same statement heard again changes nothing.
+- **Since:** 0.1.0-beta.12
+- **Payload:** `userId` `String`; `state` ([`FriendChange`](dtos.md#friendchange))
+- **Emitted when:** A friend record was changed or removed by a call on this device, or a removal or block made on another of the user's devices arrived by sync.
+- **Emitted by:** `set_nickname`, `accept_friend`, `remove_friend`, `block`, `unblock`, a merge of friend ops (sync, `apply_changes`)
+- **Example:** `{"type":"friendChanged","userId":"hh3r...","state":"none"}`
+- **Notes:** Read `friends` again. `none` means the record is gone.
 
-### friendRotated
+### friendRequestReceived
 
-- **Since:** 0.1.0-beta.11
-- **Payload:** `oldUserId` `String`; `newUserId` `String`
-- **Emitted when:** A friend's rotation was accepted: the friend is known by `newUserId` from now on.
-- **Emitted by:** `accept_rotation`
-- **Example:** `{"type":"friendRotated","oldUserId":"hh3r...","newUserId":"k5a2..."}`
-- **Notes:** `friend_documents` answers to `newUserId` from now on, and `friends.unknown` to `oldUserId`.
+- **Since:** 0.1.0-beta.12
+- **Payload:** `userId` `String`; `displayName` `Option<String>`
+- **Emitted when:** Someone asked to be a friend.
+- **Emitted by:** the receipt of a `hello` from a user with no record
+- **Example:** `{"type":"friendRequestReceived","userId":"hh3r..."}`
+- **Notes:** `displayName` is absent when no profile is held. Running games are told with the IPC notification [`friendRequestReceived`](ipc.md#friendrequestreceived).
+
+### friendPresenceChanged
+
+- **Since:** 0.1.0-beta.12
+- **Payload:** `userId` `String`; `online` `bool`; `inGame` `Option<GameRef>`
+- **Emitted when:** A friend came online, went offline or changed game.
+- **Emitted by:** the watch over friends: the friend extension's `friend.peerSeen`, messages received from them, the lapse of the 5-minute window, `remove_friend`, `block` and the same by sync
+- **Example:** `{"type":"friendPresenceChanged","userId":"hh3r...","online":true}`
+- **Notes:** Only for a `friend`. A friend who is removed or blocked while online is told offline before `friendChanged`. `inGame` is absent when they play nothing. The rules: [protocol §16.8](../../protocol/v1/lapis-identity.md). Running games are told of some of these changes only, with the IPC notification [`friendPresenceChanged`](ipc.md#friendpresencechanged).
 
 ### initialSyncComplete
 

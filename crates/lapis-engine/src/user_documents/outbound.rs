@@ -3,8 +3,8 @@
 //! is never handed to the sink. Since 0.1.0-beta.11.
 
 use lapis_domain::{
-    ChunkHeader, KIND_AVATAR_CHUNK, MAX_WIRE_BYTES, SignedEnvelope, UserId, encode_chunk_payload,
-    encode_envelope, encode_forward, split_chunks,
+    ChunkHeader, KIND_AVATAR_CHUNK, MAX_WIRE_BYTES, SignedEnvelope, encode_chunk_payload,
+    encode_envelope, split_chunks,
 };
 use lapis_fs::BlobStore;
 
@@ -38,17 +38,8 @@ impl Outbound {
             audience,
             message,
             ttl_seconds,
+            reach: Vec::new(),
         })
-    }
-
-    /// The `forward` wrapper around `wire`, for an own device to deliver to `to`'s devices.
-    #[allow(dead_code)] // P9-core-03 routes the messages that need it.
-    pub(crate) fn forward(
-        to: &UserId,
-        wire: &[u8],
-        ttl_seconds: Option<u32>,
-    ) -> Result<Self, DocumentError> {
-        Self::from_wire(Audience::OwnDevices, encode_forward(to, wire)?, ttl_seconds)
     }
 }
 
@@ -108,18 +99,14 @@ fn profile_messages(inner: &Inner, view: &IdentityView) -> Result<Vec<Outbound>,
     Ok(out)
 }
 
-/// Everything a friend is sent of this user: the statements of earlier key rotations, the
-/// profile and its avatar, then the presence and the stats last published. A rotation and a
-/// hello carry it; a changed profile is sent on its own ([`send_profile`]), because a friend
-/// takes only a few documents a minute.
+/// Everything a friend is sent of this user: the profile and its avatar, then the presence and
+/// the stats last published. A hello carries it; a changed profile is sent on its own
+/// ([`send_profile`]).
 pub(crate) fn publication(
     inner: &Inner,
     view: &IdentityView,
 ) -> Result<Vec<Outbound>, DocumentError> {
     let mut out = Vec::new();
-    for envelope in super::rotation_seen::own_rotations(inner, view)? {
-        out.push(Outbound::from_envelope(Audience::Friends, &envelope, None)?);
-    }
     out.extend(profile_messages(inner, view)?);
     for envelope in inner.documents.published_envelopes() {
         if envelope.user_id == view.user_id {
@@ -136,18 +123,12 @@ fn send_all(inner: &Inner, messages: Result<Vec<Outbound>, DocumentError>) {
     }
 }
 
-/// Sends the whole publication to the friends.
-pub(crate) fn send_publication(inner: &Inner, view: &IdentityView) {
-    send_all(inner, publication(inner, view));
-}
-
 /// Sends the profile and its avatar to the friends.
 pub(crate) fn send_profile(inner: &Inner, view: &IdentityView) {
     send_all(inner, profile_messages(inner, view));
 }
 
-/// The publication as a hello carries it (P9-core-03): empty without a ready identity.
-#[allow(dead_code)] // P9-core-03 sends it in a hello.
+/// The publication as a hello carries it: empty without a ready identity.
 pub(crate) fn current_publication(inner: &Inner) -> Vec<Outbound> {
     let Ok(view) = crate::user_identity::api::require_ready(inner) else {
         return Vec::new();

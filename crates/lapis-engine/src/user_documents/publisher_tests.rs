@@ -36,6 +36,12 @@ async fn quiet() -> (Dev, Arc<Recorder>, uuid::Uuid) {
     (dev, recorder, game.unwrap())
 }
 
+/// Another played game: the stats say something new from now on.
+fn play_another(dev: &Dev, app: u64) {
+    let canonical = format!("providera:{app}");
+    seed_game(&dev.bed, app, &canonical, "Another Game", 60, 3);
+}
+
 async fn set_private(engine: &LapisEngine, game: uuid::Uuid, private: bool) {
     let change = [("private".to_owned(), Some(private.to_string()))].into();
     engine.set_run_attributes(game, change).await.unwrap();
@@ -53,12 +59,11 @@ async fn presence_and_stats_are_published_when_the_identity_is_ready_and_not_bef
     run_for(2 * SECOND).await;
     assert_eq!(presences(&recorder), 1);
     assert_eq!(stats(&recorder), 1);
-    assert_eq!(recorder.count(&Audience::OwnDevices, "ownPresence"), 1);
     // No offline document, ever: those are the only kinds there are.
     assert!(recorder.sent().iter().all(|out| {
         matches!(
             crate::user_documents::link_tests::kind_of_message(out).as_str(),
-            "presence" | "stats" | "ownPresence"
+            "presence" | "stats"
         )
     }));
 }
@@ -105,6 +110,7 @@ async fn ten_achievement_unlocks_within_a_minute_make_at_most_two_stats() {
     let (dev, recorder, game) = quiet().await;
     let inner = dev.engine.shared();
     for n in 0..10 {
+        play_another(&dev, 200 + n);
         inner.publish(EngineEvent::AchievementUnlocked {
             game_id: game,
             api_name: format!("A{n}"),
@@ -122,6 +128,7 @@ async fn ten_achievement_unlocks_within_a_minute_make_at_most_two_stats() {
 #[tokio::test(start_paused = true)]
 async fn a_merge_that_changed_games_marks_the_stats() {
     let (dev, recorder, _) = quiet().await;
+    play_another(&dev, 200);
     dev.engine.shared().documents.mark_stats_dirty();
     run_for(2 * SECOND).await;
     assert_eq!(stats(&recorder), 1);
@@ -140,21 +147,19 @@ async fn every_fifteen_minutes_both_are_published_again() {
     run_for(Duration::from_secs(45 * 60)).await;
     assert_eq!(presences(&recorder), 4);
     assert_eq!(stats(&recorder), 4);
-    assert_eq!(recorder.count(&Audience::OwnDevices, "ownPresence"), 4);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_lagged_receiver_marks_both_instead_of_dying() {
     let (dev, recorder, _) = quiet().await;
     let inner = dev.engine.shared();
+    play_another(&dev, 200);
     // More than the backlog, with the task never getting a turn.
     for _ in 0..600 {
         inner.publish(EngineEvent::DevicesChanged);
     }
     run_for(2 * SECOND).await;
-    // Both were looked at again; the presence says nothing new, so only the own devices
-    // are told.
-    assert_eq!(recorder.count(&Audience::OwnDevices, "ownPresence"), 1);
+    // Both were looked at again; the presence says nothing new.
     assert_eq!(presences(&recorder), 0);
     assert_eq!(stats(&recorder), 1);
     assert!(!inner.documents.publisher_finished());

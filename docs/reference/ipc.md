@@ -10,9 +10,10 @@ Entry format: [README](README.md#doc-standard). `just docs-check` compares `## M
 The wire types (params, results, notifications, error codes and the stateless checks) are the
 serde-only crate `crates/lapis-ipc-types`, which games, HUDs and emulators can depend on by git tag.
 Conformance fixtures for every method are in
-[protocol/v1/fixtures/](../../protocol/v1/fixtures/README.md). IPC 1.1 (0.1.0-beta.7), IPC 1.2 (0.1.0-beta.9, the sync notifications) and IPC 1.3 (0.1.0-beta.10,
-run attributes, `hello.protocolMinor`, the sync state on arrival) only add: `protocolVersion` stays
-`1`, and `hello.protocolMinor` (3 since IPC 1.3; absent means 2 or less) tells the minor.
+[protocol/v1/fixtures/](../../protocol/v1/fixtures/README.md). IPC 1.1 (0.1.0-beta.7), IPC 1.2 (0.1.0-beta.9, the sync notifications), IPC 1.3 (0.1.0-beta.10,
+run attributes, `hello.protocolMinor`, the sync state on arrival) and IPC 1.4 (0.1.0-beta.12, the friend
+notices) only add: `protocolVersion` stays `1`, and `hello.protocolMinor` (4 since IPC 1.4; absent
+means 2 or less) tells the minor.
 
 Every method but `hello`, `sessionInfo`, `achievementSummary` and `takeSnapshot` takes `platform`
 (1 to 32 of `a-z`, `0-9`, `-`). Engine errors come back as
@@ -28,7 +29,7 @@ Every method but `hello`, `sessionInfo`, `achievementSummary` and `takeSnapshot`
 - **Errors:** a wrong or missing token, or any other first line, closes the connection without a reply; a second `hello` is `-32600`; `ipc.tooManyConnections`
 - **Events:** -
 - **Example:** `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"token":"<64 hex>","protocolVersion":1}}`
-- **Notes:** Must be the first line, within 5 seconds. [Handshake](../../protocol/v1/lapis-ipc.md#handshake). `platform` (since 0.1.0-beta.7) is the namespace of the game's canonical id, lower-cased, when it is a valid `platform`; otherwise it is left out. `protocolMinor` (since 0.1.0-beta.10, IPC 1.3) is the minor version of protocol 1 the engine speaks, `3`; a result without it comes from an engine of minor 2 or less.
+- **Notes:** Must be the first line, within 5 seconds. [Handshake](../../protocol/v1/lapis-ipc.md#handshake). `platform` (since 0.1.0-beta.7) is the namespace of the game's canonical id, lower-cased, when it is a valid `platform`; otherwise it is left out. `protocolMinor` (since 0.1.0-beta.10, IPC 1.3) is the minor version of protocol 1 the engine speaks, `4` since IPC 1.4; a result without it comes from an engine of minor 2 or less.
 
 ### userIdentity
 
@@ -194,3 +195,23 @@ is dropped.
 - **Events:** derived from the engine event `runAttributesChanged` of the run's game, when its `runId` is the live run's
 - **Example:** `{"jsonrpc":"2.0","method":"runAttributesChanged","params":{"attributes":{"private":"true"}}}`
 - **Notes:** Sent to every connection of the run, the caller of `setRunAttribute` included, and only for a real change, whether the game or the host made it, in the order the changes were made. It may arrive before or after the answer to the `setRunAttribute` that caused it. The map is always the full one, `{}` once the last key is removed. Never sent to another run's connections.
+
+### friendPresenceChanged
+
+- **Since:** 0.1.0-beta.12
+- **Params:** `userId`, `displayName`, `online` (`true`), and while the friend plays `inGame: {name}`
+- **Result:** -
+- **Errors:** -
+- **Events:** derived from the engine event `friendPresenceChanged`
+- **Example:** `{"jsonrpc":"2.0","method":"friendPresenceChanged","params":{"userId":"hh3r...","displayName":"Ada","online":true}}`
+- **Notes:** Sent to every connection of every live run, only when a friend comes online or starts a different game; going offline, stopping to play and a private run are not told. `displayName` is the nickname, else the friend's display name, else their fingerprint; it and `inGame.name` are at most 64 bytes without control or bidirectional characters. At most one friend notice a second on a connection, a newer one about the same user replacing the one that waits; nothing after the game exited; nothing at all while [`friends.toastsInGame`](engine/friends.md#set_friend_settings) is `false`. [Friend notices](../../protocol/v1/lapis-ipc.md#friend-notices-added-in-ipc-14).
+
+### friendRequestReceived
+
+- **Since:** 0.1.0-beta.12
+- **Params:** `displayName`, when known
+- **Result:** -
+- **Errors:** -
+- **Events:** derived from the engine event `friendRequestReceived`
+- **Example:** `{"jsonrpc":"2.0","method":"friendRequestReceived","params":{}}`
+- **Notes:** No `userId`: the request is answered in the host. Under the same rate, post-exit and `friends.toastsInGame` rules as `friendPresenceChanged`; a request that is answered or gone while its notice waits is not told.

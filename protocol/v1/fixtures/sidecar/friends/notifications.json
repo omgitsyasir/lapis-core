@@ -1,0 +1,47 @@
+{
+  "description": "What the sidecar says on its own; the engine takes these in and never forwards them to the host.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "friend.transportIds",
+        "params": {
+          "ids": [
+            {
+              "kind": "p2p",
+              "id": "peer-a"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "friend.received",
+        "params": {
+          "transport": {
+            "kind": "p2p",
+            "id": "peer-b"
+          },
+          "message": "eyJraW5kIjoiaGVsbG8ifQ=="
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "friend.peerSeen",
+        "params": {
+          "transport": {
+            "kind": "p2p",
+            "id": "peer-b"
+          },
+          "online": true,
+          "lastSeenAtMs": 1765800000000
+        }
+      }
+    }
+  ]
+}

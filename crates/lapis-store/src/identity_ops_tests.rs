@@ -3,7 +3,7 @@ use serde_json::json;
 
 use crate::Store;
 use crate::StoreError;
-use crate::test_support::{all_ops, remote_op};
+use crate::test_support::{all_ops, receive_unfiltered, remote_op};
 
 const ALL: [OpKind; 5] = [
     OpKind::UserKey,
@@ -93,22 +93,24 @@ fn received_identity_ops_are_applied_and_flagged() {
     let store = Store::open_in_memory().unwrap();
     let hlc = |wall| Hlc::new(wall, 0);
 
-    let (_, report) = store
-        .receive_batch(&[remote_op(
+    let report = receive_unfiltered(
+        &store,
+        &[remote_op(
             "other",
             hlc(1000),
             "deviceCertificate",
             "u/other",
             "",
             OpChange::Set(json!({"x": 1})),
-        )])
-        .unwrap();
+        )],
+    );
     assert!(report.identity_changed);
     assert!(!report.join_mailbox_changed);
     assert_eq!(report.applied, 1);
 
-    let (_, report) = store
-        .receive_batch(&[
+    let report = receive_unfiltered(
+        &store,
+        &[
             remote_op(
                 "other",
                 hlc(1001),
@@ -125,8 +127,8 @@ fn received_identity_ops_are_applied_and_flagged() {
                 "",
                 OpChange::Tombstone,
             ),
-        ])
-        .unwrap();
+        ],
+    );
     assert!(report.join_mailbox_changed);
     assert!(!report.identity_changed);
     assert_eq!(report.applied, 2);
@@ -141,16 +143,17 @@ fn received_identity_ops_are_applied_and_flagged() {
 fn an_identity_op_with_a_field_or_no_entity_is_invalid() {
     let store = Store::open_in_memory().unwrap();
     for kind in ALL {
-        let (_, report) = store
-            .receive_batch(&[remote_op(
+        let report = receive_unfiltered(
+            &store,
+            &[remote_op(
                 "other",
                 Hlc::new(2000, 0),
                 kind.as_str(),
                 "e",
                 "/x",
                 OpChange::Set(json!({})),
-            )])
-            .unwrap();
+            )],
+        );
         assert_eq!(report.invalid.len(), 1, "{kind:?}");
         assert_eq!(report.applied, 0);
         assert!(!report.identity_changed && !report.join_mailbox_changed);

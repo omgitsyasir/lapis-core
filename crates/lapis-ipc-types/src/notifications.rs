@@ -69,3 +69,34 @@ pub struct ConflictDetectedNotice {
 pub struct RunAttributesChangedNotice {
     pub attributes: BTreeMap<String, String>,
 }
+
+/// `friendPresenceChanged` (since IPC 1.4): a friend came online, or started a different
+/// game. Nothing is sent when one goes offline or stops playing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendPresenceChangedNotice {
+    /// The friend's UserID, at most 64 bytes.
+    pub user_id: String,
+    /// The name to show, at most 64 bytes, with no control or bidirectional characters.
+    pub display_name: String,
+    pub online: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_game: Option<FriendGame>,
+}
+
+/// The game a friend plays, by name alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FriendGame {
+    /// At most 64 bytes, with no control or bidirectional characters.
+    pub name: String,
+}
+
+/// `friendRequestReceived` (since IPC 1.4): someone asked to be a friend. It names no UserID;
+/// the request is answered in the host.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendRequestReceivedNotice {
+    /// Sent when known: at most 64 bytes, with no control or bidirectional characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+}

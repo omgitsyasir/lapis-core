@@ -1,0 +1,54 @@
+{
+  "description": "A friend came online, then started a game (IPC 1.4). Only the game's name is sent.",
+  "direction": "game-engine",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "hello",
+        "params": {
+          "token": "fixture-token",
+          "protocolVersion": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": 1,
+          "protocolMinor": 4,
+          "gameId": "00000000-0000-4000-8000-000000000001",
+          "platform": "steam"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "friendPresenceChanged",
+        "params": {
+          "userId": "hh3rpjmcsavuzcs5hz3t4xmkd24r6c7mb5iwbiqaxcn5g3ftmlzq",
+          "displayName": "Ada",
+          "online": true
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "method": "friendPresenceChanged",
+        "params": {
+          "userId": "hh3rpjmcsavuzcs5hz3t4xmkd24r6c7mb5iwbiqaxcn5g3ftmlzq",
+          "displayName": "Ada",
+          "online": true,
+          "inGame": {
+            "name": "Example Game"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -199,6 +199,15 @@ fn a_manifest_without_encryption_reads_as_none() {
     let json = with(|m| m["remote"]["encryption"] = json!("endToEnd"));
     let remote = parse(json).remote.unwrap();
     assert_eq!(remote.encryption, RemoteEncryption::EndToEnd);
+    let json = with(|m| m["remote"]["encryption"] = json!("perInstance"));
+    let manifest = parse(json);
+    manifest.validate().unwrap();
+    let remote = manifest.remote.unwrap();
+    assert_eq!(remote.encryption, RemoteEncryption::PerInstance);
+    assert_eq!(
+        serde_json::to_value(&remote).unwrap()["encryption"],
+        "perInstance"
+    );
     let json = with(|m| m["remote"]["encryption"] = json!("sometimes"));
     assert!(serde_json::from_value::<ExtensionManifest>(json).is_err());
 }

@@ -10,6 +10,7 @@ use serde_json::Value;
 use super::codes::DocumentError;
 use super::friend_dto::{FriendDocuments, FriendPresence, FriendProfile, FriendStats};
 use crate::engine::Inner;
+use crate::friends::gate;
 use crate::user_identity::api::require_ready;
 use crate::{LapisEngine, Result};
 
@@ -37,6 +38,15 @@ fn profile(inner: &Inner, user: &UserId, row: &DocRow) -> Result<FriendProfile, 
     })
 }
 
+/// The profile last received from `user`, if any.
+pub(crate) fn cached_profile(
+    inner: &Inner,
+    user: &UserId,
+) -> Result<Option<FriendProfile>, DocumentError> {
+    let row = inner.store.document(user, "profile")?;
+    row.map(|row| profile(inner, user, &row)).transpose()
+}
+
 fn presence(row: &DocRow) -> Result<FriendPresence, DocumentError> {
     if row.doc.get("hint").and_then(Value::as_bool) == Some(true) {
         let seen = row.doc.get("lastSeenMs").and_then(Value::as_i64);
@@ -61,7 +71,7 @@ fn presence(row: &DocRow) -> Result<FriendPresence, DocumentError> {
 fn read(inner: &Inner, user_id: &str) -> Result<FriendDocuments, DocumentError> {
     require_ready(inner)?;
     let user = UserId::parse(user_id).map_err(|_| DocumentError::FriendsUnknown)?;
-    if inner.store.peer_key(&user)?.is_none() {
+    if inner.store.peer_key(&user)?.is_none() || gate::blocked(&inner.store, &user)? {
         return Err(DocumentError::FriendsUnknown);
     }
     let mut found = FriendDocuments::default();

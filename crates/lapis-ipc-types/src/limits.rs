@@ -44,6 +44,11 @@ pub const ATTRIBUTE_REQUESTS_PER_SECOND: u32 = 10;
 pub const MAX_SYNC_NAME: usize = 128;
 /// Bytes of a stable error code.
 pub const MAX_CODE: usize = 64;
+/// Bytes of a name in a friend notice: `displayName` and `inGame.name`. Since IPC 1.4.
+pub const MAX_FRIEND_NAME: usize = 64;
+/// Bytes of a friend's `userId` in a notice. Since IPC 1.4.
+pub const MAX_FRIEND_USER_ID: usize = 64;
+
 /// The `state` of a `syncStateChanged`.
 pub const SYNC_STATES: [&str; 4] = ["syncing", "synced", "error", "offline"];
 /// The datasets a sync notice may name.

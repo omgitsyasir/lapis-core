@@ -7,11 +7,11 @@ use std::fmt;
 use lapis_ipc_types::{
     AchievementSummaryResult, AchievementUnlockedNotice, AchievementUnlockedParams,
     AchievementUnlockedResult, ConflictDetectedNotice, EmptyParams, EmptyResult, ErrorObject,
-    HelloResult, INVALID_PARAMS_CODE, INVALID_REQUEST, METHOD_NOT_FOUND, NotificationMethod,
-    PARSE_ERROR, PROTOCOL_MINOR, PROTOCOL_VERSION, PlatformParams, Response, RichPresenceParams,
-    RunAttributesChangedNotice, ScheduledResult, SessionInfoResult, SetRunAttributeParams,
-    SetRunAttributeResult, StatsUpdatedParams, SyncStateChangedNotice, TakeSnapshotParams,
-    UserIdentityParams,
+    FriendPresenceChangedNotice, FriendRequestReceivedNotice, HelloResult, INVALID_PARAMS_CODE,
+    INVALID_REQUEST, METHOD_NOT_FOUND, NotificationMethod, PARSE_ERROR, PROTOCOL_MINOR,
+    PROTOCOL_VERSION, PlatformParams, Response, RichPresenceParams, RunAttributesChangedNotice,
+    ScheduledResult, SessionInfoResult, SetRunAttributeParams, SetRunAttributeResult,
+    StatsUpdatedParams, SyncStateChangedNotice, TakeSnapshotParams, UserIdentityParams,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -121,6 +121,10 @@ pub enum Notification {
     ConflictDetected(ConflictDetectedNotice),
     /// Since IPC 1.3.
     RunAttributesChanged(RunAttributesChangedNotice),
+    /// Since IPC 1.4.
+    FriendPresenceChanged(FriendPresenceChangedNotice),
+    /// Since IPC 1.4.
+    FriendRequestReceived(FriendRequestReceivedNotice),
 }
 
 /// JSON-RPC's own errors and the one for everything else.
@@ -216,6 +220,12 @@ pub(crate) fn notification(notification: &Notification) -> Vec<u8> {
         }
         Notification::RunAttributesChanged(notice) => {
             (NotificationMethod::RunAttributesChanged, value(notice))
+        }
+        Notification::FriendPresenceChanged(notice) => {
+            (NotificationMethod::FriendPresenceChanged, value(notice))
+        }
+        Notification::FriendRequestReceived(notice) => {
+            (NotificationMethod::FriendRequestReceived, value(notice))
         }
     };
     let told = lapis_ipc_types::Notification::new(method.as_str(), params);

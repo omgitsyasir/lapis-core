@@ -22,7 +22,7 @@ Entry format: [README](../README.md#doc-standard). An instance is one configured
 - **Errors:** `sync.remoteNotFound`, `sync.invalidRemoteConfig`, `extension.secretStoreUnavailable`
 - **Events:** `remotesChanged`
 - **Example:** `update_remote(&id, json!({"bucket": "b2"})).await?`
-- **Notes:** Replaces the config and sends `configure` again. Secrets follow `set_extension_config`: a string sets, `null` clears, an absent field keeps. When the sidecar refuses the config the old config and secrets are kept. An instance that waited for the user (see [Automatic passes](sync.md#automatic-passes)) is tried again within seconds.
+- **Notes:** Replaces the config and sends `configure` again. Secrets follow `set_extension_config`: a string sets, `null` clears, an absent field keeps. When the sidecar refuses the config the old config and secrets are kept. What a `perInstance` instance reported of its encryption is forgotten until it is asked again (since 0.1.0-beta.12). An instance that waited for the user (see [Automatic passes](sync.md#automatic-passes)) is tried again within seconds.
 
 ### rename_remote
 
@@ -42,7 +42,7 @@ Entry format: [README](../README.md#doc-standard). An instance is one configured
 - **Errors:** `sync.remoteNotFound`, `sync.invalidRemoteConfig`
 - **Events:** `remotesChanged`
 - **Example:** `set_remote_datasets(&id, vec![Dataset::Saves]).await?`
-- **Notes:** A non-empty subset of the datasets its extension carries, de-duplicated and kept in `Dataset::ALL` order; a refusal has `data.paths` `['/datasets']`. `identity` and `joinMailbox` are never chosen (since 0.1.0-beta.11): the engine adds `joinMailbox` to every instance and `identity` by the rules of [`set_remote_private_datasets`](#set_remote_private_datasets), so naming either is refused. When the list adds a dataset the instance did not carry, its push position goes back to the start in the same write and the instance is woken, so the next pass pushes the existing ops and blobs of that dataset (what it already has is sent again and deduplicated by op id and blob hash; since 0.1.0-beta.11, a fix). A pass already running then cannot move the position: each pass reads the instance's push generation first, the restart increments it, and the pass's advances for the old generation change nothing, so the next pass pushes from the start. Removing a dataset changes no position.
+- **Notes:** A non-empty subset of the datasets its extension carries, de-duplicated and kept in `Dataset::ALL` order; a refusal has `data.paths` `['/datasets']`. `identity`, `friends` and `joinMailbox` are never chosen and since 0.1.0-beta.12 are not synced at all, so naming one is refused. When the list adds a dataset the instance did not carry, its push position goes back to the start in the same write and the instance is woken, so the next pass pushes the existing ops and blobs of that dataset (what it already has is sent again and deduplicated by op id and blob hash; since 0.1.0-beta.11, a fix). A pass already running then cannot move the position: each pass reads the instance's push generation first, the restart increments it, and the pass's advances for the old generation change nothing, so the next pass pushes from the start. Removing a dataset changes no position.
 
 ### set_remote_private_datasets
 
@@ -52,7 +52,7 @@ Entry format: [README](../README.md#doc-standard). An instance is one configured
 - **Errors:** `sync.remoteNotFound`
 - **Events:** `remotesChanged`
 - **Example:** `set_remote_private_datasets(&id, true).await?`
-- **Notes:** Lets the instance carry the private dataset `identity` although its extension does not declare `encryption: "endToEnd"` (`lapis-sync.md` §6.8), or stops that; `RemoteDto.syncPrivateDatasets` shows it. Off by default. Only for a remote the user trusts with the signed identity documents: certificates and revocations are signed, not secret, but they list the user's devices. The `joinMailbox` dataset is carried by every instance either way. Pushing is gated; pulled ops are applied whatever their source. Turning it on for an instance that did not carry `identity` restarts its push position, so identity ops written while it was off are pushed by the next pass; turning it off, or on for an end-to-end instance, changes no position.
+- **Notes:** Stores the choice that `RemoteDto.syncPrivateDatasets` shows. Since 0.1.0-beta.12 it moves nothing: `identity` and `friends` are not synced (`lapis-sync.md` §6.8).
 
 ### remotes
 
@@ -62,7 +62,7 @@ Entry format: [README](../README.md#doc-standard). An instance is one configured
 - **Errors:** -
 - **Events:** -
 - **Example:** `remotes().await?`
-- **Notes:** Every instance, oldest first. `status` is the sidecar's own while its process runs; else `error` with `extension.disabled`, `extension.notRunning`, `extension.crashLoop` or `extension.protocolMismatch`. Statuses are kept in memory only.
+- **Notes:** Every instance, oldest first. `status` is the sidecar's own while its process runs; else `error` with `extension.disabled`, `extension.notRunning`, `extension.crashLoop` or `extension.protocolMismatch`. Statuses are kept in memory only. Since 0.1.0-beta.12 `encryption` is the manifest's `none`, `endToEnd` or `perInstance`; for a `perInstance` remote `status.encryption` says what the instance reported, and the private datasets move only while it is `endToEnd` (`lapis-sync.md` §6.1). When an instance comes to carry them (that report, or an updated manifest), the next pass pulls from the start and pushes from the start, once (§6.8).
 
 ### remove_remote
 

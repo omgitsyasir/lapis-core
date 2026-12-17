@@ -20,6 +20,9 @@ pub struct DaemonInfo {
     /// Whether the manifest lists the `library` permission (Since 0.1.0-beta.10): it gates
     /// event delivery and the requests of a `Service`.
     pub library: bool,
+    /// Whether the manifest lists the `friends` permission (Since 0.1.0-beta.12): a `Service`
+    /// with it is a friend transport.
+    pub friends: bool,
 }
 
 impl ExtensionManager {
@@ -49,6 +52,7 @@ impl ExtensionManager {
             service_start: manifest.service_start(),
             service_events: manifest.service_events(),
             library: manifest.permissions.contains(&Permission::Library),
+            friends: manifest.permissions.contains(&Permission::Friends),
             extension_id: record.id,
             display_name: record.display_name,
             kind,
@@ -80,6 +84,7 @@ impl ExtensionManager {
                     service_start: manifest.service_start(),
                     service_events: manifest.service_events(),
                     library: manifest.permissions.contains(&Permission::Library),
+                    friends: manifest.permissions.contains(&Permission::Friends),
                 })
             })
             .collect();

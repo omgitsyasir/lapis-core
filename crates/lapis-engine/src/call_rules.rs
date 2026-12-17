@@ -59,6 +59,8 @@ pub(crate) fn check_call(
     match kind {
         DaemonKind::Service => match method {
             "initialize" | "shutdown" => Err(refuse(format!("{method} is the engine's"))),
+            // The engine is the only sender of what carries friend messages.
+            _ if method.starts_with("friend.") => Err(refuse("friend.* is the engine's")),
             _ => Ok(CallTarget::Service),
         },
         DaemonKind::Remote => {

@@ -250,6 +250,8 @@ pub(crate) async fn update(
         .remotes
         .daemon(&ext)
         .filter(|d| d.state() == DaemonState::Running);
+    // What it said of its encryption was said of the old config.
+    instance.forget_reported_encryption();
     if let Some(daemon) = &daemon {
         let caller = Caller::Daemon(daemon);
         if let Err(ConfigureError::Invalid(paths)) =

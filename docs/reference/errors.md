@@ -24,8 +24,8 @@ Codes reach a host on four channels:
 | `achievements.`, `rules.` | [errors/achievements.md](errors/achievements.md) |
 | `sync.`, `remote.` | [errors/sync.md](errors/sync.md) |
 | `settings.` | [errors/settings.md](errors/settings.md) |
-| `identity.`, `join.` | [errors/identity.md](errors/identity.md) |
-| `document.`, `avatar.`, `friends.` | [errors/documents.md](errors/documents.md) |
+| `identity.` | [errors/identity.md](errors/identity.md) |
+| `document.`, `avatar.`, `friends.`, `invite.` | [errors/documents.md](errors/documents.md) |
 
 ## What `just docs-check` counts as a code
 

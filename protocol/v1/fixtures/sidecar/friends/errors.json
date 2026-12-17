@@ -1,0 +1,113 @@
+{
+  "description": "The sidecar's errors: friends.bad-request is -32602, the others -32000, each with data {code, retryable}.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "friend.pairStart",
+        "params": {
+          "ttlSeconds": 3600
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32000,
+          "message": "p2p is not running",
+          "data": {
+            "code": "friends.unavailable",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "friend.pairAccept",
+        "params": {
+          "pairing": "opaque-pairing-string"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "error": {
+          "code": -32000,
+          "message": "the other side refused",
+          "data": {
+            "code": "friends.pair-rejected",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "friend.send",
+        "params": {
+          "userId": "hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq",
+          "transportIds": [
+            {
+              "kind": "p2p",
+              "id": "peer-a"
+            }
+          ],
+          "message": "eyJraW5kIjoiaGVsbG8ifQ==",
+          "scope": "friend"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "error": {
+          "code": -32000,
+          "message": "try again",
+          "data": {
+            "code": "friends.busy",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "send": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "friend.send",
+        "params": {
+          "userId": "hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq",
+          "transportIds": [],
+          "message": "eyJraW5kIjoiaGVsbG8ifQ==",
+          "scope": "friend"
+        }
+      }
+    },
+    {
+      "expect": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "error": {
+          "code": -32602,
+          "message": "no transport named",
+          "data": {
+            "code": "friends.bad-request",
+            "retryable": false
+          }
+        }
+      }
+    }
+  ]
+}

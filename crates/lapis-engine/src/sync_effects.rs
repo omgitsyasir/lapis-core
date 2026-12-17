@@ -139,7 +139,6 @@ pub(crate) fn after_merge<'a>(
             // Playtime or achievements may be among them.
             inner.documents.mark_stats_dirty();
         }
-        crate::user_identity::reconcile::after_merge(inner, report).await;
     })
 }
 

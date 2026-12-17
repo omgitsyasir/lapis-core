@@ -1,0 +1,8 @@
+{
+  "description": "An op of a private dataset (identity, friends) is pushed with private: true; a perInstance instance that is not end-to-end encrypted refuses it.",
+  "direction": "host-sidecar",
+  "exchange": [
+    {"send": {"jsonrpc": "2.0", "id": 5, "method": "pushOps", "params": {"remoteId": "3c1d0000-0000-4000-8000-000000000001", "batchId": "7f9c0000-0000-4000-8000-000000000002", "ops": [{"opId": "9e2a0000-0000-4000-8000-000000000001/0001797328500003-000000", "schema": 1, "hlc": "0001797328500003-000000", "deviceId": "9e2a0000-0000-4000-8000-000000000001", "kind": "friend", "entity": "example-user/nickname", "field": "", "value": "Sam", "private": true}]}}},
+    {"expect": {"jsonrpc": "2.0", "id": 5, "error": {"code": -32000, "message": "this instance is not encrypted", "data": {"code": "remote.not-encrypted", "retryable": false}}}}
+  ]
+}

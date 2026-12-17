@@ -47,7 +47,7 @@ fn seed(conn: &Connection) {
 #[test]
 fn the_schema_is_version_18_with_the_op_tables() {
     let store = Store::open_in_memory().unwrap();
-    assert_eq!(count(&store, "PRAGMA user_version"), 25);
+    assert_eq!(count(&store, "PRAGMA user_version"), 29);
     let columns = |table: &str| -> Vec<String> {
         store
             .lock()
@@ -72,7 +72,8 @@ fn the_schema_is_version_18_with_the_op_tables() {
             "op",
             "from_remote",
             "applied",
-            "remote_id"
+            "remote_id",
+            "unvetted"
         ]
     );
     assert_eq!(
@@ -93,7 +94,7 @@ fn upgrading_from_version_17_writes_each_synced_value_as_an_op() {
     seed(&v17_database(&path));
 
     let store = Store::open_as(&path, Some("old-dev")).unwrap();
-    assert_eq!(count(&store, "PRAGMA user_version"), 25);
+    assert_eq!(count(&store, "PRAGMA user_version"), 29);
     let ops = store.ops_since(0, 2000).unwrap();
     let of = |kind: &str| ops.iter().filter(|l| l.op.kind == kind).collect::<Vec<_>>();
 

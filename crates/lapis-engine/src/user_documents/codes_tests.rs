@@ -29,7 +29,6 @@ fn every_code_is_the_stable_string_the_docs_list() {
         (DocumentError::BadSignature, "document.badSignature"),
         (DocumentError::Stale, "document.stale"),
         (DocumentError::FriendsUnknown, "friends.unknown"),
-        (DocumentError::RotationMismatch, "friends.rotationMismatch"),
     ] {
         let error = engine(error);
         assert_eq!(error.code, code);

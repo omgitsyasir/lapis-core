@@ -25,7 +25,7 @@ fn a_v24_database_opens_at_v25_with_empty_document_tables() {
         assert_eq!(tables, 0);
     }
     let store = Store::open(&path).unwrap();
-    assert_eq!(count(&store, "PRAGMA user_version"), 25);
+    assert_eq!(count(&store, "PRAGMA user_version"), 29);
     for table in [
         "document_peers",
         "friend_documents",

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use lapis_domain::{ChangeBatch, MAX_BATCH_BYTES, MAX_BATCH_OPS, OP_SCHEMA, VersionVector};
+use lapis_domain::{ChangeBatch, MAX_BATCH_BYTES, MAX_BATCH_OPS, OP_SCHEMA, OpKind, VersionVector};
 use rusqlite::params;
 use serde_json::Value;
 use uuid::Uuid;
@@ -17,14 +17,28 @@ struct Row {
     text: String,
 }
 
+/// The kinds of the datasets that are not synced, as a quoted SQL list.
+pub(crate) fn local_only_kinds() -> String {
+    let kinds = OpKind::ALL.into_iter().filter(|k| !k.dataset().is_synced());
+    let quoted: Vec<String> = kinds.map(|k| format!("'{}'", k.as_str())).collect();
+    quoted.join(", ")
+}
+
 impl Store {
     /// Up to `limit` ops (at most [`MAX_BATCH_OPS`] and 4 MiB of JSON) newer than `since`,
     /// ordered by clock then device. Ops come out as stored, so unknown kinds, schemas and
-    /// members survive. Ops pulled through any instance are exported too.
+    /// members survive. Ops pulled through any instance are exported too. Ops of the datasets
+    /// that are not synced never are.
     pub fn export_changes(&self, since: &VersionVector, limit: u32) -> Result<ChangeBatch> {
         let limit = usize::try_from(limit)
             .unwrap_or(usize::MAX)
             .clamp(1, MAX_BATCH_OPS);
+        let local_only = local_only_kinds();
+        let query = format!(
+            "SELECT hlc, op FROM sync_ops WHERE device_id = ?1 AND hlc > ?2
+                 AND unvetted = 0 AND kind NOT IN ({local_only})
+             ORDER BY hlc LIMIT ?3"
+        );
         let (taken, more) = self.read(|tx| {
             let devices: Vec<String> = tx
                 .prepare("SELECT DISTINCT device_id FROM sync_ops")?
@@ -34,10 +48,7 @@ impl Store {
             for device in devices {
                 let after = since.get(&device).map_or("", String::as_str);
                 let found = tx
-                    .prepare(
-                        "SELECT hlc, op FROM sync_ops WHERE device_id = ?1 AND hlc > ?2
-                         ORDER BY hlc LIMIT ?3",
-                    )?
+                    .prepare(&query)?
                     .query_map(params![device, after, limit as i64 + 1], |row| {
                         Ok(Row {
                             hlc: row.get(0)?,

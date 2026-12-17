@@ -194,3 +194,31 @@ fn library_is_true_only_when_the_manifest_lists_the_permission() {
         [("With".to_owned(), true), ("Without".to_owned(), false)]
     );
 }
+
+#[test]
+fn friends_is_true_only_when_the_manifest_lists_the_permission() {
+    let f = Fixture::new();
+    let mut with = service_listed("With", ServiceStart::Open);
+    with.permissions = vec![Permission::Network, Permission::Friends];
+    with.provides = vec!["service:friends".into()];
+    install(&f.root, &with, LISTED_FILES);
+    install(
+        &f.root,
+        &service_listed("Without", ServiceStart::Open),
+        LISTED_FILES,
+    );
+    f.reload();
+
+    assert!(f.manager.daemon_info("With").unwrap().friends);
+    assert!(!f.manager.daemon_info("Without").unwrap().friends);
+    let listed: Vec<_> = f
+        .manager
+        .services()
+        .into_iter()
+        .map(|s| (s.extension_id, s.friends))
+        .collect();
+    assert_eq!(
+        listed,
+        [("With".to_owned(), true), ("Without".to_owned(), false)]
+    );
+}

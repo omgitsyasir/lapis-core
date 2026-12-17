@@ -75,16 +75,22 @@ pub enum NotificationMethod {
     ConflictDetected,
     /// Since IPC 1.3.
     RunAttributesChanged,
+    /// Since IPC 1.4.
+    FriendPresenceChanged,
+    /// Since IPC 1.4.
+    FriendRequestReceived,
 }
 
 impl NotificationMethod {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::AchievementUnlocked,
         Self::Suspended,
         Self::Resumed,
         Self::SyncStateChanged,
         Self::ConflictDetected,
         Self::RunAttributesChanged,
+        Self::FriendPresenceChanged,
+        Self::FriendRequestReceived,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -95,6 +101,8 @@ impl NotificationMethod {
             Self::SyncStateChanged => "syncStateChanged",
             Self::ConflictDetected => "conflictDetected",
             Self::RunAttributesChanged => "runAttributesChanged",
+            Self::FriendPresenceChanged => "friendPresenceChanged",
+            Self::FriendRequestReceived => "friendRequestReceived",
         }
     }
 

@@ -93,3 +93,32 @@ fn the_version_override_lands_in_the_manifest() {
     let bad = pack_with(&manifest, &root, "macos", &out, &["--version", "one"]);
     assert_eq!(bad.status.code(), Some(1));
 }
+
+#[test]
+fn a_friends_service_packs_and_verifies() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = staging(dir.path());
+    let manifest = dir.path().join("friends.json");
+    let text = serde_json::json!({
+        "schemaVersion": 2,
+        "id": "test.friends",
+        "version": "0.0.1",
+        "kind": "Service",
+        "displayName": "Friends",
+        "entryPoints": [ENTRY],
+        "platforms": [],
+        "provides": ["service:friends"],
+        "permissions": ["network", "friends"],
+    });
+    fs::write(&manifest, text.to_string()).unwrap();
+    let out = dir.path().join("out");
+    let packed = pack_with(&manifest, &root, "linux", &out, &[]);
+    assert!(packed.status.success(), "{}", stderr(&packed));
+    let zip = zip_path(&out, "linux");
+    let zip = zip.with_file_name(zip.file_name().unwrap());
+    let written = field(&packed, "zip");
+    let checked = verify(std::path::Path::new(&written), &["--platform", "linux"]);
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(field(&checked, "ok"), "test.friends 0.0.1 linux");
+    drop(zip);
+}

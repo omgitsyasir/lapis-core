@@ -70,7 +70,7 @@ fn a_hello_result_without_a_minor_reads_as_minor_two_or_less() {
     let hello: HelloResult = serde_json::from_value(old.clone()).unwrap();
     assert_eq!(hello.protocol_minor, None);
     assert_eq!(serde_json::to_value(&hello).unwrap(), old);
-    let new = json!({"protocolVersion": 1, "protocolMinor": 3, "gameId": "g"});
+    let new = json!({"protocolVersion": 1, "protocolMinor": 4, "gameId": "g"});
     let hello: HelloResult = serde_json::from_value(new).unwrap();
     assert_eq!(hello.protocol_minor, Some(PROTOCOL_MINOR));
 }
@@ -117,6 +117,6 @@ fn the_new_methods_have_their_wire_names() {
     assert_eq!(Method::ALL.len(), 11);
     let told = NotificationMethod::RunAttributesChanged;
     assert_eq!(told.as_str(), "runAttributesChanged");
-    assert_eq!(NotificationMethod::ALL.len(), 6);
-    assert_eq!(PROTOCOL_MINOR, 3);
+    assert_eq!(NotificationMethod::ALL.len(), 8);
+    assert_eq!(PROTOCOL_MINOR, 4);
 }

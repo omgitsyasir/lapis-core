@@ -64,6 +64,8 @@ pub(crate) struct Inner {
     pub identity: crate::user_identity::UserIdentity,
     /// The signed public documents: profile, avatar, settings, presence and stats.
     pub documents: crate::user_documents::Documents,
+    /// The friend records and what reaches their peers.
+    pub friends: crate::friends::Friends,
     /// Games a call changed, for the forwarder to announce.
     edits: mpsc::UnboundedSender<Uuid>,
     events: broadcast::Sender<EngineEvent>,
@@ -151,6 +153,7 @@ impl LapisEngine {
             storage: crate::storage::StorageCache::default(),
             identity,
             documents,
+            friends: crate::friends::Friends::default(),
             edits,
             events,
             gate: Arc::default(),
@@ -251,6 +254,11 @@ impl LapisEngine {
 }
 
 impl Inner {
+    /// Events from now on, for a task of the engine's own.
+    pub(crate) fn listen(&self) -> broadcast::Receiver<EngineEvent> {
+        self.events.subscribe()
+    }
+
     pub(crate) fn publish(&self, event: EngineEvent) {
         // Nobody listening is fine.
         let _ = self.events.send(event);

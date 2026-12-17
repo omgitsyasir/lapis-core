@@ -52,7 +52,7 @@ connection **without a byte written**. A second `hello` is `-32600`.
 
 ```
 > {"jsonrpc":"2.0","id":1,"method":"hello","params":{"token":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","protocolVersion":1}}
-< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"protocolMinor":3,"gameId":"6f1c2f0e-8a57-4a1c-9b55-0d8f4a2b7c11","platform":"steam"}}
+< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"protocolMinor":4,"gameId":"6f1c2f0e-8a57-4a1c-9b55-0d8f4a2b7c11","platform":"steam"}}
 ```
 
 `protocolVersion` is optional; the answer says which version the engine speaks. `platform`
@@ -61,7 +61,7 @@ connection **without a byte written**. A second `hello` is `-32600`.
 
 **Detecting the minor version.** Later versions of protocol 1 only add: `protocolVersion` stays
 `1`. Since IPC 1.3 the answer also has `protocolMinor`, the minor version of protocol 1 the engine
-speaks (`3` now). **An answer without `protocolMinor` comes from an engine of minor 2 or less**;
+speaks (`4` now). **An answer without `protocolMinor` comes from an engine of minor 2 or less**;
 which of 1.1 and 1.2 it has can still be told only by trying. Every later additive change raises
 `protocolMinor` by one, so a client may rely on a feature when `protocolMinor` is at least the
 minor that introduced it.
@@ -333,6 +333,39 @@ arrives, the arrival notices are over. At `protocolMinor` 3 and later, a dataset
 notice by then is **settled** (not syncing, no error), so a client clears any `syncing`, `error` or
 `offline` it still shows for it from an earlier connection. Fixture:
 `fixtures/ipc/notify-sync-state-on-arrival.json`.
+
+## Friend notices (added in IPC 1.4)
+
+Since 0.1.0-beta.12 (`protocolMinor` 4). A toast of the host would be hidden behind a fullscreen
+game, so every connection of every live run is told of the user's friends. They are additive: a
+client that does not know them ignores them.
+
+```
+< {"jsonrpc":"2.0","method":"friendPresenceChanged","params":{"userId":"hh3rpjmcsavuzcs5hz3t4xmkd24r6c7mb5iwbiqaxcn5g3ftmlzq","displayName":"Ada","online":true,"inGame":{"name":"Example Game"}}}
+< {"jsonrpc":"2.0","method":"friendRequestReceived","params":{"displayName":"Ada"}}
+```
+
+| Notification | Params |
+| :--- | :--- |
+| `friendPresenceChanged` | `userId`; `displayName`; `online` (`true`); `inGame.name` while the friend plays a game that is not private |
+| `friendRequestReceived` | `displayName`, when known. No `userId`: the request is answered in the host |
+
+- `friendPresenceChanged` is sent **only when a friend comes online or starts a different game**.
+  Going offline, stopping to play and a private run are not told. So it is an event to show, not
+  the friend's state: a client does not keep a friend list from it.
+- `displayName` is the user's nickname for the friend, else the friend's own display name, else
+  their fingerprint. It and `inGame.name` are at most 64 bytes, without control and bidirectional
+  characters. No canonical id is sent.
+- Only a friend is ever online; a blocked user or a request never produces
+  `friendPresenceChanged`.
+- **Rate:** at most one friend notice a second on a connection. A newer one about the same user
+  replaces the one that waits.
+- Nothing is sent once the game has exited, while the clean-up keeps its connections open.
+- **Gate:** the host's engine setting `friends.toastsInGame` (default `true`); with `false`
+  nothing is sent.
+
+Fixtures: `fixtures/ipc/notify-friend-presence-changed.json`,
+`fixtures/ipc/notify-friend-request-received.json`.
 
 ## Errors
 

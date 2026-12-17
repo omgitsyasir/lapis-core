@@ -38,7 +38,7 @@ pub(crate) enum Sent {
     NotReady,
 }
 
-/// What was changed from outside the task (a merge, an own device's message, a setting).
+/// What was changed from outside the task (a merge, a setting).
 #[derive(Debug, Default)]
 pub(crate) struct Marks {
     presence: AtomicBool,
@@ -47,7 +47,7 @@ pub(crate) struct Marks {
 }
 
 impl Documents {
-    /// The presence is out of date: a visibility changed, or another own device's state did.
+    /// The presence is out of date: a visibility changed.
     pub(crate) fn mark_presence_dirty(&self) {
         self.marks.presence.store(true, Ordering::SeqCst);
         self.marks.wake.notify_one();

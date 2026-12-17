@@ -52,7 +52,7 @@ async fn the_opening_notifications_follow_the_hello_answer_and_go_to_that_connec
 
     let mut first = Client::connect(&endpoint).await;
     let answer = first.ask(&Client::hello_line(1)).await;
-    assert_eq!(answer["result"]["protocolMinor"], 3, "{answer}");
+    assert_eq!(answer["result"]["protocolMinor"], 4, "{answer}");
     let datasets = [first.receive().await, first.receive().await];
     let datasets = datasets.map(|told| told.unwrap()["params"]["dataset"].clone());
     assert_eq!(datasets, ["saves", "library"]);

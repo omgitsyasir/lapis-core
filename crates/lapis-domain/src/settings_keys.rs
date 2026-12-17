@@ -180,6 +180,13 @@ pub const IDENTITY_REVOKED_KEY: FixedSetting = fixed(
     "Set when another device revoked this one; cleared by create, restore and join. Device-local.",
 );
 
+pub const FRIENDS_TOASTS_KEY: FixedSetting = fixed(
+    "friends.toastsInGame",
+    "lapis-engine",
+    "bool",
+    "Whether friend notices are sent to running games; device-local, default true.",
+);
+
 pub const OVERLAY_BINDINGS_PREFIX: PrefixSetting = prefix(
     "overlay.bindings.",
     "lapis-engine, lapis-launch",
@@ -248,6 +255,7 @@ pub const ALL_SETTINGS: &[&SettingSpec] = &[
     &SYNC_INITIAL_PULL_KEY.0,
     &IDENTITY_TRANSPORT_IDS_KEY.0,
     &IDENTITY_REVOKED_KEY.0,
+    &FRIENDS_TOASTS_KEY.0,
     &OVERLAY_BINDINGS_PREFIX.0,
     &STORE_IDENTITY_PREFIX.0,
     &RUN_RECORD_PREFIX.0,

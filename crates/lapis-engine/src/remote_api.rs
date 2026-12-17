@@ -131,7 +131,8 @@ impl LapisEngine {
 
     /// Lets instance `remote_id` carry the private datasets (`identity`) although its extension
     /// does not declare end-to-end encryption, or stops that. Only for a remote the user
-    /// trusts with them. Errors: `sync.remoteNotFound`. Since 0.1.0-beta.11.
+    /// trusts with them. A `perInstance` remote ignores it: such an instance carries them only
+    /// while its status says `endToEnd`. Errors: `sync.remoteNotFound`. Since 0.1.0-beta.11.
     pub async fn set_remote_private_datasets(
         &self,
         remote_id: &str,
@@ -142,18 +143,24 @@ impl LapisEngine {
             let instance = find(&inner, &id)?;
             let mut row = instance.row();
             // Only an instance that did not carry `identity` yet starts it from the start.
-            let carried =
-                instance.encryption() == RemoteEncryption::EndToEnd || row.sync_private_datasets;
-            let grows = on && !carried;
+            let carried = instance.datasets().contains(&Dataset::Identity);
+            let ignored = instance.encryption() == RemoteEncryption::PerInstance;
+            let grows = on && !carried && !ignored;
+            let held = row.clone();
             row.sync_private_datasets = on;
             row.updated_at = Utc::now();
             let stored = row.clone();
-            blocking(&inner, move |inner| {
+            // In memory first, so a pass that pulls again from the start already carries them.
+            instance.set_row(row);
+            let written = blocking(&inner, move |inner| {
                 let (id, at) = (&stored.remote_id, stored.updated_at);
                 Ok(inner.store.set_remote_private_datasets(id, on, at, grows)?)
             })
-            .await?;
-            instance.set_row(row);
+            .await;
+            if written.is_err() {
+                instance.set_row(held);
+            }
+            written?;
             inner.sync.wake(&id);
             inner.publish(EngineEvent::RemotesChanged);
             dto(&inner, instance).await

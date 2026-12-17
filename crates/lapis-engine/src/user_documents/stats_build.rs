@@ -146,7 +146,7 @@ pub(crate) fn current_stats(inner: &Inner) -> Result<StatsPayload, DocumentError
 pub(crate) fn publish_stats(inner: &Inner) -> Result<bool, DocumentError> {
     let view = match require_ready(inner) {
         Ok(view) => view,
-        Err(IdentityError::None | IdentityError::Revoked) => return Ok(false),
+        Err(IdentityError::None) => return Ok(false),
         Err(other) => return Err(other.into()),
     };
     let key = view

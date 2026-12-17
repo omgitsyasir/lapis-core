@@ -17,6 +17,7 @@ use super::keys::verify_envelope;
 pub(crate) struct VerifiedRotation {
     pub payload: KeyRotationPayload,
     /// The statement as the old key signed it.
+    #[allow(dead_code)] // deferred 0.6.0
     pub envelope: SignedEnvelope,
 }
 

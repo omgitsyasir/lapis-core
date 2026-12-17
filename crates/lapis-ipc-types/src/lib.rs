@@ -29,14 +29,15 @@ pub use envelope::{
 pub use limits::{
     ATTRIBUTE_REQUESTS_PER_SECOND, MAX_APP_ID, MAX_ATTRIBUTE_KEY, MAX_ATTRIBUTE_VALUE,
     MAX_ATTRIBUTES, MAX_CODE, MAX_DISPLAY_NAME, MAX_FIELD_KEY, MAX_FIELD_VALUE, MAX_FIELDS,
-    MAX_IN_PROGRESS, MAX_LABEL, MAX_PLATFORM, MAX_RECENT, MAX_STAT_NAME, MAX_STAT_NAMES, MAX_STATS,
-    MAX_STATUS, MAX_SYNC_NAME, SYNC_DATASETS, SYNC_STATES, is_app_id, is_attribute_key,
-    is_stable_code, normalize_platform,
+    MAX_FRIEND_NAME, MAX_FRIEND_USER_ID, MAX_IN_PROGRESS, MAX_LABEL, MAX_PLATFORM, MAX_RECENT,
+    MAX_STAT_NAME, MAX_STAT_NAMES, MAX_STATS, MAX_STATUS, MAX_SYNC_NAME, SYNC_DATASETS,
+    SYNC_STATES, is_app_id, is_attribute_key, is_stable_code, normalize_platform,
 };
 pub use method::{Method, NotificationMethod};
 pub use notifications::{
-    AchievementDetails, AchievementUnlockedNotice, ConflictDetectedNotice,
-    RunAttributesChangedNotice, SyncStateChangedNotice,
+    AchievementDetails, AchievementUnlockedNotice, ConflictDetectedNotice, FriendGame,
+    FriendPresenceChangedNotice, FriendRequestReceivedNotice, RunAttributesChangedNotice,
+    SyncStateChangedNotice,
 };
 pub use params::{
     AchievementUnlockedParams, EmptyParams, HelloParams, PlatformParams, RichPresenceParams,
@@ -49,11 +50,11 @@ pub use results::{
 };
 pub use validate::{Invalid, Validate};
 
-/// The protocol version the engine speaks. IPC 1.1 to 1.3 only added to version 1.
+/// The protocol version the engine speaks. IPC 1.1 to 1.4 only added to version 1.
 pub const PROTOCOL_VERSION: u32 = 1;
 /// The minor version of protocol 1 (`hello.protocolMinor`). A `hello` result without it comes
 /// from an engine of minor 2 or less.
-pub const PROTOCOL_MINOR: u32 = 3;
+pub const PROTOCOL_MINOR: u32 = 4;
 
 #[cfg(test)]
 #[path = "fixture_tests.rs"]

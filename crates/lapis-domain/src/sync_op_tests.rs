@@ -138,8 +138,12 @@ fn fields_are_allowed_per_kind() {
 
 #[test]
 fn settings_kinds_round_trip_and_fields() {
-    assert_eq!(OpKind::ALL.len(), 22);
-    assert_eq!(OpKind::SIGNED_KINDS.len(), 6);
+    assert_eq!(OpKind::ALL.len(), 26);
+    assert_eq!(OpKind::SIGNED_KINDS.len(), 9);
+    for kind in [OpKind::FriendToken, OpKind::Invite, OpKind::RevokedTokens] {
+        assert!(kind.is_signed(), "{}", kind.as_str());
+    }
+    assert!(!OpKind::Friend.is_signed());
     for kind in [
         OpKind::Profile,
         OpKind::IdentitySettings,

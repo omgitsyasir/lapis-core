@@ -160,7 +160,7 @@ async fn start(inner: &Arc<Inner>, id: &str) -> Result<Arc<SidecarDaemon>> {
         .services
         .feed
         .subscribe(&info.extension_id, subscription);
-    let hooks = Arc::new(ServiceHooks::new(inner, &info.extension_id));
+    let hooks = Arc::new(ServiceHooks::new(inner, &info.extension_id, info.friends));
     let host = Arc::clone(&inner.sidecars);
     let daemon = SidecarDaemon::start(host, &info.extension_id, DaemonKind::Service, hooks);
     let daemon = Arc::new(daemon);

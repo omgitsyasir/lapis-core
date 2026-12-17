@@ -394,6 +394,76 @@ Since 0.1.0-beta.9 a `Service` extension is one long-lived process, supervised l
 - **Example:** [service-requests/get-presence-text.json](../../protocol/v1/fixtures/sidecar/service-requests/get-presence-text.json), [get-presence-text-null.json](../../protocol/v1/fixtures/sidecar/service-requests/get-presence-text-null.json)
 - **Notes:** `provider` is the metadata namespace. The first provider of the game's `providerIds`, in registry order, whose answer has tokens wins ([`presenceText`](#presencetext)). A first fetch waits at most 10 s, then the answer is `null` and the fetch finishes into the cache; a cached answer, even an expired one, is returned at once.
 
+### friend.pairStart
+
+- **Since:** 0.1.0-beta.12
+- **Params:** `ttlSeconds`
+- **Result:** `{pairing}`
+- **Errors:** `friends.bad-request`, `friends.unavailable`, `friends.busy`, `friends.pair-failed`
+- **Events:** -
+- **Example:** [sidecar/friends/pair.json](../../protocol/v1/fixtures/sidecar/friends/pair.json)
+- **Notes:** For a `Service` with `friends`; `create_invite` asks it.
+
+### friend.pairAccept
+
+- **Since:** 0.1.0-beta.12
+- **Params:** `pairing`
+- **Result:** `{transport: {kind, id}}`
+- **Errors:** `friends.bad-request`, `friends.unavailable`, `friends.busy`, `friends.pair-failed`, `friends.pair-rejected` (`invite.invalid`)
+- **Events:** -
+- **Example:** [sidecar/friends/pair.json](../../protocol/v1/fixtures/sidecar/friends/pair.json)
+- **Notes:** `accept_invite` asks it, then sends the `hello` to that transport.
+
+### friend.send
+
+- **Since:** 0.1.0-beta.12
+- **Params:** `userId`, `transportIds: [{kind, id}]`, `message` (base64), `ttlSeconds?`, `scope` (`own` or `friend`)
+- **Result:** `{results: [{transport, state}]}`, `state` `delivered`, `queued` or `unreachable`
+- **Errors:** `friends.bad-request`, `friends.unavailable`, `friends.busy`, `friends.too-large`
+- **Events:** -
+- **Example:** [sidecar/friends/send.json](../../protocol/v1/fixtures/sidecar/friends/send.json)
+- **Notes:** One call in flight for each user, at most 8 at once; `friends.busy` is tried once more after 1 s. The sidecar bounds the call to 45 s. `scope` is always `friend` since 0.1.0-beta.12. A `delivered` transport is reached (`direct`). A call that fails is logged as `friends.transportFailed`, at most once a minute, with the code only; it is not made again.
+
+### friend.forgetPeer
+
+- **Since:** 0.1.0-beta.12
+- **Params:** `transport: {kind, id}`; no `cause` since 0.1.0-beta.12
+- **Result:** `{removed: bool}`; a `deferred` member is not read
+- **Errors:** `friends.bad-request`, `friends.unavailable`, `friends.busy`
+- **Events:** -
+- **Example:** [sidecar/friends/forget-peer.json](../../protocol/v1/fixtures/sidecar/friends/forget-peer.json)
+- **Notes:** Removes a `restricted` peer only. Asked once, at once, after a removal or a block; never for this device, nor, the paired transport apart, for one another friend or request of ours names. A call that fails or finds no sidecar is not made again; an unknown peer is answered `removed: false`.
+
+### friend.received
+
+- **Since:** 0.1.0-beta.12
+- **Params:** `transport`, `message` (base64) (a notification, sidecar to engine)
+- **Result:** -
+- **Errors:** -
+- **Events:** -
+- **Example:** [sidecar/friends/notifications.json](../../protocol/v1/fixtures/sidecar/friends/notifications.json)
+- **Notes:** Never a host event.
+
+### friend.peerSeen
+
+- **Since:** 0.1.0-beta.12
+- **Params:** `transport`, `online`, `lastSeenAtMs?` (a notification, sidecar to engine)
+- **Result:** -
+- **Errors:** -
+- **Events:** -
+- **Example:** [sidecar/friends/notifications.json](../../protocol/v1/fixtures/sidecar/friends/notifications.json)
+- **Notes:** Never a host event. `online: true` makes the friend who holds the transport online and the device `direct`; `false` ends that at once. `lastSeenAtMs` is not read. Nothing is kept for a removed or blocked user, and all of it goes when the sidecar stops ([protocol §16.8](../../protocol/v1/lapis-identity.md)).
+
+### friend.transportIds
+
+- **Since:** 0.1.0-beta.12
+- **Params:** `ids: [{kind, id}]` (a notification, sidecar to engine)
+- **Result:** -
+- **Errors:** -
+- **Events:** -
+- **Example:** [sidecar/friends/notifications.json](../../protocol/v1/fixtures/sidecar/friends/notifications.json)
+- **Notes:** After `initialize` and on each change; it re-issues this device's certificate. Never a host event.
+
 ## The `remote.*` codes
 
 A `Remote` sidecar answers a failed call with a JSON-RPC error whose `data.code` matches
