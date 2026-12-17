@@ -90,7 +90,8 @@ async fn a_refused_file_says_why_with_its_code() {
     let bed = Bed::new();
     let source = Arc::new(Source::default());
     let engine = open(&bed, &source).await;
-    let elsewhere = if cfg!(windows) { "linux" } else { "windows" };
+    // The test engine says it runs on Windows (`Bed::host`), whatever this build runs on.
+    let elsewhere = "linux";
     let good: (&str, &[u8]) = ("data.json", b"{}");
     let cases: [(Vec<u8>, &str); 4] = [
         (shaped(&[], &[("data.json", b"{]")]), "extension.integrity"),
