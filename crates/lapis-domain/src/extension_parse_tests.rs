@@ -82,6 +82,7 @@ fn remote_and_service_have_their_own_prefixes() {
                 datasets: None,
                 max_instances: None,
                 max_blob_bytes: None,
+                encryption: Default::default(),
             });
         }
         manifest.provides = vec![format!("{prefix}:x")];

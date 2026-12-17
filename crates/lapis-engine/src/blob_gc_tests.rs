@@ -162,7 +162,8 @@ fn instance(id: &str) -> lapis_store::RemoteRow {
         remote_id: id.into(),
         extension_id: "ext".into(),
         name: id.into(),
-        datasets: lapis_domain::Dataset::ALL.to_vec(),
+        datasets: lapis_domain::Dataset::SELECTABLE.to_vec(),
+        sync_private_datasets: false,
         config: serde_json::json!({}),
         created_at: now,
         updated_at: now,
@@ -200,11 +201,11 @@ fn a_blob_that_only_an_unpushed_op_names_stays_until_every_instance_has_the_op()
     assert!(bed.blobs.contains(&file));
 
     let newest = bed.store.newest_op_seq().unwrap();
-    bed.store.advance_pushed("r", newest).unwrap();
+    bed.store.advance_pushed("r", newest, 0).unwrap();
     assert_eq!(bed.collect().deleted, 0, "one instance still lacks it");
     assert!(bed.blobs.contains(&file));
 
-    bed.store.advance_pushed("s", newest).unwrap();
+    bed.store.advance_pushed("s", newest, 0).unwrap();
     assert_eq!(bed.collect().deleted, 1);
     assert!(!bed.blobs.contains(&file));
 }

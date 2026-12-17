@@ -42,7 +42,17 @@ Entry format: [README](../README.md#doc-standard). An instance is one configured
 - **Errors:** `sync.remoteNotFound`, `sync.invalidRemoteConfig`
 - **Events:** `remotesChanged`
 - **Example:** `set_remote_datasets(&id, vec![Dataset::Saves]).await?`
-- **Notes:** A non-empty subset of the datasets its extension carries, de-duplicated and kept in `Dataset::ALL` order; a refusal has `data.paths` `['/datasets']`.
+- **Notes:** A non-empty subset of the datasets its extension carries, de-duplicated and kept in `Dataset::ALL` order; a refusal has `data.paths` `['/datasets']`. `identity` and `joinMailbox` are never chosen (since 0.1.0-beta.11): the engine adds `joinMailbox` to every instance and `identity` by the rules of [`set_remote_private_datasets`](#set_remote_private_datasets), so naming either is refused. When the list adds a dataset the instance did not carry, its push position goes back to the start in the same write and the instance is woken, so the next pass pushes the existing ops and blobs of that dataset (what it already has is sent again and deduplicated by op id and blob hash; since 0.1.0-beta.11, a fix). A pass already running then cannot move the position: each pass reads the instance's push generation first, the restart increments it, and the pass's advances for the old generation change nothing, so the next pass pushes from the start. Removing a dataset changes no position.
+
+### set_remote_private_datasets
+
+- **Since:** 0.1.0-beta.11
+- **Params:** `remote_id: &str`, `on: bool`
+- **Result:** `Result<RemoteDto>`
+- **Errors:** `sync.remoteNotFound`
+- **Events:** `remotesChanged`
+- **Example:** `set_remote_private_datasets(&id, true).await?`
+- **Notes:** Lets the instance carry the private dataset `identity` although its extension does not declare `encryption: "endToEnd"` (`lapis-sync.md` §6.8), or stops that; `RemoteDto.syncPrivateDatasets` shows it. Off by default. Only for a remote the user trusts with the signed identity documents: certificates and revocations are signed, not secret, but they list the user's devices. The `joinMailbox` dataset is carried by every instance either way. Pushing is gated; pulled ops are applied whatever their source. Turning it on for an instance that did not carry `identity` restarts its push position, so identity ops written while it was off are pushed by the next pass; turning it off, or on for an end-to-end instance, changes no position.
 
 ### remotes
 

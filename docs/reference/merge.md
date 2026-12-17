@@ -35,10 +35,30 @@ keeps a deleted game installed here and the `alias` ops of [Alias rules](#alias-
 ### MergeReport
 
 - **Since:** 0.1.0-beta.9
-- **Fields:** `applied`, `deferred` (counts); `invalid: Vec<InvalidOp { op_id, reason }>`; `dropped: Vec<DroppedValue { game_id, field, reason }>`; `changed_games`, `removed_games`, `waiting_games` (sets of game ids); `kept_deletes: Vec<Uuid>`; `aliased: Vec<(Uuid, Option<Uuid>)>`; `conflicts_detected`, `conflicts_cleared: Vec<String>`; `fast_forwards: Vec<FastForward { game_id, node, own_head }>`; `profiles_changed`, `media_changed` (sets of game ids); `devices_changed: bool`; since 0.1.0-beta.10 `game_settings_changed: BTreeSet<(Uuid, String)>` (game, lowercased extension id), `extension_configs_changed`, `host_settings_changed` (sets of lowercased ids and host names)
+- **Fields:** `applied`, `deferred` (counts); `invalid: Vec<InvalidOp { op_id, reason }>`; `dropped: Vec<DroppedValue { game_id, field, reason }>`; `changed_games`, `removed_games`, `waiting_games` (sets of game ids); `kept_deletes: Vec<Uuid>`; `aliased: Vec<(Uuid, Option<Uuid>)>`; `conflicts_detected`, `conflicts_cleared: Vec<String>`; `fast_forwards: Vec<FastForward { game_id, node, own_head }>`; `profiles_changed`, `media_changed` (sets of game ids); `devices_changed: bool`; since 0.1.0-beta.11 `identity_changed`, `join_mailbox_changed: bool` (an identity op, or a mailbox op, was applied); since 0.1.0-beta.10 `game_settings_changed: BTreeSet<(Uuid, String)>` (game, lowercased extension id), `extension_configs_changed`, `host_settings_changed` (sets of lowercased ids and host names)
 - **Used by:** `Store::receive_batch`, `Store::apply_pending`; `MergeReport::absorb(more)` (since 0.1.0-beta.10) adds the counts, lists and sets of another report
 - **Example:** `report.changed_games` are the games whose rows changed.
 - **Notes:** Covers one pass. `deferred` and `invalid` list every op still unapplied, so they repeat in each pass until the op is gone for good. `conflicts_detected` and `fast_forwards` come from the [save rules](#save-history-rules), `media_changed` and `dropped` from the [media rule](#media-rule).
+
+### Store::write_identity_op
+
+- **Since:** 0.1.0-beta.11
+- **Params:** `kind: OpKind` (one of `UserKey`, `DeviceCertificate`, `DeviceRevocation`, `JoinRequest`, `JoinGrant`), `entity: &str`, `change: OpChange`
+- **Result:** `Result<SyncOp>`: the op that was appended, with this device's id and clock
+- **Errors:** `StoreError::Op` for any other kind or a bad op
+- **Events:** -
+- **Example:** `store.write_identity_op(OpKind::JoinRequest, &request_id, OpChange::Tombstone)?;`
+- **Notes:** The field is always `""`. The op is marked applied, like every local op. `Store::write_identity_ops` appends several in one transaction, all or none.
+
+### Store::identity_ops
+
+- **Since:** 0.1.0-beta.11
+- **Params:** `kind: OpKind` (an identity kind)
+- **Result:** `Result<Vec<IdentityOpRow { entity, hlc, device_id, value: Option<Value> }>>`
+- **Errors:** `StoreError::Op` for another kind
+- **Events:** -
+- **Example:** `let certificates = store.identity_ops(OpKind::DeviceCertificate)?;`
+- **Notes:** Per entity, the newest op by `(hlc, deviceId)` among the ops this build can apply, from any source; a tombstone gives `value: None`. A tombstone of `userKey`, `deviceCertificate` or `deviceRevocation` is refused by merge (`OpKind::is_signed`) and by `write_identity_op`; only the mailbox kinds have tombstones. `Store::identity_all_versions(kind)` returns every well formed version of every entity, oldest first: the engine takes the newest one that verifies. `Store::newest_identity_hlc()` is the greatest clock of a `userKey`, certificate or revocation op, or `None`.
 
 ### Store::aliases
 
@@ -208,6 +228,13 @@ keeps a deleted game installed here and the `alias` ops of [Alias rules](#alias-
 - **Shape:** `gameExtensionSettings`, `extensionConfig`, `hostSettings` ops, field `/<key>`
 - **Owner:** `merge_settings.rs`, `synced_settings.rs`, `extension_configs.rs`
 - **Notes:** Last writer per `(kind, entity, field)`; every op is applied at once (none waits for a record) and no value is checked against a schema, `null` included, so unknown keys pass through. Classification only checks the entity (a game id and a lowercased extension id; a lowercased extension id; a host name) and that the field is one key. `game_settings_changed` and `host_settings_changed` list an entity only when an op applied in the pass is the winner of its field, so an older op reports nothing. For `extensionConfig` the winners are written into the `extension_configs` row (kept for an extension that isn't installed, created under the lowercased id when missing) and the id is in `extension_configs_changed` only when the row changed. A game's settings are kept when the game is deleted. Local writes append the ops with `write_settings_in`; `config_ops_in` gives each top-level key of a pre-existing config row without an op one, at every open.
+
+### Identity rule
+
+- **Since:** 0.1.0-beta.11
+- **Shape:** `userKey`, `deviceCertificate`, `deviceRevocation` (dataset `identity`), `joinRequest`, `joinGrant` (dataset `joinMailbox`); field `""`
+- **Owner:** `merge_classify.rs`, `identity_ops.rs` (`apply_identity`)
+- **Notes:** Applied when the entity is 1 to 512 bytes and the field is empty; any other field is invalid. Applying marks the op applied and sets `identity_changed` or `join_mailbox_changed`: no table is written, the state is read from the op log (`Store::identity_ops`), as for `device`. The store never checks a signature or a sealed value; the engine verifies on read. Tombstones of the signed kinds (`OpKind::SIGNED_KINDS`) are invalid. Rules (`protocol/v1/lapis-sync.md` §3.9): the newest certificate per device, grow-only revocations, mailbox records deleted by a tombstone once used.
 
 ### Media rule
 

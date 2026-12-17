@@ -1,0 +1,40 @@
+{
+  "description": "RFC 4648 section 10 vectors, Base32 without padding. `text` is the UTF-8 input.",
+  "vectors": [
+    {
+      "text": "",
+      "upper": "",
+      "lower": ""
+    },
+    {
+      "text": "f",
+      "upper": "MY",
+      "lower": "my"
+    },
+    {
+      "text": "fo",
+      "upper": "MZXQ",
+      "lower": "mzxq"
+    },
+    {
+      "text": "foo",
+      "upper": "MZXW6",
+      "lower": "mzxw6"
+    },
+    {
+      "text": "foob",
+      "upper": "MZXW6YQ",
+      "lower": "mzxw6yq"
+    },
+    {
+      "text": "fooba",
+      "upper": "MZXW6YTB",
+      "lower": "mzxw6ytb"
+    },
+    {
+      "text": "foobar",
+      "upper": "MZXW6YTBOI",
+      "lower": "mzxw6ytboi"
+    }
+  ]
+}

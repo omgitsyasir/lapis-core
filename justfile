@@ -17,6 +17,10 @@ verify:
 docs-check:
     {{dev}} docs-check
 
+# cargo deny check licenses
+deny:
+    {{dev}} deny
+
 # release build
 build:
     {{dev}} build

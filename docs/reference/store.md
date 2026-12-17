@@ -179,15 +179,15 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 ### sync_remote_state
 
 - **Since:** 0.1.0-beta.9 (migration V21)
-- **Shape:** `remote_id` (PK), `pushed_seq` (default 0), `cursor`, `last_ok_at`, `last_error`
+- **Shape:** `remote_id` (PK), `pushed_seq` (default 0), `cursor`, `last_ok_at`, `last_error`; since 0.1.0-beta.11 `push_generation` (`INTEGER NOT NULL DEFAULT 0`, migration V24)
 - **Owner:** `lapis-store` (`remote_state.rs`); `Store::remote_state`, `set_cursor`, `advance_pushed`, `note_pass`, `forget_remote_state`
-- **Notes:** Where each sync instance stands: ops with a `seq` up to `pushed_seq` were pushed to it (it never moves back), `cursor` is how far its pull got. `Store::pending_for_remote` lists the ops above `pushed_seq` that did not come through the instance itself, of the datasets it carries and of every kind this build does not know (those are passed on); `Store::pending_by_game` counts each op once over a set of instances. A row appears with the first call that names the instance and is removed with it.
+- **Notes:** Where each sync instance stands: ops with a `seq` up to `pushed_seq` were pushed to it (it moves back to 0 only when `set_remote_datasets` or `set_remote_private_datasets` is given `restart_push`, which the engine does when the instance newly carries a dataset; the same transaction increments `push_generation`, and `advance_pushed(id, seq, generation)` changes nothing when the generation is not the current one, so a pass that began before a restart can't skip the history; it returns whether it moved, and a pass that sees `false` ends with `Ok` so the next one pushes from 0), `cursor` is how far its pull got. `Store::pending_for_remote` lists the ops above `pushed_seq` that did not come through the instance itself, of the datasets it carries and of every kind this build does not know (those are passed on); `Store::pending_by_game` counts each op once over a set of instances. A row appears with the first call that names the instance and is removed with it.
 
 ### sync_remotes
 
 - **Since:** 0.1.0-beta.9 (migration V22)
-- **Shape:** `remote_id` (PK; a lowercase UUID), `extension_id` (the `Remote` extension, matched ignoring case through the index `sync_remotes_extension` on `lower(extension_id)`), `name`, `datasets` (JSON array of dataset names), `config` (JSON, without secrets), `created_at`, `updated_at`
-- **Owner:** `lapis-store` (`remotes.rs`); `Store::insert_remote`, `remotes`, `remote`, `remotes_of`, `update_remote_config`, `rename_remote`, `set_remote_datasets`, `delete_remote`
+- **Shape:** `remote_id` (PK; a lowercase UUID), `extension_id` (the `Remote` extension, matched ignoring case through the index `sync_remotes_extension` on `lower(extension_id)`), `name`, `datasets` (JSON array of dataset names), `config` (JSON, without secrets), `created_at`, `updated_at`; since 0.1.0-beta.11 `sync_private` (`INTEGER NOT NULL DEFAULT 0`, migration V24: whether the instance may carry the private datasets without encrypting; `RemoteRow.sync_private_datasets`)
+- **Owner:** `lapis-store` (`remotes.rs`); `Store::insert_remote`, `remotes`, `remote`, `remotes_of`, `update_remote_config`, `rename_remote`, `set_remote_datasets`, `set_remote_private_datasets` (since 0.1.0-beta.11; `StoreError::NotFound` for an unknown id), `delete_remote`
 - **Notes:** The sync instances of `protocol/v1/lapis-sync.md` §5.1. Secrets are never here: they are in the OS keychain (`lapis-extension/<lowercased id>`, account `/remotes/<remoteId><pointer>`). A dataset name this build does not know is skipped when read. `delete_remote` removes the instance, its `sync_remote_state` row and its `sync_remote_unpushable` rows in one transaction.
 
 ### sync_remote_unpushable
@@ -218,6 +218,10 @@ tables. Only "Settings keys" is checked by `just docs-check`. Entry format:
 - **Owner:** `lapis-store`
 - **Notes:** Key-value settings; the keys are below.
 
+## Migrations
+
+- **V24** (0.1.0-beta.11): `ALTER TABLE sync_remotes ADD COLUMN sync_private INTEGER NOT NULL DEFAULT 0`. Existing instances stay off. There is no identity table and no secret column: the user key and the one-time join keys are never in `records.db`; identity ops are in the op log (see [Identity rule](merge.md#identity-rule)).
+
 ## Sync calls
 
 Added in 0.1.0-beta.9 for the sync API (`protocol/v1/lapis-sync.md` §5); hosts use the engine API.
@@ -238,6 +242,27 @@ each, listed in `ALL_SETTINGS`, with owner, value type and doc); no other key ma
 store's settings API (`Store::setting` / `set_setting` / `remove_setting` / `setting_keys`) takes
 only `SettingKey<T>` / `SettingName` handles built from those specs. `just docs-check` compares the
 registry with the headings below. Values are JSON; a key's spelling never changes.
+
+### sync.initialPull
+
+- **Since:** 0.1.0-beta.11
+- **Shape:** JSON array of dataset names (`Vec<String>`): the datasets whose first full pull finished on this device
+- **Owner:** registry `SYNC_INITIAL_PULL_KEY`; lapis-engine (`sync_initial.rs`)
+- **Notes:** Device-local, never synced. Absent until the first full pass; a device upgraded from an older build starts with none and fills it in at its next pass. Each name is added once.
+
+### identity.transportIds
+
+- **Since:** 0.1.0-beta.11
+- **Shape:** JSON array of `TransportId { kind, id }`: at most 8, sorted by `(kind, id)`, no duplicates
+- **Owner:** registry `IDENTITY_TRANSPORT_IDS_KEY`; lapis-engine (`user_identity/transport.rs`)
+- **Notes:** Device-local. The ids this device's certificate names; they go into the first certificate when an identity is created, joined or restored, and a change re-issues the certificate.
+
+### identity.revoked
+
+- **Since:** 0.1.0-beta.11
+- **Shape:** JSON boolean
+- **Owner:** registry `IDENTITY_REVOKED_KEY`; lapis-engine (`user_identity/reconcile.rs`)
+- **Notes:** Device-local. Set when another device of the user revoked this one: the identity then reads as none and calls that need one fail with `identity.revoked`. Cleared by create, restore and join.
 
 ### sync.intervalMinutes
 

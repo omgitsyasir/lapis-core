@@ -97,6 +97,7 @@ fn remote(id: &str, datasets: Vec<lapis_domain::Dataset>) -> crate::RemoteRow {
         extension_id: "ext".into(),
         name: id.into(),
         datasets,
+        sync_private_datasets: false,
         config: serde_json::json!({}),
         created_at: at(1),
         updated_at: at(1),
@@ -132,13 +133,13 @@ fn a_blob_stays_a_root_until_every_instance_has_the_op() {
     assert_eq!(roots.blobs, [hex('1')].into());
 
     let newest = store.newest_op_seq().unwrap();
-    store.advance_pushed("r", newest).unwrap();
+    store.advance_pushed("r", newest, 0).unwrap();
     assert_eq!(
         store.unpushed_blob_roots().unwrap().manifests,
         [hex('1')].into()
     );
 
-    store.advance_pushed("s", newest).unwrap();
+    store.advance_pushed("s", newest, 0).unwrap();
     assert_eq!(store.unpushed_blob_roots().unwrap(), Default::default());
 }
 

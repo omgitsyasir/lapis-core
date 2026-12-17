@@ -17,8 +17,8 @@ fn a_new_instance_has_a_default_state_and_moves_are_stored() {
     assert_eq!((fresh.pushed_seq, fresh.cursor.clone()), (0, None));
 
     store.set_cursor("r", Some("17")).unwrap();
-    store.advance_pushed("r", 9).unwrap();
-    store.advance_pushed("r", 4).unwrap();
+    store.advance_pushed("r", 9, 0).unwrap();
+    store.advance_pushed("r", 4, 0).unwrap();
     let at = Utc::now();
     store.note_pass("r", false, at, Some("boom")).unwrap();
     let failed = store.remote_state("r").unwrap();
@@ -107,10 +107,10 @@ fn pushing_clears_pending_and_counts_per_game_once() {
     assert_eq!(before.by_game.get(&mine).copied(), Some(before.total));
 
     let newest = store.newest_op_seq().unwrap();
-    store.advance_pushed("r", newest).unwrap();
+    store.advance_pushed("r", newest, 0).unwrap();
     let still = store.pending_by_game(&remotes).unwrap();
     assert_eq!(still, before, "s has had nothing");
-    store.advance_pushed("s", newest).unwrap();
+    store.advance_pushed("s", newest, 0).unwrap();
     let none = store.pending_by_game(&remotes).unwrap();
     assert_eq!(none.total, 0);
     assert!(none.by_game.is_empty());

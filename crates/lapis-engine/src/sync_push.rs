@@ -40,7 +40,15 @@ pub(crate) fn op_game_id(op: &SyncOp) -> Option<Uuid> {
             .as_ref()
             .and_then(|value| value["gameId"].as_str())
             .and_then(|id| Uuid::parse_str(id).ok()),
-        OpKind::SaveLabel | OpKind::Device | OpKind::ExtensionConfig | OpKind::HostSettings => None,
+        OpKind::SaveLabel
+        | OpKind::Device
+        | OpKind::ExtensionConfig
+        | OpKind::HostSettings
+        | OpKind::UserKey
+        | OpKind::DeviceCertificate
+        | OpKind::DeviceRevocation
+        | OpKind::JoinRequest
+        | OpKind::JoinGrant => None,
     }
 }
 
@@ -104,6 +112,15 @@ pub(crate) async fn push(
 ) -> Result<(), PassFail> {
     let id = transport.remote_id().to_owned();
     let all = transport.datasets();
+    // Read before anything is pushed: a restart during this pass makes the advances below
+    // change nothing, and the next pass pushes from the start.
+    let generation = {
+        let id = id.clone();
+        blocking(inner, move |inner| {
+            Ok(inner.store.remote_state(&id)?.push_generation)
+        })
+        .await?
+    };
     if datasets.len() >= all.len() {
         loop {
             let (target, wanted) = (id.clone(), datasets.to_vec());
@@ -119,10 +136,14 @@ pub(crate) async fn push(
                 let last = batch.iter().map(|op| op.seq).max().unwrap_or_default();
                 push_batch(inner, transport, &batch, work).await?;
                 let target = id.clone();
-                blocking(inner, move |inner| {
-                    Ok(inner.store.advance_pushed(&target, last)?)
+                let moved = blocking(inner, move |inner| {
+                    Ok(inner.store.advance_pushed(&target, last, generation)?)
                 })
                 .await?;
+                if !moved {
+                    // A restart came during this pass: the next one pushes from the start.
+                    return Ok(());
+                }
             }
         }
     }
@@ -149,7 +170,7 @@ pub(crate) async fn push(
         .last();
     if let Some(seq) = reached {
         blocking(inner, move |inner| {
-            Ok(inner.store.advance_pushed(&id, seq)?)
+            Ok(inner.store.advance_pushed(&id, seq, generation)?)
         })
         .await?;
     }

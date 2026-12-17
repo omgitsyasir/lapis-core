@@ -226,6 +226,7 @@ async fn steps(
     }
     pull(inner, transport, work).await?;
     if scope.game.is_none() {
+        crate::sync_initial::pulled(inner, datasets).await;
         fetch_step(inner, transport, work).await?;
         write_last_sync(inner, LAST_SYNC_EVERY).await?;
     }

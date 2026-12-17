@@ -142,7 +142,8 @@ second package). Each rule below is refused with `extension.invalidManifest`:
 | `entryPoints` | the kind is `Remote` and there is none: the first one is the long-lived program |
 | `remote.protocol` | not `1` |
 | `remote.instanceSchema` | not in the config subset above (the same rules as `configSchema`, errors name `remote/instanceSchema/...`). `format: "secret"` fields may be nested under `properties`; they are kept in the OS keychain per instance and reach the sidecar only in `configure` |
-| `remote.datasets` | present and empty, repeating a name, or naming something other than `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`. Absent means all six |
+| `remote.datasets` | present and empty, repeating a name, or naming something other than `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`. Absent means all six. `identity` and `joinMailbox` are implicit and refused (`remote.datasets can't list 'identity'`) |
+| `remote.encryption` | (since 0.1.0-beta.11) not `none` or `endToEnd`. Absent means `none` |
 | `remote.maxInstances` | less than 1. Absent means no limit |
 | `remote.maxBlobBytes` | not within 1 to 268435456 (256 MiB, also the default) |
 

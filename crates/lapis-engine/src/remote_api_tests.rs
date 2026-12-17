@@ -88,7 +88,7 @@ async fn secrets_go_to_the_keychain_and_nowhere_else() {
     assert!(dto.secret_store_available);
     assert_eq!(dto.config, json!({"bucket": "b"}));
     assert_eq!(dto.name, "Vault");
-    assert_eq!(dto.datasets, Dataset::ALL);
+    assert_eq!(dto.datasets, Dataset::SELECTABLE);
     let account = format!("/remotes/{}/token", dto.remote_id);
     assert_eq!(accounts(&rig), std::slice::from_ref(&account));
     assert_eq!(
@@ -237,3 +237,6 @@ async fn removing_the_last_instance_forgets_it_and_ends_the_process() {
         crate::SyncStatusState::Disabled
     );
 }
+
+#[path = "remote_datasets_tests.rs"]
+mod datasets;

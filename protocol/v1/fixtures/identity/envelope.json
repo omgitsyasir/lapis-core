@@ -1,0 +1,14 @@
+{
+  "description": "A deviceCertificate envelope signed with the RFC 8032 section 7.1 TEST 2 key (a published test key; never use it for anything else). The signature is Ed25519 over `signingBytesHex`, which is 'lapis-doc-v1' NUL kind NUL payload bytes. Verify it with the public key.",
+  "secretKeyHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+  "publicKeyHex": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  "payloadJson": "{\"userId\":\"hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq\",\"deviceId\":\"00000000-0000-4000-8000-0000000000a1\",\"transportIds\":[{\"kind\":\"providera\",\"id\":\"abc\"}],\"issuedAtMs\":1700000000000,\"serial\":\"0123456789abcdef\"}",
+  "signingBytesHex": "6c617069732d646f632d7631006465766963654365727469666963617465007b22757365724964223a22686833726875666769717374366263737371713374356933746d656a7068696966666d76747268747465686f6d663776636f7071222c226465766963654964223a2230303030303030302d303030302d343030302d383030302d303030303030303030306131222c227472616e73706f7274496473223a5b7b226b696e64223a2270726f766964657261222c226964223a22616263227d5d2c2269737375656441744d73223a313730303030303030303030302c2273657269616c223a2230313233343536373839616263646566227d",
+  "signatureHex": "8628c1f362f6c7840354cad60d9cd899fbfc0fb0cd48209d44c83f2189827147d55c2af9ae38e61731c38a6e212ebb7827cde90712de190d0c7c595482fb8a00",
+  "envelope": {
+    "kind": "deviceCertificate",
+    "userId": "hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq",
+    "payload": "eyJ1c2VySWQiOiJoaDNyaHVmZ2lxc3Q2YmNzc3FxM3Q1aTN0bWVqcGhpaWZmbXZ0cmh0dGVob21mN3Zjb3BxIiwiZGV2aWNlSWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwYTEiLCJ0cmFuc3BvcnRJZHMiOlt7ImtpbmQiOiJwcm92aWRlcmEiLCJpZCI6ImFiYyJ9XSwiaXNzdWVkQXRNcyI6MTcwMDAwMDAwMDAwMCwic2VyaWFsIjoiMDEyMzQ1Njc4OWFiY2RlZiJ9",
+    "sig": "hijB82L2x4QDVMrWDZzYmfv8D7DNSCCdRMg_IYmCcUfVXCr5rjjmFzHDim4hLrt4J83pBxLeGQ0MfFlUgvuKAA"
+  }
+}

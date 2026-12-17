@@ -18,6 +18,8 @@ pub struct RemoteState {
     pub remote_id: String,
     /// Ops with a `seq` up to this one were pushed.
     pub pushed_seq: i64,
+    /// Incremented each time the push restarts; `advance_pushed` must name the one it read.
+    pub push_generation: i64,
     pub cursor: Option<String>,
     pub last_ok_at: Option<DateTime<Utc>>,
     pub last_error: Option<String>,
@@ -59,7 +61,7 @@ fn kind_filter(datasets: &[Dataset]) -> String {
 fn state_in(tx: &Transaction<'_>, id: &str) -> Result<RemoteState> {
     let found = tx
         .query_row(
-            "SELECT pushed_seq, cursor, last_ok_at, last_error FROM sync_remote_state
+            "SELECT pushed_seq, cursor, last_ok_at, last_error, push_generation FROM sync_remote_state
              WHERE remote_id = ?1",
             [id],
             |row| {
@@ -68,14 +70,16 @@ fn state_in(tx: &Transaction<'_>, id: &str) -> Result<RemoteState> {
                     row.get::<_, Option<String>>(1)?,
                     row.get::<_, Option<String>>(2)?,
                     row.get::<_, Option<String>>(3)?,
+                    row.get::<_, i64>(4)?,
                 ))
             },
         )
         .optional()?;
-    let Some((pushed_seq, cursor, ok, last_error)) = found else {
+    let Some((pushed_seq, cursor, ok, last_error, push_generation)) = found else {
         return Ok(RemoteState {
             remote_id: id.to_owned(),
             pushed_seq: 0,
+            push_generation: 0,
             cursor: None,
             last_ok_at: None,
             last_error: None,
@@ -84,6 +88,7 @@ fn state_in(tx: &Transaction<'_>, id: &str) -> Result<RemoteState> {
     Ok(RemoteState {
         remote_id: id.to_owned(),
         pushed_seq,
+        push_generation,
         cursor,
         last_ok_at: ok
             .map(|t| time_from_text("sync_remote_state.last_ok_at", &t))
@@ -95,6 +100,18 @@ fn state_in(tx: &Transaction<'_>, id: &str) -> Result<RemoteState> {
 fn touch(tx: &Transaction<'_>, id: &str) -> Result<()> {
     tx.execute(
         "INSERT OR IGNORE INTO sync_remote_state (remote_id) VALUES (?1)",
+        [id],
+    )?;
+    Ok(())
+}
+
+/// Sets the push position of `id` back to 0 and starts a new generation, so every op of what
+/// it carries is sent again and a pass that began earlier can't move the position.
+pub(crate) fn restart_push_in(tx: &Transaction<'_>, id: &str) -> Result<()> {
+    touch(tx, id)?;
+    tx.execute(
+        "UPDATE sync_remote_state SET pushed_seq = 0, push_generation = push_generation + 1
+         WHERE remote_id = ?1",
         [id],
     )?;
     Ok(())
@@ -140,16 +157,18 @@ impl Store {
         })
     }
 
-    /// Moves the push position forward; it never moves back.
-    pub fn advance_pushed(&self, id: &str, seq: i64) -> Result<()> {
+    /// Moves the push position forward; it never moves back, except by a restart. `generation`
+    /// is the one the pass read at its start: after a restart it no longer matches and nothing
+    /// changes, so the next pass pushes from the start. Returns whether the generation matched.
+    pub fn advance_pushed(&self, id: &str, seq: i64, generation: i64) -> Result<bool> {
         self.write(|tx| {
             touch(tx, id)?;
-            tx.execute(
+            let moved = tx.execute(
                 "UPDATE sync_remote_state SET pushed_seq = max(pushed_seq, ?2)
-                 WHERE remote_id = ?1",
-                params![id, seq],
+                 WHERE remote_id = ?1 AND push_generation = ?3",
+                params![id, seq, generation],
             )?;
-            Ok(())
+            Ok(moved > 0)
         })
     }
 

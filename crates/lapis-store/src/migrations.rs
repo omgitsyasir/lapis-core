@@ -14,7 +14,7 @@ use crate::migrations_v20::V20;
 use crate::migrations_v21::v21;
 use crate::migrations_v22::V22;
 
-/// Versions 1 to 16, 18 to 20, 22 and 23 are SQL; 17 and 21 are code.
+/// Versions 1 to 16, 18 to 20, 22 to 24 are SQL; 17 and 21 are code.
 macro_rules! steps {
     ($($version:ident),* ; $code:expr ; $($after:ident),* ; $last:expr ; $($tail:path),*) => {
         &[
@@ -25,7 +25,7 @@ macro_rules! steps {
 }
 
 pub(crate) const MIGRATIONS: &[Step] = steps!(
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16; split_games; V18, V19, V20; v21; V22, crate::migrations_v23::V23
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16; split_games; V18, V19, V20; v21; V22, crate::migrations_v23::V23, crate::migrations_v24::V24
 );
 
 const V1: &str = "

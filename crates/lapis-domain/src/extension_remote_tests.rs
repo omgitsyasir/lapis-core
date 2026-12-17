@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::{CoreError, Dataset, ExtensionManifest, MAX_REMOTE_BLOB_BYTES};
+use crate::{CoreError, Dataset, ExtensionManifest, MAX_REMOTE_BLOB_BYTES, RemoteEncryption};
 
 /// The §6.1 example, with a file for its entry point.
 fn example() -> Value {
@@ -43,7 +43,7 @@ fn the_documented_example_loads() {
     let manifest = parse(example());
     manifest.validate().unwrap();
     let remote = manifest.remote.as_ref().unwrap();
-    assert_eq!(remote.datasets_or_all(), Dataset::ALL.to_vec());
+    assert_eq!(remote.datasets_or_all(), Dataset::SELECTABLE.to_vec());
     assert_eq!(remote.max_instances, Some(8));
     assert_eq!(remote.blob_limit(), MAX_REMOTE_BLOB_BYTES);
     let again: ExtensionManifest =
@@ -57,7 +57,7 @@ fn everything_but_protocol_and_the_schema_is_optional() {
     let manifest = parse(json);
     manifest.validate().unwrap();
     let remote = manifest.remote.unwrap();
-    assert_eq!(remote.datasets_or_all(), Dataset::ALL.to_vec());
+    assert_eq!(remote.datasets_or_all(), Dataset::SELECTABLE.to_vec());
     assert_eq!(remote.max_instances, None);
     assert_eq!(remote.blob_limit(), 256 * 1024 * 1024);
 }
@@ -189,4 +189,28 @@ fn a_nested_secret_is_allowed_in_the_instance_schema() {
             "type": "object", "properties": {"token": {"type": "string", "format": "secret"}}});
     });
     parse(json).validate().unwrap();
+}
+
+#[test]
+fn a_manifest_without_encryption_reads_as_none() {
+    let manifest = parse(example());
+    let remote = manifest.remote.unwrap();
+    assert_eq!(remote.encryption, RemoteEncryption::None);
+    let json = with(|m| m["remote"]["encryption"] = json!("endToEnd"));
+    let remote = parse(json).remote.unwrap();
+    assert_eq!(remote.encryption, RemoteEncryption::EndToEnd);
+    let json = with(|m| m["remote"]["encryption"] = json!("sometimes"));
+    assert!(serde_json::from_value::<ExtensionManifest>(json).is_err());
+}
+
+#[test]
+fn a_manifest_listing_an_implicit_dataset_is_a_problem() {
+    for name in ["identity", "joinMailbox"] {
+        let json = with(|m| m["remote"]["datasets"] = json!(["library", name]));
+        let reason = refused(json);
+        assert!(
+            reason.contains(&format!("remote.datasets can't list '{name}'")),
+            "{reason}"
+        );
+    }
 }

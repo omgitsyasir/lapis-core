@@ -28,6 +28,7 @@ use crate::post_exit_sync::{EnginePostExit, Late};
 use crate::probe::{SaveManifest, Suggesters};
 use crate::refresh::STAGING_FOLDER;
 use crate::sync_devices::ensure_own_device;
+use crate::user_identity::UserIdentity;
 use crate::{BundledReport, EngineConfig, EngineEvent, Result, StartupReport};
 
 const DATABASE: &str = "records.db";
@@ -67,6 +68,7 @@ pub(crate) struct Parts {
     pub late: Arc<Late>,
     /// What applying the ops that waited at open found.
     pub opened_merge: Option<MergeReport>,
+    pub identity: UserIdentity,
 }
 
 /// What has to be done on a blocking thread before the async parts.
@@ -269,6 +271,7 @@ pub(crate) async fn open(
     })
     .await;
     let parts = Parts {
+        identity: UserIdentity::new(&config.secret_store, &config.clock, config.kit_kdf),
         store,
         manager,
         sidecars,

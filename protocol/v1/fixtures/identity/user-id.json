@@ -1,0 +1,6 @@
+{
+  "description": "UserID = Base32 lower case of SHA-256 of the 32-byte Ed25519 public key; fingerprint = first 4 characters, upper case. Key: RFC 8032 section 7.1 TEST 2.",
+  "publicKeyHex": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  "userId": "hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq",
+  "fingerprint": "HH3R"
+}

@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
@@ -15,6 +15,16 @@ pub(crate) enum GetBlob {
     Oversize(usize),
     /// A directory where the file should be.
     Directory,
+}
+
+/// Runs once, inside the first `pushOps` that arrives (a restart during a pass, for one).
+#[derive(Clone)]
+pub(crate) struct PushHook(pub Arc<dyn Fn() + Send + Sync>);
+
+impl std::fmt::Debug for PushHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PushHook")
+    }
 }
 
 /// What the remote holds, and the switches of a test.
@@ -40,6 +50,7 @@ pub(crate) struct Remote0 {
     pub page: usize,
     /// What `status` answers for an instance that has no status of its own.
     pub default_status: Value,
+    pub on_push: Option<PushHook>,
 }
 
 impl Default for Remote0 {
@@ -59,6 +70,7 @@ impl Default for Remote0 {
             crash_on: None,
             page: usize::MAX,
             default_status: json!({"state": "ok"}),
+            on_push: None,
         }
     }
 }
@@ -163,6 +175,9 @@ pub(crate) fn answer(
             Ok(json!({"ops": ops, "cursor": to.to_string(), "more": to < state.ops.len()}))
         }
         "pushOps" => {
+            if let Some(hook) = state.on_push.take() {
+                (hook.0)();
+            }
             let batch = p["batchId"].as_str().unwrap_or_default().to_owned();
             let ops = p["ops"].as_array().cloned().unwrap_or_default();
             if state.batches.insert(batch) {

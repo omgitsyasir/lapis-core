@@ -18,14 +18,17 @@ pub struct RemoteRow {
     pub extension_id: String,
     pub name: String,
     pub datasets: Vec<Dataset>,
+    /// Whether the private datasets (`identity`) may be pushed to it though it does not encrypt.
+    pub sync_private_datasets: bool,
     pub config: Value,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
-const COLUMNS: &str = "remote_id, extension_id, name, datasets, config, created_at, updated_at";
+const COLUMNS: &str =
+    "remote_id, extension_id, name, datasets, config, created_at, updated_at, sync_private";
 
-type Raw = (String, String, String, String, String, String, String);
+type Raw = (String, String, String, String, String, String, String, bool);
 
 fn raw(row: &Row<'_>) -> rusqlite::Result<Raw> {
     Ok((
@@ -36,16 +39,18 @@ fn raw(row: &Row<'_>) -> rusqlite::Result<Raw> {
         row.get(4)?,
         row.get(5)?,
         row.get(6)?,
+        row.get(7)?,
     ))
 }
 
 fn row_from(raw: Raw) -> Result<RemoteRow> {
-    let (remote_id, extension_id, name, datasets, config, created, updated) = raw;
+    let (remote_id, extension_id, name, datasets, config, created, updated, sync_private) = raw;
     // A name this build doesn't know (written by a newer one) is skipped.
     let names: Vec<String> = serde_json::from_str(&datasets)
         .map_err(|_| StoreError::corrupt("sync_remotes.datasets", &remote_id))?;
     Ok(RemoteRow {
         datasets: names.iter().filter_map(|n| Dataset::parse(n)).collect(),
+        sync_private_datasets: sync_private,
         config: serde_json::from_str(&config)?,
         created_at: time_from_text("sync_remotes.created_at", &created)?,
         updated_at: time_from_text("sync_remotes.updated_at", &updated)?,
@@ -63,6 +68,13 @@ fn datasets_text(datasets: &[Dataset]) -> Result<String> {
 fn changed(tx: &Transaction<'_>, sql: &str, args: &[&dyn rusqlite::ToSql], id: &str) -> Result<()> {
     if tx.execute(sql, args)? == 0 {
         return Err(not_found(id));
+    }
+    Ok(())
+}
+
+fn restart_if(tx: &Transaction<'_>, id: &str, restart: bool) -> Result<()> {
+    if restart {
+        crate::remote_state::restart_push_in(tx, id)?;
     }
     Ok(())
 }
@@ -89,7 +101,8 @@ impl Store {
         self.write(|tx| {
             tx.execute(
                 &format!(
-                    "INSERT INTO sync_remotes ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"
+                    "INSERT INTO sync_remotes ({COLUMNS})
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"
                 ),
                 params![
                     row.remote_id,
@@ -99,6 +112,7 @@ impl Store {
                     config,
                     time_to_text(row.created_at),
                     time_to_text(row.updated_at),
+                    row.sync_private_datasets,
                 ],
             )?;
             Ok(())
@@ -151,11 +165,15 @@ impl Store {
         })
     }
 
+    /// Sets the datasets instance `id` carries. With `restart_push` the push position goes
+    /// back to 0 in the same transaction, so that what the instance newly carries is pushed
+    /// from the start (what it has is sent again and deduplicated there).
     pub fn set_remote_datasets(
         &self,
         id: &str,
         datasets: &[Dataset],
         at: DateTime<Utc>,
+        restart_push: bool,
     ) -> Result<()> {
         let datasets = datasets_text(datasets)?;
         self.write(|tx| {
@@ -165,7 +183,29 @@ impl Store {
                 "UPDATE sync_remotes SET datasets = ?1, updated_at = ?2 WHERE remote_id = ?3",
                 &args,
                 id,
-            )
+            )?;
+            restart_if(tx, id, restart_push)
+        })
+    }
+
+    /// Lets instance `id` carry the private datasets though it does not encrypt (or stops it).
+    /// `restart_push` as for [`set_remote_datasets`](Self::set_remote_datasets).
+    pub fn set_remote_private_datasets(
+        &self,
+        id: &str,
+        on: bool,
+        at: DateTime<Utc>,
+        restart_push: bool,
+    ) -> Result<()> {
+        self.write(|tx| {
+            let args: [&dyn rusqlite::ToSql; 3] = [&on, &time_to_text(at), &id];
+            changed(
+                tx,
+                "UPDATE sync_remotes SET sync_private = ?1, updated_at = ?2 WHERE remote_id = ?3",
+                &args,
+                id,
+            )?;
+            restart_if(tx, id, restart_push)
         })
     }
 

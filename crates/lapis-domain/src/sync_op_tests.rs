@@ -138,7 +138,7 @@ fn fields_are_allowed_per_kind() {
 
 #[test]
 fn settings_kinds_round_trip_and_fields() {
-    assert_eq!(OpKind::ALL.len(), 14);
+    assert_eq!(OpKind::ALL.len(), 19);
     for (kind, name) in [
         (OpKind::GameExtensionSettings, "gameExtensionSettings"),
         (OpKind::ExtensionConfig, "extensionConfig"),
@@ -151,5 +151,21 @@ fn settings_kinds_round_trip_and_fields() {
         assert!(!op_field_allowed(kind, ""));
         assert!(!op_field_allowed(kind, "/"));
         assert!(!op_field_allowed(kind, "/a/b"));
+    }
+}
+
+#[test]
+fn identity_kinds_parse_and_take_only_the_entity() {
+    for name in [
+        "userKey",
+        "deviceCertificate",
+        "deviceRevocation",
+        "joinRequest",
+        "joinGrant",
+    ] {
+        let kind = OpKind::parse(name).unwrap();
+        assert_eq!(kind.as_str(), name);
+        assert!(op_field_allowed(kind, ""));
+        assert!(!op_field_allowed(kind, "/x"));
     }
 }

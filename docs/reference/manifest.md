@@ -81,7 +81,7 @@ Normative sources:
 ### remote
 
 - **Since:** 0.1.0-beta.9 (schema version 2 only)
-- **Params:** `protocol` (`1`), `instanceSchema` (a JSON Schema object in the `configSchema` subset; `format: "secret"` fields go to the OS keychain per instance), `datasets` (optional, non-empty, unique; `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`; all six when absent), `maxInstances` (optional, at least 1), `maxBlobBytes` (optional, 1 to 268435456, default 268435456)
+- **Params:** `protocol` (`1`), `instanceSchema` (a JSON Schema object in the `configSchema` subset; `format: "secret"` fields go to the OS keychain per instance), `datasets` (optional, non-empty, unique; `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`; all six when absent), `maxInstances` (optional, at least 1), `maxBlobBytes` (optional, 1 to 268435456, default 268435456), since 0.1.0-beta.11 `encryption` (optional, `none` or `endToEnd`, default `none`: `endToEnd` only when every instance encrypts before anything leaves the device, so private datasets may be pushed to it; `identity` and `joinMailbox` can't be listed in `datasets`)
 - **Result:** the extension is run as a long-lived sidecar ([sidecar.md](sidecar.md#long-lived-sidecars)); `ExtensionManager::remote_info` returns the section
 - **Errors:** `extension.invalidManifest` when the kind is `Remote` and the section or an entry point is missing, when another kind has the section, when the schema version is 1, or when a member breaks a rule above (an `instanceSchema` error names `remote/instanceSchema/...`)
 - **Events:** -

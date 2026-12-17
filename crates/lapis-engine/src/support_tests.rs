@@ -199,6 +199,12 @@ impl Bed {
         config.sidecar.cancel_grace = Duration::from_millis(50);
         // No test touches the OS keychain, nor the network (no wiki page, no save manifest).
         config.secret_store = Arc::new(MemorySecretStore::default());
+        // The least Argon2 allows, so exporting a kit costs a test nothing.
+        config.kit_kdf = lapis_domain::KdfParams {
+            m_kib: 8,
+            t: 1,
+            p: 1,
+        };
         config.wiki = Arc::new(crate::FixtureWiki::new());
         config.manifest_fetcher = Arc::new(crate::FixtureManifest::unavailable());
         config

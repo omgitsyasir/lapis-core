@@ -355,7 +355,7 @@ compares this section with the code.
 ### SyncStatusDto
 
 - **Since:** 0.1.0-beta.9
-- **Fields:** `state` `SyncStatusState`; `deviceId` `String`; `clock` `String`: the hybrid logical clock; `pendingOps` `u32`; `lastSyncAt` `Option<DateTime>`; `conflicts` `u32`; `missingBlobs` `u32`
+- **Fields:** `state` `SyncStatusState`; `deviceId` `String`; `clock` `String`: the hybrid logical clock; `pendingOps` `u32`; `lastSyncAt` `Option<DateTime>`; `conflicts` `u32`; `missingBlobs` `u32`; `initialPullDone` `Map<Dataset, bool>`: every dataset of `Dataset::ALL`, true once its first full pull finished on this device (since 0.1.0-beta.11)
 - **Used by:** `sync_status`
 - **Example:** TODO
 - **Notes:** The `remotes` member of the specification arrives with P4-core-06. Source: `sync_dto.rs`.
@@ -459,8 +459,8 @@ compares this section with the code.
 ### RemoteDto
 
 - **Since:** 0.1.0-beta.9
-- **Fields:** `remoteId` `String`; `extensionId` `String`; `name` `String`; `datasets` `Vec<Dataset>`; `config` `Value`: without secrets; `secretsSet` `Vec<String>`: JSON pointers, never values; `secretStoreAvailable` `bool`; `status` `RemoteStatus`; `lastSyncAt` `Option<DateTime>`
-- **Used by:** `add_remote`, `update_remote`, `rename_remote`, `set_remote_datasets`, `remotes`, `SyncStatusDto.remotes`
+- **Fields:** `remoteId` `String`; `extensionId` `String`; `name` `String`; `datasets` `Vec<Dataset>`: what a person chose, never `identity` or `joinMailbox`; `encryption` [`RemoteEncryption`](#remoteencryption) (since 0.1.0-beta.11); `syncPrivateDatasets` `bool`: the instance carries `identity` although its extension is not `endToEnd` (since 0.1.0-beta.11); `config` `Value`: without secrets; `secretsSet` `Vec<String>`: JSON pointers, never values; `secretStoreAvailable` `bool`; `status` `RemoteStatus`; `lastSyncAt` `Option<DateTime>`
+- **Used by:** `add_remote`, `update_remote`, `rename_remote`, `set_remote_datasets`, `set_remote_private_datasets`, `remotes`, `SyncStatusDto.remotes`
 - **Example:** TODO
 - **Notes:** `status` is `{state, code?, action?, message?, usedBytes?, quotaBytes?, detail?}` as the sidecar reports it. Source: `remote_dto.rs`.
 
@@ -545,10 +545,66 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 ### Dataset
 
 - **Since:** 0.1.0-beta.9
-- **Fields:** `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`
+- **Fields:** `library`, `playtime`, `achievements`, `history`, `configProfiles`, `saves`; since 0.1.0-beta.11 also `identity` and `joinMailbox`
 - **Used by:** `SyncConflictDto.dataset`, the `syncStateChanged` and `conflictDetected` events, IPC notifications
 - **Example:** `"saves"`
-- **Notes:** What a sync instance may carry; each op kind belongs to one. Defined in `lapis-domain` (`sync_dataset.rs`).
+- **Notes:** What a sync instance may carry; each op kind belongs to one. `Dataset::ALL` lists all eight in this order; `Dataset::SELECTABLE` is the first six, the ones a user or a manifest may choose. `identity` and `joinMailbox` are implicit (`lapis-sync.md` §6.8); `Dataset::is_private()` is true for `identity`. Defined in `lapis-domain` (`sync_dataset.rs`).
+
+### RemoteEncryption
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `none` (default), `endToEnd`
+- **Used by:** the `remote.encryption` member of a `Remote` manifest (`RemoteManifest.encryption`); `RemoteDto.encryption` from the engine runtime
+- **Example:** `"endToEnd"`
+- **Notes:** Whether every instance of a remote encrypts before anything leaves the device. Only `endToEnd` lets the private datasets be pushed without an opt-in (`lapis-sync.md` §6.8). Defined in `lapis-domain` (`extension_remote.rs`).
+
+### TransportId
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `kind` (`^[a-z][a-z0-9.-]{0,31}$`), `id` (1 to 128 UTF-8 bytes)
+- **Used by:** `DeviceCertificate.transportIds`; the `identity.transportIds` setting
+- **Example:** `{"kind": "providera", "id": "abc"}`
+- **Notes:** How a device can be reached through one kind of transport. A certificate names at most 8; `check_transport_ids` removes duplicates and sorts by `(kind, id)`. Defined in `lapis-domain` (`identity_certificate.rs`); the formats are in `protocol/v1/lapis-identity.md`.
+
+### IdentityState
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** tagged by `state`: `{"state":"none"}`, or `{"state":"ready", userId, fingerprint, createdAt, deviceId, devices}` where `userId` is the 52-character UserID, `fingerprint` its first 4 characters in upper case, `createdAt` an RFC 3339 time, `deviceId` this device and `devices` the [`DeviceDto`](#devicedto)s of the devices that hold a live certificate, this one first
+- **Used by:** `identity`, `create_identity`, `restore_identity`
+- **Example:** `{"state":"ready","userId":"hh3rhufgiqst6bcssqq3t5i3tmejphiiffmvtrhttehomf7vcopq","fingerprint":"HH3R","createdAt":"2026-12-16T09:00:00Z","deviceId":"6f1c...","devices":[ ... ]}`
+- **Notes:** `none` also when another device revoked this one. A device whose certificate arrived before its `device` record is left out of `devices` until the record arrives. Defined in `lapis-engine` (`user_identity/dto.rs`).
+
+### IdentityStateKind
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `none`, `ready`
+- **Used by:** the `identityChanged` event
+- **Example:** `"ready"`
+- **Notes:** The `state` tag of [`IdentityState`](#identitystate) without its detail.
+
+### RecoveryKitDto
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `bytes` a base64url string of the 115 bytes of the kit; `text` `String`: the same kit as Base32 in groups of four, with a checksum
+- **Used by:** `export_recovery_kit`
+- **Example:** `{"bytes":"bGFwaXMta2l0LXYx...","text":"NRQX-A2LT-FVVW-..."}`
+- **Notes:** The kit holds the user key sealed with the passphrase (Argon2id, then XChaCha20-Poly1305); it is useless without it. The engine keeps and logs nothing of it. Layout: `protocol/v1/lapis-identity.md` §8. Defined in `lapis-engine` (`user_identity/dto.rs`).
+
+### JoinRequestDto
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `requestId` `String` (lower-case UUID); `deviceId` `String`; `joinKey` `String` (base64url of the one-time X25519 public key); `code` `String` (`XXXXX-XXXXX`); `name` `String`; `os` `String`; `createdAtMs` `i64`; `expiresAtMs` `i64` (Unix epoch milliseconds, 15 minutes later)
+- **Used by:** `begin_join`
+- **Example:** `{"requestId":"00000000-0000-4000-8000-000000000001","deviceId":"6f1c...","joinKey":"AQIDBAUG...","code":"FNAUJ-5HXTO","name":"Deck","os":"linux","createdAtMs":1797411600000,"expiresAtMs":1797412500000}`
+- **Notes:** The only place a join code is returned; the user reads it off this device and types it on the approving one. Its `Debug` text leaves the code out. Defined in `lapis-engine` (`user_identity/dto.rs`).
+
+### JoinRequestInfo
+
+- **Since:** 0.1.0-beta.11
+- **Fields:** `requestId` `String`; `deviceId` `String`; `name` `String`; `os` `String`; `createdAtMs` `i64`; `expiresAtMs` `i64` (Unix epoch milliseconds)
+- **Used by:** `join_requests`
+- **Example:** `{"requestId":"00000000-0000-4000-8000-000000000001","deviceId":"6f1c...","name":"Deck","os":"linux","createdAtMs":1797411600000,"expiresAtMs":1797412500000}`
+- **Notes:** An open join request as the approving device lists it. `name` and `os` are what the joining device says of itself, not verified. It has no code. Defined in `lapis-engine` (`user_identity/dto.rs`).
 
 ### VersionVector
 

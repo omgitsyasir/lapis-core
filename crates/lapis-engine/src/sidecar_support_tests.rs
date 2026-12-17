@@ -34,6 +34,7 @@ pub(crate) fn install_package(bed: &Bed, id: &str, kind: ExtensionKind, capabili
         datasets: None,
         max_instances: None,
         max_blob_bytes: None,
+        encryption: Default::default(),
     });
     let manifest = ExtensionManifest {
         schema_version: if remote.is_some() || kind == ExtensionKind::Service {

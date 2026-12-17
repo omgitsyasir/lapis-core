@@ -1,0 +1,7 @@
+{
+  "description": "code = first 50 bits of blake3('lapis-join-v1' NUL requestId UTF-8 joinKey) as 10 upper-case Base32 characters, shown as XXXXX-XXXXX.",
+  "requestId": "00000000-0000-4000-8000-000000000001",
+  "joinKeyHex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "joinKey": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+  "code": "FNAUJ-5HXTO"
+}

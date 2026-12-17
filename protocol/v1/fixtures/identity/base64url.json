@@ -1,0 +1,46 @@
+{
+  "description": "RFC 4648 section 10 vectors in the URL alphabet, no padding, plus bytes that use '-' and '_'.",
+  "vectors": [
+    {
+      "hex": "",
+      "encoded": ""
+    },
+    {
+      "hex": "66",
+      "encoded": "Zg"
+    },
+    {
+      "hex": "666f",
+      "encoded": "Zm8"
+    },
+    {
+      "hex": "666f6f",
+      "encoded": "Zm9v"
+    },
+    {
+      "hex": "666f6f62",
+      "encoded": "Zm9vYg"
+    },
+    {
+      "hex": "666f6f6261",
+      "encoded": "Zm9vYmE"
+    },
+    {
+      "hex": "666f6f626172",
+      "encoded": "Zm9vYmFy"
+    },
+    {
+      "hex": "fbff",
+      "encoded": "-_8"
+    }
+  ],
+  "refused": [
+    "Zg==",
+    "Zm8=",
+    "+_8",
+    "-/8",
+    "Zm 9v",
+    "Z",
+    "Zh"
+  ]
+}

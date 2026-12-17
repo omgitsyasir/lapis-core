@@ -7,6 +7,7 @@ itself against exactly what core speaks:
 | :--- | :--- | :--- | :--- |
 | `ipc/*.json` | [lapis-ipc.md](../lapis-ipc.md) | the game or its companion | the engine |
 | `sidecar/<method>/*.json` | [lapis-extension-sidecar.md](../lapis-extension-sidecar.md) | the host (engine) | the sidecar |
+| `identity/*.json` | [lapis-identity.md](../lapis-identity.md) | test vectors, not exchanges: each file has its own shape | - |
 
 Core replays them in its own tests: `lapis-ipc-types` reads every IPC message into its type and
 writes it back unchanged, `lapis-rpc` replays every IPC fixture through the real server, and

@@ -134,6 +134,7 @@ pub(crate) async fn add(
         extension_id: ext.clone(),
         name,
         datasets: info.manifest.datasets_or_all(),
+        sync_private_datasets: false,
         config: stored,
         created_at: now,
         updated_at: now,
@@ -142,6 +143,7 @@ pub(crate) async fn add(
     let kept = row.clone();
     let inserted = blocking(inner, move |inner| Ok(inner.store.insert_remote(&kept)?)).await;
     let instance = Arc::new(RemoteInstance::new(row, info.manifest.blob_limit()));
+    instance.set_encryption(info.manifest.encryption);
     let outcome = match inserted {
         Ok(()) => {
             inner.remotes.put_instance(Arc::clone(&instance));

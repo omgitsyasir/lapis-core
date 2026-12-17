@@ -87,12 +87,17 @@ async fn the_21st_request_in_a_second_is_rate_limited_and_the_next_second_is_fre
     }
     let all = |rig: &Rig| (0..21).all(|n| rig.sidecar.answer_of(&format!("r{n}")).is_some());
     assert!(run_until(Duration::from_secs(1), || async { all(&rig) }).await);
-    for n in 0..20 {
-        let answer = rig.sidecar.answer_of(&format!("r{n}")).unwrap();
-        assert_eq!(code_of(&answer), -32602, "r{n}");
-    }
-    let last = rig.sidecar.answer_of("r20").unwrap();
-    assert_eq!(data_code(&last), "extension.rateLimited");
+    // Requests are handled concurrently, so which one is the 21st to reach the limit is not
+    // fixed: exactly 20 are answered and exactly one is refused.
+    let answers: Vec<_> = (0..21)
+        .map(|n| rig.sidecar.answer_of(&format!("r{n}")).unwrap())
+        .collect();
+    let limited = answers
+        .iter()
+        .filter(|a| data_code(a) == "extension.rateLimited")
+        .count();
+    let answered = answers.iter().filter(|a| code_of(a) == -32602).count();
+    assert_eq!((answered, limited), (20, 1));
 
     run_for(Duration::from_secs(1)).await;
     rig.sidecar.ask("later", "getGame", json!({}));

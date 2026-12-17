@@ -33,7 +33,8 @@ extensions. A second engine on the same folder fails with `engine.alreadyRunning
 | :--- | :--- |
 | `data_dir` | the argument of `new` |
 | `extension_roots` | empty, meaning `<data_dir>/extensions` |
-| `secret_store` | `KeyringSecretStore` (the OS keychain): where extension secrets are kept; tests use `MemorySecretStore` |
+| `secret_store` | `KeyringSecretStore` (the OS keychain): where extension secrets and, since 0.1.0-beta.11, the user key are kept; tests use `MemorySecretStore` |
+| `kit_kdf` | `KdfParams::CONTRACT` (Argon2id, 64 MiB, 3 passes, 1 lane): the cost of the recovery kits `export_recovery_kit` makes; a kit records its own, so any restores anywhere. Tests lower it |
 | `bundled_extensions_dir` | `None`: no [bundled extensions](extensions.md#bundled-extensions); else a folder of zips installed on open |
 | `device_id` | `None`: generated once and stored |
 | `host` | `None`: read from the process environment |

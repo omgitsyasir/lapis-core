@@ -63,6 +63,10 @@ pub struct MergeReport {
     pub media_changed: BTreeSet<Uuid>,
     /// A `device` op was applied.
     pub devices_changed: bool,
+    /// A `userKey`, `deviceCertificate` or `deviceRevocation` op was applied.
+    pub identity_changed: bool,
+    /// A `joinRequest` or `joinGrant` op was applied.
+    pub join_mailbox_changed: bool,
     /// Game and lowercased extension id whose settings changed by a received op that won.
     pub game_settings_changed: BTreeSet<(Uuid, String)>,
     /// Lowercased ids of extensions whose stored config changed.
@@ -89,6 +93,8 @@ impl MergeReport {
         self.profiles_changed.extend(more.profiles_changed);
         self.media_changed.extend(more.media_changed);
         self.devices_changed |= more.devices_changed;
+        self.identity_changed |= more.identity_changed;
+        self.join_mailbox_changed |= more.join_mailbox_changed;
         self.game_settings_changed
             .extend(more.game_settings_changed);
         self.extension_configs_changed

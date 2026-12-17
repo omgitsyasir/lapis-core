@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
-use lapis_domain::Dataset;
+use lapis_domain::{Dataset, RemoteEncryption};
 use lapis_extensions::remote_params;
 use serde_json::Value;
 use tokio::time::timeout;
@@ -109,12 +109,48 @@ impl LapisEngine {
                     EngineError::invalid_remote_config(vec!["/datasets".to_owned()], why)
                 })?;
             let mut row = instance.row();
+            // A dataset it did not carry before is pushed from the start; narrowing is not.
+            let grows = datasets.iter().any(|d| !row.datasets.contains(d));
             row.datasets = datasets;
             row.updated_at = Utc::now();
             let stored = row.clone();
             blocking(&inner, move |inner| {
                 let (id, at) = (&stored.remote_id, stored.updated_at);
-                Ok(inner.store.set_remote_datasets(id, &stored.datasets, at)?)
+                Ok(inner
+                    .store
+                    .set_remote_datasets(id, &stored.datasets, at, grows)?)
+            })
+            .await?;
+            instance.set_row(row);
+            inner.sync.wake(&id);
+            inner.publish(EngineEvent::RemotesChanged);
+            dto(&inner, instance).await
+        })
+        .await
+    }
+
+    /// Lets instance `remote_id` carry the private datasets (`identity`) although its extension
+    /// does not declare end-to-end encryption, or stops that. Only for a remote the user
+    /// trusts with them. Errors: `sync.remoteNotFound`. Since 0.1.0-beta.11.
+    pub async fn set_remote_private_datasets(
+        &self,
+        remote_id: &str,
+        on: bool,
+    ) -> Result<RemoteDto> {
+        let id = remote_id.to_owned();
+        self.run(|inner| async move {
+            let instance = find(&inner, &id)?;
+            let mut row = instance.row();
+            // Only an instance that did not carry `identity` yet starts it from the start.
+            let carried =
+                instance.encryption() == RemoteEncryption::EndToEnd || row.sync_private_datasets;
+            let grows = on && !carried;
+            row.sync_private_datasets = on;
+            row.updated_at = Utc::now();
+            let stored = row.clone();
+            blocking(&inner, move |inner| {
+                let (id, at) = (&stored.remote_id, stored.updated_at);
+                Ok(inner.store.set_remote_private_datasets(id, on, at, grows)?)
             })
             .await?;
             instance.set_row(row);

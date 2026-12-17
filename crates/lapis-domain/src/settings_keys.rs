@@ -159,6 +159,27 @@ pub const SYNC_INTERVAL_KEY: FixedSetting = fixed(
      default 15. A value outside that reads as 15.",
 );
 
+pub const SYNC_INITIAL_PULL_KEY: FixedSetting = fixed(
+    "sync.initialPull",
+    "lapis-engine",
+    "Vec<String> (dataset names)",
+    "The datasets whose first full pull has finished on this device; device-local.",
+);
+
+pub const IDENTITY_TRANSPORT_IDS_KEY: FixedSetting = fixed(
+    "identity.transportIds",
+    "lapis-engine",
+    "Vec<TransportId>",
+    "The transport ids this device's certificate names; device-local.",
+);
+
+pub const IDENTITY_REVOKED_KEY: FixedSetting = fixed(
+    "identity.revoked",
+    "lapis-engine",
+    "bool",
+    "Set when another device revoked this one; cleared by create, restore and join. Device-local.",
+);
+
 pub const OVERLAY_BINDINGS_PREFIX: PrefixSetting = prefix(
     "overlay.bindings.",
     "lapis-engine, lapis-launch",
@@ -224,6 +245,9 @@ pub const ALL_SETTINGS: &[&SettingSpec] = &[
     &SCRIPTS_SETTINGS_KEY.0,
     &EMULATOR_SAVES_KEY.0,
     &SYNC_INTERVAL_KEY.0,
+    &SYNC_INITIAL_PULL_KEY.0,
+    &IDENTITY_TRANSPORT_IDS_KEY.0,
+    &IDENTITY_REVOKED_KEY.0,
     &OVERLAY_BINDINGS_PREFIX.0,
     &STORE_IDENTITY_PREFIX.0,
     &RUN_RECORD_PREFIX.0,

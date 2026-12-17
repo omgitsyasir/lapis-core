@@ -118,7 +118,7 @@ impl SyncTransport for FakeTransport {
     }
 
     fn datasets(&self) -> Vec<Dataset> {
-        Dataset::ALL.to_vec()
+        Dataset::SELECTABLE.to_vec()
     }
 
     fn status(&self) -> TransportFuture<'_, TransportStatus> {

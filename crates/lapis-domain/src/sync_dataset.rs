@@ -15,11 +15,26 @@ pub enum Dataset {
     History,
     ConfigProfiles,
     Saves,
+    Identity,
+    JoinMailbox,
 }
 
 impl Dataset {
     /// Every dataset, in the order the protocol lists them.
-    pub const ALL: [Dataset; 6] = [
+    pub const ALL: [Dataset; 8] = [
+        Self::Library,
+        Self::Playtime,
+        Self::Achievements,
+        Self::History,
+        Self::ConfigProfiles,
+        Self::Saves,
+        Self::Identity,
+        Self::JoinMailbox,
+    ];
+
+    /// The datasets a user or a manifest may choose. `identity` and `joinMailbox` are implicit:
+    /// a remote carries them by the rules of `lapis-sync.md` §6.8, never by a list.
+    pub const SELECTABLE: [Dataset; 6] = [
         Self::Library,
         Self::Playtime,
         Self::Achievements,
@@ -36,7 +51,15 @@ impl Dataset {
             Self::History => "history",
             Self::ConfigProfiles => "configProfiles",
             Self::Saves => "saves",
+            Self::Identity => "identity",
+            Self::JoinMailbox => "joinMailbox",
         }
+    }
+
+    /// Whether the dataset only goes to end-to-end encrypted remotes, or to a remote that was
+    /// opted in (`lapis-sync.md` §6.8).
+    pub fn is_private(self) -> bool {
+        matches!(self, Self::Identity)
     }
 
     /// The inverse of [`as_str`](Self::as_str).
@@ -60,6 +83,12 @@ impl Dataset {
             Self::History => &[OpKind::Session],
             Self::ConfigProfiles => &[OpKind::ConfigProfile],
             Self::Saves => &[OpKind::SaveNode, OpKind::SaveLabel, OpKind::SaveHead],
+            Self::Identity => &[
+                OpKind::UserKey,
+                OpKind::DeviceCertificate,
+                OpKind::DeviceRevocation,
+            ],
+            Self::JoinMailbox => &[OpKind::JoinRequest, OpKind::JoinGrant],
         }
     }
 }
@@ -79,6 +108,8 @@ impl OpKind {
             Self::Session => Dataset::History,
             Self::ConfigProfile => Dataset::ConfigProfiles,
             Self::SaveNode | Self::SaveLabel | Self::SaveHead => Dataset::Saves,
+            Self::UserKey | Self::DeviceCertificate | Self::DeviceRevocation => Dataset::Identity,
+            Self::JoinRequest | Self::JoinGrant => Dataset::JoinMailbox,
         }
     }
 }

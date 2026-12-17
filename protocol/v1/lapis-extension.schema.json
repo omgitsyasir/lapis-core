@@ -129,7 +129,12 @@
           "minItems": 1,
           "uniqueItems": true,
           "items": { "enum": ["library", "playtime", "achievements", "history", "configProfiles", "saves"] },
-          "description": "The datasets it can carry; all six when absent."
+          "description": "The datasets it can carry; all six when absent. identity and joinMailbox are implicit and may not be listed."
+        },
+        "encryption": {
+          "enum": ["none", "endToEnd"],
+          "default": "none",
+          "description": "Since 0.1.0-beta.11. endToEnd only when every instance encrypts before anything leaves the device; then private datasets may be pushed to it (lapis-sync.md section 6.8)."
         },
         "maxInstances": { "type": "integer", "minimum": 1, "description": "Unlimited when absent." },
         "maxBlobBytes": {

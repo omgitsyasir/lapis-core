@@ -24,7 +24,7 @@ fn a_v21_database_migrates_and_keeps_its_instance_state() {
 
     let store = Store::open(&path).unwrap();
 
-    assert_eq!(count(&store, "PRAGMA user_version"), 23);
+    assert_eq!(count(&store, "PRAGMA user_version"), 24);
     assert_eq!(store.remote_state("r").unwrap().pushed_seq, 5);
     assert_eq!(count(&store, "SELECT count(*) FROM sync_remotes"), 0);
     assert_eq!(
@@ -43,7 +43,9 @@ fn the_extension_index_is_case_insensitive_and_unpushable_rows_cascade() {
     {
         let conn = store.lock();
         conn.execute(
-            "INSERT INTO sync_remotes VALUES ('r', 'Ext', 'n', '[]', '{}', 'c', 'u')",
+            "INSERT INTO sync_remotes
+                 (remote_id, extension_id, name, datasets, config, created_at, updated_at)
+             VALUES ('r', 'Ext', 'n', '[]', '{}', 'c', 'u')",
             [],
         )
         .unwrap();

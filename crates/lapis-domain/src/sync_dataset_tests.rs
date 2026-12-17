@@ -32,3 +32,38 @@ fn settings_kinds_are_library() {
         assert!(Dataset::Library.kinds().contains(&kind));
     }
 }
+
+#[test]
+fn all_has_eight_and_selectable_the_old_six() {
+    assert_eq!(Dataset::ALL.len(), 8);
+    assert_eq!(&Dataset::ALL[..6], &Dataset::SELECTABLE[..]);
+    assert_eq!(Dataset::ALL[6], Dataset::Identity);
+    assert_eq!(Dataset::ALL[7], Dataset::JoinMailbox);
+    assert_eq!(Dataset::SELECTABLE.len(), 6);
+}
+
+#[test]
+fn only_identity_is_private() {
+    for dataset in Dataset::ALL {
+        assert_eq!(
+            dataset.is_private(),
+            dataset == Dataset::Identity,
+            "{dataset:?}"
+        );
+    }
+}
+
+#[test]
+fn the_identity_kinds_map_to_their_datasets() {
+    for (name, dataset) in [
+        ("userKey", Dataset::Identity),
+        ("deviceCertificate", Dataset::Identity),
+        ("deviceRevocation", Dataset::Identity),
+        ("joinRequest", Dataset::JoinMailbox),
+        ("joinGrant", Dataset::JoinMailbox),
+    ] {
+        let kind = OpKind::parse(name).unwrap();
+        assert_eq!(kind.dataset(), dataset);
+        assert!(dataset.kinds().contains(&kind));
+    }
+}

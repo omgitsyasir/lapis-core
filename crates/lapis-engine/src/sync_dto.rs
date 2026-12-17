@@ -1,7 +1,10 @@
 //! What the sync calls report: status, applied batches and passes
 //! (`protocol/v1/lapis-sync.md` §5.1).
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
+use lapis_domain::Dataset;
 use serde::{Deserialize, Serialize};
 
 use crate::remote_dto::RemoteDto;
@@ -60,6 +63,9 @@ pub struct SyncStatusDto {
     pub conflicts: u32,
     /// Blobs this device wants and does not have.
     pub missing_blobs: u32,
+    /// For every dataset: whether its first full pull has finished on this device. A device
+    /// that upgraded starts with all false. Since 0.1.0-beta.11.
+    pub initial_pull_done: BTreeMap<Dataset, bool>,
     /// Every sync instance, with its status.
     pub remotes: Vec<RemoteDto>,
 }

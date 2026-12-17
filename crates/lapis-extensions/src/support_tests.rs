@@ -69,6 +69,7 @@ pub(crate) fn remote_section() -> RemoteManifest {
         datasets: None,
         max_instances: None,
         max_blob_bytes: None,
+        encryption: Default::default(),
     }
 }
 

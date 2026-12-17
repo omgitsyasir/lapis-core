@@ -59,7 +59,7 @@ pub(crate) fn check_name(given: Option<&str>, default: &str) -> Result<String, S
     Ok(name.to_owned())
 }
 
-/// `wanted` as a list in [`Dataset::ALL`] order without repeats. Fails when it is empty or
+/// `wanted` as a list in [`Dataset::SELECTABLE`] order without repeats. Fails when it is empty or
 /// names a dataset the extension (`allowed`) does not carry.
 pub(crate) fn check_datasets(
     wanted: &[Dataset],
@@ -68,10 +68,17 @@ pub(crate) fn check_datasets(
     if wanted.is_empty() {
         return Err("an instance carries at least one dataset".to_owned());
     }
+    if let Some(implicit) = wanted.iter().find(|d| !Dataset::SELECTABLE.contains(d)) {
+        let why = format!(
+            "{} is carried by the engine's rules, not chosen",
+            implicit.as_str()
+        );
+        return Err(why);
+    }
     if let Some(unknown) = wanted.iter().find(|d| !allowed.contains(d)) {
         return Err(format!("the extension does not carry {}", unknown.as_str()));
     }
-    Ok(Dataset::ALL
+    Ok(Dataset::SELECTABLE
         .iter()
         .copied()
         .filter(|d| wanted.contains(d))

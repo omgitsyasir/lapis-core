@@ -2,8 +2,9 @@
 //! op is applied, held back until this build understands it, or can never be applied.
 
 use lapis_domain::{
-    AchievementDefinition, AchievementProgress, DevicePlaytime, OP_SCHEMA, OpKind, SaveNodeValue,
-    SyncOp, check_settings_entity, is_blob_hex, op_field_allowed, save_node_id, setting_key,
+    AchievementDefinition, AchievementProgress, DevicePlaytime, MAX_ENTITY_BYTES, OP_SCHEMA,
+    OpKind, SaveNodeValue, SyncOp, check_settings_entity, is_blob_hex, op_field_allowed,
+    save_node_id, setting_key,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -57,7 +58,15 @@ pub(crate) fn game_of(op: &SyncOp) -> Option<Uuid> {
         }
         OpKind::Session | OpKind::ConfigProfile | OpKind::SaveNode => from_value(),
         OpKind::GameExtensionSettings => Uuid::parse_str(op.entity.split_once('/')?.0).ok(),
-        OpKind::SaveLabel | OpKind::Device | OpKind::ExtensionConfig | OpKind::HostSettings => None,
+        OpKind::SaveLabel
+        | OpKind::Device
+        | OpKind::ExtensionConfig
+        | OpKind::HostSettings
+        | OpKind::UserKey
+        | OpKind::DeviceCertificate
+        | OpKind::DeviceRevocation
+        | OpKind::JoinRequest
+        | OpKind::JoinGrant => None,
     }
 }
 
@@ -193,6 +202,26 @@ fn check(kind: OpKind, op: &SyncOp) -> Result<(), String> {
             setting_key(&op.field)
                 .map(drop)
                 .ok_or_else(|| format!("field '{}' is not one key", op.field))
+        }
+        OpKind::UserKey
+        | OpKind::DeviceCertificate
+        | OpKind::DeviceRevocation
+        | OpKind::JoinRequest
+        | OpKind::JoinGrant => {
+            // The identity kinds are never removed: a tombstone would hide signed state.
+            // Only the mailbox kinds are tombstoned, when a request ends.
+            if kind.is_signed() {
+                set_value(op)?;
+            }
+            // The store never reads a signature or a sealed key: the engine verifies what it
+            // reads. Here only the shape of the op is checked.
+            if op.entity.is_empty() || op.entity.len() > MAX_ENTITY_BYTES {
+                return Err("entity is empty or longer than 512 bytes".to_owned());
+            }
+            if !op.field.is_empty() {
+                return Err("an identity op names only its entity".to_owned());
+            }
+            Ok(())
         }
         OpKind::Device => match &op.value {
             Some(_) if op.entity != op.device_id => {

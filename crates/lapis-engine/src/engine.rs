@@ -60,6 +60,8 @@ pub(crate) struct Inner {
     pub artwork: Mutex<()>,
     /// The last storage walk.
     pub storage: crate::storage::StorageCache,
+    /// The user identity: its key is in the keychain, never in the store.
+    pub identity: crate::user_identity::UserIdentity,
     /// Games a call changed, for the forwarder to announce.
     edits: mpsc::UnboundedSender<Uuid>,
     events: broadcast::Sender<EngineEvent>,
@@ -121,6 +123,7 @@ impl LapisEngine {
             lock,
             late,
             opened_merge,
+            identity,
         } = parts;
         let ingested = events.subscribe();
         let inner = Arc::new(Inner {
@@ -143,6 +146,7 @@ impl LapisEngine {
             log,
             artwork: Mutex::new(()),
             storage: crate::storage::StorageCache::default(),
+            identity,
             edits,
             events,
             gate: Arc::default(),

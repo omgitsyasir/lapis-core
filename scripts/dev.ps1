@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('check', 'check-crate', 'verify', 'docs-check', 'build', 'bump', 'push',
+    [ValidateSet('check', 'check-crate', 'verify', 'docs-check', 'deny', 'build', 'bump', 'push',
         'ship', 'ship-push', 'ship-dry', 'reset-flow', 'prompt-worker', 'prompt-audit', 'release')]
     [string]$Target = 'verify',
 
@@ -45,10 +45,15 @@ function Invoke-DocsCheck {
     Invoke-Step cargo @('run', '--quiet', '--package', 'lapis-docs-check', '--', $Root)
 }
 
+function Invoke-Deny {
+    Invoke-Step cargo @('deny', '--all-features', 'check', 'licenses')
+}
+
 function Invoke-Verify {
     Invoke-Step cargo @('fmt', '--all', '--check')
     Invoke-Step cargo @('clippy', '--workspace', '--all-targets', '--', '-D', 'warnings')
     Invoke-Step cargo @('test', '--workspace')
+    Invoke-Deny
     # Blocking; already built by the steps above, so it only parses the sources.
     Invoke-DocsCheck
 }
@@ -79,6 +84,7 @@ try {
         'verify' { Invoke-Verify }
         # Also the last step of verify.
         'docs-check' { Invoke-DocsCheck }
+        'deny' { Invoke-Deny }
         'build' { Invoke-Step cargo @('build', '--workspace', '--release') }
         'bump' { Set-WorkspaceVersion $Argument }
         'push' {

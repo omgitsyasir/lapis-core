@@ -250,6 +250,42 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 - **Example:** TODO
 - **Notes:** See [errors.md](errors.md) for the codes a log entry may carry.
 
+### identityChanged
+
+- **Since:** 0.1.0-beta.11
+- **Payload:** `state` (`none` or `ready`)
+- **Emitted when:** This device got a user identity (`ready`: created, restored, or another device of the user was seen after a merge) or lost it (`none`: another device revoked this one).
+- **Emitted by:** `create_identity`, `restore_identity`, a merge of identity ops (sync, `apply_changes`)
+- **Example:** `{"type":"identityChanged","state":"ready"}`
+- **Notes:** Read the detail with `identity`. After a merge that brought a device in or took one out, `ready` is sent together with `devicesChanged`. A revoked device gets `none` once, with `deviceRevoked` for itself.
+
+### joinRequested
+
+- **Since:** 0.1.0-beta.11
+- **Payload:** `requestId` `String`; `deviceId` `String`; `name` `String`; `os` `String`
+- **Emitted when:** Another device asked to join this device's identity: its request arrived through the join mailbox.
+- **Emitted by:** a merge of join mailbox ops
+- **Example:** `{"type":"joinRequested","requestId":"00000000-0000-4000-8000-000000000001","deviceId":"...","name":"Deck","os":"linux"}`
+- **Notes:** Never carries the join code: the person reads it on the joining device. Once per request id for each engine run, and only on a device that can grant (it holds the identity). Requests beyond 3 per device or 10 in all are not announced (the oldest extra ones). List them with [`join_requests`](engine/identity.md#join_requests) and answer with [`approve_join`](engine/identity.md#approve_join) or [`reject_join`](engine/identity.md#reject_join).
+
+### deviceRevoked
+
+- **Since:** 0.1.0-beta.11
+- **Payload:** `deviceId` `String`
+- **Emitted when:** A device's certificate was revoked: by `revoke_device` here, or, with this device's own id, when a merged revocation shows another device revoked this one (its key is deleted from the keychain then).
+- **Emitted by:** `revoke_device`, a merge of identity ops
+- **Example:** `{"type":"deviceRevoked","deviceId":"6f1c..."}`
+- **Notes:** `devicesChanged` follows. A device that learns of a revocation of a third device through sync sees it in `identity().devices`.
+
+### initialSyncComplete
+
+- **Since:** 0.1.0-beta.11
+- **Payload:** `dataset` ([`Dataset`](dtos.md#dataset))
+- **Emitted when:** The first full pull of that dataset finished on this device: a full pass pulled from an instance that carries it.
+- **Emitted by:** `sync_now`, the automatic passes
+- **Example:** `{"type":"initialSyncComplete","dataset":"library"}`
+- **Notes:** Once ever for each dataset on a device (kept in the `sync.initialPull` setting). A device upgraded from an older build tells each dataset at its next full pass. `sync_status().initialPullDone` has the same facts.
+
 ### resync
 
 - **Since:** 0.1.0-beta.5 or earlier

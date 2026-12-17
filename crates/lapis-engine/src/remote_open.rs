@@ -111,6 +111,7 @@ async fn start_process(inner: &Arc<Inner>, extension_id: &str) -> Result<Arc<Sid
     .await?;
     for instance in &instances {
         instance.set_blob_limit(info.manifest.blob_limit());
+        instance.set_encryption(info.manifest.encryption);
     }
     let hooks = Arc::new(RemoteHooks::new(inner, &info.extension_id));
     let kind = DaemonKind::Remote;

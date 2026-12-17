@@ -135,6 +135,7 @@ pub(crate) fn after_merge<'a>(
         }
         crate::sync_effects_settings::announce_settings(inner, report).await;
         crate::sync_fast_forward::run(inner, &report.fast_forwards).await;
+        crate::user_identity::reconcile::after_merge(inner, report).await;
     })
 }
 

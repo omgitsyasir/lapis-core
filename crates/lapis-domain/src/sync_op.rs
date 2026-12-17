@@ -42,11 +42,16 @@ pub enum OpKind {
     GameExtensionSettings,
     ExtensionConfig,
     HostSettings,
+    UserKey,
+    DeviceCertificate,
+    DeviceRevocation,
+    JoinRequest,
+    JoinGrant,
 }
 
 impl OpKind {
     /// Every kind this build knows.
-    pub const ALL: [OpKind; 14] = [
+    pub const ALL: [OpKind; 19] = [
         Self::Game,
         Self::Alias,
         Self::Playtime,
@@ -61,7 +66,25 @@ impl OpKind {
         Self::GameExtensionSettings,
         Self::ExtensionConfig,
         Self::HostSettings,
+        Self::UserKey,
+        Self::DeviceCertificate,
+        Self::DeviceRevocation,
+        Self::JoinRequest,
+        Self::JoinGrant,
     ];
+
+    /// The kinds whose ops carry a signature the engine verifies. They are never tombstoned:
+    /// a tombstone would hide signed state.
+    pub const SIGNED_KINDS: [OpKind; 3] = [
+        Self::UserKey,
+        Self::DeviceCertificate,
+        Self::DeviceRevocation,
+    ];
+
+    /// Whether ops of this kind are signed ([`SIGNED_KINDS`](Self::SIGNED_KINDS)).
+    pub fn is_signed(self) -> bool {
+        Self::SIGNED_KINDS.contains(&self)
+    }
 
     /// The inverse of [`as_str`](Self::as_str); `None` for a kind this build doesn't know.
     pub fn parse(text: &str) -> Option<Self> {
@@ -84,6 +107,11 @@ impl OpKind {
             Self::GameExtensionSettings => "gameExtensionSettings",
             Self::ExtensionConfig => "extensionConfig",
             Self::HostSettings => "hostSettings",
+            Self::UserKey => "userKey",
+            Self::DeviceCertificate => "deviceCertificate",
+            Self::DeviceRevocation => "deviceRevocation",
+            Self::JoinRequest => "joinRequest",
+            Self::JoinGrant => "joinGrant",
         }
     }
 }

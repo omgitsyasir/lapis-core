@@ -12,6 +12,17 @@ pub const REMOTE_PROTOCOL: u32 = 1;
 /// The most bytes one blob may have, and what `maxBlobBytes` defaults to: 256 MiB.
 pub const MAX_REMOTE_BLOB_BYTES: u64 = 256 * 1024 * 1024;
 
+/// Whether a remote encrypts before anything leaves the device (`lapis-sync.md` §6.1).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RemoteEncryption {
+    /// Nothing is promised.
+    #[default]
+    None,
+    /// Every instance encrypts end to end, so private datasets may be pushed to it.
+    EndToEnd,
+}
+
 /// What a `Remote` extension carries and how its instances are configured.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,14 +41,17 @@ pub struct RemoteManifest {
     /// The largest blob it takes; absent for [`MAX_REMOTE_BLOB_BYTES`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_blob_bytes: Option<u64>,
+    /// Whether instances encrypt before anything leaves the device; absent for `none`.
+    #[serde(default)]
+    pub encryption: RemoteEncryption,
 }
 
 impl RemoteManifest {
-    /// `datasets`, or every dataset when the manifest names none.
+    /// `datasets`, or every selectable dataset when the manifest names none.
     pub fn datasets_or_all(&self) -> Vec<Dataset> {
         self.datasets
             .clone()
-            .unwrap_or_else(|| Dataset::ALL.to_vec())
+            .unwrap_or_else(|| Dataset::SELECTABLE.to_vec())
     }
 
     /// The largest blob that is sent to it, in bytes.
@@ -60,6 +74,12 @@ impl RemoteManifest {
         if let Some(datasets) = &self.datasets {
             if datasets.is_empty() {
                 return Some("remote.datasets is empty".into());
+            }
+            if let Some(implicit) = datasets.iter().find(|d| !Dataset::SELECTABLE.contains(d)) {
+                return Some(format!(
+                    "remote.datasets can't list '{}'",
+                    implicit.as_str()
+                ));
             }
             let mut seen = HashSet::new();
             if let Some(repeat) = datasets.iter().find(|d| !seen.insert(**d)) {

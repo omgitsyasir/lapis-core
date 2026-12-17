@@ -16,7 +16,11 @@ lapis-rpc.workspace = true
 lapis-saves.workspace = true
 lapis-store.workspace = true
 lapis-transfers.workspace = true
+argon2 = { workspace = true, features = ["alloc"] }
+blake3.workspace = true
+chacha20poly1305 = { workspace = true, features = ["alloc"] }
 chrono = { workspace = true, features = ["clock"] }
+ed25519-dalek.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -25,9 +29,10 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 ureq.workspace = true
 uuid.workspace = true
+x25519-dalek.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
-blake3.workspace = true
 jsonschema.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "test-util", "time"] }

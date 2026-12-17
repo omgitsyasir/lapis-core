@@ -45,6 +45,9 @@ pub(crate) struct SyncConductor {
     pub(crate) backoff: Backoff,
     /// What starts passes by itself.
     pub(crate) schedule: Scheduler,
+    /// Held while `sync.initialPull` is read and written, so two passes can't both announce a
+    /// dataset.
+    pub(crate) initial_pull: Mutex<()>,
 }
 
 /// Ends the pass it stands for when dropped.

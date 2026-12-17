@@ -1,0 +1,17 @@
+{
+  "description": "A recovery kit made with low cost parameters so tests run fast; real kits use m=65536, t=3, p=1. key = Argon2id(passphrase, salt, 32 bytes); sealed = XChaCha20-Poly1305(key, nonce, aad = the first 59 bytes) over secretKey || createdAtMs (i64 LE).",
+  "passphrase": "correct horse battery",
+  "params": {
+    "mKib": 8,
+    "t": 1,
+    "p": 1
+  },
+  "saltHex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+  "nonceHex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+  "secretKeyHex": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+  "createdAtMs": 1700000000000,
+  "derivedKeyHex": "21be04040e706a1fb0e2dcbe6a861ae0e2139addf0b5630827232506831bdc47",
+  "bytesHex": "6c617069732d6b69742d763101080000000101a0a1a2a3a4a5a6a7a8a9aaabacadaeafc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d71dc9850081bf97234067b8cd7f9494d87cca1285fb622ac0a304488601ab68cef07b7050bf8112c87c4b84842e00184bc4b3a47c96cbb1f5",
+  "bytesBase64url": "bGFwaXMta2l0LXYxAQgAAAABAaChoqOkpaanqKmqq6ytrq_AwcLDxMXGx8jJysvMzc7P0NHS09TV1tcdyYUAgb-XI0BnuM1_lJTYfMoShftiKsCjBEiGAatozvB7cFC_gRLIfEuEhC4AGEvEs6R8lsux9Q",
+  "text": "NRQX-A2LT-FVVW-S5BN-OYYQ-CCAA-AAAA-CANA-UGRK-HJFF-U2T2-RKNK-VOWK-3LVP-YDA4-FQ6E-YXDM-PSGJ-ZLF4-ZTOO-Z7IN-DUWT-2TK5-NVY5-ZGCQ-BAN7-S4RU-AZ5Y-ZV7Z-JFGY-PTFB-FBP3-MIVM-BIYE-JCDA-DK3I-Z3YH-W4CQ-X6AR-FSD4-JOCI-ILQA-DBF4-JM5E-PSLM-XMPV-UZD5"
+}

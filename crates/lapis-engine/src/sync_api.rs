@@ -66,6 +66,7 @@ fn status(inner: &Inner) -> Result<SyncStatusDto> {
         last_sync_at,
         conflicts: count(inner.store.save_conflicts(None)?.len()),
         missing_blobs: count(missing_wanted(&inner.store, &inner.data_dir)?.len()),
+        initial_pull_done: crate::sync_initial::done(&inner.store)?,
         remotes: inner
             .remotes
             .instances()

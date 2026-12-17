@@ -39,6 +39,15 @@ mod game_split_doc;
 mod game_sync;
 mod glob;
 mod hlc;
+mod identity_base32;
+mod identity_base64url;
+mod identity_certificate;
+mod identity_device_list;
+mod identity_envelope;
+mod identity_error;
+mod identity_join;
+mod identity_kit;
+mod identity_user_id;
 mod installed_version;
 mod language_tag;
 mod launch;
@@ -130,7 +139,9 @@ pub use extension_capability::{
     AddRule, MachineArch, OverlayRole, OverlayRules, Permission, ReplaceRule,
 };
 pub use extension_record::{ExtensionLoadError, ReleaseOrigin};
-pub use extension_remote::{MAX_REMOTE_BLOB_BYTES, REMOTE_PROTOCOL, RemoteManifest};
+pub use extension_remote::{
+    MAX_REMOTE_BLOB_BYTES, REMOTE_PROTOCOL, RemoteEncryption, RemoteManifest,
+};
 pub use extension_service::{
     SERVICE_EVENTS, ServiceManifest, ServiceStart, is_known_service_event,
 };
@@ -146,6 +157,29 @@ pub use game_split_doc::{
 pub use game_sync::{GameSyncKind, GameSyncState};
 pub use glob::glob_matches;
 pub use hlc::{HLC_MAX_COUNTER, HLC_MAX_WALL, HLC_SKEW_LIMIT_MS, Hlc, HlcError, Received};
+pub use identity_base32::{Base32Case, base32_decode, base32_encode};
+pub use identity_base64url::{base64url_decode, base64url_encode};
+pub use identity_certificate::{
+    DeviceCertificate, DeviceRevocation, MAX_CERT_DEVICE_ID_BYTES, MAX_TRANSPORT_ID_BYTES,
+    MAX_TRANSPORT_IDS, TransportId, UserKeyRecord, certificate_entity, check_transport_ids,
+    is_serial, revocation_entity,
+};
+pub use identity_device_list::{DeviceList, MAX_LIVE_DEVICES, merge_device_lists};
+pub use identity_envelope::{
+    KIND_DEVICE_CERTIFICATE, KIND_DEVICE_LIST, KIND_DEVICE_REVOCATION, MAX_ENVELOPE_BYTES,
+    SIGNING_PREFIX, SignedEnvelope, signing_bytes,
+};
+pub use identity_error::IdentityFormatError;
+pub use identity_join::{
+    JOIN_TTL_MS, JoinGrantRecord, JoinRequestRecord, MAX_JOIN_NAME_BYTES, MAX_JOIN_OS_BYTES,
+    MAX_OPEN_PER_DEVICE, MAX_OPEN_TOTAL, clean_label, codes_match, is_request_id, join_code,
+};
+pub use identity_kit::{
+    KDF_ARGON2ID, KIT_CIPHERTEXT_LEN, KIT_HEADER_LEN, KIT_LEN, KIT_MAGIC, KIT_PLAINTEXT_LEN,
+    KdfParams, KitHeader, MAX_KIT_BYTES, assemble_kit, kit_ciphertext, kit_from_input,
+    kit_from_text, kit_plaintext, kit_to_text, parse_kit_plaintext,
+};
+pub use identity_user_id::{USER_ID_CHARS, UserId};
 pub use installed_version::{
     DepotRef, VersionCheck, VersionError, VersionSource, check_branch, check_build_id,
     check_depots, check_label, derive_status, is_digit_id,
@@ -196,10 +230,11 @@ pub use setting_key::{
 };
 pub use settings_keys::{
     ALL_SETTINGS, CACHE_PATHS_PREFIX, DEVICE_ID_KEY, EMULATOR_SAVES_KEY, EMULATOR_TEMPLATE_PREFIX,
-    FixedSetting, HOST_LANGUAGE_KEY, IPC_ENDPOINT_KEY, OVERLAY_BINDINGS_PREFIX,
-    OVERLAY_MARKER_PREFIX, PROCESSOR_SETTINGS_KEY, PrefixSetting, RUN_ATTRIBUTES_PREFIX,
-    RUN_RECORD_PREFIX, SCRIPTS_SETTINGS_KEY, STORE_IDENTITY_PREFIX, SUSPENDED_PREFIX,
-    SYNC_INTERVAL_KEY, SettingKind, SettingSpec,
+    FixedSetting, HOST_LANGUAGE_KEY, IDENTITY_REVOKED_KEY, IDENTITY_TRANSPORT_IDS_KEY,
+    IPC_ENDPOINT_KEY, OVERLAY_BINDINGS_PREFIX, OVERLAY_MARKER_PREFIX, PROCESSOR_SETTINGS_KEY,
+    PrefixSetting, RUN_ATTRIBUTES_PREFIX, RUN_RECORD_PREFIX, SCRIPTS_SETTINGS_KEY,
+    STORE_IDENTITY_PREFIX, SUSPENDED_PREFIX, SYNC_INITIAL_PULL_KEY, SYNC_INTERVAL_KEY, SettingKind,
+    SettingSpec,
 };
 pub use setup::SetupStatus;
 pub use snapshot_category::SnapshotCategory;

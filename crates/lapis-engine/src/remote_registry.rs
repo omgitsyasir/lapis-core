@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
-use lapis_domain::{Dataset, RemoteStatus};
+use lapis_domain::{Dataset, RemoteEncryption, RemoteStatus};
 use lapis_extensions::{CapabilityDescriptor, DaemonState, SidecarDaemon};
 use lapis_store::RemoteRow;
 
@@ -20,6 +20,8 @@ pub(crate) struct RemoteInstance {
     row: RwLock<RemoteRow>,
     status: RwLock<RemoteStatus>,
     blob_limit: AtomicU64,
+    /// Whether the extension declares end-to-end encryption; read from its manifest.
+    encryption: RwLock<RemoteEncryption>,
     /// The JSON pointers the sidecar blamed when it last refused this instance's config.
     invalid: Mutex<Option<Vec<String>>>,
 }
@@ -42,6 +44,7 @@ impl RemoteInstance {
             row: RwLock::new(row),
             status: RwLock::new(RemoteStatus::error(NOT_RUNNING, "not started yet")),
             blob_limit: AtomicU64::new(blob_limit),
+            encryption: RwLock::new(RemoteEncryption::None),
             invalid: Mutex::new(None),
         }
     }
@@ -67,8 +70,28 @@ impl RemoteInstance {
         read(&self.row).name.clone()
     }
 
+    pub(crate) fn encryption(&self) -> RemoteEncryption {
+        *read(&self.encryption)
+    }
+
+    pub(crate) fn set_encryption(&self, encryption: RemoteEncryption) {
+        *write(&self.encryption) = encryption;
+    }
+
+    /// What the instance carries: its chosen datasets, `joinMailbox` always (its secret part
+    /// is sealed), and `identity` only through end-to-end encryption or when the row opts in
+    /// (`protocol/v1/lapis-sync.md` §6.8). In [`Dataset::ALL`] order.
     pub(crate) fn datasets(&self) -> Vec<Dataset> {
-        read(&self.row).datasets.clone()
+        let row = read(&self.row);
+        let private = self.encryption() == RemoteEncryption::EndToEnd || row.sync_private_datasets;
+        Dataset::ALL
+            .into_iter()
+            .filter(|d| match d {
+                Dataset::JoinMailbox => true,
+                Dataset::Identity => private,
+                other => row.datasets.contains(other),
+            })
+            .collect()
     }
 
     /// What the sidecar last reported.

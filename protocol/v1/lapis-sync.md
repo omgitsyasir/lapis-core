@@ -40,7 +40,8 @@ by `gameId`). Derived fields are computed after the merge, as today.
 | `user.<field>` | record | LWW **per field** (`/user/favorite`, `/user/tags`, ...) |
 | `user` media overrides (`icon`, `cover`, `background`, `logo`, `screenshots`, `trailers`) | record | LWW per field; `Local { path }` travels as a blob reference (§4) |
 
-Also synced: achievements (§3.3), play sessions (§3.4), save history (§3.6), devices (§3.7). Not
+Also synced: achievements (§3.3), play sessions (§3.4), save history (§3.6), devices (§3.7) and, from
+0.1.0-beta.11, the user identity (§3.9). Not
 synced: stats, diagnostics, transfers, extensions, extension config, settings.
 
 Migration: one `games` row becomes one `game_records` row (the record document) and one
@@ -125,6 +126,11 @@ vector then returns the surviving (latest) ops, which merge to the same state.
 | `gameExtensionSettings` | `<gameId>/<extensionId>` (id lowercased) | `/<key>` (RFC 6901 token) | `library` | LWW per key (§3.8) |
 | `extensionConfig` | `<extensionId>` (lowercased) | `/<key>` | `library` | LWW per key (§3.8) |
 | `hostSettings` | host name (`^[a-z][a-z0-9.-]*$`, 1 to 64 bytes) | `/<key>` | `library` | LWW per key (§3.8) |
+| `userKey` | user id | `""` | `identity` | LWW; the earliest `createdAtMs` is the key (§3.9) |
+| `deviceCertificate` | `<userId>/<deviceId>` | `""` | `identity` | newest certificate per device (§3.9) |
+| `deviceRevocation` | `<userId>/<serial>` | `""` | `identity` | grow-only set (§3.9) |
+| `joinRequest` | request id (lower-case UUID) | `""` | `joinMailbox` | written once, then a tombstone (§3.9) |
+| `joinGrant` | request id | `""` | `joinMailbox` | written once, then a tombstone (§3.9) |
 
 An op whose `kind` is unknown, or whose `field` is not allowed for its kind, is kept but not
 applied (diagnostic `sync.invalidOp`, once per batch). Winners are taken among the ops the engine
@@ -297,6 +303,32 @@ equal key.
 - A pre-0.1.0-beta.10 peer keeps these kinds as unknown ones: it stores them, doesn't apply
   them and forwards them (§9).
 
+### 3.9 Identity and the join mailbox
+
+Since 0.1.0-beta.11. Five kinds carry a user's identity (`protocol/v1/lapis-identity.md`). The
+store keeps them like any op and applies them by marking them applied; what they mean is read from
+the op log by the engine, which checks every signature and skips an op that does not verify.
+
+- `userKey` (entity: the UserID) holds the public key and `createdAtMs`. If several differ, the
+  earliest `createdAtMs` is the key.
+- `deviceCertificate` (entity `<userId>/<deviceId>`) holds a signed envelope. Per device the
+  newest certificate (greatest `issuedAtMs`, then the larger serial) is live, unless its serial is
+  revoked.
+- `deviceRevocation` (entity `<userId>/<serial>`) holds a signed envelope. Revocations only grow:
+  tombstones of the identity kinds (`userKey`, certificates, revocations) are refused, a revoked
+  serial stays revoked, and a reader takes, per entity, the newest version that verifies: an op
+  that does not verify never hides a signed one.
+- `joinRequest` and `joinGrant` (entity: the request id) are mailbox records. A device deletes the
+  ones it wrote, with a tombstone, once they are used or expired. A mailbox record never holds a
+  secret in the clear: the one-time key that opens a grant stays on the joining device and the user
+  key in a grant is sealed to it.
+- All five take `field: ""`; any other field makes the op invalid. A tombstone is the delete of a
+  mailbox record.
+- Datasets: `identity` is private and only goes to end-to-end encrypted instances (§6.8);
+  `joinMailbox` goes to every instance. Neither is ever in a list a user or a manifest chooses.
+- A pre-0.1.0-beta.11 peer keeps these kinds as unknown ones: it stores them, doesn't apply them
+  and forwards them (§9).
+
 ## 4. Blob store (P4-core-04)
 
 A blob is named by the BLAKE3-256 of its **plaintext** content, 64 lowercase hex digits, no
@@ -369,6 +401,12 @@ counts ops kept but not applied (newer schema, unknown kind, waiting for ancestr
 any malformed op, another op schema, over 2000 ops or over 4 MiB is refused whole (`sync.invalidBatch`)
 and nothing is stored; ops that a merge finds invalid (`sync.invalidOp`) are counted in `deferred`.
 
+`initialPullDone` (since 0.1.0-beta.11) has a key for every dataset of §3, `true` once a full pass
+pulled from an instance that carries it and ended Ok, on this device; `initialSyncComplete` (§5.3) is
+sent once ever for each. It is kept device-locally (`sync.initialPull`); a device upgraded from
+an older build starts with every value `false` and sets them at its next full pass. A pass that
+was refused at the status call, or failed while pulling, sets nothing.
+
 ```json
 // ChangeBatch
 {"batchId":"2d9c6b1e-0a43-4f7e-8b52-1c0d9e7f3a21","schema":1,"ops":[ ... ],
@@ -377,7 +415,9 @@ and nothing is stored; ops that a merge finds invalid (`sync.invalidOp`) are cou
 {"applied":12,"duplicates":3,"deferred":1,"conflicts":["sc_0f3a..."],"missingBlobs":2}
 // SyncStatusDto
 {"state":"idle","deviceId":"6f1c...","clock":"0001797328800000-000003","pendingOps":0,
- "lastSyncAt":"2026-12-15T10:00:09Z","conflicts":0,"missingBlobs":0,"remotes":[ /* RemoteDto */ ]}
+ "lastSyncAt":"2026-12-15T10:00:09Z","conflicts":0,"missingBlobs":0,
+ "initialPullDone":{"library":true,"playtime":true,"achievements":true,"history":true,"configProfiles":true,"saves":true,"identity":false,"joinMailbox":true},
+ "remotes":[ /* RemoteDto */ ]}
 // ConflictDto
 {"id":"sc_0f3a...","dataset":"saves","gameId":"0b7d...","detectedAt":"2026-12-15T10:00:09Z",
  "sides":[{"side":"local","saveId":"c41e...","deviceId":"6f1c...","deviceName":"Desk PC","savedAt":"2026-12-15T09:58:00Z","sizeBytes":1048576,"playtimeSeconds":3600},
@@ -432,6 +472,7 @@ and nothing is stored; ops that a merge finds invalid (`sync.invalidOp`) are cou
 | `update_remote(remote_id, config: Value)` | `RemoteDto` |
 | `rename_remote(remote_id, name: &str)` | `RemoteDto` |
 | `set_remote_datasets(remote_id, datasets: Vec<Dataset>)` | `RemoteDto` |
+| `set_remote_private_datasets(remote_id, on: bool)` | `RemoteDto` (since 0.1.0-beta.11; §6.8) |
 | `remotes()` | `Vec<RemoteDto>` |
 | `remove_remote(remote_id)` | `()` |
 | `extension_call(id, method, params: Value)` | `Value` |
@@ -495,6 +536,10 @@ and nothing is stored; ops that a merge finds invalid (`sync.invalidOp`) are cou
 | `syncStateChanged` | `{state, remoteId?, gameIds?, datasets?, error?: {code, message}}`; `state`: `syncing`, `synced`, `idle`, `offline`, `error`, `authRequired`, `locked`, `degraded` |
 | `conflictDetected` | `{conflictId, dataset: "saves", gameId}` |
 | `conflictResolved` | `{conflictId, gameId, saveId, byDeviceId}` |
+| `initialSyncComplete` | `{dataset}` (since 0.1.0-beta.11: the first full pull of that dataset finished on this device; once ever per dataset; `sync_status().initialPullDone`) |
+| `identityChanged` | `{state: none\|ready}` (since 0.1.0-beta.11, `lapis-identity.md`) |
+| `joinRequested` | `{requestId, deviceId, name, os}` (since 0.1.0-beta.11: another device asked to join; never carries the code) |
+| `deviceRevoked` | `{deviceId}` (since 0.1.0-beta.11: a certificate was revoked; this device's own id means another device revoked it) |
 | `remotesChanged`, `devicesChanged` | `{}` (an instance or device was added, changed, removed) |
 | `saveFetchProgress` | `{gameId, saveId, bytesDone, bytesTotal}` |
 | `extensionNotification` | `{id, method, params}` (§7) |
@@ -596,6 +641,13 @@ the deadline is unchanged in practice.
 A package has exactly **one** `kind` (an extension that also acquires games ships its Remote as a
 second package). Optional: `remote.datasets` (default all), `maxInstances` (default unlimited),
 `maxBlobBytes` (default and maximum 256 MiB). `remote`/`service` join the schema with the code.
+
+Since 0.1.0-beta.11: optional `remote.encryption`, `"none"` (default) or `"endToEnd"`. A manifest
+declares `endToEnd` only when every instance encrypts before anything leaves the device (a store
+remote that requires `unlock`, or a peer-to-peer device group). It decides whether the private
+datasets may be pushed to its instances (§6.8). `remote.datasets` may not list `identity` or
+`joinMailbox`: they are implicit, and a manifest that lists one is refused (`remote.datasets can't
+list 'identity'`). When absent, `remote.datasets` means the six selectable datasets.
 
 ### 6.2 Process model: long-lived
 
@@ -764,6 +816,26 @@ follow §6.3.
   `LAPIS_EXTENSION_SECRETS` (extension level) and `configure.secrets` (instance level).
 - Secrets the sidecar obtains or derives itself (OAuth refresh tokens, a derived key) are its own:
   it may keep them in the OS keychain keyed by `remoteId`, and deletes them on `forget`.
+
+### 6.8 Private datasets
+
+Since 0.1.0-beta.11. A dataset is *private* when it holds material that must not be readable by
+whoever stores it. `identity` is private (so will be the friends dataset later); `joinMailbox` is
+not, because its secret part is sealed.
+
+- An instance carries its selected datasets, plus `joinMailbox`, plus `identity` when the
+  manifest's `remote.encryption` is `endToEnd` or the instance was opted in with
+  `syncPrivateDatasets: true` (default `false`, stored per instance).
+- `identity` and `joinMailbox` are never in an instance's dataset list or a manifest's; setting a
+  list that names them is `sync.invalidRemoteConfig` (`/datasets`).
+- Only pushing is gated. Pulled ops are applied whatever their source, since each identity op is
+  verified by its signature before it is used. Ops handed over by the host (`export_changes`,
+  `apply_changes`) carry every dataset.
+- When an instance newly carries a dataset (`set_remote_datasets` adds one, or
+  `set_remote_private_datasets(true)` makes it carry `identity`), its `pushed_seq` is set back to 0
+  in the same write as the change and the instance is woken, so the history of that dataset is
+  pushed. Re-pushing is safe: ops are de-duplicated by `opId` and a blob already stored is success
+  (§6.6). Narrowing the list, or switching the opt-in off, moves nothing.
 
 ## 7. `Service` kind (P4-core-07)
 

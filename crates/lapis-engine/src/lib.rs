@@ -136,6 +136,7 @@ mod sync_dto;
 mod sync_effects;
 mod sync_effects_settings;
 mod sync_fast_forward;
+mod sync_initial;
 mod sync_pass;
 mod sync_push;
 mod sync_save_dto;
@@ -148,6 +149,7 @@ mod transfers;
 mod uninstall;
 mod user_details;
 mod user_dto;
+mod user_identity;
 mod user_media;
 mod version;
 mod version_dto;
@@ -171,6 +173,9 @@ mod service_processes_tests;
 #[cfg(test)]
 #[path = "service_tests.rs"]
 mod service_tests;
+#[cfg(test)]
+#[path = "settings_sync_tests.rs"]
+mod settings_sync_tests;
 #[cfg(test)]
 #[path = "service_feed_support_tests.rs"]
 mod test_feed;
@@ -211,13 +216,8 @@ mod test_support;
 #[path = "sync_support_tests.rs"]
 mod test_sync;
 
-#[cfg(test)]
-#[path = "settings_sync_tests.rs"]
-mod settings_sync_tests;
-
 pub use achievement_source_dto::{AchievementFormatDto, AchievementSourceTest, SourceTestError};
-pub use config::EngineConfig;
-pub use config::SaveManifestConfig;
+pub use config::{EngineConfig, SaveManifestConfig};
 pub use config_path_dto::ConfigPathTest;
 pub use dto::{
     CompatDto, EnqueueResult, LaunchRequestDto, LaunchResult, RefreshOptions, RefreshResult,
@@ -259,6 +259,9 @@ pub use sync_save_dto::{
     PendingActionReason, ResolveResult, SaveNodeDto, SyncConflictDto,
 };
 pub use user_dto::{MediaOverrideInput, ScreenshotInput, TrailerInput, UserDetailsInput};
+pub use user_identity::{
+    IdentityState, IdentityStateKind, JoinRequestDto, JoinRequestInfo, RecoveryKitDto,
+};
 pub use version_dto::{InstalledVersionInput, PreUpdateSnapshot};
 
 pub use lapis_domain::{
@@ -270,14 +273,14 @@ pub use lapis_domain::{
     DlcEntry, EffectiveDetails, EmulatorSaves, ExeCandidate, ExtensionKind, ExtensionLoadError,
     ExtensionSource, FeatureSource, GameCapabilities, GameEntity, GameLink, GameMetadata,
     GameProbe, GameProcessor, GameScripts, GameSource, GameSourceKind, GameStat, GameState,
-    GameSyncKind, GameSyncState, GameVersion, InstallOrigin, InstalledExtension, KeptItem,
-    KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MediaOverride, MultiplayerMode, Os,
-    OverlayBinding, OverlayRole, OverlayTextFile, Permission, PlayInterval, PlaytimeDay,
-    PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
+    GameSyncKind, GameSyncState, GameVersion, InstallOrigin, InstalledExtension, KdfParams,
+    KeptItem, KeptReason, Language, LaunchAction, LogoPin, LogoPosition, MediaOverride,
+    MultiplayerMode, Os, OverlayBinding, OverlayRole, OverlayTextFile, Permission, PlayInterval,
+    PlaytimeDay, PrefixTarget, ProcessorRecord, ProcessorSettings, ProcessorStatus, ProcessorTool,
     ProtectionInfo, Rating, RemoteAction, RemoteManifest, RemoteState, RemoteStatus, RomEntry,
     RuleSuggestion, RuleSuggestions, SaveLineageEntry, SavePathKind, SavePathRule, ScriptHook,
     ScriptShell, ScriptsSettings, SnapshotCategory, SteamFeatures, SteamworksInfo, StoreIdentity,
-    StreamKind, TransferJob, TransferKind, TransferState, TreeHash, UninstallCategory,
+    StreamKind, TransferJob, TransferKind, TransferState, TransportId, TreeHash, UninstallCategory,
     UninstallItem, UninstallOptions, UninstallPlan, UninstallReport, UserDetails, UserDetailsError,
     VersionCheck, VersionSource, VersionVector,
 };

@@ -49,6 +49,7 @@ fn manifest(version: &str) -> ExtensionManifest {
             datasets: None,
             max_instances: None,
             max_blob_bytes: None,
+            encryption: Default::default(),
         }),
         service: None,
     }

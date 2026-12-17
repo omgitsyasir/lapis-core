@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::storage_dto::StorageUsage;
 use crate::sync_dto::{SyncEventError, SyncEventState};
+use crate::user_identity::IdentityStateKind;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(
@@ -177,6 +178,27 @@ pub enum EngineEvent {
         usage: StorageUsage,
     },
     ConnectivityChanged,
+    /// This device has a user identity now, or lost it (another device revoked it). Since
+    /// 0.1.0-beta.11.
+    IdentityChanged {
+        state: IdentityStateKind,
+    },
+    /// A device asked to join the user's identity. Since 0.1.0-beta.11.
+    JoinRequested {
+        request_id: String,
+        device_id: String,
+        name: String,
+        os: String,
+    },
+    /// A device's certificate was revoked, here or by a merged op. Since 0.1.0-beta.11.
+    DeviceRevoked {
+        device_id: String,
+    },
+    /// The first full pull of a dataset finished on this device; sent once ever for each.
+    /// Since 0.1.0-beta.11.
+    InitialSyncComplete {
+        dataset: Dataset,
+    },
     /// An entry was added to the log.
     Diagnostic {
         diagnostic: Diagnostic,
