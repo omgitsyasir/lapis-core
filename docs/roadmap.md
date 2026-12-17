@@ -1,6 +1,6 @@
 # Roadmap
 
-The current release is `0.1.0-beta.10`. The API may still change between betas.
+The current release is `0.1.0-beta.11`. The API may still change between betas.
 
 ## Shipped
 
@@ -100,10 +100,19 @@ The current release is `0.1.0-beta.10`. The API may still change between betas.
 - Storage usage per category and three clean-up actions.
 - docs-check fails on any `.rs` file that no `mod` reaches.
 
-## Next: `0.1.0-beta.11`
+### `0.1.0-beta.11`
 
-- Identity and friends: a user key with device certificates, signed documents, friend records.
-  The engine creates no identity until the host chooses one.
+- User identity: a user key with device certificates, joining a second device, revocation, a
+  recovery kit and key rotation. The engine creates no identity until the host chooses one.
+- Signed public documents (profile, presence, stats, avatars) with size limits, a local cache
+  and relaying. The friend layer that exchanges them is not in this release.
+- Private datasets go only to end-to-end encrypted remotes, or ones the user opts in.
+- Config schemas accept a scalar type paired with `"null"`.
+
+## Next: `0.1.0-beta.12`
+
+- Friends: friend records, invites, requests and blocks, synced to your own devices.
+- One store id per user, with collision detection and migration.
 
 ## Not built
 
