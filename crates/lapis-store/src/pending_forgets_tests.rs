@@ -9,7 +9,7 @@ fn user(byte: u8) -> UserId {
 
 fn tid(id: &str) -> TransportId {
     TransportId {
-        kind: "p2p".to_owned(),
+        kind: "server".to_owned(),
         id: id.to_owned(),
     }
 }
@@ -91,7 +91,7 @@ fn an_unreadable_user_is_corrupt() {
     let store = Store::open_in_memory().unwrap();
     let sql = "INSERT INTO pending_forgets
         (transport_kind, transport_id, user_id, cause, paired, at_ms)
-        VALUES ('p2p', 't', ?1, 'remove', 0, 1)";
+        VALUES ('server', 't', ?1, 'remove', 0, 1)";
     let bad = base64url_encode(b"no");
     store.lock().execute(sql, [bad]).unwrap();
 

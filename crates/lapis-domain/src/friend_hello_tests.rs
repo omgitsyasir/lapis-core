@@ -35,7 +35,7 @@ fn certificate(signer: u8) -> SignedEnvelope {
 
 fn transport(id: &str) -> TransportId {
     TransportId {
-        kind: "p2p".to_owned(),
+        kind: "server".to_owned(),
         id: id.to_owned(),
     }
 }

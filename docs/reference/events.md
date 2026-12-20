@@ -192,9 +192,9 @@ Entry format: [README](README.md#doc-standard); events use Since · Payload · E
 - **Since:** 0.1.0-beta.5 or earlier
 - **Payload:** none
 - **Emitted when:** Connectivity changed: read capabilities again.
-- **Emitted by:** `set_connectivity`, `set_p2p_available`
+- **Emitted by:** `set_connectivity`
 - **Example:** TODO
-- **Notes:** `set_p2p_available` sends it only on a real change.
+- **Notes:** Sent only on a real change.
 
 ### syncStateChanged
 

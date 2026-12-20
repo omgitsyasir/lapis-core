@@ -825,7 +825,7 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 ### GameCapabilities
 
 - **Since:** 0.1.0-beta.5 or earlier (rules for `canSyncSaves` and the server flags changed in 0.1.0-beta.7)
-- **Fields:** `canPlay`, `canInstall`, `canUninstall`, `canConfigureOverlay`, `canVerifyTreeHash`, `canSyncSaves`, `canShareP2P`, `canReportIssue`, `showsServerCloudStatus`, `canManageServerLibrary`, `hasServerTools`, `setup`
+- **Fields:** `canPlay`, `canInstall`, `canUninstall`, `canConfigureOverlay`, `canVerifyTreeHash`, `canSyncSaves`, `canReportIssue`, `showsServerCloudStatus`, `canManageServerLibrary`, `hasServerTools`, `setup`
 - **Used by:** inside [`GameEntity`](#gameentity) (`capabilities`), from `games`, `game` and the editing calls
 - **Example:** `{"canPlay": true, "canSyncSaves": false, ...}`
 - **Notes:** Truthful: an action is offered only when something here can do it. `canSyncSaves` needs the game installed here **and** an enabled, configured `Remote` extension. Until Remotes run, "configured" means the Remote is in the registry (enabled, intact, present; one asking for the `server` permission only while the server is online), so with no Remote installed it is always `false`. The server flags (`showsServerCloudStatus`, `canReportIssue`, `canManageServerLibrary`, `hasServerTools`) need a server source of the game matching the connectivity's server **and** an enabled Remote asking for the `server` permission; all but `showsServerCloudStatus` also need that server online. `canInstall` through the server (acquisition) needs only the matching, online server source. Defined in `lapis-domain`.
@@ -907,7 +907,7 @@ Types the engine re-exports from `lapis-domain`, `lapis-launch`, `lapis-saves` a
 - **Since:** 0.1.0-beta.12
 - **Fields:** `deviceId` `String`; `transportIds` `Vec<TransportId>`; `direct` `bool`
 - **Used by:** [`FriendDto`](#frienddto) (`devices`)
-- **Example:** `{"deviceId":"pc","transportIds":[{"kind":"p2p","id":"k5a2..."}],"direct":false}`
+- **Example:** `{"deviceId":"pc","transportIds":[{"kind":"server","id":"k5a2..."}],"direct":false}`
 - **Notes:** The certified device of a friend. `direct` is true when this device has reached one of its transports since start (connected, a message received over it, or a send delivered to it).
 
 ### FriendDto

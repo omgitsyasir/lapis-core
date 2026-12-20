@@ -66,16 +66,6 @@ Guide: [engine-api.md](../../engine-api.md#calls). Source: `crates/lapis-engine/
 - **Example:** TODO
 - **Notes:** What the host found it can reach; capabilities and extensions follow it.
 
-### set_p2p_available
-
-- **Since:** 0.1.0-beta.5 or earlier
-- **Params:** `available: bool`
-- **Result:** `Result<()>`
-- **Errors:** TODO
-- **Events:** TODO
-- **Example:** TODO
-- **Notes:** Whether the lapis-p2p daemon can be reached, which the host knows and calls this with. It drives `can_share_p2p`; a real change is announced as `ConnectivityChanged`.
-
 ## Adding games
 
 Guide: [engine-api.md](../../engine-api.md#adding-and-editing-games). Source: `crates/lapis-engine/src/import.rs`.

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::{ConnectivityState, GameEntity, GameSourceKind, GameState, SetupStatus};
 
 /// What's reachable now, for [`GameCapabilities::compute`]. The default has nothing: no
-/// server, no Remote and no P2P.
+/// server and no Remote.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CapabilityContext {
     pub connectivity: ConnectivityState,
@@ -13,8 +13,6 @@ pub struct CapabilityContext {
     /// An enabled Remote extension asks for the `server` permission. Without it no server
     /// flag is true, whatever the connectivity says.
     pub server_remote: bool,
-    /// The P2P sidecar is running.
-    pub p2p_available: bool,
 }
 
 /// What the player can do with a game here and now. Clients show an action only when it's true.
@@ -33,8 +31,6 @@ pub struct GameCapabilities {
     pub can_configure_overlay: bool,
     pub can_verify_tree_hash: bool,
     pub can_sync_saves: bool,
-    #[serde(rename = "canShareP2P")]
-    pub can_share_p2p: bool,
     pub can_report_issue: bool,
     pub shows_server_cloud_status: bool,
     pub can_manage_server_library: bool,
@@ -63,12 +59,12 @@ impl GameCapabilities {
         let server = server_source && context.server_remote;
         let server_online = server && context.connectivity.server_online();
         let installed_here = game.is_installed_here();
-        // Something here can deliver its files: the server while online, a depot tool or a peer.
+        // Something here can deliver its files: the server while online or a depot tool.
         let deliverable = source_online
             || game
                 .sources
                 .iter()
-                .any(|s| matches!(s.kind, GameSourceKind::Depot | GameSourceKind::Peer));
+                .any(|s| s.kind == GameSourceKind::Depot);
         let state = game.state;
 
         Self {
@@ -78,10 +74,6 @@ impl GameCapabilities {
             can_configure_overlay: installed_here && matches!(state, Installed | Staged),
             can_verify_tree_hash: installed_here && state.has_files(),
             can_sync_saves: installed_here && context.sync_remote,
-            can_share_p2p: installed_here
-                && state == Installed
-                && context.p2p_available
-                && game.tree_hash.as_ref().is_some_and(|h| !h.is_empty()),
             can_report_issue: server_online,
             shows_server_cloud_status: server,
             can_manage_server_library: server_online,

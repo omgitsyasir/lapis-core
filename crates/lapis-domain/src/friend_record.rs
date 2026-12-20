@@ -64,7 +64,7 @@ pub enum FriendField {
     PairTransport,
     /// Set (`true`) by a block, cleared only by an unblock.
     Blocked,
-    /// Until when the removal of their p2p peer is put off.
+    /// Until when the removal of their transport peer is put off.
     DeferredUntilMs,
     /// The transports whose removal is put off, so that a block can still name them.
     DeferredTransports,

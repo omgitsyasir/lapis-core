@@ -73,7 +73,7 @@ fn inject(rig: &Rig) -> UserId {
         friend(FriendField::PublicKey, json!(public_key)),
         friend(
             FriendField::PairTransport,
-            json!({"kind": "p2p", "id": "theirs"}),
+            json!({"kind": "server", "id": "theirs"}),
         ),
         friend(FriendField::State, json!("friend")),
         (OpKind::UserKey, user.to_string(), record),

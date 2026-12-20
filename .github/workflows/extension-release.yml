@@ -30,7 +30,7 @@ on:
         type: string
         required: true
       tag-prefix:
-        description: Per-extension tag prefix (for example lapis-p2p-); prerelease is read from the version after it.
+        description: Per-extension tag prefix (for example example-ext-); prerelease is read from the version after it.
         type: string
         required: false
         default: ''

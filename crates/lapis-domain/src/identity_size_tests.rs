@@ -21,7 +21,7 @@ fn envelope(kind: &str, payload: &[u8]) -> SignedEnvelope {
 /// A certificate whose payload is exactly the cap, its ids full of `fill`.
 fn at_cap(fill: char) -> DeviceCertificate {
     let empty = TransportId {
-        kind: "p2p".to_owned(),
+        kind: "server".to_owned(),
         id: String::new(),
     };
     let mut cert = DeviceCertificate {

@@ -187,12 +187,10 @@ pub(crate) fn apply_changes(game: &mut GameEntity, options: &UninstallOptions) {
             source.kind != GameSourceKind::Local
                 || Some(Spot::of(Path::new(&source.external_key))) != folder
         });
-        let offered = game.sources.iter().any(|s| {
-            matches!(
-                s.kind,
-                GameSourceKind::Server | GameSourceKind::Depot | GameSourceKind::Peer
-            )
-        });
+        let offered = game
+            .sources
+            .iter()
+            .any(|s| matches!(s.kind, GameSourceKind::Server | GameSourceKind::Depot));
         let to = if offered {
             GameState::Available
         } else {

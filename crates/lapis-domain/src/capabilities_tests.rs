@@ -35,13 +35,13 @@ fn an_installed_game_can_play_and_verify_offline() {
 
     assert!(caps.can_play && caps.can_uninstall && caps.can_verify_tree_hash);
     assert!(caps.can_sync_saves && caps.can_configure_overlay);
-    assert!(!caps.can_install && !caps.can_share_p2p && !caps.can_report_issue);
+    assert!(!caps.can_install && !caps.can_report_issue);
 }
 
 #[test]
 fn a_broken_install_never_offers_play() {
     let mut broken = game(GameState::Broken, true);
-    broken.sources = vec![GameSource::new(GameSourceKind::Peer, "p2p", "x")];
+    broken.sources = vec![GameSource::new(GameSourceKind::Depot, "depot", "x")];
     let caps = GameCapabilities::compute(&broken, &CapabilityContext::default());
 
     assert!(!caps.can_play && !caps.can_verify_tree_hash);
@@ -83,19 +83,6 @@ fn a_discover_source_alone_cannot_deliver() {
     let mut listed = game(GameState::Catalog, false);
     listed.sources = vec![GameSource::new(GameSourceKind::Discover, "steam", "70")];
     assert!(!GameCapabilities::compute(&listed, &CapabilityContext::default()).can_install);
-}
-
-#[test]
-fn p2p_sharing_needs_the_sidecar_and_a_tree_hash() {
-    let context = CapabilityContext {
-        p2p_available: true,
-        ..Default::default()
-    };
-    let mut shared = game(GameState::Installed, true);
-    assert!(!GameCapabilities::compute(&shared, &context).can_share_p2p);
-
-    shared.tree_hash = Some("tree:blake3:ab".into());
-    assert!(GameCapabilities::compute(&shared, &context).can_share_p2p);
 }
 
 #[test]

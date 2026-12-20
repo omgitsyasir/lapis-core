@@ -8,7 +8,7 @@ pub enum GameSourceKind {
     Server,
     /// A depot/acquisition tool.
     Depot,
-    /// A paired peer's share.
+    /// Legacy peer-share source kind (kept for stored JSON compatibility; no longer deliverable).
     Peer,
     /// A store catalog; knows the game but doesn't deliver it.
     Discover,

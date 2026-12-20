@@ -1,48 +1,51 @@
 # lapis-core
 
-**The engine of a game launcher, without the launcher.** `lapis-core` is a headless,
-UI-agnostic Rust engine that keeps a game library, installs games, launches them and watches
-their processes, snapshots their saves, and runs sidecar extensions. You bring the interface:
-a desktop app, a CLI or a daemon.
+**The headless Rust engine of a game launcher, without the UI.** `lapis-core` keeps the game library, installs and verifies games, launches and supervises processes, snapshots and syncs saves, and hosts integrity-checked sidecar extensions.
 
-> **Status:** `0.1.0-beta.11`. Expect the API to change. CI covers Windows and Linux; macOS is
-> not tested. Friends and one store id per user come in `0.1.0-beta.12`.
+> **Branch:** `lapis-core-gpui` · **Version:** `0.1.0-gpui.1`
+>
+> This branch is the **P2P-free Local + Server/Cloud engine** powering [`lapis-launcher-gpui`](https://github.com/omgitsyasir/lapis-launcher) (`0.1.0-gpui.1`). CI targets Windows and Linux on Rust `1.90+`.
 
-## What it does
+## GPUI Branch Scope (`0.1.0-gpui.1`)
 
-- **Library:** one record per game, with what can be done with it right now.
-- **Transfers:** pause, resume and recover installs. Files are staged and checked before they
-  replace anything.
-- **Launching:** hooks, Wine/Proton, emulator templates, playtime, stop. Running games survive
-  an engine restart.
-- **Saves:** snapshots with history and restore, plus per-device or per-client config profiles.
-- **Extensions:** integrity-checked programs the player enables, talking JSON-RPC over stdio.
+- **Local + Server/Cloud Only (No P2P):** Peer-to-peer capability flags and methods—specifically `set_p2p_available` on `LapisEngine` and `can_share_p2p` on `GameCapabilities`—have been removed.
+- **Backward-Compatible SQLite Deserialization:** Existing `records.db` databases remain readable; legacy P2P columns/fields are tolerated during SQLite deserialization so existing libraries open cleanly without manual migration.
+- **Strict Safety Lints:** `#![forbid(unsafe_code)]` workspace-wide, with `unwrap_used` and `expect_used` denied outside tests.
 
-## Crates
+## What It Does
 
-Embed `lapis-engine`; the others are its parts.
+- **Library:** One canonical record per game with computed `GameCapabilities` (play, install, uninstall, overlay, tree-hash verification, save sync, server tools).
+- **Transfers:** Pause, resume, cancel, and crash-recover installs; files are staged and verified before replacing anything.
+- **Launching:** Pre/post hooks, Wine/Proton support, filesystem overlays, emulator templates, playtime tracking, force stop, and re-attachment to running games across engine restarts.
+- **Saves & Sync:** Versioned local save snapshots with restore, per-device/per-client config profiles, and server/cloud sync via `Remote` extensions.
+- **Extensions:** Integrity-checked sidecar programs (BLAKE3 manifest verification) communicating via JSON-RPC over stdio.
 
-| Crate | What it holds |
+## Crate Map
+
+Embed `lapis-engine`; the remaining crates are its internal building blocks:
+
+| Crate | Responsibility |
 | :--- | :--- |
-| [`lapis-engine`](crates/lapis-engine) | The facade: `LapisEngine`, DTOs, errors, events |
-| [`lapis-domain`](crates/lapis-domain) | Pure data model, no IO |
-| [`lapis-store`](crates/lapis-store) | SQLite `records.db` and the data-folder lock |
-| [`lapis-fs`](crates/lapis-fs) | Tree hashing, protection checks, file overlays |
-| [`lapis-saves`](crates/lapis-saves) | Save paths, snapshots, config profiles |
-| [`lapis-transfers`](crates/lapis-transfers) | The transfer queue and provider trait |
-| [`lapis-launch`](crates/lapis-launch) | Launching, supervision, recovery |
-| [`lapis-proc`](crates/lapis-proc) | Suspend and resume one process; the user-only pipe |
-| [`lapis-rpc`](crates/lapis-rpc) | Local IPC for running games (JSON-RPC 2.0) |
-| [`lapis-extensions`](crates/lapis-extensions) | Packages, integrity and the sidecar host |
-| [`lapis-extpack`](crates/lapis-extpack) | Publisher tool: pack, verify |
+| [`lapis-engine`](crates/lapis-engine) | Public facade: `LapisEngine`, DTOs, errors, and typed `EngineEvent` stream |
+| [`lapis-domain`](crates/lapis-domain) | Pure domain data model, capabilities, and schemas (zero I/O) |
+| [`lapis-store`](crates/lapis-store) | SQLite `records.db`, migrations, backward-compatible deserialization, and data-folder lock |
+| [`lapis-fs`](crates/lapis-fs) | Tree hashing, protection checks, and file overlays |
+| [`lapis-saves`](crates/lapis-saves) | Save paths, snapshots, and config profiles |
+| [`lapis-transfers`](crates/lapis-transfers) | Transfer queue and acquisition provider trait |
+| [`lapis-launch`](crates/lapis-launch) | Launching, process supervision, and crash recovery |
+| [`lapis-proc`](crates/lapis-proc) | Suspend/resume process control and user-scoped local pipe |
+| [`lapis-rpc`](crates/lapis-rpc) | Local IPC server for running games (JSON-RPC 2.0) |
+| [`lapis-ipc-types`](crates/lapis-ipc-types) | Shared local IPC wire types for running games and companions |
+| [`lapis-extensions`](crates/lapis-extensions) | Extension packages, BLAKE3 integrity checks, and sidecar host |
+| [`lapis-extpack`](crates/lapis-extpack) | Publisher CLI tool: pack and verify extension archives |
 
-## Quick start
+## Quick Start
 
-The crates are not on crates.io. Depend on a release tag:
+The crates are not published on crates.io. Depend on the `lapis-core-gpui` branch (or a pinned release tag):
 
 ```toml
 [dependencies]
-lapis-engine = { git = "https://github.com/omgitsyasir/lapis-core", tag = "v0.1.0-beta.11" }
+lapis-engine = { git = "https://github.com/omgitsyasir/lapis-core", branch = "lapis-core-gpui" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -51,7 +54,7 @@ use lapis_engine::{EngineConfig, EngineEvent, LapisEngine, LaunchRequestDto};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Everything the engine keeps lives here, one engine per folder.
+    // Everything the engine keeps lives here, one engine lock per folder.
     let data_dir = std::env::current_dir()?.join("lapis-data");
     let (engine, _recovered) = LapisEngine::open(EngineConfig::new(data_dir)).await?;
     let mut events = engine.subscribe();
@@ -81,18 +84,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-A new library is empty. Games arrive through transfers, and the engine ships no built-in
-provider: pass your own or install an extension. See
-[Installing a game](docs/engine-api.md#installing-a-game).
+A new library starts empty. Games arrive through transfers or local folder probing, and the engine ships no built-in provider—pass your own or install an extension. See [Installing a game](docs/engine-api.md#installing-a-game).
 
-## Build and test
+## Build and Test
 
-Rust **1.90** or newer. The `just` recipes need [just](https://github.com/casey/just) and
-PowerShell 7 (`pwsh`), on Linux too.
+Requires Rust **1.90+** (Edition 2024). The `just` recipes use [`just`](https://github.com/casey/just) and PowerShell 7 (`pwsh`) on both Windows and Linux:
 
 ```sh
-just verify                  # fmt check, clippy -D warnings, all tests
+just verify                  # fmt check, clippy -D warnings, all workspace tests, docs-check
 just check-crate lapis-engine
+just deny                    # cargo-deny license compliance check
 ```
 
 Without `just`:
@@ -103,16 +104,14 @@ cargo test --workspace
 
 ## Documentation
 
-- [Embedding guide](docs/engine-api.md): calls, events, errors and known limitations
-- [Architecture](docs/architecture.md): crates, data folder, processes and recovery
-- [Writing extensions](docs/extensions.md): manifest, integrity, packaging and the sidecar protocol
-- [Roadmap](docs/roadmap.md): what each beta shipped and what is not built
-- [`protocol/v1`](protocol/v1): the exact wire, package and hashing rules
+- [Embedding guide](docs/engine-api.md) — API calls, events, errors, and known limitations
+- [Architecture](docs/architecture.md) — Crates, data folder layout, processes, and recovery
+- [Writing extensions](docs/extensions.md) — Manifest v2, integrity, packaging, and the sidecar protocol
+- [Roadmap](docs/roadmap.md) — Shipped milestones and scope
+- [`protocol/v1`](protocol/v1) — Exact wire, package, and hashing specifications
 
 ## License
 
 Licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
 
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion
-in this work by you, as defined in the Apache-2.0 license, shall be dual licensed as above,
-without any additional terms or conditions.
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

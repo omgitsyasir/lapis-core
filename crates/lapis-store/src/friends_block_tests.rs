@@ -64,7 +64,7 @@ fn removal_keeps_blocked_and_deferred_until_an_unblock() {
     set(&store, &id, FriendField::State, json!("friend"));
     set(&store, &id, FriendField::Blocked, json!(true));
     set(&store, &id, FriendField::DeferredUntilMs, json!(99));
-    let put_off = json!([{ "kind": "p2p", "id": "t1" }]);
+    let put_off = json!([{ "kind": "server", "id": "t1" }]);
     set(&store, &id, FriendField::DeferredTransports, put_off);
     set(&store, &id, FriendField::HelloAtMs, json!(7));
     set(&store, &id, FriendField::RotatedAtMs, json!(8));

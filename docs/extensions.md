@@ -91,9 +91,9 @@ prerelease when the version part of the tag has a pre-release, such as `v0.2.0-r
 `manifest` (a path with `{platform}`), `artifact` (an artifact name with `{platform}`),
 `core-ref` (a lapis-core tag or commit; required, so the tool you pack with is pinned), and
 optionally `version`, `tag-prefix` and `core-repository`. Give
-`tag-prefix` (for example `lapis-p2p-`) when the repository uses per-extension tags: the
+`tag-prefix` (for example `example-ext-`) when the repository uses per-extension tags: the
 version is read after the prefix and an optional `v`, ignoring `+build` metadata, so
-`lapis-p2p-v0.1.0` is a full release that installs find without naming the tag. Artifacts lose Unix
+`example-ext-v0.1.0` is a full release that installs find without naming the tag. Artifacts lose Unix
 execute bits in transit, so only entry points come out executable. The tag must already exist;
 for a release that exists, assets are replaced and its prerelease flag is left as it is.
 

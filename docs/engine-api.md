@@ -104,7 +104,6 @@ future does not leave the work half done. Every call can fail with `engine.shutt
 | `set_game_processor(id, GameProcessorConfig)`, `clear_processor_cache(id)` | `GameEntity` |
 | `rerun_processor(id)` | `ProcessorRecord` |
 | `set_connectivity(state)` | `()` |
-| `set_p2p_available(available)` | `()` |
 | `enqueue(TransferRequestDto)` | `EnqueueResult { job, already_active }` |
 | `pause(id)`, `resume(id)`, `cancel(id)` | `TransferJob` |
 | `discard(id)` | `()` |
@@ -475,11 +474,7 @@ there was one to stop; it then ends with `metadata.cancelled` and writes nothing
 `metadata.noProvider`, `metadata.failed` (the provider's error, as `<code>: <message>`),
 `extension.notUsable` and `game.notFound`.
 
-`set_p2p_available(bool)` is for the host to call when the lapis-p2p daemon becomes reachable or
-unreachable. It is not kept across runs. While it is `true`, `canShareP2P` holds for a game that
-is `Installed` here with a tree hash; a call that changes the value publishes
-`ConnectivityChanged`, a repeated value publishes nothing. `install_extension_file(path)` installs
-a local `lapis-extension-<platform>.zip`, see
+`install_extension_file(path)` installs a local `lapis-extension-<platform>.zip`, see
 [installing a local file](extensions.md#installing-a-local-file).
 
 ## Searching a provider's catalog
@@ -648,7 +643,7 @@ all three. A Wine or Proton game with no save rules and no `prefix` gets none. W
 `removeRecord` that snapshot stays on disk but no longer appears in any history. **Saves in
 folders that no save rule names are removed with the install.**
 
-**The record.** Once `files` are gone the game is `Available` if a server, depot or peer source
+**The record.** Once `files` are gone the game is `Available` if a server or depot source
 remains and `Catalog` otherwise; its local source for that folder goes, DLC is no longer
 `installed` and playtime is kept. `media` keeps the remote URLs, of achievement icons too, and unlocks stay. Before deleting `files` or
 `saves`, or the record, overlays are taken off and the config is restored where possible.
@@ -1033,7 +1028,7 @@ events unchanged.
 | `statsUpdated` | `gameId`, `platform`, `stats` (name to number): [stats](#stats) a game reported and the engine stored; at most one a second per run |
 | `processorStarted` | `gameId`, `toolId`, `trigger` (`auto`, `launch`, `rerun`) |
 | `processorFinished` | `gameId`, `record`; followed by `gameChanged` |
-| `extensionsChanged`, `connectivityChanged` | none: read again (`connectivityChanged` also follows a real change of `set_p2p_available`) |
+| `extensionsChanged`, `connectivityChanged` | none: read again |
 | `storageUsageChanged` | `usage`: a [storage walk](#data-and-storage) finished |
 | `diagnostic` | `diagnostic`: a new [log entry](#diagnostics-log) |
 | `resync` | none: the engine missed events, so read everything again |

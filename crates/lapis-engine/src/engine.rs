@@ -43,8 +43,6 @@ pub(crate) struct Inner {
     pub transfers: TransferManager,
     pub launcher: GameLauncher,
     pub connectivity: watch::Sender<ConnectivityState>,
-    /// Whether the lapis-p2p daemon can be reached. Not kept across runs.
-    pub p2p_available: AtomicBool,
     pub data_dir: PathBuf,
     pub host: HostEnv,
     /// Names this device in what it records.
@@ -141,7 +139,6 @@ impl LapisEngine {
             transfers,
             launcher,
             connectivity,
-            p2p_available: AtomicBool::new(false),
             data_dir,
             host,
             device_id,

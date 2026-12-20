@@ -46,7 +46,7 @@ fn a_friend_field_value_has_its_shape() {
         (FriendField::PublicKey, json!(base64url_encode(&[1; 32]))),
         (
             FriendField::PairTransport,
-            json!({"kind": "p2p", "id": "a"}),
+            json!({"kind": "server", "id": "a"}),
         ),
     ] {
         field.check_value(&value).unwrap();
@@ -62,7 +62,7 @@ fn a_friend_field_value_has_its_shape() {
         (FriendField::PublicKey, json!("AAAA")),
         (
             FriendField::PairTransport,
-            json!({"kind": "P2P", "id": "a"}),
+            json!({"kind": "Server", "id": "a"}),
         ),
     ] {
         assert!(field.check_value(&value).is_err(), "{field:?} {value}");

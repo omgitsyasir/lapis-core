@@ -1,7 +1,5 @@
 //! Games, emulator templates, config profiles and what can be reached.
 
-use std::sync::atomic::Ordering;
-
 use lapis_domain::{CapabilityContext, ConfigProfile, ConnectivityState, GameEntity, Permission};
 use lapis_fs::BlobStore;
 use lapis_launch::{EmulatorTemplate, emulator_setting_key};
@@ -88,19 +86,6 @@ impl LapisEngine {
         })
         .await
     }
-
-    /// Whether the lapis-p2p daemon can be reached, which the host knows and calls this
-    /// with. It drives `can_share_p2p`; a real change is announced as `ConnectivityChanged`.
-    pub async fn set_p2p_available(&self, available: bool) -> Result<()> {
-        self.run(|inner| async move {
-            let before = inner.p2p_available.swap(available, Ordering::SeqCst);
-            if before != available {
-                inner.publish(EngineEvent::ConnectivityChanged);
-            }
-            Ok(())
-        })
-        .await
-    }
 }
 
 /// What's reachable now. A Remote counts for `sync_remote` when an instance of it carries
@@ -119,7 +104,6 @@ pub(crate) fn capability_context(inner: &Inner) -> CapabilityContext {
         server_remote: remote
             .iter()
             .any(|d| d.permissions.contains(&Permission::Server)),
-        p2p_available: inner.p2p_available.load(Ordering::SeqCst),
         connectivity,
     }
 }

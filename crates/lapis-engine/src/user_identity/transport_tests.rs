@@ -30,7 +30,7 @@ pub(super) fn ids_of_size(device_id: &str, bytes: usize) -> Vec<TransportId> {
         };
         certificate.to_payload().unwrap().len()
     };
-    let mut ids = vec![id("p2p", &"a".repeat(128)), id("p2p", "b")];
+    let mut ids = vec![id("server", &"a".repeat(128)), id("server", "b")];
     let spare = bytes - size(&ids);
     ids[1].id.push_str(&"b".repeat(spare));
     assert_eq!(size(&ids), bytes);
@@ -150,7 +150,7 @@ async fn transport_ids_over_certificate_cap_refused() {
         .unwrap()
         .unwrap();
     let big: Vec<TransportId> = (0..8)
-        .map(|n| id("p2p", &n.to_string().repeat(128)))
+        .map(|n| id("server", &n.to_string().repeat(128)))
         .collect();
     let old = DeviceCertificate {
         user_id: key.user_id(),
