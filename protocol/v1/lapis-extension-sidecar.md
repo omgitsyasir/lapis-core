@@ -314,6 +314,13 @@ The first line on stdin, always with id `1`.
 | `dataDir` | string | absolute; the data folder |
 | `driverState` | string or null | what the sidecar last saved with `driverState` |
 | `attempt` | integer | counts tries of this job |
+| `mode` | string, optional | `"delta"` when the job updates the game's existing install folder in place; omitted for a fresh install. |
+| `existingInstallDir` | string, optional | absolute, read-only folder of the game's current install; present with `mode: "delta"`. The sidecar may copy from it but never writes into it. |
+| `installedVersion` | object, optional | the build the host recorded: `{buildId?, branch?, depots?: [{depotId, manifestId?}]}`; absent when unknown. |
+
+The three delta fields are additive and optional: a sidecar that does not know them ignores
+them, and a host that does not send them gives the same behavior as before. A delta update is
+still an ordinary acquire: only `stagingDir` is delivered and committed.
 
 `stagingDir` may hold files from an earlier, interrupted attempt. Continue from them.
 

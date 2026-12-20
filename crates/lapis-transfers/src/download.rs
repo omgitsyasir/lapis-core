@@ -62,6 +62,32 @@ pub(crate) async fn run(
         ..Progress::default()
     });
     let (cancel_provider, cancel) = CancelSignal::new();
+    // Delta hint: only when this job replaces the game's own installed folder in place. The
+    // folder is handed over read-only; the provider never writes into it.
+    let update = {
+        let game_id = job.game_id;
+        let destination = job.destination.clone();
+        engine
+            .blocking(move |store| {
+                let Some(game_id) = game_id else {
+                    return Ok(None);
+                };
+                let Some(game) = store.game(game_id)? else {
+                    return Ok(None);
+                };
+                let Some(dir) = game.install_dir.as_ref() else {
+                    return Ok(None);
+                };
+                let updating = destination
+                    .as_deref()
+                    .is_some_and(|dest| paths::same_dir(Path::new(dest), dir));
+                if !updating || !game.is_installed_here() {
+                    return Ok(None);
+                }
+                Ok(Some((dir.clone(), game.version.clone())))
+            })
+            .await?
+    };
     let context = AcquisitionContext {
         job_id: job.id,
         canonical_id,
@@ -69,6 +95,8 @@ pub(crate) async fn run(
         staging_dir: staging,
         driver_state: job.driver_state.clone(),
         attempt: job.attempt,
+        existing_install_dir: update.as_ref().map(|(dir, _)| dir.clone()),
+        installed_version: update.as_ref().and_then(|(_, version)| version.clone()),
         progress: progress.clone(),
         cancel,
     };

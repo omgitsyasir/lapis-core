@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use lapis_domain::{CanonicalId, DeliveredContent, TreeHash};
+use lapis_domain::{CanonicalId, DeliveredContent, GameVersion, TreeHash};
 use tokio::sync::watch;
 use uuid::Uuid;
 
@@ -36,6 +36,12 @@ pub struct AcquisitionContext {
     pub staging_dir: PathBuf,
     pub driver_state: Option<String>,
     pub attempt: u32,
+    /// Read-only folder of the game's current install when this job updates it in place
+    /// (`None` for a fresh install or when the destination is a different folder).
+    pub existing_install_dir: Option<PathBuf>,
+    /// The build the host recorded for the game (`None` when unknown). Additive delta hint:
+    /// a provider may compare it with the target manifests to report what changed.
+    pub installed_version: Option<GameVersion>,
     pub progress: ProgressReporter,
     pub cancel: CancelSignal,
 }

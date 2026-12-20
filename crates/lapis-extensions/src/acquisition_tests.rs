@@ -78,6 +78,8 @@ impl Setup {
             staging_dir: self.f.dir.path().join("staging"),
             driver_state: None,
             attempt: 1,
+            existing_install_dir: None,
+            installed_version: None,
             progress: ProgressReporter::default(),
             cancel,
         };

@@ -66,6 +66,9 @@ fn built(sent: &Value) -> Vec<u8> {
                 data_dir: data_dir(),
                 driver_state: params["driverState"].as_str(),
                 attempt: u32::try_from(params["attempt"].as_u64().unwrap()).unwrap(),
+                mode: None,
+                existing_install_dir: None,
+                installed_version: None,
             })
         }
         "describe" => {

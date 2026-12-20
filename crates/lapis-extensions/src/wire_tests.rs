@@ -174,6 +174,9 @@ fn the_request_is_one_line_with_every_param() {
         data_dir: Path::new("data"),
         driver_state: None,
         attempt: 2,
+        mode: None,
+        existing_install_dir: None,
+        installed_version: None,
     })
     .unwrap();
     assert_eq!(line.iter().filter(|b| **b == b'\n').count(), 1);
@@ -194,6 +197,71 @@ fn the_request_is_one_line_with_every_param() {
             "dataDir": "data",
             "driverState": null,
             "attempt": 2,
+        })
+    );
+}
+
+#[test]
+fn a_delta_update_carries_the_existing_install_and_version() {
+    use crate::wire::{WireDepotVersion, WireInstalledVersion};
+    use lapis_domain::DepotRef;
+
+    let id = CanonicalId::steam(440);
+    let version = lapis_domain::GameVersion {
+        build_id: Some("15984210".into()),
+        branch: Some("public".into()),
+        depots: vec![
+            DepotRef {
+                depot_id: "441".into(),
+                manifest_id: Some("8812345678901234567".into()),
+            },
+            DepotRef {
+                depot_id: "442".into(),
+                manifest_id: None,
+            },
+        ],
+        ..Default::default()
+    };
+    let wire_version = WireInstalledVersion {
+        build_id: version.build_id.as_deref(),
+        branch: version.branch.as_deref(),
+        depots: version
+            .depots
+            .iter()
+            .map(|depot| WireDepotVersion {
+                depot_id: &depot.depot_id,
+                manifest_id: depot.manifest_id.as_deref(),
+            })
+            .collect(),
+    };
+    let line = acquire_line(&AcquireParams {
+        protocol_version: PROTOCOL_VERSION,
+        capability: "acquisition:depot",
+        job_id: "job".into(),
+        canonical_id: &id,
+        title: "Team Fortress 2",
+        staging_dir: Path::new("staging"),
+        data_dir: Path::new("data"),
+        driver_state: None,
+        attempt: 2,
+        mode: Some("delta"),
+        existing_install_dir: Some(Path::new("library/Team Fortress 2")),
+        installed_version: Some(wire_version),
+    })
+    .unwrap();
+    let request: serde_json::Value = serde_json::from_slice(&line).unwrap();
+    let params = &request["params"];
+    assert_eq!(params["mode"], "delta");
+    assert_eq!(params["existingInstallDir"], "library/Team Fortress 2");
+    assert_eq!(
+        params["installedVersion"],
+        serde_json::json!({
+            "buildId": "15984210",
+            "branch": "public",
+            "depots": [
+                { "depotId": "441", "manifestId": "8812345678901234567" },
+                { "depotId": "442" }
+            ],
         })
     );
 }

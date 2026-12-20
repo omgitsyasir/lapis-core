@@ -37,6 +37,35 @@ pub(crate) struct AcquireParams<'a> {
     pub data_dir: &'a Path,
     pub driver_state: Option<&'a str>,
     pub attempt: u32,
+    /// `"delta"` when the job updates an existing install in place; omitted for a fresh one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<&'a str>,
+    /// Read-only folder of the current install, when updating it in place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub existing_install_dir: Option<&'a Path>,
+    /// The build recorded for the game; omitted when unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub installed_version: Option<WireInstalledVersion<'a>>,
+}
+
+/// The installed build as the additive `acquire` field carries it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WireInstalledVersion<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub build_id: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<&'a str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub depots: Vec<WireDepotVersion<'a>>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WireDepotVersion<'a> {
+    pub depot_id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manifest_id: Option<&'a str>,
 }
 
 /// The request's line, newline included. Fails on a path that is not UTF-8.

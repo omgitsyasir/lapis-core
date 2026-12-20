@@ -1125,7 +1125,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-docs-check"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "proc-macro2",
  "syn 2.0.119",
@@ -1135,7 +1135,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-domain"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "blake3",
  "chrono",
@@ -1149,7 +1149,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-engine"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "blake3",
  "chacha20poly1305",
@@ -1179,7 +1179,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-extensions"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "chrono",
  "jsonschema",
@@ -1204,7 +1204,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-extpack"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "chrono",
  "lapis-domain",
@@ -1221,7 +1221,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-fs"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "blake3",
  "chrono",
@@ -1236,7 +1236,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-ipc-types"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1244,7 +1244,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-launch"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "chrono",
  "lapis-domain",
@@ -1263,7 +1263,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-proc"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "rustix",
  "sysinfo",
@@ -1275,7 +1275,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-rpc"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "lapis-ipc-types",
  "lapis-proc",
@@ -1290,7 +1290,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-saves"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "chrono",
  "lapis-domain",
@@ -1305,7 +1305,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-store"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "chrono",
  "lapis-domain",
@@ -1320,7 +1320,7 @@ dependencies = [
 
 [[package]]
 name = "lapis-transfers"
-version = "0.1.1-gpui.1"
+version = "0.1.2-gpui.1"
 dependencies = [
  "chrono",
  "lapis-domain",

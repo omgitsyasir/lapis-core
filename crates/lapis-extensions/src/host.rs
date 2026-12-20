@@ -17,7 +17,9 @@ use crate::describe::{
 use crate::process::{SidecarProcess, SidecarRunner, SpawnSpec, sidecar_env};
 use crate::running::Running;
 use crate::session::{drive, drive_as};
-use crate::wire::{AcquireParams, PROTOCOL_VERSION, acquire_line};
+use crate::wire::{
+    AcquireParams, PROTOCOL_VERSION, WireDepotVersion, WireInstalledVersion, acquire_line,
+};
 use crate::{ExtensionManager, PREPARE_TIMEOUT, SidecarTarget, config_file_path};
 
 pub const DATA_FOLDER: &str = "extension-data";
@@ -106,6 +108,23 @@ impl SidecarHost {
         let (target, data_dir, secrets) = self.prepare(capability_key).await?;
         not_cancelled(&context.cancel)?;
 
+        let installed_version =
+            context
+                .installed_version
+                .as_ref()
+                .map(|version| WireInstalledVersion {
+                    build_id: version.build_id.as_deref(),
+                    branch: version.branch.as_deref(),
+                    depots: version
+                        .depots
+                        .iter()
+                        .map(|depot| WireDepotVersion {
+                            depot_id: &depot.depot_id,
+                            manifest_id: depot.manifest_id.as_deref(),
+                        })
+                        .collect(),
+                });
+        let delta = context.existing_install_dir.is_some();
         let request = acquire_line(&AcquireParams {
             protocol_version: PROTOCOL_VERSION,
             capability: capability_key,
@@ -116,6 +135,9 @@ impl SidecarHost {
             data_dir: &data_dir,
             driver_state: context.driver_state.as_deref(),
             attempt: context.attempt,
+            mode: delta.then_some("delta"),
+            existing_install_dir: context.existing_install_dir.as_deref(),
+            installed_version,
         })
         .map_err(|e| failed("sidecar.spawn", e, false))?;
         let process = self.spawn(target, data_dir, secrets)?;
