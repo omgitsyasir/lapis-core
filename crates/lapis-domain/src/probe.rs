@@ -30,6 +30,30 @@ pub struct GameProbe {
     pub suggested_config_paths: Vec<RuleSuggestion<ConfigPathRule>>,
     /// Error codes of suggestion providers that could not answer (e.g. `wiki.unavailable`).
     pub suggestion_warnings: Vec<String>,
+    /// Steam App ID discovered offline from `steam_appid.txt`, emulator INIs, or `appmanifest_*.acf`.
+    pub detected_app_id: Option<String>,
+    /// File/source where `detected_app_id` was read (e.g. `steam_appid.txt`, `appmanifest`, `codex.ini`).
+    pub app_id_source: Option<String>,
+    /// Steam `buildid` read from `appmanifest_<id>.acf`, when inside a Steam library folder.
+    pub build_id: Option<String>,
+    /// Offline clean/emulated/DLC-unlocker classification and marker files.
+    pub variant: Option<GameVariant>,
+    /// Installed or configured DLC/depot IDs found offline (`DLC.txt`, `cream_api.ini`, `appmanifest`).
+    pub detected_dlc_ids: Vec<String>,
+    /// PE machine architecture of the top executable (`x86`, `x64`, or `arm64`).
+    pub architecture: Option<String>,
+    /// Game engine inferred offline from folder structure (`Unity`, `Unreal`, `Godot`, etc.).
+    pub engine: Option<String>,
+}
+
+/// Offline classification of a game folder's Steamworks variant (clean vs. emulated/unlocker).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameVariant {
+    /// One of `clean`, `dlc-unlocker`, `emulated`, or `unknown`.
+    pub kind: String,
+    /// Marker files or folders that produced this classification.
+    pub markers: Vec<String>,
 }
 
 /// One executable the probe considers launchable.

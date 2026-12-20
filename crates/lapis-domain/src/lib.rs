@@ -226,7 +226,9 @@ pub use presence_text::{
     DEFAULT_MAX_AGE, MAX_MAX_AGE, MAX_PRESENCE_BYTES, MAX_PRESENCE_TOKENS, MAX_TOKEN_NAME,
     MAX_TOKEN_VALUE, PresenceTable, PresenceText, capped_max_age,
 };
-pub use probe::{ExeCandidate, FeatureSource, GameProbe, SteamFeatures, SteamworksInfo};
+pub use probe::{
+    ExeCandidate, FeatureSource, GameProbe, GameVariant, SteamFeatures, SteamworksInfo,
+};
 pub use profile_value::{ProfileBlobs, profile_op_value};
 pub use protection::ProtectionInfo;
 pub use remote_status::{RemoteAction, RemoteState, RemoteStatus};

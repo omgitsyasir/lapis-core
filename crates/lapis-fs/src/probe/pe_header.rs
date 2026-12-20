@@ -25,6 +25,7 @@ pub(crate) struct Section {
 
 #[derive(Debug, Clone)]
 pub(crate) struct PeHeader {
+    pub machine: u16,
     pub subsystem: Subsystem,
     /// Data directory #2: the resource table (RVA, size).
     pub resource: Option<(u32, u32)>,
@@ -70,6 +71,7 @@ pub(crate) fn read_header<R: Read + Seek>(r: &mut R) -> Option<PeHeader> {
     if &coff[..4] != b"PE\0\0" {
         return None;
     }
+    let machine = u16_at(&coff, 4)?;
     let count = u16_at(&coff, 6)?;
     let optional_size = usize::from(u16_at(&coff, 20)?);
     if count > MAX_SECTIONS || !(70..=MAX_OPTIONAL).contains(&optional_size) {
@@ -109,6 +111,7 @@ pub(crate) fn read_header<R: Read + Seek>(r: &mut R) -> Option<PeHeader> {
         })
         .collect();
     Some(PeHeader {
+        machine,
         subsystem,
         resource,
         sections,

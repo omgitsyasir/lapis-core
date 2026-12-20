@@ -8,6 +8,7 @@ mod pe_version;
 mod rank;
 mod scan;
 mod sdk_table;
+mod steam_offline;
 mod steamworks;
 mod walk;
 
@@ -95,6 +96,7 @@ pub fn probe_folder_hints(
         .collect();
     let exe_candidates = rank(inputs, title);
     let top: Option<PathBuf> = exe_candidates.first().map(|c| root.join(&c.path));
+    let offline = steam_offline::analyze(root, top.as_deref());
     let mut budget = limits.scan_bytes_total;
     let steamworks = steamworks::analyze(&walked, top, limits, &mut budget);
     let top_exe = exe_candidates.first().map(|c| c.path.as_str());
@@ -107,6 +109,13 @@ pub fn probe_folder_hints(
         launchers: walked.launchers.iter().map(|s| (*s).to_owned()).collect(),
         exe_candidates,
         steamworks,
+        detected_app_id: offline.detected_app_id,
+        app_id_source: offline.app_id_source,
+        build_id: offline.build_id,
+        variant: offline.variant,
+        detected_dlc_ids: offline.detected_dlc_ids,
+        architecture: offline.architecture,
+        engine: offline.engine,
         ..Default::default()
     };
     Ok((probe, folder))
