@@ -44,7 +44,42 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "Since 0.1.0-beta.8. Error codes of sources that could not answer, e.g. wiki.unavailable, saveManifest.unavailable."
+        },
+        "detectedAppId": {
+          "type": ["string", "null"],
+          "description": "Steam App ID discovered offline from steam_appid.txt, emulator INIs, or appmanifest_*.acf."
+        },
+        "appIdSource": {
+          "type": ["string", "null"],
+          "description": "File or source where detectedAppId was read (e.g. steam_appid.txt, appmanifest, codex.ini)."
+        },
+        "buildId": {
+          "type": ["string", "null"],
+          "description": "Steam buildid read from appmanifest_<id>.acf when inside a Steam library folder."
+        },
+        "variant": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/GameVariant" }] },
+        "detectedDlcIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Installed or configured DLC/depot IDs found offline (DLC.txt, cream_api.ini, appmanifest)."
+        },
+        "architecture": {
+          "type": ["string", "null"],
+          "description": "PE machine architecture of the top executable: x86, x64, or arm64."
+        },
+        "engine": {
+          "type": ["string", "null"],
+          "description": "Game engine inferred offline from folder structure (Unity, Unreal, Godot, ...)."
         }
+      }
+    },
+    "GameVariant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "markers"],
+      "properties": {
+        "kind": { "type": "string", "description": "One of clean, dlc-unlocker, emulated, or unknown." },
+        "markers": { "type": "array", "items": { "type": "string" } }
       }
     },
     "reason": { "type": "string", "minLength": 1 },

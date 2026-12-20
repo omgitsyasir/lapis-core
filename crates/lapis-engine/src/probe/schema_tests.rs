@@ -65,6 +65,16 @@ fn probe() -> GameProbe {
         suggested_achievement_sources: suggestions().achievement_sources,
         suggested_config_paths: suggestions().config_paths,
         suggestion_warnings: vec!["wiki.unavailable".into()],
+        detected_app_id: Some("480".into()),
+        app_id_source: Some("steam_appid.txt".into()),
+        build_id: Some("12345".into()),
+        variant: Some(lapis_domain::GameVariant {
+            kind: "clean".into(),
+            markers: vec!["steam_api64.dll".into()],
+        }),
+        detected_dlc_ids: vec!["100".into()],
+        architecture: Some("x64".into()),
+        engine: Some("Unity".into()),
     }
 }
 
