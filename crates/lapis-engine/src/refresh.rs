@@ -26,9 +26,10 @@ const LANGUAGE: &str = "en";
 
 impl LapisEngine {
     /// Asks the metadata provider for the game's namespace to describe it, and writes the
-    /// answer: by default only into gaps, with `replace` over what is there. Launch actions and
-    /// save paths are written only for a game installed here. All of the answer is checked
-    /// first, so one bad part writes nothing.
+    /// answer: by default only into gaps, with `replace` over what is there. Provider artwork
+    /// images are always refreshed by kind. Launch actions and save paths are written only for
+    /// a game installed here. All of the answer is checked first, so one bad part writes
+    /// nothing.
     pub async fn refresh_metadata(
         &self,
         id: Uuid,
@@ -211,7 +212,7 @@ fn apply(
         if let Some(incoming) = metadata {
             game.metadata = merge::metadata(&game.metadata, incoming, provider, now, replace);
         }
-        game.artwork = merge::artwork(&game.artwork, artwork, replace);
+        game.artwork = merge::artwork(&game.artwork, artwork);
         merge::rich_media(&mut game.artwork, (logo, shots, trailers), replace);
         game.dlc = merge::dlc(&game.dlc, dlc, replace);
         if available_version.is_some() {

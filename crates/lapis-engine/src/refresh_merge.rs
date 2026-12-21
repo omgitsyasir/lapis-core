@@ -1,6 +1,7 @@
 //! How a provider's description goes into what a game already has. By default the game's value
-//! wins and the provider fills gaps; with `replace` the provider's wins. Either way, what the
-//! provider leaves out blanks nothing, and nothing already listed is removed.
+//! wins and the provider fills gaps; with `replace` the provider's wins. Provider artwork is
+//! refreshed either way (the player's artwork overrides live in `UserDetails`). Either way, what
+//! the provider leaves out blanks nothing, and nothing already listed is removed.
 
 use std::collections::HashSet;
 
@@ -38,19 +39,14 @@ pub(crate) fn metadata(
     merged
 }
 
-/// Adds the kinds the game lacks; with `replace`, swaps every image of a kind that was sent.
-pub(crate) fn artwork(old: &ArtworkSet, incoming: Vec<ArtworkImage>, replace: bool) -> ArtworkSet {
+/// Swaps every image of a kind the provider sent for the provider's; kinds it did not send
+/// stay. Artwork is provider data (the player's overrides live in `UserDetails`), so a plain
+/// refresh updates it too instead of keeping an outdated image forever.
+pub(crate) fn artwork(old: &ArtworkSet, incoming: Vec<ArtworkImage>) -> ArtworkSet {
     let mut set = old.clone();
-    if replace {
-        set.images
-            .retain(|i| !incoming.iter().any(|new| new.kind == i.kind));
-        set.images.extend(incoming);
-    } else {
-        let added = incoming
-            .into_iter()
-            .filter(|new| !old.images.iter().any(|i| i.kind == new.kind));
-        set.images.extend(added);
-    }
+    set.images
+        .retain(|i| !incoming.iter().any(|new| new.kind == i.kind));
+    set.images.extend(incoming);
     set
 }
 

@@ -83,7 +83,7 @@ compares this section with the code.
 ### RefreshOptions
 
 - **Since:** 0.1.0-beta.5 or earlier
-- **Fields:** `replace` `bool`: The provider's values win over the game's; by default it only fills gaps; `language` `Option<String>`: BCP 47; `en` when not given
+- **Fields:** `replace` `bool`: The provider's metadata values win over the game's; by default it only fills gaps. Provider artwork images are refreshed by kind either way; `language` `Option<String>`: BCP 47; `en` when not given
 - **Used by:** `refresh_metadata`
 - **Example:** TODO
 - **Notes:** How to ask a metadata provider about a game. Missing fields take their defaults. Source: `dto.rs`.

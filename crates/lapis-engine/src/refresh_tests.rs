@@ -122,8 +122,9 @@ async fn the_games_own_values_stay_unless_replaced() {
     assert_eq!(kept.metadata.description.as_deref(), Some("Mine"));
     assert_eq!(kept.actions, before.actions);
     assert_eq!(kept.save_paths, before.save_paths);
+    // Artwork is provider data, so a plain refresh updates it even without `replace`.
     let hero = kept.artwork.first(ArtworkKind::Hero).unwrap();
-    assert_eq!(Some(hero), before.artwork.first(ArtworkKind::Hero));
+    assert!(hero.remote_url.as_ref().unwrap().ends_with("hero.jpg"));
     assert!(kept.artwork.first(ArtworkKind::Poster).is_some());
     assert_eq!(
         engine.achievements(id).await.unwrap()[0].definition.name,

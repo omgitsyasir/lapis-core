@@ -206,7 +206,8 @@ pub struct UnlockResult {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RefreshOptions {
-    /// The provider's values win over the game's; by default it only fills gaps.
+    /// The provider's metadata values win over the game's; by default it only fills gaps.
+    /// Provider artwork images are refreshed by kind either way.
     pub replace: bool,
     /// BCP 47; `en` when not given.
     pub language: Option<String>,

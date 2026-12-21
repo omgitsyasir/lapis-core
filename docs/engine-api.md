@@ -442,13 +442,15 @@ by default. `provider` in the result is the extension's id.
 The answer is not trusted: it is
 [checked as a whole](../protocol/v1/lapis-extension-sidecar.md#rules) before anything is copied
 or written, and one breach is `metadata.invalid` with nothing changed. By default the game's
-values win and the provider only fills gaps; with `replace` the provider's win. In both modes
-what the provider leaves out blanks nothing, and nothing already listed is removed.
+values win and the provider only fills gaps; with `replace` the provider's win. Provider
+artwork images are refreshed by kind either way (the player's artwork overrides in
+`UserDetails` still win). In both modes what the provider leaves out blanks nothing, and
+nothing already listed is removed.
 
 | What | By default | With `replace` |
 | :--- | :--- | :--- |
 | metadata | empty fields are filled | sent fields win |
-| artwork | kinds the game lacks are added | every image of a sent kind is swapped |
+| artwork | every image of a sent kind is swapped | every image of a sent kind is swapped |
 | DLC (matched by `canonicalId`, else name) | empty members are filled, new ones added | sent members and name win |
 | achievements (matched by `apiName`) | empty description, percentage and icons filled, new ones appended | sent values, name, `hidden` and order win; unlisted ones stay, after |
 | logo, screenshots, trailers | filled when the game has none | sent ones win |

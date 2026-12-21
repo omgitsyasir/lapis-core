@@ -62,7 +62,7 @@ fn metadata_is_filled_or_replaced_and_keeps_what_is_the_players() {
 }
 
 #[test]
-fn artwork_is_added_by_kind_and_swapped_only_when_replacing() {
+fn artwork_swaps_sent_kinds_and_keeps_the_others() {
     let image = |kind, title: &str| ArtworkImage {
         title: Some(title.into()),
         ..ArtworkImage::new(kind)
@@ -81,8 +81,8 @@ fn artwork_is_added_by_kind_and_swapped_only_when_replacing() {
     let titles = |set: ArtworkSet| -> Vec<String> {
         set.images.into_iter().filter_map(|i| i.title).collect()
     };
-    assert_eq!(titles(artwork(&old, new.clone(), false)), ["a", "b", "d"]);
-    assert_eq!(titles(artwork(&old, new, true)), ["b", "c", "d"]);
+    assert_eq!(titles(artwork(&old, new.clone())), ["b", "c", "d"]);
+    assert_eq!(titles(artwork(&old, new)), ["b", "c", "d"]);
 }
 
 #[test]
