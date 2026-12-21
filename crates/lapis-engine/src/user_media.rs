@@ -12,7 +12,7 @@ use crate::media::{self, Source};
 use crate::user_dto::MediaInputs;
 use crate::{MediaOverrideInput, Result};
 
-const SINGLES: [&str; 4] = ["icon", "cover", "background", "logo"];
+const SINGLES: [&str; 5] = ["icon", "cover", "background", "logo", "header"];
 
 /// An input once checked.
 pub(crate) enum Slot {
@@ -165,7 +165,13 @@ impl Media {
 impl Built {
     /// Puts the media into `details`; a `Keep` slot takes what `old` has.
     pub(crate) fn install(self, details: &mut UserDetails, old: &UserDetails) {
-        let kept = [&old.icon, &old.cover, &old.background, &old.logo];
+        let kept = [
+            &old.icon,
+            &old.cover,
+            &old.background,
+            &old.logo,
+            &old.header,
+        ];
         let mut chosen = self
             .singles
             .into_iter()
@@ -178,6 +184,7 @@ impl Built {
         details.cover = chosen.next().flatten();
         details.background = chosen.next().flatten();
         details.logo = chosen.next().flatten();
+        details.header = chosen.next().flatten();
         details.screenshots = self.screenshots;
         details.trailers = self.trailers;
     }

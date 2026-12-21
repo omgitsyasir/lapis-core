@@ -189,6 +189,7 @@ impl UserDetails {
         check_media("icon", &self.icon)?;
         check_media("cover", &self.cover)?;
         check_media("background", &self.background)?;
+        check_media("header", &self.header)?;
         self.check_rich_media()
     }
 }

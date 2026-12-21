@@ -68,6 +68,7 @@ pub struct UserDetailsInput {
     pub cover: Option<MediaOverrideInput>,
     pub background: Option<MediaOverrideInput>,
     pub logo: Option<MediaOverrideInput>,
+    pub header: Option<MediaOverrideInput>,
     /// `None` keeps the provider's list; `Some` replaces all of it.
     pub screenshots: Option<Vec<ScreenshotInput>>,
     pub trailers: Option<Vec<TrailerInput>>,
@@ -77,7 +78,7 @@ impl UserDetailsInput {
     /// The details without any media, and the media inputs.
     pub(crate) fn split(self) -> (UserDetails, MediaInputs) {
         let media = MediaInputs {
-            singles: [self.icon, self.cover, self.background, self.logo],
+            singles: [self.icon, self.cover, self.background, self.logo, self.header],
             screenshots: self.screenshots,
             trailers: self.trailers,
         };
@@ -104,7 +105,7 @@ impl UserDetailsInput {
 
 /// The media half of [`UserDetailsInput`]: icon, cover, background, logo, then the lists.
 pub(crate) struct MediaInputs {
-    pub singles: [Option<MediaOverrideInput>; 4],
+    pub singles: [Option<MediaOverrideInput>; 5],
     pub screenshots: Option<Vec<ScreenshotInput>>,
     pub trailers: Option<Vec<TrailerInput>>,
 }

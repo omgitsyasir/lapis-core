@@ -91,6 +91,8 @@ pub struct UserDetails {
     pub cover: Option<MediaOverride>,
     pub background: Option<MediaOverride>,
     pub logo: Option<MediaOverride>,
+    /// Landscape capsule art used in library rows and cards.
+    pub header: Option<MediaOverride>,
     /// Replaces the provider's whole list; `None` keeps it.
     pub screenshots: Option<Vec<ScreenshotOverride>>,
     /// Replaces the provider's whole list; `None` keeps it.
@@ -105,6 +107,7 @@ impl UserDetails {
         slots.extend(self.cover.iter_mut());
         slots.extend(self.background.iter_mut());
         slots.extend(self.logo.iter_mut());
+        slots.extend(self.header.iter_mut());
         for shot in self.screenshots.iter_mut().flatten() {
             slots.push(&mut shot.full);
             slots.extend(shot.thumb.iter_mut());
@@ -122,7 +125,7 @@ impl UserDetails {
             .flat_map(|s| [Some(&s.full), s.thumb.as_ref()])
             .flatten();
         let posters = self.trailers.iter().flatten().map(|t| t.poster.as_ref());
-        [&self.icon, &self.cover, &self.background, &self.logo]
+        [&self.icon, &self.cover, &self.background, &self.logo, &self.header]
             .into_iter()
             .map(Option::as_ref)
             .chain(shots.map(Some))

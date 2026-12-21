@@ -29,6 +29,8 @@ pub struct EffectiveDetails {
     pub cover: Option<ArtworkImage>,
     pub background: Option<ArtworkImage>,
     pub logo: Option<ArtworkImage>,
+    /// Landscape capsule art (library rows/cards).
+    pub header: Option<ArtworkImage>,
     pub screenshots: Vec<Screenshot>,
     pub trailers: Vec<Trailer>,
 }
@@ -80,6 +82,7 @@ impl EffectiveDetails {
             cover: image(&user.cover, game, ArtworkKind::Poster),
             background: image(&user.background, game, ArtworkKind::Hero),
             logo: logo(&user.logo, game),
+            header: image(&user.header, game, ArtworkKind::Header),
             screenshots: screenshots(&user.screenshots, game),
             trailers: trailers(&user.trailers, game),
         }
