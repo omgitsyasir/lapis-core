@@ -1,7 +1,7 @@
 //! What a run may ask about itself: `sessionInfo` and `achievementSummary`.
 
 use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
-use lapis_domain::{Achievement, EffectiveDetails};
+use lapis_domain::{Achievement, ArtworkImage, EffectiveDetails};
 use lapis_rpc::types::{
     AchievementSummaryResult, InProgressAchievement, MAX_IN_PROGRESS, MAX_RECENT,
     RecentAchievement, SessionInfoResult,
@@ -53,7 +53,9 @@ fn session_of(
         })
         .fold(TimeDelta::zero(), |sum, interval| sum + interval);
     let played = u64::try_from(played.num_seconds()).unwrap_or(0);
-    let title = EffectiveDetails::of(&game).title;
+    let effective = EffectiveDetails::of(&game);
+    let title = effective.title;
+    let game_icon_path = icon_path(inner, effective.icon.as_ref());
     let attributes = live_run(inner, game_id).map(|run| run.attributes);
     let attributes = attributes.unwrap_or_default();
     Ok(Some(SessionInfoResult {
@@ -61,9 +63,23 @@ fn session_of(
         playtime_seconds: played,
         total_playtime_seconds: game.playtime.total_seconds().saturating_add(played),
         game_name: Some(title).filter(|title| !title.is_empty()),
+        game_icon_path,
         // Always sent (`{}` when there are none): a client reads its absence as an older engine.
         attributes: Some(attributes),
     }))
+}
+
+/// The game's cached icon as an absolute local file path, when one exists. User icon overrides
+/// are absolute paths already; cached provider icons are relative to the media root.
+fn icon_path(inner: &Inner, icon: Option<&ArtworkImage>) -> Option<String> {
+    let local = icon?
+        .local_path
+        .as_deref()
+        .filter(|path| !path.trim().is_empty())?;
+    let path = inner.media_root().join(local);
+    path.is_file()
+        .then(|| path.to_string_lossy().into_owned())
+        .filter(|path| !path.is_empty())
 }
 
 /// Counts, the latest unlocks and what is under way, from the stored achievements.

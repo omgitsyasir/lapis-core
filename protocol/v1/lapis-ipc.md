@@ -167,7 +167,9 @@ platform; one more is `ipc.tooManyStats` and nothing of that call is stored.
 
 The run's play session. No params. `playtimeSeconds` is this session's time, as it would be
 counted if it ended now (time suspended left out); `totalPlaytimeSeconds` adds every device's
-recorded total; `gameName` is the game's display title. Without an open session the answer is
+recorded total; `gameName` is the game's display title. `gameIconPath`, when present, is the
+absolute path of the game's cached icon image on this machine (absent on older engines or when
+the game has no cached icon). Without an open session the answer is
 `ipc.runOver`. Since IPC 1.3 it also has `attributes`, the run's [attributes](#run-attributes-added-in-ipc-13):
 **an engine of minor 3 or more always sends it** (`{}` when there are none), so a client treats
 it as missing only when `hello.protocolMinor` is absent or below 3.

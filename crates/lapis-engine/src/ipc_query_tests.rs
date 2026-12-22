@@ -1,9 +1,10 @@
 use chrono::TimeZone;
+use lapis_domain::ArtworkKind;
 use serde_json::json;
 
 use super::*;
 use crate::test_ipc::{Client, Rig};
-use crate::{AchievementInput, AchievementReport};
+use crate::{AchievementInput, AchievementReport, ArtworkInput, ArtworkRequest};
 
 fn at(day: u32) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 1, day, 0, 0, 0).unwrap()
@@ -27,6 +28,7 @@ async fn a_run_hears_how_long_it_has_played() {
     assert!(played < 60, "{answer}");
     assert_eq!(info["totalPlaytimeSeconds"].as_u64(), Some(3600 + played));
     assert_eq!(info["gameName"], "Game 70");
+    assert!(info.get("gameIconPath").is_none(), "{answer}");
     let wrong = client.call("sessionInfo", json!([])).await;
     assert_eq!(wrong["error"]["code"], -32602);
 
@@ -39,6 +41,41 @@ async fn a_run_hears_how_long_it_has_played() {
     .await;
     let over = session_info(&engine, game).await;
     assert_eq!(over, Err(Refusal::RUN_OVER));
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn session_info_carries_the_cached_game_icon_path() {
+    let rig = Rig::new();
+    let game = rig.bed.game(70);
+    rig.bed.put("art/icon.png", "png");
+    let engine = rig.open().await;
+    let request = ArtworkRequest {
+        images: vec![ArtworkInput {
+            kind: ArtworkKind::Icon,
+            source: Some(rig.bed.path("art/icon.png")),
+            thumb_source: None,
+            remote_url: None,
+            thumb_url: None,
+            stream_url: None,
+            stream_kind: None,
+            title: None,
+            sort_order: 0,
+        }],
+        logo_position: None,
+    };
+    let artwork = engine.set_artwork(game, request).await.unwrap().artwork;
+    let local = artwork.first(ArtworkKind::Icon).unwrap().local_path.clone();
+    let expected = engine.media_root().join(local.unwrap_or_default());
+    let run = rig.launch(&engine, game).await;
+    let mut client = Client::hello(&run).await;
+    let answer = client.call("sessionInfo", json!({})).await;
+    assert_eq!(
+        answer["result"]["gameIconPath"].as_str(),
+        Some(expected.to_string_lossy().as_ref()),
+        "{answer}"
+    );
+    rig.exit(70);
     engine.shutdown().await;
 }
 

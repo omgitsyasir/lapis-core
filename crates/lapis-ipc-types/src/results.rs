@@ -64,6 +64,11 @@ pub struct SessionInfoResult {
     pub total_playtime_seconds: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game_name: Option<String>,
+    /// Absolute path to the game's cached icon image (a local file), when the engine has one.
+    /// Optional; absent on older engines or when the game has no cached icon. Since
+    /// `gpui-v0.1.5-gpui.1` / HUD 0.6.0-beta.2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_icon_path: Option<String>,
     /// The run's attributes. An engine of minor 3 or more always sends it (`{}` when there are
     /// none); absent means an engine of minor 2 or less. Since IPC 1.3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
